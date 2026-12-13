@@ -1,3 +1,4 @@
+import {sampleConicGuide} from '../geometry/engineering-conic-guide.js';
 import {projectEquipmentJoints} from '../core/engineering/equipment-joint-projection.js';
 import {hostOutletProjection} from '../core/engineering/catalogue-branch-outlet.js';
 import {routeInputPoint,elevationUnresolved,elevationSummary} from './route-elevation.js';
@@ -268,7 +269,7 @@ export function routeModelToComponents(routes = [], inlineComponents = [], guide
       if (prevSeg.to === nextSeg.from && !converted.has(prevSeg.to) && isTurnBetween(nodeIndex, prevSeg, nextSeg)) components.push(memo?memo.corner(prevSeg,nextSeg,()=>routeCornerToElbow(route,prevSeg,nextSeg,nodeIndex)):routeCornerToElbow(route,prevSeg,nextSeg,nodeIndex));
     }
   }
-  for (const g of guides || []) components.push({ id: g.id, type: 'GUIDE', label: `${g.type || 'LINE'} GUIDE`, geometry: { points: g.points, origin: g.points?.[0] || { x: 0, y: 0, z: 0 } }, attributes: g.attributes || {}, metadata: { source: { guideId: g.id }, squareText: null, squarePos: null, circleText: null, circleCoord: null, warnings: [] } });
+  for (const g of guides || []) components.push({ id: g.id, type: 'GUIDE', label: `${g.type || 'LINE'} GUIDE`, geometry: { points: g.conic?sampleConicGuide(g.conic):g.points, origin: g.conic?.center||g.points?.[0]||{x:0,y:0,z:0}, ...(g.conic?{conic:structuredClone(g.conic)}:{}) }, attributes: g.attributes || {}, metadata: { source: { guideId: g.id }, squareText: null, squarePos: null, circleText: null, circleCoord: null, warnings: [] } });
   return [...components, ...projectEquipmentJoints(inlineComponents || [])];
 }
 export { normalizeAxisDelta, normalizePoint, pointsEqual, classifySegmentOrientation, routeNodeIndex, createRouteNode, createRouteSegment };

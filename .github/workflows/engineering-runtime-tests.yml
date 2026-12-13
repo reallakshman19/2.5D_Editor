@@ -191,7 +191,9 @@ jobs:
           repository: reallakshman19/AA3
           ref: a8650bbe825d3fd217bab4974bcb0f0817c26158
           path: .aa3-upstream
-          sparse-checkout: benchmarks/1885Sjson
+          sparse-checkout: |
+            benchmarks/1885Sjson
+            benchmarks/ATTRIBUTE-AML_ASIM-1835_managed_stage_enriched_stage.json
           persist-credentials: false
       - name: Advisory 20-element progressive 2D to 2.5D to 3D actual modelling
         continue-on-error: true
@@ -210,6 +212,10 @@ jobs:
           name: staged20-browser-evidence
           path: artifacts/three-edit/R19-*
           if-no-files-found: warn
+      - name: Advisory R02 actual rack and ASIM-1835 authority observations
+        continue-on-error: true
+        timeout-minutes: 10
+        run: node --test tests/unified-r02-foundation.test.mjs tests/three-edit-asim1835.test.mjs
       - name: ASIM 1885 source identity, topology and geometry observations
         continue-on-error: true
         run: node --test tests/three-edit-asim1885.test.mjs tests/three-edit-native-publication.test.mjs

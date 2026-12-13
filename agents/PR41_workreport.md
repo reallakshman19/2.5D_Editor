@@ -13,7 +13,7 @@
 | Stage | 2 — integration implementation |
 | Last completed | 1 — initialize and open draft |
 | Engineering status | IN_PROGRESS, DT-R21 actual 354/369 at 3 desktop resolutions; DT-R22 corrections |
-| Exact next action | Inspect consolidated 3-resolution desktop receipts and correct actual remaining tool defects |
+| Exact next action | R02 implementation: verify pinned ASIM-1835 intake, native block selection and engineering conic guide ownership; continue physical topology and remaining tools |
 
 Current HEAD: resolve branch for exact DT-R21 candidate; last verified f05ccdef12e9db7087452ac2e1f9198f31efe512. Handover in 60 seconds: actual 108/109 desktop observations, five graphical transforms now match actual independent click rays, six precision cases 5/6, AREA defect identified. Highest risk: remaining geometry and annotation application cases and desktop layout stability. No main merge.
 
@@ -29,6 +29,8 @@ One authoritative editable geometry per active domain; retain separate renderers
 | INT-04 exchange | P0 | VALIDATED | 2 | 35/35 mixed DXF, 12/12 LINE on three predecessors, exact rotated UXML and editable reopen PASS b5e46a5a |
 | INT-05 performance | P1 | IN_PROGRESS | 2 | 300 interactions; Viewer latency remains variable |
 | DT-R21 desktop | P0 | IN_PROGRESS | 2 | 108/109 actual f05ccdef; 3-resolution replay and remaining 13 tools planned |
+
+| R02 foundation | P0 | IMPLEMENTED | 2 | Block registry/chooser, exact circle/arc guides, shared HUD ray mapping, ASIM-1835 loader; actual replay pending |
 
 ## 3. Engineering Item Register
 | ID | Type | Priority | Status | Summary | Current PR? |
@@ -103,3 +105,6 @@ Owner requested fewer, larger coding batches. Exact f05ccdef actual compact run 
 
 ### DT-R22 consolidated residual correction
 703197bc exact actual 369 cases: 1440x900 121/123, 1920x1080 121/123, 1100x800 112/123, zero page errors. AREA now passes all three. 12 obscured fixture pointer observations, 3 MATCHPROP missing distinct lines; no geometry defect attributed to those failed witnesses. Preserve actual toolbar interaction with user-style right-pan to expose occluded fixture points (log each pan), MATCHPROP two UI-authored lines on existing distinct rack layers, Offset closer positive side point. Source engineering corrections: same-plane fillet/chamfer with finite feasible setback, native exact circle/bulge closed hatch and no inferred closure, document-aware dimension output conversion retaining native coordinates, explicit configurable pointer scale reference (no arbitrary 100), HUD drag clamped to stage. Add native circle hatch and explicit 3000mm to R3 m browser witness. Previous rack benchmark untouched; source/undo assertions retained. These changes are implemented, browser verification pending. Latest run target 372 (124×3) plus existing connected/interoperability. Five critical and two general falsifiers still require execution; no merge/mobile.
+
+### R02-A/B/C consolidated foundation — source-confirmed corrections
+Mission: correct geometry ownership rather than create third editable model. R02 concept review 13 Dec 2026; base f554e49790f2b5c550d58430fd5a353801eb7051. ISS-R02-01: Map block discovery and arbitrary first name; new named-definition resolver and explicit chooser, stale document protected. ISS-R02-02: Circle and Arc in engineering HUD use legacy appendComponent; replace with actual GUIDE_CREATE exact planar parameters, existing RouteEngine history, guide projection and translation. Arc uses picked radial direction on actual circle and explicit CCW sweep in XY HUD plane. ISS-R02-03: HUD plane/hit picking used outer rect; reuse existing cadPointerNdc. IMP-R02-04: source resolver reads pinned B01 original bytes (explicit local path or Git blob), verifies both LF/CRLF SHA256 and count; existing B04 retained; Windows workflow checkout expanded. Real rack/RouteEngine and analytic falsifier tests authored; actual browser and full B01 runtime pending. Native guide exchange exactness, six other guide types, feature-level selection and seven bound physical family transactions not closed. Latest prior workflow 49141993971 failed CAD contract; compact 49141994031 and engineering runtime 49141993976 succeeded (not proof for ASIM-1835). No new release gate, no merge, no mock, desktop only. Next: finish topology disposition and registry, actual benchmark browser runs and Imperial annotation regression. Original plan: R02-A–C as grouped production changes, then R02-D and E.

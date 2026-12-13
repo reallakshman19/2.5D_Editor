@@ -1,3 +1,5 @@
+import {resolveBlockDefinition} from '../../formats/dxf/model/block-registry.js';
+import {openCadBlockChooser} from '../ui/cad/cad-block-chooser.js';
 import {APP_NAME} from '../../core/branding.js';
 /**
  * js/tabs/viewer-cad-coordinator.js
@@ -358,6 +360,7 @@ export class ViewerCadCoordinator {
   }
   toggleEscMode() { return this.setEscMode(this.escChainMode === 'step-first' ? 'exit' : 'step-first'); }
   _deactivateAllTools(except = null) {
+    this._closeBlockChooser?.();
     this._ctx?.closeSharedNativeEdit?.();
     if (except !== 'draft') { this.draftController?.deactivateTool?.(); this.draftController?.cancel?.(); }
     if (except !== 'insert') { this.insertController?.deactivateTool?.(); this.insertController?.cancel?.(); }
@@ -502,17 +505,14 @@ export class ViewerCadCoordinator {
   createBlockFromSelection(name, basePoint = null, opts = {}) { return createBlockFromSelectionOp(this, name, basePoint, opts); }
   activateBlockInsertTool(name = null, opts = {}) {
     this._deactivateAllTools('insert');
-    const blocks = this.session?.document?.blocks ? Object.keys(this.session.document.blocks).filter((n) => !String(n).startsWith('*')) : [];
-    const targetName = name || blocks[0] || '';
-    if (!targetName) {
-      this._ctx?.clearActiveToolUi?.();
-      this._ctx?.setViewerStatus('BLOCK: No named blocks in drawing yet (right-click selection -> Create Block)', 'idle');
-      return false;
-    }
-    const res = this.insertController?.activateBlockTool?.(targetName, opts);
-    this._ctx?.setActiveToolUi?.('block');
-    this._ctx?.syncCadHud?.('', 'BLOCK', { reopen: true });
-    return res;
+    this.insertController?.deactivateTool?.();
+    this._ctx?.clearActiveToolUi?.();
+    if(name==null)return openCadBlockChooser(this,opts);
+    const block=resolveBlockDefinition(this.session?.document,name);
+    if(!block){this._ctx?.setViewerStatus?.('BLOCK: Unknown definition '+name,'error');return false;}
+    const res=this.insertController?.activateBlockTool?.(block.name,opts);
+    if(res){this._ctx?.setActiveToolUi?.('block');this._ctx?.syncCadHud?.('', 'BLOCK', { reopen: true });}
+    return Boolean(res);
   }
   isolateSelectedLayers() { return runQuickLayerActionOp(this, 'LAYISO'); }
   turnOffSelectedLayers() { return runQuickLayerActionOp(this, 'LAYOFF'); }
@@ -544,6 +544,7 @@ export class ViewerCadCoordinator {
     return ok;
   }
   destroy() {
+    this._closeBlockChooser?.();
     this._inputRouter?.destroy?.(); this._inputRouter = null; this._detachTextDblClick?.(); this._detachTextDblClick = null;
     const layerPill = byId(VIEWER_UI_IDS.activeLayerPill);
     if (layerPill && this._onLayerPillClick) layerPill.removeEventListener('click', this._onLayerPillClick);

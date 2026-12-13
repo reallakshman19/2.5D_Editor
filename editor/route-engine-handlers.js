@@ -1,3 +1,4 @@
+import {createPlanarConicGuide,translateConicGuide,sampleConicGuide} from '../geometry/engineering-conic-guide.js';
 import {editInlineComponent} from '../core/engineering/inline-component-edit.js';
 import {rehostInlineSupport,editHostedSupport} from '../core/engineering/explicit-support-rehost.js';
 import {assignSpecification} from '../core/engineering/specification-registry.js';
@@ -90,10 +91,18 @@ export function registerDefaultRouteHandlers() {
     const {index,route}=getRouteOrThrow(state,command.payload.routeId),routes=state.model.routes.slice();
     routes[index]=splitRouteRecord(route,command);return patchStateWithRoute(state,routes,route.id,command.type);
   });
-  registerCommandHandler(CommandTypes.GUIDE_CREATE, (state, command) => ({ model: { ...(state.model || {}), guides: [...(state.model?.guides || []), { id: command.payload.id || uid('guide'), type: command.payload.guideType || 'LINE', points: (command.payload.points || []).map((p) => normalizePoint(p)), attributes: { SOURCE: 'guide-layer' } }] } }));
+  registerCommandHandler(CommandTypes.GUIDE_CREATE, (state, command) => {
+    const {id,guideType,points}=command.payload,type=guideType||'LINE';
+    const conic=['CIRCLE','ARC'].includes(type)?createPlanarConicGuide(type,points||[]):null;
+    const guide={id:id||uid('guide'),type,points:conic?sampleConicGuide(conic):(points||[]).map(p=>normalizePoint(p)),attributes:{SOURCE:'guide-layer'},...(conic?{conic}:{})};
+    return {model:{...state.model,guides:[...(state.model?.guides||[]),guide]}};
+  });
   registerCommandHandler(CommandTypes.GUIDE_MOVE, (state, command) => {
     const rows=state.model?.guides||[],i=recordPosition(rows,command.payload.id),delta=normalizeAxisDelta(command.payload);
-    const guides=i<0?rows:replaceFixedRecords(rows,[[i,{...rows[i],points:rows[i].points.map(p=>({x:p.x+delta.dx,y:p.y+delta.dy,z:p.z+delta.dz}))}]]);
+    let guides=rows;
+    if(i>=0){const g=rows[i],conic=g.conic?translateConicGuide(g.conic,delta):null;
+      guides=replaceFixedRecords(rows,[[i,{...g,...(conic?{conic}:{}),points:conic?sampleConicGuide(conic):g.points.map(p=>({x:p.x+delta.dx,y:p.y+delta.dy,z:p.z+delta.dz}))}]]);
+    }
     return {model:{...(state.model||{}),guides}};
   });
   registerCommandHandler(CommandTypes.GUIDE_DELETE, (state, command) => {

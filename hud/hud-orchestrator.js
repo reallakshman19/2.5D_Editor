@@ -1,3 +1,4 @@
+import {cadPointerNdc} from '../js/renderer/cad-entity-pick.js';
 import {createPlacementPreview} from './catalogue-placement-preview.js';
 import {segmentFrame} from '../core/engineering/pipe-attachments.js';
 import {resolveElevationStack,selectInsertionCandidate,selectInsertionField} from './engineering-elevation-selection.js';
@@ -47,13 +48,6 @@ function updateInsertContextField(state, field, value, shellApi) {
   const resolvedField=selectInsertionField(state.insertContext||{},field,value,shellApi);if(resolvedField)return resolvedField;
   return editInsertionField(state.insertContext||{},field,value,shellApi);
 }
-const shapeComp = (kind, center, radius, extra = {}) => ({
-  id: `${kind}-${Date.now()}`, type: `${kind}_SHAPE`, label: `${kind[0] + kind.slice(1).toLowerCase()} r=${Math.round(radius)}mm`,
-  geometry: { origin: center, ep1: { x: center.x + radius, y: center.y, z: center.z }, ep2: { x: center.x - radius, y: center.y, z: center.z }, bore: radius * 2, radius, ...extra.geometry },
-  attributes: { RADIUS: radius, TYPE: `${kind}_SHAPE` },
-  metadata: { source: `hud-${kind.toLowerCase()}`, squareText: null, squarePos: null, circleText: null, circleCoord: null, warnings: [] },
-});
-const radiusBetween = (a, b) => Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2 + (b.z - a.z) ** 2);
 
 export function createHudOrchestrator({ container, shellApi, isCadActive = null, cadBridge = null }) {
   if (!container) throw new Error('HUD requires a container');
@@ -64,15 +58,24 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   const store = createHudStore({ ...clone(initialHudState), visible: false, mode: 'idle', errors: [], lastLengthMm: null });
   const patchDraft = (draft) => store.patch({ draft, draftPoints: draft.points || [], currentPreviewPoint: draft.previewPoint || null, errors: draft.errors || [] });
   const pickPlane = (ev, z = 0) => {
-    const rect = container.getBoundingClientRect();
-    return shellApi.renderer?.pickPlane?.(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1, z);
+    const ndc=cadPointerNdc(ev,shellApi.renderer,container);
+    return ndc?shellApi.renderer?.pickPlane?.(ndc.x,ndc.y,z):null;
   };
   const pickHit = (ev) => {
-    const rect = container.getBoundingClientRect();
-    return shellApi.renderer?.pick?.(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
+    const ndc=cadPointerNdc(ev,shellApi.renderer,container);
+    return ndc?shellApi.renderer?.pick?.(ndc.x,ndc.y):null;
   };
   const selectLater = (inserted, reason) => inserted && setTimeout(() => { try { shellApi.selectComponent?.(inserted, null, reason); } catch (_) {} }, 0);
-  const addShape = (comp) => { shellApi.appendComponent(comp); shellApi.renderer?.addComponent?.(comp, shellApi.getDomain?.(), false); };
+  const commitConic=async(state,type,points)=>{
+    const engine=shellApi.getRouteEngine?.();
+    if(!engine)throw Error('Open an engineering project to create a guide');
+    const current=()=>store.getState().mode===state.mode&&store.getState().draftPoints===state.draftPoints&&shellApi.getRouteEngine?.()===engine&&!_isCadActive?.();
+    const command=createCommand(CommandTypes.GUIDE_CREATE,{id:uid('guide'),guideType:type,points},{source:'hud-'+type.toLowerCase()});
+    if(engine.executeAsync){if(!await engine.executeAsync(command,{isCurrent:current}))return false;}
+    else {if(!current())return false;engine.execute(command);}
+    if(current())store.patch({draftPoints:[],currentPreviewPoint:null,errors:[]});
+    emitHudTrace(type+'_COMMIT',{points,guideId:command.payload.id},true);return true;
+  };
   const autoCollapseBm1 = () => {
     try { shellApi?.bm1Dashboard?.collapse?.(); } catch (_) {}
     try { if (typeof window !== 'undefined') window.__bm1Dashboard?.collapse?.(); } catch (_) {}
@@ -380,9 +383,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
       if (!worldPt) return;
       const pts = [...(state.draftPoints || []), worldPt];
       if (pts.length === 1) { store.patch({ draftPoints: pts, currentPreviewPoint: worldPt }); emitHudTrace('CIRCLE_CENTER_SET', { center: worldPt }); return; }
-      const radius = radiusBetween(pts[0], worldPt);
-      if (radius > 1) { try { addShape(shapeComp('CIRCLE', pts[0], radius)); emitHudTrace('CIRCLE_COMMIT', { center: pts[0], radius }, true); } catch (err) { store.patch({ errors: [errMsg(err)] }); } }
-      store.patch({ draftPoints: [], currentPreviewPoint: null });
+      try {await commitConic(state,'CIRCLE',pts);}catch(err){store.patch({errors:[errMsg(err)]});}
       return;
     }
     if (state.mode === 'arc-draw') {
@@ -390,9 +391,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
       const pts = [...(state.draftPoints || []), worldPt];
       if (pts.length === 1) { store.patch({ draftPoints: pts, currentPreviewPoint: worldPt }); emitHudTrace('ARC_CENTER_SET', { center: worldPt }); return; }
       if (pts.length === 2) { store.patch({ draftPoints: pts, currentPreviewPoint: worldPt }); emitHudTrace('ARC_EP1_SET', { ep1: worldPt }); return; }
-      const [center, ep1] = pts, ep2 = worldPt, radius = radiusBetween(center, ep1);
-      if (radius > 1) { try { addShape(shapeComp('ARC', center, radius, { geometry: { cp: center, ep1, ep2 } })); emitHudTrace('ARC_COMMIT', { center, ep1, ep2, radius }, true); } catch (err) { store.patch({ errors: [errMsg(err)] }); } }
-      store.patch({ draftPoints: [], currentPreviewPoint: null });
+      try {await commitConic(state,'ARC',pts);}catch(err){store.patch({errors:[errMsg(err)]});}
       return;
     }
     if (state.mode !== 'modify-tool' || !state.activeTool) return;
