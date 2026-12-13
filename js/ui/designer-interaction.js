@@ -1,8 +1,9 @@
+import {isViewportCanvasEvent} from './viewport-input-boundary.js';
 // Shared pointer semantics for the live piping viewport; native CAD keeps its own tools.
-export function installDesignerInteractions(container,{canPick,pick,select,showInspector,onCatalogue,onInsert,onDelete,onFit,getSelected,onEditEndpoint,onEditGeometry}){
+export function installDesignerInteractions(container,{canPick,pick,select,showInspector,getCanvas,onCatalogue,onInsert,onDelete,onFit,getSelected,onEditEndpoint,onEditGeometry}){
  let right=null,menu=null;
  const close=()=>{menu?.remove();menu=null;};
- const blocked=ev=>Boolean(ev.target?.closest?.('.hud-overlay,.designer-context-menu,.cad-context-menu,.hifi-layer-panel,.cad-inline-text-prompt'));
+ const blocked=ev=>!isViewportCanvasEvent(ev,getCanvas?.()??container.querySelector('canvas'));
  const click=ev=>{if(!canPick()||blocked(ev)||ev.button!==0)return;const hit=pick(ev);select(hit?.comp||null,hit?.mesh||null,'pick');};
  const double=ev=>{if(!canPick()||blocked(ev))return;const hit=pick(ev);if(hit?.comp){select(hit.comp,hit.mesh,'double-click-properties');showInspector();}};
  const down=ev=>{if(ev.button===2&&canPick()&&!blocked(ev))right={x:ev.clientX,y:ev.clientY,id:ev.pointerId};else{right=null;if(!blocked(ev))close();}};

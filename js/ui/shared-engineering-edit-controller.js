@@ -32,7 +32,7 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
    else throw Error('Unknown geometry edit '+operation);
   }catch(err){close();throw err;}
  }
- return {open,close,refresh,captureDraft:()=>{if(scopeSession){const intent=dispose?.captureIntent?.();return intent?scopeSession.modelWide?{engine:scopeSession.engine,model:scopeSession.engine.getState().model,componentId:getSelected()?.id,intent}:{...scopeSession,intent}:null;}return endpoint?.captureDraft()||null;},destroy(){close();endpoint?.destroy();endpoint=null;}};
+ return {open,close,refresh,isAcquiring:()=>Boolean(endpoint?.isAcquiring()),captureDraft:()=>{if(scopeSession){const intent=dispose?.captureIntent?.();return intent?scopeSession.modelWide?{engine:scopeSession.engine,model:scopeSession.engine.getState().model,componentId:getSelected()?.id,intent}:{...scopeSession,intent}:null;}return endpoint?.captureDraft()||null;},destroy(){close();endpoint?.destroy();endpoint=null;}};
 }
 export function appendSharedGeometryActions(host,component,open){
  const bar=document.createElement('div');bar.className='shared-geometry-actions';bar.setAttribute('aria-label','Common geometry commands');
