@@ -12,7 +12,7 @@
 | Incoming | 24b7dc71bae8fddf290830bca893fc98e32d1560 |
 | Stage | 2 — integration implementation |
 | Last completed | 1 — initialize and open draft |
-| Engineering status | IMPLEMENTED, runtime NOT_RUN |
+| Engineering status | IMPLEMENTED, combined runtime pending |
 | Exact next action | Inspect combined CI and run existing PR39 audit browser and PR38 compact/model/geometry journeys; correct flange fidelity and graphical command issues |
 
 Current HEAD: resolve branch for exact integration SHA. Handover in 60 seconds: 18 nonoverlap files ported as exact blobs; eight shared files reconciled. No source branch changed. Highest risk: support advisory ownership and shared preview lifecycle. No main merge.
@@ -25,7 +25,7 @@ One authoritative editable geometry per active domain; retain separate renderers
 |---|---|---|---|---|
 | INT-01 convergence | P0 | IMPLEMENTED | 2 | 26 PR39 paths; 18 exact and 8 reconciled |
 | INT-02 command parity | P0 | IN_PROGRESS | 2 | preserve PR38 draft and pending intent; combined runtime pending |
-| INT-03 physical geometry | P0 | INVESTIGATING | 2 | two schematic flanges on earlier R22-A |
+| INT-03 physical geometry | P0 | INVESTIGATING | 2 | R22-A schematic flanges: missing explicit clock UI addressed; replay pending |
 | INT-04 exchange | P0 | NOT_STARTED | 2 | SJSON/DXF/UXML |
 | INT-05 performance | P1 | NOT_STARTED | 2 | 300 interactions |
 
@@ -36,8 +36,11 @@ One authoritative editable geometry per active domain; retain separate renderers
 | DEC-002 | Decision | P0 | IMPLEMENTED | Preserve PR38 fit bounds, orientation default, pending preview, source selection and disposal; adopt PR39 explicit fit and warning sync | Yes |
 | DEC-003 | Decision | P0 | IMPLEMENTED | Existing coordinator tool reset retained; add public shell reset API; track 3D right drag excursion, not final delta only | Yes |
 | RISK-001 | Risk | P0 | INVESTIGATING | combined runtime and eight shared files | Yes |
-| ISS-001 | Defect | P0 | INVESTIGATING | two schematic flanges in R22-A | Yes |
+| ISS-001 | Defect | P0 | IMPLEMENTED | assembly UI omitted explicit bolt clock required by flangePhysicalProfile; optional no-default control now forwards to existing layout, compact test checks 9 source dimensions, clock, mating face and wall for each flange | Yes |
 | RISK-002 | Risk | P0 | INVESTIGATING | advisory support not authoritative topology; copy/rehost/delete/export semantics | Yes |
 | RISK-003 | Risk | P0 | INVESTIGATING | schema envelope and source custody | Yes |
 
 Validation: no local git/network or D-drive browser available in this session; use existing CI. Five critical + two general falsifiers required; not yet run on integration candidate. No qualification infrastructure added.
+
+### INT-03 first correction
+Actual source trace: catalogue-assembly-planner chosen() omitted boltClockDeg; catalogue-assembly-layout already propagates explicit signed clock and mating face; flangePhysicalProfile / hubFlangeProfile reject bolted geometry without finite clock. Added optional user-entered angle, no fabricated default or insertion blocker. Compact benchmark explicitly enters 30 degrees and compares both flange profiles and physical mesh. This is a targeted correction, browser outcome pending. Prior integration commit 34b60fea5fa06b14475e198fca32234aef72567f.
