@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {captureCatalogueSource} from '../editor/catalogue-source-custody.js';
+const engine={},model={},ids=['A','B'],initial={active:true,engine,model,selectionIds:ids};
+let context=initial;const read=()=>context,live=captureCatalogueSource(read);
+assert.equal(live(),true);
+context={...initial,selectionIds:['C','B']};assert.equal(live(),false);
+context={...initial,selectionIds:['B','A']};assert.equal(live(),false);
+context={...initial,selectionIds:['B']};assert.equal(live(),false);
+context={...initial,model:{}};assert.equal(live(),false);
+context={...initial,engine:{}};assert.equal(live(),false);
+context={...initial,active:false};assert.equal(live(),false);
+context={...initial,selectionIds:undefined};assert.equal(live(),false);
+context=initial;ids[0]='C';assert.equal(live(),false);
+context={...initial,selectionIds:['A','B']};assert.equal(live(),true);
+context={...initial,selectionIds:[]};const blank=captureCatalogueSource(read);assert.equal(blank(),true);
+context={...initial,active:false};assert.equal(captureCatalogueSource(read)(),false);
+context=null;assert.equal(live(),false);
+console.log('13 catalogue source custody assertions passed');
