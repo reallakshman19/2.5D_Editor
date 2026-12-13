@@ -210,7 +210,7 @@ export class CadTransformController {
 
   _pickEntityAt(ev) {
     if (!this.renderer || !this.container) return null;
-    const rect = this.container.getBoundingClientRect();
+    const rect = (this.renderer._renderer?.domElement || this.container).getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
 
     const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
@@ -232,7 +232,7 @@ export class CadTransformController {
 
   _pickWorldPoint(ev, anchorOrZ = 0) {
     if (!this.renderer || !this.container) return null;
-    const rect = this.container.getBoundingClientRect();
+    const rect = (this.renderer._renderer?.domElement || this.container).getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
 
     const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
@@ -250,8 +250,8 @@ export class CadTransformController {
 
     const hitEntity = this._pickEntityAt(ev);
     const anchor = this.basePoint || hitEntity?.geometry?.start || entityStretchAnchor(hitEntity) || 0;
-    const clickPoint = this._pickWorldPoint(ev, anchor) || (this.basePoint ? { ...this.basePoint } : { x: 0, y: 0, z: 0 });
-
+    const clickPoint = this._pickWorldPoint(ev, anchor);
+    if (!clickPoint) { this._updatePrompt('Pointer does not intersect the working plane; choose a visible point.'); return; }
     this.processAction(hitEntity, clickPoint, { shiftKey: Boolean(ev?.shiftKey) });
   }
 
@@ -309,7 +309,8 @@ export class CadTransformController {
   handlePointerMove(ev) {
     if (!this.activeTool || this.step !== 2 || !this.basePoint) return;
 
-    let targetPt = this._pickWorldPoint(ev, this.basePoint) || { ...this.basePoint };
+    let targetPt = this._pickWorldPoint(ev, this.basePoint);
+    if (!targetPt) { this.overlay?.clearPreviewStretch?.(); this.renderer?.clearSnapGlyph?.(); return; }
     const shiftKey = Boolean(ev?.shiftKey);
     const shouldResolve = this.snapController?.shouldResolvePoint?.(shiftKey) ?? this.snapController?.isSnapEnabled?.();
     if (shouldResolve) {
