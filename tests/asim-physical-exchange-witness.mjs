@@ -1,3 +1,4 @@
+import {nativeNodeIncidence} from './asim-native-incidence-witness.mjs';
 // Independent native-row witness. The live geometry and incidence, not the export adapter,
 // provide the expected physical positions and explicit topology.
 const xyz=['x','y','z'],finite=p=>p&&xyz.every(k=>Number.isFinite(p[k]));
@@ -31,8 +32,8 @@ export function inspectAsimPhysicalExchange({items,anchors,ports,supports,segmen
  }
  const groups=new Set();for(const c of items)for(const l of c.derived?.engineeringTopologyLinks||[]){const ids=[...new Set(l.anchorIds||[])];errorsFor(c.id,ids.length>1&&ids.every(id=>byAnchor.has(id)),'dangling structured topology anchor');groups.add(key(ids));}
  for(const p of ports){if(!p.connectsTo||p.connectsTo==='ENDPOINT')continue;const q=byPort.get(p.connectsTo);errorsFor(p.id,q?.connectsTo===p.id&&q.componentId!==p.componentId,'nonreciprocal or self native port');if(q&&['EXACT_SOURCE','EXPLICIT_ENGINEERING'].includes(p.connectionConfidence))errorsFor(p.id,groups.has(key([p.anchorId,q.anchorId])),'native explicit port absent from canonical link group');}
- // Exact source-route endpoint identities for this uncut ASIM edit journey.
- const endpoint=ref=>{const r=model.routes.find(r=>r.id===ref?.routeId),s=r?.segments.find(s=>s.from===ref.nodeId||s.to===ref.nodeId);if(!s)return null;const owner=projection.get('route:'+r.id+':seg:'+s.id);return rolePoint(byOwner.get(owner)||[],s.from===ref.nodeId?epRoles[0]:epRoles[1])?.id||null;};
- for(const l of model.connections||[]){const a=endpoint(l.a),b=endpoint(l.b);if(!a||!b){connections.push({id:l.id,status:'UNRESOLVED_ENDPOINT'});continue;}const contained=[...groups].some(k=>{const ids=JSON.parse(k);return ids.includes(a)&&ids.includes(b);});errorsFor(l.id,contained,'explicit route connection lost');connections.push({id:l.id,status:contained?'MATCH':'MISSING'});}
- return {gaskets,supports:supportRows,connections,groups:groups.size,errors};
+ // Resolve every terminal by actual segment, attachment or inline port ownership.
+ const incidence=nativeNodeIncidence(model,byOwner,projection),groupRows=[...groups].map(k=>new Set(JSON.parse(k)));
+ for(const l of model.connections||[]){const a=incidence.anchorsFor(l.a),b=incidence.anchorsFor(l.b);if(!a.length||!b.length){errors.push({id:l.id,reason:'unresolved explicit connection endpoint'});connections.push({id:l.id,status:'UNRESOLVED_ENDPOINT',a,b});continue;}const expected=[...new Set([...a,...b])],contained=groupRows.some(g=>expected.every(id=>g.has(id)));errorsFor(l.id,contained,'explicit route connection lost');connections.push({id:l.id,status:contained?'MATCH':'MISSING',a,b});}
+ return {gaskets,supports:supportRows,connections,groups:groups.size,incidenceIssues:incidence.issues,errors};
 }

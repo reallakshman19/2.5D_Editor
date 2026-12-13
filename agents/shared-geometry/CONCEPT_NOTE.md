@@ -48,3 +48,5 @@ R15 contract: a context-menu replacement must open the existing replacement work
 R16 contract: replacement cancellation and Escape release the entire shared owner; native physical exchange must report actual source occurrence faces/thickness, support station/origin, explicit link incidence and unresolved mappings. Pointer latency must measure real input and authoritative observed selection rather than render-only CPU.
 
 R17: all source-bound drafts retain the opening engine, immutable model and full authoritative ordered selection, not a local 3D mirror or later source state; model-wide TopoFix remains live. Cancel/Escape releases owner; native twelve-case exchange matrix proven on R15.
+
+R18: actual 22 gasket and 139 support occurrences preserve source XYZ; resolve connection topology through actual segment/attachment/inline terminal ownership, not pipe-only assumptions. Hosted support station is a separate explicit test, not implied by standalone source supports. Pointer timing requires real DOM and renderer preflight and actual selection receipt.

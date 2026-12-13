@@ -21,3 +21,13 @@ falsify(r=>r.items.splice(0,1),'missing or mistyped source occurrence');
 falsify(r=>r.supports[0].hostCandidates=[{confidence:'EXACT_SOURCE',componentId:'A',segmentId:'unknown',stationMm:200}],'invalid explicit support station');
 const metres=structuredClone(rows);for(const a of metres.anchors)for(const k of ['x','y','z'])a.point[k]/=1000;assert.deepEqual(inspect(metres,model,live,1000).errors,[]);assert.equal(rows.anchors[1].point.x,3.2);
 console.log('ASIM native physical witness: 10 negative cases and positive/unit/purity checks passed');
+
+// An imported fitting may own terminal nodes without any pipe segment.
+const portModel=structuredClone(model);portModel.routes[0]={id:'a',segments:[],engineering:[{id:'A',ports:{runOut:'out'}}]};portModel.routes[1]={id:'b',segments:[]};portModel.components=[{id:'B',metadata:{portRefs:{ep1:{routeId:'b',nodeId:'in'}}}}];
+assert.equal(inspect(rows,portModel,live,1).connections[0].status,'MATCH');
+const wrongRole=structuredClone(portModel);wrongRole.components[0].metadata.portRefs={ep2:{routeId:'b',nodeId:'in'}};assert.equal(inspect(rows,wrongRole,live,1).connections[0].status,'MISSING');
+const missingOwner=structuredClone(portModel);missingOwner.components=[];assert.ok(inspect(rows,missingOwner,live,1).errors.some(e=>e.reason==='unresolved explicit connection endpoint'));
+const ambiguous=structuredClone(rows);ambiguous.anchors.push({...ambiguous.anchors.find(a=>a.id==='B1'),id:'B1-duplicate'});assert.equal(inspect(ambiguous,portModel,live,1).connections[0].status,'UNRESOLVED_ENDPOINT');
+const wrongGroup=structuredClone(rows);wrongGroup.items[2].derived.engineeringTopologyLinks=[{anchorIds:['A1','B1']}];assert.equal(inspect(wrongGroup,portModel,live,1).connections[0].status,'MISSING');
+const branch=structuredClone(portModel),branchRows=structuredClone(rows);branch.components[0].metadata.portRefs={bp:{routeId:'b',nodeId:'in'}};branchRows.anchors.find(a=>a.id==='B1').role='BP';assert.equal(inspect(branchRows,branch,live,1).connections[0].status,'MATCH');
+console.log('Segment-free attachment/inline/branch incidence and four negative ownership cases passed');
