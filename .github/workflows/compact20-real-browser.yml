@@ -4,6 +4,8 @@ on:
     paths:
       - '.github/workflows/compact20-real-browser.yml'
       - 'tests/compact20-*.mjs'
+      - 'tests/pr41-mixed-native-dxf.test.mjs'
+      - 'tests/native-edit-exchange-witness*.mjs'
       - 'tests/three-edit-connected-browser.mjs'
       - 'tests/three-edit-ring-browser-journey.mjs'
       - 'tests/audit-remediation-browser.test.js'
@@ -50,6 +52,9 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: node tests/engineering-browser-r09.mjs --three-edit-connected
+      - name: Independent mixed native DXF edited round trips
+        continue-on-error: true
+        run: node --test tests/pr41-mixed-native-dxf.test.mjs tests/native-edit-exchange-witness.test.mjs
       - name: Replay existing PR39 UI and support regressions
         continue-on-error: true
         shell: pwsh

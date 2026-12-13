@@ -276,6 +276,7 @@ test('F-AUD-07: Managed-stage SJSON envelope, warnings sync, sticky tree header,
   expect(sticky.scrollTop).toBeGreaterThan(0);
   expect(sticky.visible).toBe(true);
 
+  await panel.getByLabel('Precision HUD placement').selectOption('floating');
   await panel.locator('.three-edit-tree .three-edit-row', { hasText: 'PIPE-0' }).click();
   await panel.getByRole('button', { name: 'Move', exact: true }).click();
   const hudForm = panel.locator('.three-edit-floating-hud .viewport-endpoint-editor');

@@ -12,7 +12,7 @@
 | Incoming | 24b7dc71bae8fddf290830bca893fc98e32d1560 |
 | Stage | 2 — integration implementation |
 | Last completed | 1 — initialize and open draft |
-| Engineering status | IN_PROGRESS, graphical axis defect corrected in source; replay pending |
+| Engineering status | IN_PROGRESS, graphical axes validated; compact edits and mixed DXF replay pending |
 | Exact next action | Inspect combined CI and run existing PR39 audit browser and PR38 compact/model/geometry journeys; correct flange fidelity and graphical command issues |
 
 Current HEAD: resolve branch for exact integration SHA. Handover in 60 seconds: 18 nonoverlap files ported as exact blobs; eight shared files reconciled. No source branch changed. Highest risk: support advisory ownership and shared preview lifecycle. No main merge.
@@ -24,10 +24,10 @@ One authoritative editable geometry per active domain; retain separate renderers
 | Item | Priority | Status | Stage | Evidence |
 |---|---|---|---|---|
 | INT-01 convergence | P0 | IMPLEMENTED | 2 | 26 PR39 paths; 18 exact and 8 reconciled |
-| INT-02 command parity | P0 | IN_PROGRESS | 2 | preserve PR38 draft and pending intent; combined runtime pending |
+| INT-02 command parity | P0 | VALIDATED | 2 | 31/31 connected scenarios including six signed drags and three rings; PR39 audit HUD replay pending |
 | INT-03 physical geometry | P0 | VALIDATED | 2 | R22-A schematic flanges: missing explicit clock UI addressed; replay pending |
-| INT-04 exchange | P0 | NOT_STARTED | 2 | SJSON/DXF/UXML |
-| INT-05 performance | P1 | NOT_STARTED | 2 | 300 interactions |
+| INT-04 exchange | P0 | IN_PROGRESS | 2 | SJSON/DXF/UXML |
+| INT-05 performance | P1 | IN_PROGRESS | 2 | 300 interactions |
 
 ## 3. Engineering Item Register
 | ID | Type | Priority | Status | Summary | Current PR? |
@@ -50,3 +50,6 @@ Integration 34b60fea: actual compact browser log PASS 6/18/20, one network, 20 h
 
 ### INT-02 / INT-04 — actual failure-driven correction
 Exact prior HEAD 3483ca699850b6f8e404c44e49a7c446b8c2b433: six workflows green but D-drive raw connected receipt 25/28: three axis drag failures, intended delta 0 on X/Y/Z. Compact receipt PASS, two physical flange walls, zero flange warnings, 20 history cycles; 12/12 native LINE exchange and 24/24 industrial interoperability observations. ISS-002: local draft custody variable `basis` shadowed engineering WCS/render basis, so attachNativeGizmo received null at construction. Separate immutable engineeringAxisBasis from draftCustody; same mapping for arrows, planes and rings. Extend actual pointer loop to six signed 100 mm cases with independent direction dot product, visible handle pick, exact 25 mm snap, preview purity, all-node coordinate and connection checks and undo. Ring normals independently checked. ISS-003: advisory-only copy previously assigned source.routeId even when original lacked it. Separate strict and advisory membership, remap advisory host only, test copy does not promote custody. ISS-004: informational preview summary was counted as warning; count actual warning entries, not summary alone. Existing compact workflow now replays existing connected browser and PR39 tests as advisory (no release gate); isolated Playwright path corrected. All new code runtime results pending. Next: inspect raw signed drag and ring receipts, PR39 audit results and source copy suite, fix findings; verify real industrial support copy/reopen, DXF mixed fidelity, performance. No merge, no claim of full pass.
+
+### INT-02A/B / INT-03 / INT-04 / INT-05 consolidated batch
+Pinned 51d67768 targeted raw logs: 31/31 connected cases, six signed ±100 mm pointer moves exactly, ring angles 29.999992 / 29.999986 / 30.000028 degrees, two SJSON/support custody tests pass, three of four PR39 browser groups pass. F-AUD-07 stopped at floating HUD locator, while actual desktop default is docked (workspace settings). Explicitly choose floating in the test, no default change. Five actual pointer gestures on constructed compact20 model: three signed translations and two rotations with cross-view apply, compare all source IDs, node coordinates, connection IDs, fitting dimensions, support coordinates, preview purity and undo. Existing compact project save/reopen after restoration retained. 30 mixed native DXF cases (six types × five WCS moves), including inclined OCS, bulges, nested mirrored insert and ellipse; exact raw independent entity/definition and group-code comparison after edit/undo/redo; no new release gate. LINE witness now checks section closure, EOF, layer, hex handles and rejects unexpected non-LINE. Performance baseline 3483ca69 (300 pointer operations): 1k mixed Viewer/3D p95 36.1/32.6ms; 10k line 43.6/32.4ms; 50k mixed 131.1/38.6ms. Actual Viewer selection was rebuilding inspector and highlighting twice for native hits: eliminate duplicate single-entity panel render and transient highlight when coordinator already owns final native selection. Same existing 300 pointer benchmark rerun, no claimed speedup until actual receipts. Latest implementation runtime pending. No merge.

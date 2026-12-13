@@ -17,3 +17,5 @@ assert.throws(()=>verifyNativeLines(raw.rows,[{...sourceLines[0],start:{x:101,y:
 assert.throws(()=>verifyNativeLines([{...raw.rows[0],handle:'B'},raw.rows[1]],sourceLines,{handles:true}));
 assert.throws(()=>verifyNativeLines(raw.rows.slice(0,1),sourceLines,{handles:true}));
 console.log('Native edit exchange witness arithmetic and negative cases passed');
+
+const original=makeNativeLineFixture();assert.throws(()=>verifyNativeLines(readNativeLines(original.replace('8\n0\n','8\nWRONG\n')).rows,sourceLines,{handles:true}));assert.throws(()=>readNativeLines(original.replace('0\nENDSEC\n0\nEOF','0\nCIRCLE\n5\nF\n0\nENDSEC\n0\nEOF')));assert.throws(()=>readNativeLines(original.replace('0\nENDSEC\n0\nEOF\n','')));assert.throws(()=>readNativeLines(original.replace('5\nA\n','5\nG\n')));assert.deepEqual(readNativeLines(original.replaceAll('\n','\r\n')),raw);

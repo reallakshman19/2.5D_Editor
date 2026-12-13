@@ -23,17 +23,17 @@ export function expectedNativeLines(c){
 // Independent DXF group-code reader for these LINE-only fixtures; the application
 // parser/writer is not used to derive expected coordinates or source handles.
 export function readNativeLines(text){
- const tokens=String(text).replace(/^\uFEFF/,'').split(/\r?\n/),rows=[];let section='',record=null,awaitSection=false,insunits=null,awaitUnits=false;
- const close=()=>{if(record){const point=base=>({x:Number(record[base]),y:Number(record[base+10]),z:Number(record[base+20])});const row={handle:String(record[5]||'').toUpperCase(),start:point(10),end:point(11)};assert.ok(row.handle&&axes.every(k=>Number.isFinite(row.start[k])&&Number.isFinite(row.end[k])),'Invalid native LINE');rows.push(row);record=null;}};
- for(let i=0;i+1<tokens.length;i+=2){const code=Number(tokens[i].trim()),value=tokens[i+1].trim();if(code===0){close();if(value==='SECTION'){awaitSection=true;section='';}else if(value==='ENDSEC')section='';else if(section==='ENTITIES'&&value==='LINE')record={};continue;}
-  if(awaitSection&&code===2){section=value;awaitSection=false;continue;}
+ const tokens=String(text).replace(/^\uFEFF/,'').split(/\r?\n/),rows=[];let section='',record=null,awaitSection=false,insunits=null,awaitUnits=false,eof=false,entitiesSeen=false;
+ const close=()=>{if(record){const point=base=>({x:Number(record[base]),y:Number(record[base+10]),z:Number(record[base+20])});const row={handle:String(record[5]||'').toUpperCase(),layer:record[8]??'0',start:point(10),end:point(11)};assert.ok(/^[0-9A-F]+$/.test(row.handle)&&axes.every(k=>Number.isFinite(row.start[k])&&Number.isFinite(row.end[k])),'Invalid native LINE');rows.push(row);record=null;}};
+ for(let i=0;i+1<tokens.length;i+=2){const code=Number(tokens[i].trim()),value=tokens[i+1].trim();assert.ok(!eof,'Data after EOF');if(code===0){close();if(value==='SECTION'){assert.ok(!section&&!awaitSection,'Nested section');awaitSection=true;section='';}else if(value==='ENDSEC'){assert.ok(section&&!awaitSection,'Unmatched ENDSEC');section='';}else if(value==='EOF'){assert.ok(!section&&!awaitSection,'Unclosed section');eof=true;}else if(section==='ENTITIES'){assert.equal(value,'LINE','Unexpected non-LINE entity in LINE fixture');record={};}continue;}
+  if(awaitSection&&code===2){section=value;if(section==='ENTITIES')entitiesSeen=true;awaitSection=false;continue;}
   if(section==='HEADER'&&code===9)awaitUnits=value==='$INSUNITS';else if(awaitUnits&&code===70){insunits=Number(value);awaitUnits=false;}
   if(record)record[code]=value;
- }close();return {rows,insunits};
+ }close();assert.ok(eof&&entitiesSeen&&!section&&!awaitSection,'Incomplete DXF structure');return {rows,insunits};
 }
 const closePoint=(p,q)=>p&&q&&axes.every(k=>Number.isFinite(p[k])&&Math.abs(p[k]-q[k])<=1e-6);
 export function verifyNativeLines(actual,expected,{handles=false}={}){
  assert.equal(actual.length,expected.length,'LINE count');
  const remaining=[...actual];if(handles)assert.equal(new Set(actual.map(r=>r.handle)).size,actual.length,'Duplicate native handles');
- for(const e of expected){const i=remaining.findIndex(r=>(!handles||!e.handle||r.handle===e.handle)&&closePoint(r.start,e.start)&&closePoint(r.end,e.end));assert.ok(i>=0,'Missing expected LINE '+JSON.stringify(e));remaining.splice(i,1);}
+ for(const e of expected){const i=remaining.findIndex(r=>(!handles||!e.handle||r.handle===e.handle)&&(!handles||(r.layer??'0')===(e.layer??'0'))&&closePoint(r.start,e.start)&&closePoint(r.end,e.end));assert.ok(i>=0,'Missing expected LINE '+JSON.stringify(e));remaining.splice(i,1);}
 }

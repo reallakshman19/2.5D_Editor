@@ -124,9 +124,7 @@ function selectComponent(component, mesh = null, reason = 'select-component', id
   const priorIds=sharedSelection.read();if(_selectedComponent?.id!==component?.id)_sharedEdit?.close();_selectedComponent = component || null;
   _selectedComponentId = (_cad.hasDocument()?component?.sourceEntityId||component?.compId||component?.id:component?.id||component?.sourceEntityId||component?.compId)||null;const selectedIds=ids||(_selectedComponentId?[_selectedComponentId]:[]);if(!_cad.hasDocument()){const next=sharedSelection.set(selectedIds,_selectedComponentId);if(priorIds.length!==next.length||priorIds.some((id,i)=>id!==next[i]))_sharedEdit?.close();}
   _viewerUiStore?.dispatch({ type: VIEWER_UI_ACTIONS.setSelectedComponentId, componentId: _selectedComponentId });
-  if(!_cad.hasDocument()&&getDomain()?.name==='piping')_sceneRenderer?.highlightEntityIds(selectedIds);else _sceneRenderer?.highlight(mesh || null);
-  openComponentPanel(component || null, mesh || null);
-  if(_cad.hasDocument()){_cad.syncSelectionIds(selectedIds);_nativeTransform?.refresh();}
+  if(_cad.hasDocument()){_cad.syncSelectionIds(selectedIds);_nativeTransform?.refresh();}else{if(getDomain()?.name==='piping')_sceneRenderer?.highlightEntityIds(selectedIds);else _sceneRenderer?.highlight(mesh || null);openComponentPanel(component || null, mesh || null);}
   emit('component-selected', { id: _selectedComponentId, comp: _selectedComponent, component: _selectedComponent, mesh: mesh || null, reason, at: Date.now() });
 }
 function openCommonGeometryEdit(component,operation){try{if(!_viewerActive||_cad.hasDocument())throw Error('Select engineering geometry in the active view');_sharedEdit?.open(component,operation);}catch(e){setViewerStatus(e.message,'error');}}
