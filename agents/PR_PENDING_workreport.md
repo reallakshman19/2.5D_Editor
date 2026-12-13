@@ -37,3 +37,5 @@ Source inspection only at initialization; browser not run.
 
 ## 5. CM01 implementation
 Shared source-ID selection uses existing native session manager and one engineering selection manager. 3D retains only presentation mirror, reconciled on activation/publication; viewer selection can carry multi-selection and primary. Viewer inspector/context now expose same existing geometry editing UI kernels for Move/Rotate/Copy/Delete/endpoint/reroute/attachment/profile. Same authoritative engine, preview overlay and history. Inactive view draft cancelled; cross-view draft continuation and explicit working-plane constraints remain next work. Added source selection tests and real Chromium view switching journey (pending). No merge.
+
+CM01 integration: inactive viewer only stores selection; no repeated hidden inspector rebuild or hidden scene materialization on 3D click. Activation reconciles current IDs; stale edit drafts cleared on revision change. Actual ASIM browser test now performs 2D plan endpoint preview/apply, 2.5D and 3D geometry equality, cross-view Undo/Redo and exact full-model restoration. Pending execution.

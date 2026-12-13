@@ -41,7 +41,6 @@ import { createSceneSnapshotCache, createSceneLoadMetadata } from '../renderer/s
 import { EngineeringWorkScheduler } from '../../runtime/engineering/work-scheduler.js';
 import { createViewerCadCoordinator } from './viewer-cad-coordinator.js';
 import { autoBendRouteOp, autoTeeRouteOp, deleteSelectedRouteComponentOp } from './viewer-route-ops.js';
-
 let _sceneRenderer = null;
 let _cad = createViewerCadCoordinator(),_sharedEdit=null,_viewerActive=true;const sharedSelection=createSharedGeometrySelection(()=>_cad.session);
 let _components = [];
@@ -53,7 +52,6 @@ let _disposeFittingPolicy=null,_engineeringGeometry=null;
 let _viewerUiStore = null, _viewerUiBindings = null, _routeEngine = null, _hudApi = null, _cadHudBridge = null;
 let _designerCatalogue=null,_disposeDesignerInteractions=null,_masterDbStore = null, _masterDbResolver = null, _masterDbPopup = null, _macroTerminalApi = null;
 let _cegGraph = null, _routeRenderSnapshot = new RouteGroupReconciler(), _autoFitEnabled = false;
-
 function _exposeSceneRenderer(renderer) { if (typeof window !== 'undefined') window._sceneRenderer = renderer; }
 function getDomain() { return getActiveDomain(); }
 function getComponents() { return _components; }
@@ -124,7 +122,7 @@ function openComponentPanel(component, mesh = null) {
 }
 function selectComponent(component, mesh = null, reason = 'select-component', ids = null) {
   if(_selectedComponent?.id!==component?.id)_sharedEdit?.close();_selectedComponent = component || null;
-  _selectedComponentId = component?.sourceEntityId || component?.compId || component?.id || null;const selectedIds=ids||(_selectedComponentId?[_selectedComponentId]:[]);if(!_cad.hasDocument())sharedSelection.set(selectedIds,_selectedComponentId);
+  _selectedComponentId = (_cad.hasDocument()?component?.sourceEntityId||component?.compId||component?.id:component?.id||component?.sourceEntityId||component?.compId)||null;const selectedIds=ids||(_selectedComponentId?[_selectedComponentId]:[]);if(!_cad.hasDocument())sharedSelection.set(selectedIds,_selectedComponentId);
   _viewerUiStore?.dispatch({ type: VIEWER_UI_ACTIONS.setSelectedComponentId, componentId: _selectedComponentId });
   if(!_cad.hasDocument()&&getDomain()?.name==='piping')_sceneRenderer?.highlightEntityIds(selectedIds);else _sceneRenderer?.highlight(mesh || null);
   openComponentPanel(component || null, mesh || null);
@@ -132,9 +130,9 @@ function selectComponent(component, mesh = null, reason = 'select-component', id
   emit('component-selected', { id: _selectedComponentId, comp: _selectedComponent, component: _selectedComponent, mesh: mesh || null, reason, at: Date.now() });
 }
 function openCommonGeometryEdit(component,operation){try{if(!_viewerActive||_cad.hasDocument())throw Error('Select engineering geometry in the active view');_sharedEdit?.open(component,operation);}catch(e){setViewerStatus(e.message,'error');}}
-function applySharedSelection(ids,primary){if(_cad.hasDocument()){const next=sharedSelection.set(ids,primary,id=>Boolean(_cad.getEntity(id)));_cad.syncSelectionIds(next);return next;}const rows=getSceneComponents(),byId=new Map(rows.map(c=>[c.id,c])),next=sharedSelection.set(ids,primary,id=>byId.has(id));selectComponent(byId.get(next.at(-1))||null,null,'cross-view-selection',next);return next;}
+function applySharedSelection(ids,primary){if(_cad.hasDocument()){const next=sharedSelection.set(ids,primary,id=>Boolean(_cad.getEntity(id)));if(_viewerActive)_cad.syncSelectionIds(next);return next;}if(!_viewerActive)return sharedSelection.set(ids,primary);const byId=new Map(getSceneComponents().map(c=>[c.id,c])),next=sharedSelection.set(ids,primary,id=>byId.has(id));selectComponent(byId.get(next.at(-1))||null,null,'cross-view-selection',next);return next;}
 function showInspector(){_viewerUiStore?.dispatch({type:VIEWER_UI_ACTIONS.setPanelVisibility,panelKey:'inspector',open:true});}
-function canDesignerPick(){const mode=_hudApi?.getState?.()?.mode;return Boolean(_sceneRenderer&&!_cad.hasDocument()&&!_cad.isAnyToolActive()&&!_cad.shouldSuppressCanvasClick?.()&&(!mode||mode==='idle'));}
+function canDesignerPick(){if(!_viewerActive)return false;const mode=_hudApi?.getState?.()?.mode;return Boolean(_sceneRenderer&&!_cad.hasDocument()&&!_cad.isAnyToolActive()&&!_cad.shouldSuppressCanvasClick?.()&&(!mode||mode==='idle'));}
 function pickDesigner(ev){const rect=byId(VIEWER_UI_IDS.canvas)?.getBoundingClientRect();if(!rect?.width||!rect.height)return null;return _sceneRenderer?.pick(((ev.clientX-rect.left)/rect.width)*2-1,1-((ev.clientY-rect.top)/rect.height)*2);}
 async function openTextModel(textOrBytes, sourceName = 'text-model') {
   const domain = getDomain();
@@ -371,7 +369,7 @@ function destroyViewerTab() {
 export function getViewerShellApi() {
   return {
     get renderer() { return _sceneRenderer; },
-    getCadSession: () => _cad.session,getSharedSelection:()=>sharedSelection.read(),setSharedSelection:applySharedSelection,setViewerActive:active=>{_viewerActive=Boolean(active);if(!active)_sharedEdit?.close();else if(_cad.hasDocument())_cad.syncSelectionIds(sharedSelection.read());},
+    getCadSession: () => _cad.session,getSharedSelection:()=>sharedSelection.read(),setSharedSelection:applySharedSelection,setViewerActive:active=>{if(_viewerActive===Boolean(active))return;_viewerActive=Boolean(active);if(!active)_sharedEdit?.close();else{const ids=sharedSelection.read();applySharedSelection(ids,ids.at(-1));}},
     commitThreeEditNative: command=>{const r=_cad.session.executeCommand(command);_sceneRenderer.renderCadModel(r.renderModel,{autoFit:false,incremental:true,affectedSourceIds:r.changeSet?.resources?.length?null:r.changeSet?.affectedIds,deferFrame:true});_sceneRenderer.highlightEntityIds(_cad.session.selectionManager?.getIds()||[]);return r;},
     saveThreeEdit:(format='dxf')=>_cad.hasDocument()?_cad.saveDxf():_engineeringWorkspace.export(format,{sourceGraph:_cegGraph,sourceComponents:_components,model:_routeEngine.getState().model}),
     restoreThreeEditProject: async (hydrated,name)=>{const ok=await _engineeringWorkspace.restoreProject({...hydrated,takeFreshUxmlModelOwnership:true,restoreMeta:{sourceName:name,sourceType:'sjson'}});if(ok){_cegGraph=hydrated.project.model.uxmlSource?.graph||null;if(typeof window!=='undefined')window.__cegGraph=_cegGraph;_sceneRenderer.fitAll();}return ok;},
@@ -520,7 +518,7 @@ export function initViewerTab() {
     const diff = _routeRenderSnapshot.diff(state.model),snapshot=captureSceneComponents();
     if (diff.changed) {_sharedEdit?.refresh();
       const result = _sceneRenderer.reconcileComponents?.(diff, domain, { componentSnapshot:snapshot.read, autoFit: _autoFitEnabled });
-      if(!_cad.hasDocument())reconcileEngineeringSelection(diff,_selectedComponent,{update:next=>{_selectedComponent=next;openComponentPanel(next);},remove:()=>selectComponent(null,null,'engineering-record-removed')});
+      if(_viewerActive&&!_cad.hasDocument())reconcileEngineeringSelection(diff,_selectedComponent,{update:next=>{_selectedComponent=next;openComponentPanel(next);},remove:()=>selectComponent(null,null,'engineering-record-removed')});
       if (!result) { _routeSpatial?.sync(state.model.routes||[]);refreshScene('route-engine-reconcile-fallback', { sourceName: 'route-engine', sourceType: 'route' }); return; }
       emit('debug:trace', { scope: 'viewer', event: 'ROUTE_RENDER_RECONCILE', ok: true, timestamp: Date.now(), details: { diff: summarizeRouteRenderDiff(diff), result } });
     }

@@ -5,13 +5,13 @@ import {appendThreeEditProfileEditor} from './three-edit-profile-editor.js';
 // Common engineering command UI adapter. Each view supplies its renderer and
 // selected source owner; all commits use the existing ordered route engine.
 export function createSharedEngineeringEditController({stage,renderer,getEngine,getSelected,active,status,onChange,querySpatial,getReferenceRoot}){
- let endpoint=null,dispose=null,box=null;
- const close=()=>{dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();};
- const refresh=()=>endpoint?.refresh();
+ let endpoint=null,dispose=null,box=null,current=null;
+ const close=()=>{current=null;dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();};
+ const refresh=()=>{if(current&&!current()){close();return;}endpoint?.refresh();};
  function open(component,operation='endpoint'){
   close();if(!component||!active())throw Error('Select an editable engineering component');
   const e=getEngine(),base=e.getState().model,isCurrent=()=>active()&&getSelected()?.id===component.id&&e.getState().model===base;
-  const result=r=>status(r.message,r.kind),changed=()=>{close();onChange?.();};
+  current=isCurrent;const result=r=>status(r.message,r.kind),changed=()=>{close();onChange?.();};
   endpoint??=createIndependentEngineeringEditor({host:stage,stage,renderer,getEngine,getSelected,active,status,onChange:changed,getReferenceRoot});
   if(operation==='move')operation=component.type==='SUPPORT'?'attachment':'connected';
   if(['endpoint','connected','branch','rotate','reroute'].includes(operation)){dispose=endpoint.open(component,operation);return;}
