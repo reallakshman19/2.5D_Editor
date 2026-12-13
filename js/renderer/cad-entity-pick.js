@@ -5,6 +5,15 @@
  * context menu entity targeting, and double-click text editing.
  */
 
+// Use the painted canvas, rather than its potentially differently sized host.
+// Non-DOM callers may supply their existing container. Never invent a point.
+export function cadPointerNdc(ev,renderer,container){
+  const rect=(renderer?._renderer?.domElement||container)?.getBoundingClientRect?.();
+  if(!rect||!(rect.width>0)||!(rect.height>0)||!Number.isFinite(ev?.clientX)||!Number.isFinite(ev?.clientY))return null;
+  const x=(ev.clientX-rect.left)*2/rect.width-1,y=1-(ev.clientY-rect.top)*2/rect.height;
+  return Number.isFinite(x)&&Number.isFinite(y)?{x,y,rect}:null;
+}
+
 export function isRendererPlanView(renderer) {
   const cam = renderer?._camera;
   const THREE = renderer?.getThree?.();
@@ -24,12 +33,9 @@ export function pickCadEntityAtEvent({
   useHover = true,
 } = {}) {
   if (!ev || !container || !renderer || !cadSession?.hasDocument?.()) return null;
-  const rect = container.getBoundingClientRect?.();
-  if (!rect?.width || !rect?.height) return null;
-
-  const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-  const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
-  if (!Number.isFinite(ndcX) || !Number.isFinite(ndcY)) return null;
+  const ndc=cadPointerNdc(ev,renderer,container);
+  if(!ndc)return null;
+  const {x:ndcX,y:ndcY,rect}=ndc;
 
   let hitId = useHover ? (hoverController?.getActiveHoverId?.() || null) : null;
   const spatialIndex = cadSession.spatialIndex;

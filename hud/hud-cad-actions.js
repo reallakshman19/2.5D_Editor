@@ -12,6 +12,7 @@ import {
 } from '../core/commands/cad/index.js';
 import { buildEllipseGeometry, buildRegularPolygonVertices } from '../core/geometry/cad-primitive-generators.js';
 import { formatToolMacroPreview } from './hud-cad-schema.js';
+import {formatDistanceMeasurement} from '../js/renderer/cad-utility-tools-controller.js';
 
 const numOr = (v, fb) => (String(v ?? '').trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : fb);
 export const clonePt = (p) => (p ? { x: Number(p.x) || 0, y: Number(p.y) || 0, z: Number(p.z) || 0 } : null);
@@ -407,10 +408,12 @@ export function executeHudCadAction(action, ctx) {
         return;
       }
       if (tool === 'DIST' && uc) {
-        const a = parsePt(inputs.p1) || { x: 0, y: 0, z: 0 };
-        const b = parsePt(inputs.p2, a) || { x: a.x + 1000, y: a.y, z: a.z };
-        const dist = Math.hypot(b.x - a.x, b.y - a.y, (b.z || 0) - (a.z || 0));
-        const summary = `L=${Math.round(dist * 100) / 100} (ΔX=${(b.x - a.x).toFixed(1)}, ΔY=${(b.y - a.y).toFixed(1)})`;
+        const a = parsePt(inputs.p1) || uc.firstPoint;
+        const b = a && parsePt(inputs.p2, a);
+        if(!a||!b){setViewerStatus?.('Specify both distance points, or pick them on the canvas.','idle');sync();return;}
+        const measurement=formatDistanceMeasurement(a,b,coordinator.session?.document);
+        uc.lastMeasurement=measurement;
+        const summary=measurement.summary;
         setLastMeasurement(summary);
         recordMacro(`DIST ${fmtPtTok(a)} ${fmtPtTok(b)}`, summary);
         sync();

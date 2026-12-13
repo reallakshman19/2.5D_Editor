@@ -1,3 +1,4 @@
+import {cadPointerNdc} from './cad-entity-pick.js';
 import {contourMeasurement} from '../../core/geometry/cad-contours.js';
 import { nativeMeasurementUnits } from '../../formats/dxf/native-units.js';
 /**
@@ -178,10 +179,9 @@ export class CadUtilityToolsController {
 
   _pickEntityAt(ev, fallbackPt = null) {
     if (this.renderer && this.container && ev) {
-      const rect = this.container.getBoundingClientRect();
-      if (rect.width && rect.height) {
-        const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-        const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      const ndc=cadPointerNdc(ev,this.renderer,this.container);
+      if(ndc){
+        const {x:ndcX,y:ndcY}=ndc;
         const hit = this.renderer.pick(ndcX, ndcY);
         if (hit?.comp && this.cadSession?.hasDocument?.()) {
           const ent = this.cadSession.getEntity(hit.comp.sourceEntityId || hit.comp.id);
@@ -200,10 +200,9 @@ export class CadUtilityToolsController {
 
   _pickWorldPoint(ev, planeZ = 0) {
     if (!this.renderer || !this.container || !ev) return null;
-    const rect = this.container.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    const ndc=cadPointerNdc(ev,this.renderer,this.container);
+    if(!ndc)return null;
+    const {x:ndcX,y:ndcY,rect}=ndc;
     return this.renderer.pickPlane ? this.renderer.pickPlane(ndcX, ndcY, planeZ) : null;
   }
 
@@ -246,7 +245,8 @@ export class CadUtilityToolsController {
     if (!this.activeTool || !this.cadSession?.hasDocument?.()) return;
     if (ev.target?.closest?.('.hud-overlay, .masterdb-popup-portal, .hifi-layer-panel, #hifi-cad-cmdbar')) return;
 
-    const rawPt = this._pickWorldPoint(ev, 0) || { x: 0, y: 0, z: 0 };
+    const rawPt = this._pickWorldPoint(ev, 0);
+    if(!rawPt){this.onPromptChange('Choose a visible point on the working plane.');return;}
     const snap = this._resolvePoint(rawPt, this.firstPoint, Boolean(ev?.shiftKey));
     const clickPt = snap?.point || rawPt;
     let hitEntity = this._pickEntityAt(ev, clickPt);

@@ -1,3 +1,4 @@
+import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-transform-controller.js
  *
@@ -210,11 +211,9 @@ export class CadTransformController {
 
   _pickEntityAt(ev) {
     if (!this.renderer || !this.container) return null;
-    const rect = (this.renderer._renderer?.domElement || this.container).getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-
-    const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    const ndc=cadPointerNdc(ev,this.renderer,this.container);
+    if(!ndc)return null;
+    const {x:ndcX,y:ndcY,rect}=ndc;
     const hit = this.renderer.pick?.(ndcX, ndcY);
 
     if (hit?.comp && this.cadSession?.hasDocument?.()) {
@@ -232,11 +231,9 @@ export class CadTransformController {
 
   _pickWorldPoint(ev, anchorOrZ = 0) {
     if (!this.renderer || !this.container) return null;
-    const rect = (this.renderer._renderer?.domElement || this.container).getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-
-    const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    const ndc=cadPointerNdc(ev,this.renderer,this.container);
+    if(!ndc)return null;
+    const {x:ndcX,y:ndcY,rect}=ndc;
     const anchor = typeof anchorOrZ === 'object' && anchorOrZ ? anchorOrZ : { x: 0, y: 0, z: Number(anchorOrZ) || 0 };
     if (typeof this.renderer.pickViewPlane === 'function') {
       return this.renderer.pickViewPlane(ndcX, ndcY, anchor);

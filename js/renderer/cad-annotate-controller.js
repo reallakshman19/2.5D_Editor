@@ -1,3 +1,4 @@
+import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-annotate-controller.js
  *
@@ -180,10 +181,9 @@ export class CadAnnotateController {
 
   _pickWorldPoint(ev, planeZ = 0) {
     if (!this.renderer || !this.container) return null;
-    const rect = this.container.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    const ndc=cadPointerNdc(ev,this.renderer,this.container);
+    if(!ndc)return null;
+    const {x:ndcX,y:ndcY,rect}=ndc;
     return this.renderer.pickPlane ? this.renderer.pickPlane(ndcX, ndcY, planeZ) : null;
   }
 
@@ -223,7 +223,8 @@ export class CadAnnotateController {
   handlePointerClick(ev) {
     if (!this.activeTool || !this.cadSession?.hasDocument?.()) return;
     if (ev.target?.closest?.('.hud-overlay, .masterdb-popup-portal, .hifi-layer-panel, #hifi-cad-cmdbar, .cad-inline-text-prompt')) return;
-    const rawPt = this._pickWorldPoint(ev, 0) || { x: 0, y: 0, z: 0 };
+    const rawPt = this._pickWorldPoint(ev, 0);
+    if(!rawPt){this.onPromptChange('Choose a visible point on the working plane.');return;}
     const shiftKey = Boolean(ev?.shiftKey);
     const shouldResolve = this.snapController?.shouldResolvePoint?.(shiftKey) ?? this.snapController?.isSnapEnabled?.();
     const snap = shouldResolve ? this.snapController.resolveSnap(rawPt, this.points[0], { shiftKey }) : null;
