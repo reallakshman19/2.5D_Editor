@@ -44,3 +44,5 @@ R13 contract refinement: distinguish genuine canvas context-menu clicks from cam
 R14 contract refinement: catalogue browsing is not authorization to retarget geometry. Every mutating catalogue action retains the source document/model and complete ordered selection on which its physical context was derived. Source change requires explicit reselection, with browsing still available; a view change closes obsolete catalogue dialogs. No new physical placement algorithm.
 
 R15 contract: a context-menu replacement must open the existing replacement workflow, not browse; cancelling source-bound catalogue placement releases the complete draft owner. Native file deletion tests must distinguish single source A, single B, and ordered multi-source A+B with unaffected sentinel D.
+
+R16 contract: replacement cancellation and Escape release the entire shared owner; native physical exchange must report actual source occurrence faces/thickness, support station/origin, explicit link incidence and unresolved mappings. Pointer latency must measure real input and authoritative observed selection rather than render-only CPU.

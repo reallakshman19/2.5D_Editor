@@ -11,14 +11,17 @@ const productionHtml=await readFile(join(root,'index.html'),'utf8'),map=JSON.par
 map.imports.three='/__three/build/three.module.js';map.imports['three/addons/']='/__three/examples/jsm/';
 const fullAppHtml=productionHtml.replace(/<script type="importmap">[\s\S]*?<\/script>/,'<script type="importmap">'+JSON.stringify(map)+'</script>');
 const pageHtml='<!doctype html><html><head><meta charset="utf-8"><script type="importmap">'+JSON.stringify(map)+'</script></head><body><div id="canvas" style="position:relative;width:1000px;height:700px"></div></body></html>';
+const requestStats={active:0,peak:0,completed:0,slow:[],paths:new Map()};
 const server=createServer(async(req,res)=>{
+ const started=performance.now();requestStats.active++;requestStats.peak=Math.max(requestStats.peak,requestStats.active);let diskMs=null;
+ res.once('finish',()=>{requestStats.active--;requestStats.completed++;const ms=performance.now()-started;if(ms>100){requestStats.slow.push({path:req.url,ms,diskMs,status:res.statusCode});if(requestStats.slow.length>100)requestStats.slow.sort((a,b)=>b.ms-a.ms).length=100;}if(req.url==='/index.html'){console.log('R16_BOOT_SERVER '+JSON.stringify({completed:requestStats.completed,active:requestStats.active,peak:requestStats.peak,slow:requestStats.slow.slice(0,20)}));}});
  try{
   const url=new URL(req.url,'http://localhost');
   if(url.pathname==='/'||url.pathname==='/index.html'){res.setHeader('content-type','text/html');res.end(fullAppHtml);return;}
   if(url.pathname==='/__engineering-test'){res.setHeader('content-type','text/html');res.end(pageHtml);return;}
   const dep=url.pathname.startsWith('/__three/'),base=dep?three:root,name=decodeURIComponent(url.pathname.slice(dep?9:1)),file=resolve(base,name),rel=relative(base,file);
   if(rel.startsWith('..')||isAbsolute(rel))throw Error('Invalid path');
-  const data=await readFile(file),mime={'.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.css':'text/css','.html':'text/html','.wasm':'application/wasm','.svg':'image/svg+xml'}[extname(file)]||'application/octet-stream';
+  const diskStart=performance.now(),data=await readFile(file);diskMs=performance.now()-diskStart;const mime={'.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.css':'text/css','.html':'text/html','.wasm':'application/wasm','.svg':'image/svg+xml'}[extname(file)]||'application/octet-stream';
   res.setHeader('content-type',mime);res.end(data);
  }catch{res.statusCode=404;res.end('Not found');}
 });
