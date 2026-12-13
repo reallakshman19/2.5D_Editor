@@ -193,6 +193,14 @@ jobs:
           path: .aa3-upstream
           sparse-checkout: benchmarks/1885Sjson
           persist-credentials: false
+      - name: Advisory 20-element progressive 2D to 2.5D to 3D actual modelling
+        continue-on-error: true
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          node --test tests/staged20-witness.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/engineering-browser-r09.mjs --staged20
       - name: ASIM 1885 source identity, topology and geometry observations
         continue-on-error: true
         run: node --test tests/three-edit-asim1885.test.mjs tests/three-edit-native-publication.test.mjs
