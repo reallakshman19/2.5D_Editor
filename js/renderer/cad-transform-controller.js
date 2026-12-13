@@ -126,7 +126,7 @@ export class CadTransformController {
 
     this.activeTool = toolName;
     this.basePoint = null;
-    this.crossingBox = options.crossingBox || null;
+    this.crossingBox = options.crossingBox || null;this.scaleReferenceLength=null;
 
     const currentSelected = this.cadSession?.selectionManager?.getIds() || [];
     if (currentSelected.length > 0) {
@@ -188,7 +188,7 @@ export class CadTransformController {
       case CadTransformTool.SCALE:
         if (this.step === 0) return 'SCALE: Select objects to scale, then click base point';
         if (this.step === 1) return 'SCALE: Specify base point';
-        return 'SCALE: Specify factor, XYZ=2,1,1, or target point';
+        return 'SCALE: Enter factor / XYZ, or specify reference length and target point';
 
       case CadTransformTool.STRETCH:
         if (this.step === 0) return 'STRETCH: Select objects by crossing window, then click base point';
@@ -328,8 +328,8 @@ export class CadTransformController {
       this._updatePrompt(`ROTATE: Angle = ${angleDeg.toFixed(1)}° (click to commit)`);
     } else if (this.activeTool === CadTransformTool.SCALE) {
       const dist = Math.hypot(dx, dy);
-      const factor = dist > 1 ? dist / 100 : 1;
-      this._updatePrompt(`SCALE: Factor ~ ${factor.toFixed(2)}x (click to commit)`);
+      const ref=this.scaleReferenceLength;
+      this._updatePrompt(ref>0?`SCALE: Factor ~ ${(dist/ref).toFixed(4)}x (click to commit)`:'SCALE: Enter a positive reference length in HUD, or enter a factor.');
     } else {
       const dist = Math.hypot(dx, dy, dz);
       const zNote = Math.abs(dz) > 1e-4 ? `, ΔZ=${dz.toFixed(2)}` : '';
@@ -371,8 +371,8 @@ export class CadTransformController {
 
       case CadTransformTool.SCALE: {
         const dist = Math.hypot(dx, dy);
-        const factor = dist > 1 ? dist / 100 : 1;
-        result = this._executeScale(ids, this.basePoint, factor);
+        const ref=this.scaleReferenceLength;if(!(ref>0&&dist>0)){this._updatePrompt('Enter a positive reference length and choose a distinct target point, or enter a factor.');return null;}
+        result = this._executeScale(ids, this.basePoint, dist/ref);
         break;
       }
 

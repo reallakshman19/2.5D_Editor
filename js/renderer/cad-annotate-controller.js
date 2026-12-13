@@ -14,8 +14,8 @@ import {cadPointerNdc} from './cad-entity-pick.js';
 
 import { DxfEntity } from '../../formats/dxf/model/dxf-entity.js';
 import { AddEntityCommand, CompositeCadCommand } from '../../core/commands/cad/index.js';
-import { buildRegularPolygonVertices } from '../../core/geometry/cad-primitive-generators.js';
-import { getDocumentUnitLabel } from '../../core/geometry/cad-unit-format.js';
+import {nativeHatchBoundary,findHatchBoundary} from '../../geometry/cad/hatch-from-entity.js';
+import {formatDimensionLength} from '../../core/geometry/cad-unit-format.js';
 import { CadInlineTextPrompt } from '../ui/cad/cad-inline-text-prompt.js';
 
 export const CadAnnotateTool = Object.freeze({
@@ -26,11 +26,6 @@ export const CadAnnotateTool = Object.freeze({
   LEADER: 'LEADER',
   HATCH: 'HATCH',
 });
-
-function fmtDimValue(val, unitSuffix = '') {
-  const rounded = Math.abs(val - Math.round(val)) < 1e-2 ? String(Math.round(val)) : val.toFixed(2);
-  return unitSuffix ? `${rounded} ${unitSuffix}` : rounded;
-}
 
 export class CadAnnotateController {
   constructor({
@@ -110,9 +105,7 @@ export class CadAnnotateController {
     return Boolean(this.activeTool);
   }
 
-  _docUnit() {
-    return this.unitExplicit ? this.unitSuffix : getDocumentUnitLabel(this.cadSession?.document);
-  }
+  _dimensionText(value){return formatDimensionLength(value,this.cadSession?.document,this.unitExplicit?this.unitSuffix:'doc');}
 
   setPendingText(toolName, text) {
     const clean = String(text || '').trim() || 'NOTE';
@@ -283,7 +276,7 @@ export class CadAnnotateController {
     }
 
     if (this.activeTool === CadAnnotateTool.HATCH) {
-      const boundaryEnt = (hitEntity && ['CIRCLE', 'LWPOLYLINE', 'POLYLINE'].includes(hitEntity.type)) ? hitEntity : this._findNearbyBoundary(p);
+      const boundaryEnt = hitEntity ? (nativeHatchBoundary(hitEntity)?hitEntity:null) : this._findNearbyBoundary(p);
       if (!boundaryEnt) {
         this.onPromptChange('HATCH: No closed Circle or Polyline boundary found at cursor.');
         return { ok: false, error: 'No closed boundary found' };
@@ -325,6 +318,7 @@ export class CadAnnotateController {
     const dx = p2.x - p1.x;
     const dy = p2.y - p1.y;
     const z = p1.z ?? 0;
+    if(Math.hypot(dx,dy)<1e-4)return null;
     let ext1, ext2, value, rotDeg;
 
     if (mode === CadAnnotateTool.DIM_LINEAR) {
@@ -375,7 +369,7 @@ export class CadAnnotateController {
     const tB1 = { x: ext2.x - (ux + nx) * tick * 0.5, y: ext2.y - (uy + ny) * tick * 0.5, z };
     const tB2 = { x: ext2.x + (ux + nx) * tick * 0.5, y: ext2.y + (uy + ny) * tick * 0.5, z };
 
-    return { p1, p2, ext1, ext2, extEnd1, extEnd2, midDim, textPos, tA1, tA2, tB1, tB2, value, h, rotDeg, text: fmtDimValue(value, this._docUnit()) };
+    return { p1, p2, ext1, ext2, extEnd1, extEnd2, midDim, textPos, tA1, tA2, tB1, tB2, value, h, rotDeg, text: this._dimensionText(value) };
   }
 
   _extendBeyond(origin, target, over) {
@@ -397,7 +391,7 @@ export class CadAnnotateController {
     const outLen = Math.max(r * 1.45, d);
     const pOut = { x: c.x + outLen * ux, y: c.y + outLen * uy, z: c.z ?? 0 };
     const h = Math.max(120, Math.min(r * 0.25, this.textHeight));
-    return { center: c, r, pEdge, pOut, h, text: `R${fmtDimValue(r, this._docUnit())}` };
+    return { center: c, r, pEdge, pOut, h, text: `R${this._dimensionText(r)}` };
   }
 
   _commitLinearOrAlignedDim(mode, p1, p2, p3) {
@@ -449,33 +443,7 @@ export class CadAnnotateController {
     return this._commitEntity(mtext, 'MTEXT_COMMIT', { text: mtext.attributes.text, height: mtext.attributes.height });
   }
 
-  _findNearbyBoundary(pt) {
-    if (!pt || !this.cadSession?.hasDocument?.()) return null;
-    const doc = this.cadSession.document;
-    const tol = Math.max(120, this.snapController?.calculateWorldTolerance?.(this.renderer?._camera, this.container?.clientHeight || 800) || 280);
-    const ids = this.cadSession.spatialIndex?.searchPoint?.(pt.x, pt.y, tol) || [];
-    for (const id of ids) {
-      const ent = this.cadSession.getEntity(id);
-      if (ent && !ent.state?.deleted && (ent.type === 'CIRCLE' || ((ent.type === 'LWPOLYLINE' || ent.type === 'POLYLINE') && (ent.geometry?.vertices?.length || 0) >= 3))) {
-        return ent;
-      }
-    }
-    for (const ent of doc?.entities || []) {
-      if (!ent || ent.state?.deleted) continue;
-      if (ent.type === 'CIRCLE' && ent.geometry?.center && ent.geometry?.radius > 0) {
-        if (Math.hypot(pt.x - ent.geometry.center.x, pt.y - ent.geometry.center.y) <= ent.geometry.radius) return ent;
-      } else if ((ent.type === 'LWPOLYLINE' || ent.type === 'POLYLINE') && (ent.geometry?.vertices?.length || 0) >= 3) {
-        const verts = ent.geometry.vertices;
-        let inside = false;
-        for (let i = 0, j = verts.length - 1; i < verts.length; j = i++) {
-          const xi = verts[i].x, yi = verts[i].y, xj = verts[j].x, yj = verts[j].y;
-          if (((yi > pt.y) !== (yj > pt.y)) && (pt.x < ((xj - xi) * (pt.y - yi)) / ((yj - yi) || 1e-12) + xi)) inside = !inside;
-        }
-        if (inside) return ent;
-      }
-    }
-    return null;
-  }
+  _findNearbyBoundary(pt){return findHatchBoundary(pt,this.cadSession,this.snapController,this.renderer,this.container);}
 
   _commitLeader(tip, landing, text, height) {
     const layerId = this.cadSession.activeLayer || '0';
@@ -513,18 +481,13 @@ export class CadAnnotateController {
   _commitHatchFromEntity(entity, options = {}) {
     const layerId = this.cadSession.activeLayer || entity.layerId || '0';
     const g = entity.geometry || {};
-    let pts = [];
-    if (entity.type === 'CIRCLE' && g.center && g.radius > 0) {
-      pts = buildRegularPolygonVertices(g.center, { x: g.center.x + g.radius, y: g.center.y, z: g.center.z || 0 }, 48);
-    } else if (Array.isArray(g.vertices) && g.vertices.length >= 3) {
-      pts = g.vertices.map((v) => ({ x: v.x, y: v.y, z: v.z ?? g.elevation ?? 0 }));
-    }
+    const native=nativeHatchBoundary(entity);if(!native){this.onPromptChange('Choose a valid closed planar boundary.');return {ok:false,error:'No closed planar boundary'};}
     const isSolid = options.isSolid != null ? Boolean(options.isSolid) : this.hatchSolid;
     const patternName = String(options.patternName || (isSolid ? 'SOLID' : this.hatchPattern));
     const hatch = new DxfEntity({
       type: 'HATCH',
       layerId,
-      geometry: { boundaries: [{ points: pts }], elevation: g.elevation ?? 0 },
+      geometry: { boundaries: [native.boundary], elevation: native.elevation },
       attributes: { patternName, isSolid, scale: Number(options.scale ?? this.hatchScale ?? 1) || 1, angle: Number(options.angle ?? this.hatchAngle ?? 45) },
       state: { generated: true, modified: true },
     });

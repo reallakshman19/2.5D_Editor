@@ -167,6 +167,7 @@ export function createHudCadBridge({
         inputs.splitHeaderOnTee = mod?.routingModifyController?.splitHeaderOnTee !== false;
         inputs.insertTeeSymbol = mod?.routingModifyController?.insertTeeSymbol !== false;
       }
+      if(tool==='SCALE')inputs.scaleReferenceLength=controller?.scaleReferenceLength??'';
       const stretchBox = tool === 'STRETCH' ? (controller?.crossingBox || null) : null;
       if (stretchBox && !inputs.stretchBox) {
         inputs.stretchBox = `${Math.round(stretchBox.minX)},${Math.round(stretchBox.minY)},${Math.round(stretchBox.maxX)},${Math.round(stretchBox.maxY)}`;
@@ -313,6 +314,7 @@ export function createHudCadBridge({
       }
       if (field === 'chamferDist2') mod?.setParam?.('chamferDist2', Number(value));
       if (field === 'offsetDistance') mod?.setParam?.('offsetDistance', Number(value));
+      if(field==='scaleReferenceLength'&&mod?.transformController){const n=Number(value);mod.transformController.scaleReferenceLength=String(value).trim()&&Number.isFinite(n)&&n>0?n:null;}
       if (field === 'stretchBox' && mod?.transformController) {
         const tokens=String(value??'').trim().split(',').map(n=>n.trim()),nums=tokens.map(Number);
         mod.transformController.crossingBox = (tokens.length===4&&tokens.every(Boolean)&&nums.every(Number.isFinite))

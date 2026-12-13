@@ -234,10 +234,12 @@ export function createHudOverlay(container, handlers = {}) {
   const onPointerMove = (ev) => {
     if (!drag) return;
     if (stage && root.parentElement !== stage) stage.appendChild(root);
+    const bounds=stage.getBoundingClientRect(),size=root.getBoundingClientRect();
+    const limit=(v,extent,occupied)=>Math.max(0,Math.min(v,Math.max(0,extent-occupied)));
     Object.assign(root.style, {
       position: 'absolute',
-      left: `${Math.max(8, drag.baseLeft + (ev.clientX - drag.startX))}px`,
-      top: `${Math.max(8, drag.baseTop + (ev.clientY - drag.startY))}px`,
+      left: `${limit(drag.baseLeft + (ev.clientX - drag.startX),bounds.width,size.width)}px`,
+      top: `${limit(drag.baseTop + (ev.clientY - drag.startY),bounds.height,size.height)}px`,
       right: 'auto',
       bottom: 'auto',
     });
