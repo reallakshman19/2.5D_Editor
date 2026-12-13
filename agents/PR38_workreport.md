@@ -11,8 +11,8 @@
 | PR status | Draft OPEN |
 | Current stage | 2 — implementation |
 | Last completed stage | CM01 initial shared selection and viewer command integration |
-| Engineering status | IN_PROGRESS |
-| Exact next action | Reconcile actual invoked/notice discrepancy; implement CM02 transferable edit intent and CM03 plane/snap |
+| Engineering status | IN_PROGRESS; CM02/03 initial production implemented, browser pending |
+| Exact next action | Verify current browser transfer and command receipts; finish remaining attachment/native sessions and geometric parity |
 ## Handover in 60 seconds
 PR37 merged before assignment. CM01 producer artifact 16654094859 shows awaited cross-view endpoint/selection/history subroutine returned before later failure. Full Chromium run incomplete (invoked vs notice). Draft transfer not implemented; CM02 next. No independent review return.
 ## 1. Mission and Engineering Intent
@@ -46,3 +46,5 @@ Direct checks on exact production source: 10/10 pass (stable primary, source ide
 Production SHA 08ed564681fb0fa46e1d3e476bda25fb42ccf694; artifact 16654094859 has 31 members including failure JSON. Awaited auditSharedGeometryViews precedes auditR04Browser; later screenshots establish cross-view subroutine returned (one actual endpoint, full-model history checks). Later expected notice but got invoked; full runtime not passed. ISS-005: command outcome discrepancy INVESTIGATING. Separate cold-safe owner requirements from Stage 2 producer evidence; align CM01–CM06 IDs, independent source custody, exposure, three review levels, negative controls and native return. No production code changed by this documentation update. No reviewer receipt or independent assessment. Next CM02–06 per roadmap.
 ## 7. CM02–CM06 initial production batch
 CM02 transferable endpoint, connected move, branch, rotation and reroute intent: one-shot handoff carries raw XYZ, operation, anchor, waypoints, explicit elbow records, clearance inputs, snap/plane and preview request, not model copies or prepared worker results. Incoming view re-prepares against same engine/model/owner; changed identity invalidates, Apply in flight not transferred. Non-endpoint attachment/copy/delete/native drafts remain view-local. CM03 explicit source XY/XZ/YZ/Free XYZ constraints and configurable drag increment, common math; arbitrary plane and feature snaps remain. CM04 common command receipts sequence, immediate synchronous result publication and fresh panel assertion; full parity outstanding. CM05 cross-view browser extended to transfer preview before Apply and preserve exact history. CM06 one-shot data-only transfer avoids background view rebuild; performance and independent runtime pending. Actual tests submitted, not claimed passed. No merge.
+
+CM02 integration: Copy/Delete scope intent also transfers, including stable prepared copy identity and raw displacement; destination re-prepares rather than transfers worker output. Source feature snapping offers exact selected span start/midpoint/end, with warning rather than projected false snap outside the active plane. Native/attachment/profile/insert/TopoFix draft transfer remains outstanding. Cross-view apply/undo browser still pending. No production certification.

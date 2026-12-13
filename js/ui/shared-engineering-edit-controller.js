@@ -5,8 +5,8 @@ import {appendThreeEditProfileEditor} from './three-edit-profile-editor.js';
 // Common engineering command UI adapter. Each view supplies its renderer and
 // selected source owner; all commits use the existing ordered route engine.
 export function createSharedEngineeringEditController({stage,renderer,getEngine,getSelected,active,status,onChange,querySpatial,getReferenceRoot}){
- let endpoint=null,dispose=null,box=null,current=null;
- const close=()=>{current=null;dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();};
+ let endpoint=null,dispose=null,box=null,current=null,scopeSession=null;
+ const close=()=>{scopeSession=null;current=null;dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();};
  const refresh=()=>{if(current&&!current()){close();return;}endpoint?.refresh();};
  function open(component,operation='endpoint',initialIntent=null){
   close();if(!component||!active())throw Error('Select an editable engineering component');
@@ -20,13 +20,13 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
   const host=document.createElement('div');box.append(host);
   const onPreview=(before,prepared,routeId)=>endpoint.previewNetwork(before,prepared,routeId),onClear=()=>endpoint.clearNetworkPreview();
   try{
-   if(operation==='copy'||operation==='delete')dispose=openThreeEditScopeEditor(host,component,e,operation,{isCurrent,onPreview,onClear,onChange:changed,onResult:result,onCancel:close});
+   if(operation==='copy'||operation==='delete'){dispose=openThreeEditScopeEditor(host,component,e,operation,{isCurrent,onPreview,onClear,onChange:changed,onResult:result,onCancel:close,initialIntent});scopeSession={engine:e,model:base,componentId:component.id};}
    else if(operation==='attachment'){appendEngineeringAttachmentEditor(host,component,e,{isCurrent,onPreview,onChange:changed,onResult:result,querySpatial});if(!host.children.length)throw Error('No editable attachment for this selection');}
    else if(operation==='profile'){if(!appendThreeEditProfileEditor(host,component,e,{isCurrent,status,onPreview:c=>endpoint.previewProfile(c),onClear,onChange:changed}))throw Error('No editable authored profile');}
    else throw Error('Unknown geometry edit '+operation);
   }catch(err){close();throw err;}
  }
- return {open,close,refresh,captureDraft:()=>endpoint?.captureDraft()||null,destroy(){close();endpoint?.destroy();endpoint=null;}};
+ return {open,close,refresh,captureDraft:()=>{if(scopeSession){const intent=dispose?.captureIntent?.();return intent?{...scopeSession,intent}:null;}return endpoint?.captureDraft()||null;},destroy(){close();endpoint?.destroy();endpoint=null;}};
 }
 export function appendSharedGeometryActions(host,component,open){
  const bar=document.createElement('div');bar.className='shared-geometry-actions';bar.setAttribute('aria-label','Common geometry commands');
