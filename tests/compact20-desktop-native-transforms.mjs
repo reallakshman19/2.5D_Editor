@@ -17,12 +17,12 @@ export async function findNativeLinePick(page){
 async function armClickWitness(page){
  await page.evaluate(()=>{const r=window.__viewerShell.renderer,T=r.getThree(),el=r._renderer.domElement;
  window.__pr41NativeClicks=[];if(window.__pr41NativeClickCleanup)window.__pr41NativeClickCleanup();
- const record=e=>{if(e.target!==el)return;const b=el.getBoundingClientRect(),outer=r._container.getBoundingClientRect(),c=r._camera; c.updateMatrixWorld(true);
+ const record=e=>{const top=document.elementFromPoint(e.clientX,e.clientY);const route=e.composedPath();if(top!==el||(!route.includes(el)&&!route.includes(r._container)))return;const b=el.getBoundingClientRect(),outer=r._container.getBoundingClientRect(),c=r._camera; c.updateMatrixWorld(true);
  const x=(e.clientX-b.x)*2/b.width-1,y=1-(e.clientY-b.y)*2/b.height;
  const a=new T.Vector3(x,y,-1).unproject(c),z=new T.Vector3(x,y,1).unproject(c),d=z.clone().sub(a);
  const p=Math.abs(d.z)>1e-12?a.addScaledVector(d,-a.z/d.z):null;
  const box=q=>({x:q.x,y:q.y,w:q.width,h:q.height});
- window.__pr41NativeClicks.push({x:e.clientX,y:e.clientY,canvas:box(b),container:box(outer),point:p&&{x:p.x,y:p.y,z:p.z},camera:c.position.toArray(),target:r._controls.target.toArray(),zoom:c.zoom});};
+ window.__pr41NativeClicks.push({target:e.target?.tagName,targetId:e.target?.id,hit:top.tagName,x:e.clientX,y:e.clientY,canvas:box(b),container:box(outer),point:p&&{x:p.x,y:p.y,z:p.z},camera:c.position.toArray(),target:r._controls.target.toArray(),zoom:c.zoom});};
  document.addEventListener('click',record,true);window.__pr41NativeClickCleanup=()=>document.removeEventListener('click',record,true);});
 }
 const clickWitness=page=>page.evaluate(()=>window.__pr41NativeClicks);
