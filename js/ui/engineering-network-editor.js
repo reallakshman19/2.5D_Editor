@@ -2,6 +2,7 @@ import {createCommand,CommandTypes} from '../../editor/command-types.js';
 import {uid} from '../../editor/route-engine-utils.js';
 import {prepareNetworkDraft,readNetworkDelta,draftRevisionCurrent} from './three-edit-network-draft.js';
 import {segmentFrame} from '../../core/engineering/pipe-attachments.js';
+import {findSourceEndpoints} from '../../editor/source-endpoint-search.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const pointLabel=p=>'X '+Math.round(p.x)+' Y '+Math.round(p.y)+' EL '+Math.round(p.z);
 export function appendEngineeringNetworkEditor(container,component,engine,{onChange=()=>{},isCurrent=()=>true,querySpatial,onPreview,onResult=()=>{},initialIntent=null}={}){
@@ -12,33 +13,23 @@ export function appendEngineeringNetworkEditor(container,component,engine,{onCha
  const root=el('div');root.className='panel-section';root.append(el('div','Connected network'));const baseModel=engine.getState().model,live=()=>draftRevisionCurrent(baseModel,engine.getState().model,root.isConnected,isCurrent());let committing=false;
  const status=el('div');status.setAttribute('aria-live','polite');const publish=(kind,message)=>{status.textContent=message;onResult({kind,message});};
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
- const source=el('select'),target=el('select');let hits=[],generation=0;
+ const source=el('select'),target=el('select');let hits=[],queried=false;
  const tolerance=el('input');tolerance.type='number';tolerance.min='0';tolerance.max='25';tolerance.step='any';const configuredTolerance=engine.getProjectDefaults?.().connectionToleranceMm;tolerance.value=Number.isFinite(configuredTolerance)?String(configuredTolerance):'';
- const toleranceLabel=el('label','Connection tolerance (mm) ');toleranceLabel.append(tolerance);root.append(toleranceLabel);tolerance.onchange=()=>{generation++;hits=[];target.replaceChildren();};
+ const toleranceLabel=el('label','Connection tolerance (mm) ');toleranceLabel.append(tolerance);root.append(toleranceLabel);const clearHits=()=>{queried=false;hits=[];target.replaceChildren();};tolerance.oninput=clearHits;tolerance.onchange=clearHits;
  const option=(value,label)=>{const n=el('option',label);n.value=value;return n;};
  source.append(option(f.a.id,'Start · '+pointLabel(f.a)),option(f.b.id,'End · '+pointLabel(f.b)));
  const sourceNode=()=>source.value===f.a.id?f.a:f.b;
- source.onchange=()=>{generation++;hits=[];target.replaceChildren();};
- async function find(){
-  if(!live()){publish('warning','Model changed; reopen network editor');return;}const g=++generation,point=sourceNode();
-  try{if(!tolerance.value.trim()||!Number.isFinite(tolerance.valueAsNumber)||tolerance.valueAsNumber<0||tolerance.valueAsNumber>25)throw Error('Enter connection tolerance from 0 to 25 mm');
-   const result=await querySpatial?.(point,{mode:'3d',tolerance:Number(tolerance.value),limit:60});
-   if(!live()||g!==generation)return;
-   hits=[];const seen=new Set();
-   for(const hit of result?.hits||[]){
-    if(hit.routeId===routeId)continue;
-    const r=engine.getRoutes().find(r=>r.id===hit.routeId),frame=r&&segmentFrame(r,hit.segmentId);
-    if(!frame)continue;
-    for(const p of [frame.a,frame.b]){
-     const gap=Math.hypot(p.x-point.x,p.y-point.y,p.z-point.z),k=JSON.stringify([r.id,p.id]);
-     if(gap>Number(tolerance.value)||seen.has(k))continue;seen.add(k);
-     hits.push({routeId:r.id,nodeId:p.id,gap,label:(r.spec?.pipelineRef||r.id.slice(0,12))+' · '+pointLabel(p)+' · gap '+gap.toFixed(2)+' mm'});
-    }
-   }
-   hits.sort((a,b)=>a.gap-b.gap);target.replaceChildren(option('','Choose exact target endpoint'),...hits.map((h,i)=>option(String(i),h.label)));
+ source.setAttribute('aria-label','Source pipe endpoint');target.setAttribute('aria-label','Target pipe endpoint');source.onchange=clearHits;
+ function find(){
+  if(!live()){publish('warning','Model changed; reopen network editor');return;}
+  clearHits();try{
+   if(!tolerance.value.trim())throw Error('Enter connection tolerance from 0 to 25 mm');
+   hits=findSourceEndpoints(baseModel.routes,routeId,sourceNode(),tolerance.valueAsNumber);queried=true;
+   target.replaceChildren(option('','Choose exact target endpoint'),...hits.map(h=>option(h.key,h.label)));
    status.textContent=hits.length?'Choose target endpoint; existing gap will be retained':'No nearby endpoint found within '+tolerance.value+' mm';
   }catch(e){publish('error',e.message);}
  }
+ const selectedTarget=()=>hits.find(h=>h.key===target.value)||null;
  let prepared=null,pendingPreview=null,previewGeneration=0;const previewButton=el('button','Apply prepared network change');previewButton.type='button';previewButton.hidden=true;
  const cancelPreview=el('button','Cancel network preview');cancelPreview.type='button';cancelPreview.hidden=true;function clearPrepared(){previewGeneration++;prepared=null;pendingPreview=null;previewButton.hidden=cancelPreview.hidden=true;onPreview?.(engine.getState().model,{routes:[]},routeId);}cancelPreview.onclick=clearPrepared;root.addEventListener('input',()=>{if(prepared||!previewButton.hidden)clearPrepared();else{previewGeneration++;pendingPreview=null;}});root.addEventListener('change',()=>{if(prepared||!previewButton.hidden)clearPrepared();else{previewGeneration++;pendingPreview=null;}});
  previewButton.onclick=async()=>{const p=prepared;if(!p||!live()||engine.getState().model!==p.model){clearPrepared();publish('warning','Model changed; prepare again');return;}clearPrepared();await commit(p.command,p.model);};
@@ -53,10 +44,10 @@ export function appendEngineeringNetworkEditor(container,component,engine,{onCha
   catch(e){publish('error',e.message);}
  });}
  root.append(source,button('Find nearby pipe ends',find),target,button('Link selected ends',()=>{
-  const h=target.value===''?null:hits[Number(target.value)];if(!h){status.textContent='Choose a target first';return;}
+  const h=selectedTarget();if(!h){status.textContent='Choose a target first';return;}
   run({type:'link',a:{routeId,nodeId:sourceNode().id},b:{routeId:h.routeId,nodeId:h.nodeId},toleranceMm:Number(tolerance.value)});
  }),button('Join selected routes',()=>{
-  const h=target.value===''?null:hits[Number(target.value)];if(!h){status.textContent='Choose a target first';return;}
+  const h=selectedTarget();if(!h){status.textContent='Choose a target first';return;}
   run({type:'joinRoutes',a:{routeId,nodeId:sourceNode().id},b:{routeId:h.routeId,nodeId:h.nodeId},toleranceMm:Number(tolerance.value)});
  }));
  for(const link of engine.getState().model.connections||[]){
@@ -68,7 +59,7 @@ export function appendEngineeringNetworkEditor(container,component,engine,{onCha
  const controls=['X','Y','Z'].map(k=>{const label=el('label',k+' mm '),input=el('input');input.type='number';input.value='0';input.setAttribute('aria-label','Network delta '+k+' mm');input.style.width='100%';label.append(input);root.append(label);return input;});
  const delta=()=>readNetworkDelta(controls.map(c=>c.value));const withDelta=fn=>{try{return fn(delta());}catch(e){publish('error',e.message);}};
  root.append(button('Move both selected endpoints',()=>{
-  const h=target.value===''?null:hits[Number(target.value)];if(!h){status.textContent='Choose a target endpoint first';return;}
+  const h=selectedTarget();if(!h){status.textContent='Choose a target endpoint first';return;}
   return withDelta(d=>run({type:'nodeEdit',routeId,commands:[{type:CommandTypes.ROUTE_NODE_MOVE,payload:{routeId,nodeId:sourceNode().id,...d}},{type:CommandTypes.ROUTE_NODE_MOVE,payload:{routeId:h.routeId,nodeId:h.nodeId,...d}}]}));
  }),button('Extend selected endpoint',()=>withCommit(async()=>{
   try{if(!live())throw Error('Model changed; reopen network editor');const d=delta(),before=engine.getState().model,result=await engine.executeAsync(createCommand(CommandTypes.ROUTE_SEGMENT_ADD,{routeId,fromNodeId:sourceNode().id,...d},{source:'network-endpoint-extension'}),{isCurrent:live});if(result&&engine.getState().model!==before){const warnings=engine.getState().diagnostics.networkWarnings||[];publish(warnings.length?'warning':'notice',warnings.join('; ')||'Pipe extended');onChange();}else if(root.isConnected)publish('warning','No pipe extension applied');}catch(e){publish('error',e.message);}
@@ -100,8 +91,8 @@ export function appendEngineeringNetworkEditor(container,component,engine,{onCha
   if(!rows.length||rows.some(r=>r.inputs.some(v=>v.value.trim()===''))){status.textContent='Enter XYZ for at least one waypoint';return;}
   try{if(!live())throw Error('Model changed; reopen network editor');const before=engine.getState().model,points=rows.map(r=>Object.fromEntries(r.inputs.map((v,i)=>[['x','y','z'][i],Number(v.value)])));if(points.some(p=>!Object.values(p).every(Number.isFinite)))throw Error('Enter finite waypoint XYZ');const result=await engine.executePrepared([createCommand(CommandTypes.ROUTE_REPLACE_SPAN,{routeId,segmentId,points})],{isCurrent:live});if(result&&engine.getState().model!==before){const warnings=engine.getState().diagnostics.networkWarnings||[];publish(warnings.length?'warning':'notice',warnings.join('; ')||'Pipe span replaced');onChange();}else if(root.isConnected)publish('warning','No span replacement applied');}catch(e){publish('error',e.message);}
  })));container.append(root);
- const capture=()=>{const h=target.value===''?null:hits[Number(target.value)];return {source:source.value,tolerance:tolerance.value,target:h?{routeId:h.routeId,nodeId:h.nodeId}:null,queried:hits.length>0,delta:controls.map(i=>i.value),rotationAxis:rotationAxis.value,rotationAngle:rotationAngle.value,axisFields:axisFields.map(i=>i.value),property:property.value,custom:custom.value,value:value.value,valueType:type.value,overwrite:overwrite.checked,propagate:propagate.checked,waypoints:rows.map(r=>r.inputs.map(i=>i.value)),prepared:pendingPreview?.model===baseModel?structuredClone(pendingPreview.command):prepared?structuredClone(prepared.command):null};};
- const dispose=()=>{generation++;clearPrepared();root.remove();};dispose.captureIntent=()=>!committing&&live()?capture():null;dispose.isCommitting=()=>committing;
- if(initialIntent){const d=initialIntent;source.value=d.source;tolerance.value=d.tolerance;controls.forEach((i,n)=>i.value=d.delta[n]);rotationAxis.value=d.rotationAxis;rotationAngle.value=d.rotationAngle;customAxis.hidden=rotationAxis.value!=='Custom XYZ';axisFields.forEach((i,n)=>i.value=d.axisFields[n]);property.value=d.property;custom.hidden=property.value!=='custom';custom.value=d.custom;value.value=d.value;type.value=d.valueType;overwrite.checked=d.overwrite;propagate.checked=d.propagate;d.waypoints.forEach(addWaypoint);queueMicrotask(async()=>{if(!live())return;if(d.queried||d.target){await find();if(!live())return;const i=hits.findIndex(h=>h.routeId===d.target?.routeId&&h.nodeId===d.target?.nodeId);target.value=i<0?'':String(i);}if(d.prepared&&live())await run(d.prepared);});}
+ const capture=()=>{const h=selectedTarget();return {source:source.value,tolerance:tolerance.value,target:h?{routeId:h.routeId,nodeId:h.nodeId}:null,queried,delta:controls.map(i=>i.value),rotationAxis:rotationAxis.value,rotationAngle:rotationAngle.value,axisFields:axisFields.map(i=>i.value),property:property.value,custom:custom.value,value:value.value,valueType:type.value,overwrite:overwrite.checked,propagate:propagate.checked,waypoints:rows.map(r=>r.inputs.map(i=>i.value)),prepared:pendingPreview?.model===baseModel?structuredClone(pendingPreview.command):prepared?structuredClone(prepared.command):null};};
+ const dispose=()=>{clearHits();clearPrepared();root.remove();};dispose.captureIntent=()=>!committing&&live()?capture():null;dispose.isCommitting=()=>committing;
+ if(initialIntent){const d=initialIntent;source.value=d.source;tolerance.value=d.tolerance;controls.forEach((i,n)=>i.value=d.delta[n]);rotationAxis.value=d.rotationAxis;rotationAngle.value=d.rotationAngle;customAxis.hidden=rotationAxis.value!=='Custom XYZ';axisFields.forEach((i,n)=>i.value=d.axisFields[n]);property.value=d.property;custom.hidden=property.value!=='custom';custom.value=d.custom;value.value=d.value;type.value=d.valueType;overwrite.checked=d.overwrite;propagate.checked=d.propagate;d.waypoints.forEach(addWaypoint);queueMicrotask(async()=>{if(!live())return;if(d.queried||d.target){await find();if(!live())return;const h=hits.find(h=>h.routeId===d.target?.routeId&&h.nodeId===d.target?.nodeId);target.value=h?.key||'';}if(d.prepared&&live())await run(d.prepared);});}
  return dispose;
 }

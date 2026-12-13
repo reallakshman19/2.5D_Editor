@@ -421,11 +421,12 @@ try{
   });
   await full.getByText('Connections and component operations',{exact:true}).click();
   const network=full.getByText('Connected network',{exact:true}).locator('..');
-  await network.locator('select').nth(0).selectOption(uiFixture.aEnd);
+  await network.getByLabel('Connection tolerance (mm)').fill('0');
+  await network.getByLabel('Source pipe endpoint').selectOption(uiFixture.aEnd);
   await network.getByRole('button',{name:'Find nearby pipe ends',exact:true}).click();
-  const target=network.locator('select').nth(1);
-  await target.locator('option').filter({hasText:'browser-join'}).first().waitFor({state:'attached'});
-  const match=await target.locator('option').evaluateAll(opts=>opts.find(o=>o.textContent.includes('browser-join'))?.value);
+  const target=network.getByLabel('Target pipe endpoint');
+  const expectedKey=JSON.stringify([uiFixture.b,uiFixture.bStart]);
+  const match=await target.locator('option').evaluateAll((opts,key)=>opts.find(o=>o.value===key)?.value,expectedKey);
   if(match===undefined)throw Error('No actual indexed endpoint in join UI');
   await target.selectOption(match);await network.getByRole('button',{name:'Join selected routes',exact:true}).click();
   await full.waitForFunction(({a,b})=>{const routes=window.__viewerShell.getRouteEngine().getRoutes();return !routes.some(r=>r.id===b)&&routes.find(r=>r.id===a)?.segments.length===2;},uiFixture);
