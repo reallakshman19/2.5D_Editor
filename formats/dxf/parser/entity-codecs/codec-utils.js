@@ -15,6 +15,7 @@ export function parseCommonFields(tags) {
   const trueColorValue = field(420, null);
   const trueColor = trueColorValue === null ? null : Number(trueColorValue);
   const lineType = field(6, 'BYLAYER');
+  const scaleTag=field(48,null),lineTypeScale=scaleTag===null?null:Number(scaleTag);
   const lineWeight = Number(field(370, -1));
   const transparency = field(440, null);
   const colorMode = trueColor !== null ? 'TRUECOLOR' : colorIndex === 0 ? 'BYBLOCK' : colorIndex === 256 ? 'BYLAYER' : 'INDEX';
@@ -28,6 +29,7 @@ export function parseCommonFields(tags) {
       colorMode, colorIndex, trueColor,
       lineTypeMode: lineType.toUpperCase() === 'BYLAYER' ? 'BYLAYER' : lineType.toUpperCase() === 'BYBLOCK' ? 'BYBLOCK' : 'EXPLICIT',
       lineType,
+      ...(Number.isFinite(lineTypeScale)&&lineTypeScale>0?{lineTypeScale}:{}),
       lineWeightMode: lineWeight === -1 ? 'BYLAYER' : lineWeight === -2 ? 'BYBLOCK' : lineWeight === -3 ? 'DEFAULT' : 'EXPLICIT',
       lineWeight,
       transparency: transparency === null ? null : Number(transparency),

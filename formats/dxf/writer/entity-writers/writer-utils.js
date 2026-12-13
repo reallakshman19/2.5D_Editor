@@ -46,6 +46,8 @@ export function writeCommonEntityTags(entity, lines) {
     if (entity.style.lineType && entity.style.lineType !== 'BYLAYER') {
       pushTag(lines, 6, entity.style.lineType);
     }
+    if(Number.isFinite(entity.style.lineTypeScale)&&entity.style.lineTypeScale>0)pushTag(lines,48,entity.style.lineTypeScale);
+    if(Number.isInteger(entity.style.transparency))pushTag(lines,440,entity.style.transparency);
     // 370: Lineweight
     if (entity.style.lineWeight != null && entity.style.lineWeight !== -1) {
       pushTag(lines, 370, entity.style.lineWeight);

@@ -191,6 +191,8 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     open: () => (_isCadActive?.() && _cadBridge ? _cadBridge.sync({ forceOpen: true }) : store.patch({ visible: true, errors: [] })),
     hide: () => (_isCadActive?.() && _cadBridge ? _cadBridge.sync({ forceHide: true }) : store.patch({ visible: false, errors: [], mode: 'idle' })),
     activateLine, activatePolyline, activateSpline, activateCircle, activateArc, activateInsert, activateModifyTool,
+    activateConstruction:()=>activatePlanarGuide(store.getState().mode==='line-draw'?'LINE':'POLYLINE'),
+    finishConstruction:async()=>{const state=store.getState();if(state.mode!=='planar-guide'||state.guideType!=='POLYLINE')return;try{await commitConic(state,'POLYLINE',state.draftPoints);}catch(e){store.patch({errors:[errMsg(e)]});}},
     cancel: () => (_isCadActive?.() && _cadBridge ? _cadBridge.handleCancel() : cancelHud()),
     setAxis: setAxisFn, setSign: setSignFn,
     isRouteAxisActive: () => store.getState().mode === 'line-draw' || store.getState().mode === 'polyline-draw' || store.getState().mode === 'spline-draw',
@@ -279,7 +281,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
       if (!payload.ok) { store.patch({ errors: payload.errors || [] }); emitHudTrace('SPLINE_COMMIT_FAIL', { errors: payload.errors || [] }, false); return; }
       try {
         const engine=shellApi.getRouteEngine?.(),meta={source:'hud-spline',pipelineRef:payload.pipelineRef||undefined};
-        if(engine.executeAsync){if(!await engine.executeAsync(createCommand(CommandTypes.GUIDE_CREATE,{id:uid('guide'),points:payload.points,guideType:payload.guideType},meta),{isCurrent:()=>store.getState().mode==='spline-draw'&&shellApi.getRouteEngine?.()===engine&&!_isCadActive?.()}))return;}
+        if(engine.executeAsync){if(!await engine.executeAsync(createCommand(CommandTypes.GUIDE_CREATE,{id:uid('guide'),points:payload.points,guideType:payload.guideType},meta),{isCurrent:()=>store.getState().mode==='spline-draw'&&store.getState().draft===state.draft&&shellApi.getRouteEngine?.()===engine&&!_isCadActive?.()}))return;}
         else engine.createGuide(payload.points,payload.guideType,meta);
         store.patch({ mode: 'idle', draft: null, draftPoints: [], currentPreviewPoint: null, errors: [] });
         emitHudTrace('SPLINE_COMMIT', { points: payload.points.length, guideType: payload.guideType }, true);
@@ -388,7 +390,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     if(state.mode==='planar-guide'){
       if(!worldPt)return;
       const pts=[...(state.draftPoints||[]),worldPt],type=state.guideType;
-      if(pts.length<(type==='ELLIPSE'?3:2)){store.patch({draftPoints:pts,currentPreviewPoint:worldPt,errors:[]});return;}
+      if(type==='POLYLINE'||pts.length<(type==='ELLIPSE'?3:2)){store.patch({draftPoints:pts,currentPreviewPoint:worldPt,errors:[]});return;}
       try{await commitConic(state,type,pts);}catch(err){store.patch({errors:[errMsg(err)]});}return;
     }
     if (state.mode === 'circle-draw') {

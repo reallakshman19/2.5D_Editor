@@ -78,3 +78,34 @@ test('B05 exact five authored guide families and native DXF export',async()=>{
  for(let i=0;i<5;i++)assert.equal(await e.redoAsync(),true);assert.deepEqual(e.getState().model,m);
  }finally{e.dispose();}
 });
+
+import {createPathGuide,samplePathGuide} from '../geometry/engineering-path-guide.js';
+import {MatchPropertiesCommand} from '../core/commands/cad/edit-commands/match-properties-command.js';
+import {AddEntityCommand} from '../core/commands/cad/index.js';
+import {DxfDocumentWriter} from '../formats/dxf/writer/dxf-document-writer.js';
+import {DxfDocumentParser} from '../formats/dxf/parser/dxf-document-parser.js';
+test('B05 exact construction LINE POLYLINE SPLINE, analytic midpoint and native output',async()=>{
+ const e=createRouteEngine();try{
+ const a=p(731000,30000),b=p(732000,32000),c=p(733000,30000),before=e.getState().model;
+ for(const [kind,points] of [['LINE',[a,c]],['POLYLINE',[a,b,c,a]],['SPLINE',[a,b,c]]])await e.executeAsync(createCommand(CommandTypes.GUIDE_CREATE,{id:'path-'+kind,guideType:kind,points}));
+ const m=e.getState().model;assert.equal(m.guides.length,3);assert.deepEqual(m.routes,before.routes);assert.deepEqual(m.components,before.components);
+ const spline=m.guides[2].path;assert.equal(spline.spline.degree,2);assert.deepEqual(spline.spline.knots,[0,0,0,1,1,1]);
+ const samples=samplePathGuide(spline);assert.deepEqual(samples[0],a);assert.deepEqual(samples.at(-1),c);near(samples[32].x,732000);near(samples[32].y,31000);
+ assert.equal(m.guides[1].path.closed,true);assert.throws(()=>createPathGuide('LINE',[a,a]));assert.throws(()=>createPathGuide('SPLINE',[a]));assert.throws(()=>createPathGuide('POLYLINE',[a,{x:NaN,y:0,z:0}]));
+ const doc=createCadDocumentSession().loadDxf(cegToDxf(buildEngineeringExportGraph({model:m})),'path-guides.dxf').document;
+ assert.ok(doc.entities.some(x=>x.type==='LINE'));assert.ok(doc.entities.some(x=>x.type==='POLYLINE'));const s=doc.entities.find(x=>x.type==='SPLINE');assert.equal(s.geometry.degree,2);assert.deepEqual(s.geometry.knots,[0,0,0,1,1,1]);
+ e.moveGuide('path-SPLINE',{dx:100,dy:200,dz:300});assert.deepEqual(e.getState().model.guides[2].path.spline.controlPoints[0],p(731100,30200,300));assert.ok(await e.undoAsync());assert.deepEqual(e.getState().model,m);
+ for(let i=0;i<3;i++)assert.ok(await e.undoAsync());assert.deepEqual(e.getState().model,before);for(let i=0;i<3;i++)assert.ok(await e.redoAsync());assert.deepEqual(e.getState().model,m);
+ }finally{e.dispose();}
+});
+test('Native Match Properties: absent/explicit scale, transparency, untouched geometry, history and reopen',()=>{
+ const session=createCadDocumentSession(),{document:doc}=session.createBlankDocument('match-exact.dxf');
+ const add=(y,style)=>{const entity=new DxfEntity({type:'LINE',layerId:'0',style,geometry:{start:p(0,y),end:p(1000,y)},state:{generated:true}});session.executeCommand(new AddEntityCommand(entity));return entity;};
+ const src=add(0,{}),target=add(500,{lineTypeScale:3,transparency:33554560}),explicit=add(1000,{lineTypeScale:2.5,transparency:33554560}),other=add(1500,{});
+ const prior=structuredClone(target.style),geometry=structuredClone(target.geometry),unrelated=structuredClone(other.style);
+ session.executeCommand(new MatchPropertiesCommand(src.id,[target.id]));assert.deepEqual(target.style,src.style);assert.ok(!Object.hasOwn(target.style,'lineTypeScale'));assert.deepEqual(target.geometry,geometry);assert.deepEqual(other.style,unrelated);
+ session.undo();assert.deepEqual(target.style,prior);session.redo();assert.deepEqual(target.style,src.style);
+ session.executeCommand(new MatchPropertiesCommand(explicit.id,[target.id]));assert.deepEqual(target.style,explicit.style);
+ const reread=DxfDocumentParser.parse(DxfDocumentWriter.writeBytes(doc),{fileName:'match-exact.dxf'}),round=reread.entities.find(x=>x.geometry?.start?.y===500);
+ assert.equal(round.style.lineTypeScale,2.5);assert.equal(round.style.transparency,33554560);assert.deepEqual(round.geometry,geometry);
+});

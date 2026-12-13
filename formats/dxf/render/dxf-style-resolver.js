@@ -244,7 +244,8 @@ export function resolveEntityStyle(entity, document, context = {}) {
   else if (weightCode >= 0) lineWeight = weightCode / 100;
   else lineWeight = 0.25;
 
-  const lineTypePattern = resolveLineTypePattern(lineType, document);
+  const pattern=resolveLineTypePattern(lineType,document),scale=Number.isFinite(entity?.style?.lineTypeScale)&&entity.style.lineTypeScale>0?entity.style.lineTypeScale:1;
+  const lineTypePattern=pattern&&scale!==1?{...pattern,dashSize:pattern.dashSize*scale,gapSize:pattern.gapSize*scale,pattern:pattern.pattern.map(v=>v*scale),...(Number.isFinite(pattern.patternLength)?{patternLength:pattern.patternLength*scale}:{})}:pattern;
 
   let textStyleMeta = null;
   const entType = String(entity?.type || '').toUpperCase();

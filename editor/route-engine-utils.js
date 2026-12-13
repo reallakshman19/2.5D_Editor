@@ -1,3 +1,4 @@
+import {samplePathGuide} from '../geometry/engineering-path-guide.js';
 import {sampleClosedPlanarGuide} from '../geometry/engineering-planar-guide.js';
 import {sampleConicGuide} from '../geometry/engineering-conic-guide.js';
 import {projectEquipmentJoints} from '../core/engineering/equipment-joint-projection.js';
@@ -270,7 +271,7 @@ export function routeModelToComponents(routes = [], inlineComponents = [], guide
       if (prevSeg.to === nextSeg.from && !converted.has(prevSeg.to) && isTurnBetween(nodeIndex, prevSeg, nextSeg)) components.push(memo?memo.corner(prevSeg,nextSeg,()=>routeCornerToElbow(route,prevSeg,nextSeg,nodeIndex)):routeCornerToElbow(route,prevSeg,nextSeg,nodeIndex));
     }
   }
-  for (const g of guides || []) components.push({ id: g.id, type: 'GUIDE', label: `${g.type || 'LINE'} GUIDE`, geometry: { points: g.conic?sampleConicGuide(g.conic):g.planar?sampleClosedPlanarGuide(g.planar):g.points, origin: g.conic?.center||g.points?.[0]||{x:0,y:0,z:0}, ...(g.conic?{conic:structuredClone(g.conic),closed:g.conic.kind!=='ARC'}:{}),...(g.planar?{planar:structuredClone(g.planar),closed:true}:{}) }, attributes: {...g.attributes,guideType:g.type}, metadata: { source: { guideId: g.id }, squareText: null, squarePos: null, circleText: null, circleCoord: null, warnings: [] } });
+  for (const g of guides || []) components.push({ id: g.id, type: 'GUIDE', label: `${g.type || 'LINE'} GUIDE`, geometry: { points: g.conic?sampleConicGuide(g.conic):g.planar?sampleClosedPlanarGuide(g.planar):g.path?samplePathGuide(g.path):g.points, origin: g.conic?.center||g.points?.[0]||{x:0,y:0,z:0}, ...(g.conic?{conic:structuredClone(g.conic),closed:g.conic.kind!=='ARC'}:{}),...(g.planar?{planar:structuredClone(g.planar),closed:true}:{}),...(g.path?{path:structuredClone(g.path),closed:g.path.closed}:{}) }, attributes: {...g.attributes,guideType:g.type}, metadata: { source: { guideId: g.id }, squareText: null, squarePos: null, circleText: null, circleCoord: null, warnings: [] } });
   return [...components, ...projectEquipmentJoints(inlineComponents || [])];
 }
 export { normalizeAxisDelta, normalizePoint, pointsEqual, classifySegmentOrientation, routeNodeIndex, createRouteNode, createRouteSegment };

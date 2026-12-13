@@ -17,9 +17,10 @@ export function extractMatchStylePayload(sourceEntity, document = null, options 
     trueColor: srcStyle.trueColor ?? null,
     lineTypeMode: srcStyle.lineTypeMode || 'BYLAYER',
     lineType: srcStyle.lineType || 'BYLAYER',
-    lineTypeScale: Number.isFinite(srcStyle.lineTypeScale) ? srcStyle.lineTypeScale : 1,
+    ...(Number.isFinite(srcStyle.lineTypeScale)&&srcStyle.lineTypeScale>0?{lineTypeScale:srcStyle.lineTypeScale}:{}),
     lineWeightMode: srcStyle.lineWeightMode || 'BYLAYER',
     lineWeight: Number.isInteger(srcStyle.lineWeight) ? srcStyle.lineWeight : -1,
+    transparency: srcStyle.transparency??null,
   };
 
   let targetLayer = null;
@@ -77,6 +78,7 @@ export class MatchPropertiesCommand extends CadCommand {
       if (layerId) target.layerId = layerId;
       if (!target.style) target.style = {};
       Object.assign(target.style, style);
+      if(!Object.hasOwn(style,'lineTypeScale'))delete target.style.lineTypeScale;
       target.markModified();
 
       const after = snapshotEntityState(target);
