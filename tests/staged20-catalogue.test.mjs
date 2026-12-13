@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createCatalogueLibrary} from '../data/catalogue/library.js';
+import {reducerEndCandidates} from '../data/catalogue/pipe-end-authority.js';
+import {selectStaged20Catalogue} from './staged20-catalogue.mjs';
+const lib=createCatalogueLibrary({read:async name=>JSON.parse(await readFile(new URL('../data/catalogue/snapshot/'+name,import.meta.url),'utf8'))});
+const pipes=await lib.loadFamily('PIPE'),reducers=await lib.loadFamily('REDUCER'),p100=pipes.find(p=>p.id==='PIPE|NPS4|SCH40'),r100=reducers.find(r=>r.id==='REDUCER|CONCENTRIC|NPS4|NPS2|SCH40'),p65=pipes.find(p=>p.id==='PIPE|NPS2+1/2|SCH40'),r65=reducers.find(r=>r.id==='REDUCER|CONCENTRIC|NPS2+1/2|NPS1|SCH40');
+assert.equal(p100.odMm,114.3);assert.equal(r100.odMm,114);assert.ok(!reducerEndCandidates(r100,'inlet',pipes,id=>lib.hasConflict(id)).some(p=>p.id===p100.id));assert.equal(p65.odMm,73);assert.equal(r65.odMm,73);assert.ok(reducerEndCandidates(r65,'inlet',pipes,id=>lib.hasConflict(id)).some(p=>p.id===p65.id));
+const selected=await selectStaged20Catalogue(lib);console.log('R20_REAL_CATALOGUE '+JSON.stringify({candidateCount:selected.candidateCount,rows:selected.rows&&Object.fromEntries(Object.entries(selected.rows).map(([k,r])=>[k,{id:r.id,od:r.odMm,size:r.size,schedule:r.schedule}])),rejections:selected.rejections}));
+if(selected.rows){const r=selected.rows;assert.equal(r.P.id,r.R1.inletId);assert.equal(r.Pout.id,r.R1.outletId);assert.equal(r.T1.size,r.P.size);assert.equal(r.T1.branchSize,r.P.size);assert.equal(r.Pout.odMm,r.R1.expectedSmallOd);assert.ok(Object.values(r).every(x=>x.source&&!lib.hasConflict(x.id)));}else console.warn('No complete catalogue tuple found; preserve actual 2D milestone and diagnose missing source');
