@@ -72,7 +72,10 @@ export function applyTranslation(entity, dx, dy, dz, seen=new Set()) {
   if(entity.type==='POLYLINE'&&(entity.attributes?.flags&8)&&!isMeshEntity(entity)){const m=translationAffine(dx,dy,dz);transformMeshVertices(entity,p=>affinePoint(p,m));return;}
   if(entity.type==='POLYLINE'&&!isMeshEntity(entity)&&!(entity.attributes?.flags&6)){transformLegacyPlanarPolyline(entity,translationAffine(dx,dy,dz));return;}
   if(['RAY','XLINE'].includes(entity.type)){entity.geometry=transformConstructionLine(entity,translationAffine(dx,dy,dz));return;}
-  if(['CIRCLE','ARC','ELLIPSE'].includes(entity.type)){Object.assign(entity,transformConic(entity,translationAffine(dx,dy,dz)));return;}
+  // ELLIPSE centre and axes are WCS. A translation changes only the centre;
+  // preserve the exact original normal, axis and angular parameterization.
+  if(entity.type==='ELLIPSE'){translatePoint(entity.geometry.center,dx,dy,dz);return;}
+  if(['CIRCLE','ARC'].includes(entity.type)){Object.assign(entity,transformConic(entity,translationAffine(dx,dy,dz)));return;}
   if(entity.type==='LWPOLYLINE'){Object.assign(entity,transformPolylineCenterline(entity,translationAffine(dx,dy,dz))[0]);return;}
   if(entity.type==='HATCH'){transformHatch(entity,translationAffine(dx,dy,dz));return;}
   if(isMeshEntity(entity)){const m=translationAffine(dx,dy,dz);transformMeshVertices(entity,p=>affinePoint(p,m));return;}

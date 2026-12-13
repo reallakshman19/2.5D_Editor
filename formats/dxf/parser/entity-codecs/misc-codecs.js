@@ -56,6 +56,7 @@ export const EllipseCodec = {
     let ratio = 1.0;
     let startParam = 0;
     let endParam = Math.PI * 2;
+    let ex = 0, ey = 0, ez = 1;
 
     for (const tag of tags) {
       switch (tag.code) {
@@ -68,6 +69,9 @@ export const EllipseCodec = {
         case 40: ratio = parseNumber(tag.value, 1.0); break;
         case 41: startParam = parseNumber(tag.value, 0); break;
         case 42: endParam = parseNumber(tag.value, Math.PI * 2); break;
+        case 210: ex = parseNumber(tag.value); break;
+        case 220: ey = parseNumber(tag.value); break;
+        case 230: ez = parseNumber(tag.value); break;
       }
     }
 
@@ -80,6 +84,7 @@ export const EllipseCodec = {
         ratio,
         startParam,
         endParam,
+        extrusion: { x: ex, y: ey, z: ez },
       },
       source: { order, rawTags: tags },
     });

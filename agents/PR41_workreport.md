@@ -12,7 +12,7 @@
 | Incoming | 24b7dc71bae8fddf290830bca893fc98e32d1560 |
 | Stage | 2 — integration implementation |
 | Last completed | 1 — initialize and open draft |
-| Engineering status | IN_PROGRESS, graphical axes validated; compact edits and mixed DXF replay pending |
+| Engineering status | IN_PROGRESS, 31/31 connected and PR39 4/4; ellipse correction and compact rotation witness replay pending |
 | Exact next action | Inspect combined CI and run existing PR39 audit browser and PR38 compact/model/geometry journeys; correct flange fidelity and graphical command issues |
 
 Current HEAD: resolve branch for exact integration SHA. Handover in 60 seconds: 18 nonoverlap files ported as exact blobs; eight shared files reconciled. No source branch changed. Highest risk: support advisory ownership and shared preview lifecycle. No main merge.
@@ -24,7 +24,7 @@ One authoritative editable geometry per active domain; retain separate renderers
 | Item | Priority | Status | Stage | Evidence |
 |---|---|---|---|---|
 | INT-01 convergence | P0 | IMPLEMENTED | 2 | 26 PR39 paths; 18 exact and 8 reconciled |
-| INT-02 command parity | P0 | VALIDATED | 2 | 31/31 connected scenarios including six signed drags and three rings; PR39 audit HUD replay pending |
+| INT-02 command parity | P0 | VALIDATED | 2 | 31/31 connected scenarios, six signed drags, three rings and PR39 4/4 groups at 870a381c |
 | INT-03 physical geometry | P0 | VALIDATED | 2 | R22-A schematic flanges: missing explicit clock UI addressed; replay pending |
 | INT-04 exchange | P0 | IN_PROGRESS | 2 | SJSON/DXF/UXML |
 | INT-05 performance | P1 | IN_PROGRESS | 2 | 300 interactions |
@@ -53,3 +53,6 @@ Exact prior HEAD 3483ca699850b6f8e404c44e49a7c446b8c2b433: six workflows green b
 
 ### INT-02A/B / INT-03 / INT-04 / INT-05 consolidated batch
 Pinned 51d67768 targeted raw logs: 31/31 connected cases, six signed ±100 mm pointer moves exactly, ring angles 29.999992 / 29.999986 / 30.000028 degrees, two SJSON/support custody tests pass, three of four PR39 browser groups pass. F-AUD-07 stopped at floating HUD locator, while actual desktop default is docked (workspace settings). Explicitly choose floating in the test, no default change. Five actual pointer gestures on constructed compact20 model: three signed translations and two rotations with cross-view apply, compare all source IDs, node coordinates, connection IDs, fitting dimensions, support coordinates, preview purity and undo. Existing compact project save/reopen after restoration retained. 30 mixed native DXF cases (six types × five WCS moves), including inclined OCS, bulges, nested mirrored insert and ellipse; exact raw independent entity/definition and group-code comparison after edit/undo/redo; no new release gate. LINE witness now checks section closure, EOF, layer, hex handles and rejects unexpected non-LINE. Performance baseline 3483ca69 (300 pointer operations): 1k mixed Viewer/3D p95 36.1/32.6ms; 10k line 43.6/32.4ms; 50k mixed 131.1/38.6ms. Actual Viewer selection was rebuilding inspector and highlighting twice for native hits: eliminate duplicate single-entity panel render and transient highlight when coordinator already owns final native selection. Same existing 300 pointer benchmark rerun, no claimed speedup until actual receipts. Latest implementation runtime pending. No merge.
+
+### INT-06/07/08 failure-driven continuation
+Actual 870a381c compact run 49128808846: PR39 four browser groups passed, connected 31/31, three compact translations passed with 20 components and 22 connected route nodes; rotation witness falsely required old segment orientation even though rotated XYZ correctly changes classification. Independent expected orientation now calculated from transformed endpoints, all other segment properties still exact. Mixed DXF 25/30: all five ELLIPSE moves failed field-overlay serialization; source codec omitted extrusion, generic conic transform introduced it with changed geometry representation. ISS-005 production correction: decode explicit native ellipse normal (DXF-defined +Z when omitted), generated writer preserves normal, translation only changes WCS center, affine ellipse retains own source fields/order. Added five inclined partial ellipse cases with nonzero param interval, raw tags, untouched records and undo/redo/reopen. No new gate. Runtime replay pending. Preserve all existing branches. Performance not yet measured on latest optimization; do not claim improvement.
