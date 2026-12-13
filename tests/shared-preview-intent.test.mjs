@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {createPreviewIntent} from '../editor/shared-preview-intent.js';
+const p=createPreviewIntent(),cmd={type:'copyNetwork',copyId:'copy-001',dx:250},a=p.begin(cmd);
+assert.deepEqual(p.capture(),{previewed:true,command:cmd});
+cmd.dx=999;assert.equal(p.read().dx,250);
+const transferred=p.capture();transferred.command.dx=0;assert.equal(p.read().dx,250);
+const b=p.begin({type:'copyNetwork',copyId:'copy-002',dx:-25});
+assert.equal(p.complete(a),false);assert.equal(p.read().copyId,'copy-002');
+p.fail(a);assert.equal(p.read().copyId,'copy-002');
+assert.equal(p.complete(b),true);assert.equal(p.capture().command.dx,-25);
+p.beginApply();assert.equal(p.capture(),null);assert.throws(()=>p.begin(cmd));
+assert.equal(p.beginApply(),false);p.finishApply();assert.equal(p.capture().previewed,true);
+p.invalidate();assert.equal(p.capture().previewed,false);assert.equal(p.read(),null);
+const c=p.begin(cmd);p.fail(c);assert.equal(p.capture().command,null);assert.equal(p.complete(c),false);
+console.log('16 preview intent checks passed');
