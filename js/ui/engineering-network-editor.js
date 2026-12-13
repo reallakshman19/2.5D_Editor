@@ -4,7 +4,7 @@ import {prepareNetworkDraft,readNetworkDelta,draftRevisionCurrent} from './three
 import {segmentFrame} from '../../core/engineering/pipe-attachments.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const pointLabel=p=>'X '+Math.round(p.x)+' Y '+Math.round(p.y)+' EL '+Math.round(p.z);
-export function appendEngineeringNetworkEditor(container,component,engine,{onChange=()=>{},isCurrent=()=>true,querySpatial,onPreview,onResult=()=>{}}={}){
+export function appendEngineeringNetworkEditor(container,component,engine,{onChange=()=>{},isCurrent=()=>true,querySpatial,onPreview,onResult=()=>{},initialIntent=null}={}){
  const routeId=component?.attributes?.ROUTE_ID,segmentId=component?.attributes?.SEGMENT_ID;
  if(!routeId||!segmentId||!engine?.executeNetwork)return;
  const route=engine.getRoutes().find(r=>r.id===routeId),f=route&&segmentFrame(route,segmentId);
@@ -35,7 +35,7 @@ export function appendEngineeringNetworkEditor(container,component,engine,{onCha
      hits.push({routeId:r.id,nodeId:p.id,gap,label:(r.spec?.pipelineRef||r.id.slice(0,12))+' · '+pointLabel(p)+' · gap '+gap.toFixed(2)+' mm'});
     }
    }
-   hits.sort((a,b)=>a.gap-b.gap);target.replaceChildren(...hits.map((h,i)=>option(String(i),h.label)));
+   hits.sort((a,b)=>a.gap-b.gap);target.replaceChildren(option('','Choose exact target endpoint'),...hits.map((h,i)=>option(String(i),h.label)));
    status.textContent=hits.length?'Choose target endpoint; existing gap will be retained':'No nearby endpoint found within '+tolerance.value+' mm';
   }catch(e){publish('error',e.message);}
  }
@@ -95,9 +95,13 @@ export function appendEngineeringNetworkEditor(container,component,engine,{onCha
  const propagate=el('input');propagate.type='checkbox';const propagationLabel=el('label','Replace conflicting local pipe sizes / dimensions ');propagationLabel.append(propagate);
  root.append(el('div','Propagate selected pipe size and actual dimensions (stops at fittings)'),propagationLabel,button('Propagate pipe specification',()=>run({type:'propagatePipeSpec',routeId,segmentId,overwriteLocal:propagate.checked})));
  const waypoints=el('div'),rows=[];root.append(el('div','Replace selected pipe span (absolute XYZ mm)'),waypoints);
- function addWaypoint(){const row=el('div'),inputs=['X','Y','Z'].map(k=>{const label=el('label',k+' '),v=el('input');v.type='number';v.step='any';v.style.width='100%';label.append(v);row.append(label);return v;});const record={row,inputs};rows.push(record);row.append(button('Remove waypoint',()=>{rows.splice(rows.indexOf(record),1);row.remove();}));waypoints.append(row);}
- root.append(button('Add waypoint',addWaypoint),button('Replace pipe span',async()=>{
+ function addWaypoint(values=[]){const row=el('div'),inputs=['X','Y','Z'].map(k=>{const label=el('label',k+' '),v=el('input');v.type='number';v.step='any';v.value=values[['X','Y','Z'].indexOf(k)]??'';v.style.width='100%';label.append(v);row.append(label);return v;});const record={row,inputs};rows.push(record);row.append(button('Remove waypoint',()=>{rows.splice(rows.indexOf(record),1);row.remove();}));waypoints.append(row);}
+ root.append(button('Add waypoint',()=>addWaypoint()),button('Replace pipe span',async()=>{
   if(!rows.length||rows.some(r=>r.inputs.some(v=>v.value.trim()===''))){status.textContent='Enter XYZ for at least one waypoint';return;}
   try{if(!live())throw Error('Model changed; reopen network editor');const before=engine.getState().model,points=rows.map(r=>Object.fromEntries(r.inputs.map((v,i)=>[['x','y','z'][i],Number(v.value)])));if(points.some(p=>!Object.values(p).every(Number.isFinite)))throw Error('Enter finite waypoint XYZ');const result=await engine.executePrepared([createCommand(CommandTypes.ROUTE_REPLACE_SPAN,{routeId,segmentId,points})],{isCurrent:live});if(result&&engine.getState().model!==before){const warnings=engine.getState().diagnostics.networkWarnings||[];publish(warnings.length?'warning':'notice',warnings.join('; ')||'Pipe span replaced');onChange();}else if(root.isConnected)publish('warning','No span replacement applied');}catch(e){publish('error',e.message);}
  }));container.append(root);
+ const capture=()=>{const h=target.value===''?null:hits[Number(target.value)];return {source:source.value,tolerance:tolerance.value,target:h?{routeId:h.routeId,nodeId:h.nodeId}:null,queried:hits.length>0,delta:controls.map(i=>i.value),rotationAxis:rotationAxis.value,rotationAngle:rotationAngle.value,axisFields:axisFields.map(i=>i.value),property:property.value,custom:custom.value,value:value.value,valueType:type.value,overwrite:overwrite.checked,propagate:propagate.checked,waypoints:rows.map(r=>r.inputs.map(i=>i.value)),prepared:prepared?structuredClone(prepared.command):null};};
+ const dispose=()=>{generation++;clearPrepared();root.remove();};dispose.captureIntent=()=>!committing&&live()?capture():null;
+ if(initialIntent){const d=initialIntent;source.value=d.source;tolerance.value=d.tolerance;controls.forEach((i,n)=>i.value=d.delta[n]);rotationAxis.value=d.rotationAxis;rotationAngle.value=d.rotationAngle;customAxis.hidden=rotationAxis.value!=='Custom XYZ';axisFields.forEach((i,n)=>i.value=d.axisFields[n]);property.value=d.property;custom.hidden=property.value!=='custom';custom.value=d.custom;value.value=d.value;type.value=d.valueType;overwrite.checked=d.overwrite;propagate.checked=d.propagate;d.waypoints.forEach(addWaypoint);queueMicrotask(async()=>{if(!live())return;if(d.queried||d.target){await find();if(!live())return;const i=hits.findIndex(h=>h.routeId===d.target?.routeId&&h.nodeId===d.target?.nodeId);target.value=i<0?'':String(i);}if(d.prepared&&live())await run(d.prepared);});}
+ return dispose;
 }
