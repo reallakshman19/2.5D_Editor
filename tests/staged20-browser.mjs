@@ -3,6 +3,7 @@ import {writeFile,readFile} from 'node:fs/promises';
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 import {points,fittings,supportStations,expectedOccurrences,inspectOccurrences,inspectConnectivity} from './staged20-witness.mjs';
 export async function runStaged20(context,address){
+ if(process.env.STAGED20_COMPACT==='1'){const {runCompact20}=await import('./compact20-browser.mjs');return runCompact20(context,address);}
  if(process.env.STAGED20_REPLAY){const {replayStaged20Views}=await import('./staged20-views-browser.mjs');return replayStaged20Views(context,address,process.env.STAGED20_REPLAY);}
  const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'R19-staged20'),receipt={stages:[],actions:[],errors:[]};page.on('pageerror',e=>receipt.errors.push(e.message));page.on('dialog',d=>d.accept());
  const output='artifacts/three-edit/',persist=()=>writeFile(output+'R19-staged20-receipt.json',JSON.stringify(receipt,null,2));

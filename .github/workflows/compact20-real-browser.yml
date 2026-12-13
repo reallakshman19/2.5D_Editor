@@ -1,0 +1,51 @@
+name: Compact 20-element real browser model
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/compact20-real-browser.yml'
+      - 'tests/compact20-*.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  real-views:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/checkout@v4
+        with:
+          repository: reallakshman19/PipeComponentData
+          ref: 85e2c1ae0c49703ebbe3e23ae42942852d24ba7d
+          path: .pcd-upstream
+          persist-credentials: false
+      - run: node tools/sync-pcd-catalogue.mjs .pcd-upstream
+      - name: Install real browser dependencies
+        shell: pwsh
+        run: |
+          $deps = Join-Path $env:RUNNER_TEMP "engineering-browser-deps"
+          npm install --prefix $deps --no-save --ignore-scripts --no-audit --no-fund three@0.160.0 playwright@1.59.1 gltf-validator@2.0.0-dev.3.10
+          "ENGINEERING_TEST_DEPS=$deps" >> $env:GITHUB_ENV
+          $browserPath = Join-Path $env:RUNNER_TEMP "engineering-chromium"
+          $env:PLAYWRIGHT_BROWSERS_PATH = $browserPath
+          "PLAYWRIGHT_BROWSERS_PATH=$browserPath" >> $env:GITHUB_ENV
+          node (Join-Path $deps "node_modules/playwright/cli.js") install chromium
+      - run: npm run build:uxml-worker
+      - name: Author compact model and capture three views
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          node --test tests/compact20-witness.test.mjs
+          $env:STAGED20_COMPACT = '1'
+          node tests/engineering-browser-r09.mjs --staged20
+      - name: Retain full unaltered browser screenshots and receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compact20-real-browser
+          path: artifacts/three-edit/
+          if-no-files-found: warn
