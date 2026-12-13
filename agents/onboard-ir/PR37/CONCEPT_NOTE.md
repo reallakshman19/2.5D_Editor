@@ -12,3 +12,5 @@ R07 owner-scope extension: context-menu owner selection must lead to a usable ed
 R08: retain separate source occurrences sharing an exact XYZ origin; expose explicit choice, not merging of physical support roles. Selection settings must dismiss obsolete context menus and actual picks must refer to the current publication.
 
 R09: Copy verification must observe full model, not original-route subset. Empty prepared geometry reports the actual warning rather than presenting an ineffective Apply action.
+
+R10: explicit host span station range and optional source-backed support placement preview prior to Apply; no inferred relocation, no physical restraint merging. Preserve actual support occurrence and undo custody.

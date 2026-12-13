@@ -13,3 +13,5 @@ R08 residual work only: A — R07 exact-code secondary Copy preview/apply and su
 R09 residual work: (1) R08 fresh picks and context selection, secondary Copy and actual support Move mutation; (2) remaining functional command effects; (3) source/mesh support and gasket coordinates and inline preview/export; (4) perspective pick and performance outliers; (5) independent review handover and owner decision. No repeated broad qualification.
 
 R10 residual: verify R09 exact copy/undo/redo, three support mutations, remaining command effects, actual mesh/source coordinates, perspective profiling and independent review. Preserve advisory workflow policy.
+
+R11 residual: actual secondary Copy and three imported support moves; remaining 32 command effects; actual mesh/source 139 support occurrences/22 gaskets and inline export; perspective picking profile and submission outlier; independent handover. No merge.
