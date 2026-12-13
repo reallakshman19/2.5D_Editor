@@ -7,9 +7,9 @@ import {openThreeEditReplacement} from './three-edit-replacement-preview.js';
 import {appendThreeEditProfileEditor} from './three-edit-profile-editor.js';
 // Common engineering command UI adapter. Each view supplies its renderer and
 // selected source owner; all commits use the existing ordered route engine.
-export function createSharedEngineeringEditController({stage,renderer,getEngine,getSelected,active,status,onChange,querySpatial,getReferenceRoot,getVisibleComponents}){
- let endpoint=null,dispose=null,box=null,current=null,scopeSession=null;
- const close=()=>{scopeSession=null;current=null;dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();};
+export function createSharedEngineeringEditController({stage,renderer,getEngine,getSelected,active,status,onChange,onAttachmentChange,querySpatial,getReferenceRoot,getVisibleComponents}){
+ let endpoint=null,dispose=null,box=null,current=null,scopeSession=null,attachmentOpen=false;
+ const close=()=>{const wasAttachment=attachmentOpen;attachmentOpen=false;scopeSession=null;current=null;dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();if(wasAttachment)onAttachmentChange?.();};
  const refresh=()=>{if(current&&!current()){close();return;}endpoint?.refresh();};
  function open(component,operation='endpoint',initialIntent=null){
   close();if((!component&&operation!=='topofix')||!active())throw Error('Select an editable engineering component');
@@ -24,7 +24,7 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
   const onPreview=(before,prepared,routeId)=>endpoint.previewNetwork(before,prepared,routeId),onClear=()=>endpoint.clearNetworkPreview();
   try{
    if(operation==='copy'||operation==='delete'){dispose=openThreeEditScopeEditor(host,component,e,operation,{isCurrent,onPreview,onClear,onChange:changed,onResult:result,onCancel:close,initialIntent});scopeSession={engine:e,model:base,componentId:component.id};}
-   else if(operation==='attachment'){dispose=appendEngineeringAttachmentEditor(host,component,e,{isCurrent,onPreview,onChange:changed,onResult:result,querySpatial,initialIntent});if(!host.children.length)throw Error('No editable attachment for this selection');scopeSession={engine:e,model:base,componentId:component.id};}
+   else if(operation==='attachment'){dispose=appendEngineeringAttachmentEditor(host,component,e,{isCurrent,onPreview,onChange:changed,onResult:result,querySpatial,initialIntent});if(!host.children.length)throw Error('No editable attachment for this selection');scopeSession={engine:e,model:base,componentId:component.id};attachmentOpen=true;onAttachmentChange?.();}
    else if(operation==='profile'){dispose=appendThreeEditProfileEditor(host,component,e,{isCurrent,status,onPreview:c=>endpoint.previewProfile(c),onClear,onChange:changed,initialIntent});if(!dispose)throw Error('No editable authored profile');scopeSession={engine:e,model:base,componentId:component.id};}
    else if(operation==='catalogue-insert'){dispose=openThreeEditCatalogueInsertion(host,initialIntent.row,component,e,{isCurrent,status,onChange:changed,onPreview,stage,renderer,initialIntent});scopeSession={engine:e,model:base,componentId:component.id};}
    else if(operation==='catalogue-replace'){dispose=openThreeEditReplacement(host,initialIntent.payload,component,e,{isCurrent,status,onChange:changed,onPreview,onClear,initialIntent});scopeSession={engine:e,model:base,componentId:component.id};}
@@ -32,7 +32,7 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
    else throw Error('Unknown geometry edit '+operation);
   }catch(err){close();throw err;}
  }
- return {open,close,refresh,isAcquiring:()=>Boolean(endpoint?.isAcquiring()),captureDraft:()=>{if(scopeSession){const intent=dispose?.captureIntent?.();return intent?scopeSession.modelWide?{engine:scopeSession.engine,model:scopeSession.engine.getState().model,componentId:getSelected()?.id,intent}:{...scopeSession,intent}:null;}return endpoint?.captureDraft()||null;},destroy(){close();endpoint?.destroy();endpoint=null;}};
+ return {open,close,refresh,isAttachmentOpen:()=>attachmentOpen,isAcquiring:()=>Boolean(endpoint?.isAcquiring()),captureDraft:()=>{if(scopeSession){const intent=dispose?.captureIntent?.();return intent?scopeSession.modelWide?{engine:scopeSession.engine,model:scopeSession.engine.getState().model,componentId:getSelected()?.id,intent}:{...scopeSession,intent}:null;}return endpoint?.captureDraft()||null;},destroy(){close();endpoint?.destroy();endpoint=null;}};
 }
 export function appendSharedGeometryActions(host,component,open){
  const bar=document.createElement('div');bar.className='shared-geometry-actions';bar.setAttribute('aria-label','Common geometry commands');

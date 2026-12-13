@@ -47,11 +47,11 @@ export function appendEngineeringNetworkEditor(container,component,engine,{onCha
   if(onPreview&&['translate','rotateNetwork','copyNetwork','moveBranch','nodeEdit'].includes(command.type)){clearPrepared();const generation=previewGeneration,model=engine.getState().model;try{pendingPreview={model,generation,command:structuredClone(command)};const result=await engine.previewNetwork(command);if(generation!==previewGeneration||!live()||engine.getState().model!==model)return;pendingPreview=null;if(!result.routes.length&&!result.components?.length){publish('warning',result.warnings?.join('; ')||'No network geometry changed');return;}pendingPreview=null;prepared={model,command};const previewWarnings=onPreview(model,result,routeId)||[];previewButton.hidden=cancelPreview.hidden=false;status.textContent=[result.routes.length+' changed routes — preview',...(result.warnings||[]),...previewWarnings].join('; ');}catch(e){if(pendingPreview?.generation===generation)pendingPreview=null;if(generation===previewGeneration&&live())publish('error',e.message);}return;}
   await commit(command);
  }
- async function commit(command,expectedModel=baseModel){
-  if(committing){publish('notice','Network operation already running');return;}if(!live()){publish('warning','Model changed; reopen network editor');return;}committing=true;
+ async function withCommit(fn){if(committing){publish('notice','Network operation already running');return;}if(!live()){publish('warning','Model changed; reopen network editor');return;}committing=true;clearPrepared();try{await fn();}catch(e){publish('error',e.message);}finally{committing=false;}}
+ async function commit(command,expectedModel=baseModel){return withCommit(async()=>{
   try{const before=engine.getState().model,current=()=>live()&&engine.getState().model===expectedModel;const result=await engine.executeNetwork(command,{isCurrent:current});if(result&&engine.getState().model!==before){const warnings=result.warnings||[];publish(warnings.length?'warning':'notice',warnings.join('; ')||'Network edit applied');onChange();}else if(root.isConnected)publish('warning',result?.warnings?.join('; ')||'No network change applied');}
-  catch(e){publish('error',e.message);}finally{committing=false;}
- }
+  catch(e){publish('error',e.message);}
+ });}
  root.append(source,button('Find nearby pipe ends',find),target,button('Link selected ends',()=>{
   const h=target.value===''?null:hits[Number(target.value)];if(!h){status.textContent='Choose a target first';return;}
   run({type:'link',a:{routeId,nodeId:sourceNode().id},b:{routeId:h.routeId,nodeId:h.nodeId},toleranceMm:Number(tolerance.value)});
@@ -70,9 +70,9 @@ export function appendEngineeringNetworkEditor(container,component,engine,{onCha
  root.append(button('Move both selected endpoints',()=>{
   const h=target.value===''?null:hits[Number(target.value)];if(!h){status.textContent='Choose a target endpoint first';return;}
   return withDelta(d=>run({type:'nodeEdit',routeId,commands:[{type:CommandTypes.ROUTE_NODE_MOVE,payload:{routeId,nodeId:sourceNode().id,...d}},{type:CommandTypes.ROUTE_NODE_MOVE,payload:{routeId:h.routeId,nodeId:h.nodeId,...d}}]}));
- }),button('Extend selected endpoint',async()=>{
+ }),button('Extend selected endpoint',()=>withCommit(async()=>{
   try{if(!live())throw Error('Model changed; reopen network editor');const d=delta(),before=engine.getState().model,result=await engine.executeAsync(createCommand(CommandTypes.ROUTE_SEGMENT_ADD,{routeId,fromNodeId:sourceNode().id,...d},{source:'network-endpoint-extension'}),{isCurrent:live});if(result&&engine.getState().model!==before){const warnings=engine.getState().diagnostics.networkWarnings||[];publish(warnings.length?'warning':'notice',warnings.join('; ')||'Pipe extended');onChange();}else if(root.isConnected)publish('warning','No pipe extension applied');}catch(e){publish('error',e.message);}
- }));
+ })));
  root.append(button('Move selected branch (stretch selected span)',()=>withDelta(d=>run({type:'moveBranch',routeId,segmentId,nodeId:sourceNode().id,...d}))));
  root.append(button('Move connected routes',()=>withDelta(d=>run({type:'translate',routeId,...d}))),button('Copy connected routes',()=>withDelta(d=>run({type:'copyNetwork',routeId,...d}))));
  root.append(button('Split route at selected straight endpoint',()=>run({type:'splitRoute',routeId,nodeId:sourceNode().id,segmentId})));
@@ -96,12 +96,12 @@ export function appendEngineeringNetworkEditor(container,component,engine,{onCha
  root.append(el('div','Propagate selected pipe size and actual dimensions (stops at fittings)'),propagationLabel,button('Propagate pipe specification',()=>run({type:'propagatePipeSpec',routeId,segmentId,overwriteLocal:propagate.checked})));
  const waypoints=el('div'),rows=[];root.append(el('div','Replace selected pipe span (absolute XYZ mm)'),waypoints);
  function addWaypoint(values=[]){const row=el('div'),inputs=['X','Y','Z'].map(k=>{const label=el('label',k+' '),v=el('input');v.type='number';v.step='any';v.value=values[['X','Y','Z'].indexOf(k)]??'';v.style.width='100%';label.append(v);row.append(label);return v;});const record={row,inputs};rows.push(record);row.append(button('Remove waypoint',()=>{rows.splice(rows.indexOf(record),1);row.remove();}));waypoints.append(row);}
- root.append(button('Add waypoint',()=>addWaypoint()),button('Replace pipe span',async()=>{
+ root.append(button('Add waypoint',()=>addWaypoint()),button('Replace pipe span',()=>withCommit(async()=>{
   if(!rows.length||rows.some(r=>r.inputs.some(v=>v.value.trim()===''))){status.textContent='Enter XYZ for at least one waypoint';return;}
   try{if(!live())throw Error('Model changed; reopen network editor');const before=engine.getState().model,points=rows.map(r=>Object.fromEntries(r.inputs.map((v,i)=>[['x','y','z'][i],Number(v.value)])));if(points.some(p=>!Object.values(p).every(Number.isFinite)))throw Error('Enter finite waypoint XYZ');const result=await engine.executePrepared([createCommand(CommandTypes.ROUTE_REPLACE_SPAN,{routeId,segmentId,points})],{isCurrent:live});if(result&&engine.getState().model!==before){const warnings=engine.getState().diagnostics.networkWarnings||[];publish(warnings.length?'warning':'notice',warnings.join('; ')||'Pipe span replaced');onChange();}else if(root.isConnected)publish('warning','No span replacement applied');}catch(e){publish('error',e.message);}
- }));container.append(root);
+ })));container.append(root);
  const capture=()=>{const h=target.value===''?null:hits[Number(target.value)];return {source:source.value,tolerance:tolerance.value,target:h?{routeId:h.routeId,nodeId:h.nodeId}:null,queried:hits.length>0,delta:controls.map(i=>i.value),rotationAxis:rotationAxis.value,rotationAngle:rotationAngle.value,axisFields:axisFields.map(i=>i.value),property:property.value,custom:custom.value,value:value.value,valueType:type.value,overwrite:overwrite.checked,propagate:propagate.checked,waypoints:rows.map(r=>r.inputs.map(i=>i.value)),prepared:pendingPreview?.model===baseModel?structuredClone(pendingPreview.command):prepared?structuredClone(prepared.command):null};};
- const dispose=()=>{generation++;clearPrepared();root.remove();};dispose.captureIntent=()=>!committing&&live()?capture():null;
+ const dispose=()=>{generation++;clearPrepared();root.remove();};dispose.captureIntent=()=>!committing&&live()?capture():null;dispose.isCommitting=()=>committing;
  if(initialIntent){const d=initialIntent;source.value=d.source;tolerance.value=d.tolerance;controls.forEach((i,n)=>i.value=d.delta[n]);rotationAxis.value=d.rotationAxis;rotationAngle.value=d.rotationAngle;customAxis.hidden=rotationAxis.value!=='Custom XYZ';axisFields.forEach((i,n)=>i.value=d.axisFields[n]);property.value=d.property;custom.hidden=property.value!=='custom';custom.value=d.custom;value.value=d.value;type.value=d.valueType;overwrite.checked=d.overwrite;propagate.checked=d.propagate;d.waypoints.forEach(addWaypoint);queueMicrotask(async()=>{if(!live())return;if(d.queried||d.target){await find();if(!live())return;const i=hits.findIndex(h=>h.routeId===d.target?.routeId&&h.nodeId===d.target?.nodeId);target.value=i<0?'':String(i);}if(d.prepared&&live())await run(d.prepared);});}
  return dispose;
 }

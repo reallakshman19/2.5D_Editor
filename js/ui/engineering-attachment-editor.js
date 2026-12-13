@@ -18,7 +18,7 @@ export function appendEngineeringAttachmentEditor(container,component,engine,{on
  const root=el('div');root.className='panel-section';const openedModel=engine.getState().model;let running=false,capturePlacement=null,captureRestraints=null,captureReplacement=null,captureBranch=null;const status=el('div');status.setAttribute('aria-live','polite');const publish=(kind,message)=>{status.textContent=message;onResult({kind,message});};
  const button=(title,fn)=>{const b=el('button',title);b.type='button';b.addEventListener('click',fn);return b;};
  async function run(type,payload){
-  if(running){publish('notice','Attachment operation already running');return;}running=true;
+  if(running||network?.isCommitting?.()){publish('notice','Attachment operation already running');return;}running=true;
   try{if(engine.getState().model!==openedModel||!root.isConnected||!isCurrent())throw Error('Model changed; reopen attachment editor');const model=openedModel,current=()=>root.isConnected&&isCurrent()&&engine.getState().model===model,command=createCommand(type,{routeId,id:id||component.id,...payload},{source:'engineering-attachment-inspector'}),result=inline||type===CommandTypes.EDIT_INLINE_COMPONENT?await engine.executeAsync(command,{isCurrent:current}):await engine.executePrepared([command],{isCurrent:current});
    if(result&&engine.getState().model!==model){const warnings=engine.getState().diagnostics?.networkWarnings||[];publish(warnings.length?'warning':'notice',warnings.join('; ')||'Attachment edit applied');onChange();}else if(root.isConnected)publish('warning','No attachment change applied');
   }catch(e){publish('error',e.message);}finally{running=false;}
@@ -50,5 +50,5 @@ export function appendEngineeringAttachmentEditor(container,component,engine,{on
  }
  if(record.type==='SUPPORT')captureRestraints=appendRestraintEditor(root,inline?record.metadata?.restraints||[]:record.restraints||[],inline?null:component.geometry?.pipeAxis,run,{type:inline?CommandTypes.SET_INLINE_SUPPORT_RESTRAINT:CommandTypes.SET_SUPPORT_RESTRAINT,initialIntent:initialIntent?.restraints});
  root.append(status);if(root.children.length>1)container.append(root);
- const dispose=()=>{network?.();root.remove();};dispose.captureIntent=()=>!running&&root.isConnected&&isCurrent()&&engine.getState().model===openedModel?{operation:'attachment',...capturePlacement?.(),network:network?.captureIntent?.()||null,restraints:captureRestraints?.()||null,replacement:captureReplacement?.()||null,branch:captureBranch?.()||null}:null;return dispose;
+ const dispose=()=>{network?.();root.remove();};dispose.captureIntent=()=>!running&&!network?.isCommitting?.()&&root.isConnected&&isCurrent()&&engine.getState().model===openedModel?{operation:'attachment',...capturePlacement?.(),network:network?.captureIntent?.()||null,restraints:captureRestraints?.()||null,replacement:captureReplacement?.()||null,branch:captureBranch?.()||null}:null;return dispose;
 }

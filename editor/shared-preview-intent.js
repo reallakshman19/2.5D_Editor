@@ -7,9 +7,9 @@ export function createPreviewIntent(){
  begin(command){if(committing)throw Error('Apply is in progress');invalidate();pending={generation,command:structuredClone(command)};return generation;},
  complete(ticket){if(ticket!==generation||pending?.generation!==ticket)return false;prepared=pending.command;pending=null;return true;},
  fail(ticket){if(pending?.generation===ticket)pending=null;},
- read(){return prepared??pending?.command??null;},
+ read(){const command=prepared??pending?.command;return command?structuredClone(command):null;},
  capture(){return committing?null:{previewed:Boolean(prepared||pending),command:prepared||pending?structuredClone(prepared??pending.command):null};},
- beginApply(){if(committing)return false;committing=true;return true;},
+ beginApply(){if(committing)return false;committing=true;generation++;pending=null;return true;},
  finishApply(){committing=false;},
  get committing(){return committing;}
  };
