@@ -1,3 +1,4 @@
+import {orderedSelection} from '../../../core/selection/shared-geometry-selection.js';
 import {projectPreciseCadPoint} from '../../renderer/cad-camera-fit.js';
 import {makeNativeCommand,constrainedDelta,readNumber,nudgeDelta} from './three-edit-intent.js';
 import {axisDirection,isTopologyEditTextControl} from './aa3-interaction-keys.js';
@@ -10,21 +11,22 @@ export function createNativeEditControls({host,canvas,renderer,getSession,select
  const select=(label,values,parent=fieldset)=>{const w=n('label',label),x=n('select');x.setAttribute('aria-label',label);for(const v of values){const o=n('option',v);o.value=v;x.append(o);}w.append(x);parent.append(w);return x;};
  const num=(label,value='',parent=fieldset)=>{const w=n('label',label),x=n('input');x.type='number';x.step='any';x.value=value;x.setAttribute('aria-label',label);w.append(x);parent.append(w);return x;};
  const button=(label,fn,parent=fieldset)=>{const b=n('button',label);b.type='button';b.className='hifi-btn';b.onclick=()=>{try{fn();}catch(e){status(e.message);}};parent.append(b);return b;};
- let kind='move',prepared=null,index=null,enabled=true,draftBasis=null;
+ let kind='move',prepared=null,index=null,enabled=true,draftBasis=null,staleDraft=false;
  const deltaBox=n('div'),rotBox=n('div');fieldset.append(deltaBox,rotBox);
  const lock=select('Axis lock',['XYZ','X','Y','Z','XY','XZ','YZ'],deltaBox),delta=Object.fromEntries(['x','y','z'].map(k=>[k,num('Δ'+k.toUpperCase(),'0',deltaBox)]));
  const axis=select('Rotation axis',['X','Y','Z'],rotBox),pivot=Object.fromEntries(['x','y','z'].map(k=>[k,num('Pivot '+k.toUpperCase(),'',rotBox)])),angle=num('Angle (deg)','',rotBox);
  const details=n('details');details.append(n('summary','Snap and precision'));fieldset.append(details);
  const nudge=num('Keyboard nudge increment','',details),grid=num('Grid spacing','',details),aperture=num('Snap aperture (px)','',details),snapType=select('Snap feature',['All',...SPATIAL_SNAP_KINDS],details);
  const sessionProxy={get document(){return getSession()?.document;},hasDocument:()=>Boolean(getSession()?.hasDocument()),selectionManager:selection};
- const context=()=>{const s=getSession(),ids=selection.getIds();return s?.hasDocument()&&ids.length?{engine:s,model:s.document,revision:s.document.revision,componentId:ids.at(-1),selectionIds:[...ids]}:null;};
+ const selectedIds=()=>orderedSelection(selection.getIds(),selection.primaryId);
+ const context=()=>{const s=getSession(),ids=selectedIds();return s?.hasDocument()&&ids.length?{engine:s,model:s.document,revision:s.document.revision,componentId:ids.at(-1),selectionIds:[...ids]}:null;};
  const sameBasis=(a,b)=>Boolean(a&&b&&a.engine===b.engine&&a.model===b.model&&a.revision===b.revision&&a.componentId===b.componentId&&a.selectionIds.length===b.selectionIds.length&&a.selectionIds.every((id,i)=>id===b.selectionIds[i]));
  function clear(){prepared=null;preview.clear();}
- function cancel(){clear();draftBasis=null;}
- function mark(){draftBasis=context();}
+ function cancel(){clear();draftBasis=null;staleDraft=false;}
+ function mark(){draftBasis=context();staleDraft=false;}
  function intent(){if(kind==='delete')return {kind};if(kind==='rotate')return {kind,pivot:Object.fromEntries(Object.entries(pivot).map(([k,i])=>[k,readNumber(i.value,k)])),axis:axisDirection(axis.value),angle:readNumber(angle.value,'angle')};return {kind,delta:constrainedDelta(Object.fromEntries(Object.entries(delta).map(([k,i])=>[k,i.value])),lock.value,grid.value.trim()?grid.value:null)};}
- function prepare(value=intent()){const s=getSession(),ids=selection.getIds();if(!s?.hasDocument())throw Error('Open a native DXF drawing');const command=makeNativeCommand(ids,value);command.validate(s.document);preview.show(s.renderModel,ids,value);prepared={document:s.document,revision:s.document.revision,ids:JSON.stringify(ids),command};mark();status('Preview — Apply to commit shared DXF history');}
- function apply(){if(!prepared)prepare();const s=getSession();if(prepared.document!==s.document||prepared.revision!==s.document.revision||prepared.ids!==JSON.stringify(selection.getIds())){clear();throw Error('Geometry or selection changed; preview again');}const command=prepared.command;cancel();commit(command);status('Applied to shared DXF document');}
+ function prepare(value=intent()){if(staleDraft)throw Error('Source or selection changed; choose the operation again or revise its inputs');const s=getSession(),ids=selectedIds();if(!s?.hasDocument())throw Error('Open a native DXF drawing');const command=makeNativeCommand(ids,value);command.validate(s.document);preview.show(s.renderModel,ids,value);prepared={document:s.document,revision:s.document.revision,ids:JSON.stringify(ids),command};mark();status('Preview — Apply to commit shared DXF history');}
+ function apply(){if(!prepared)prepare();const s=getSession();if(prepared.document!==s.document||prepared.revision!==s.document.revision||prepared.ids!==JSON.stringify(selectedIds())){clear();throw Error('Geometry or selection changed; preview again');}const command=prepared.command;cancel();commit(command);status('Applied to shared DXF document');}
  function resolve(d,drag){if(!aperture.value.trim())return null;const s=getSession(),px=readNumber(aperture.value,'aperture');if(px<=0)return null;if(index?.document!==s.document||index?.revision!==s.document.revision)index=createSpatialSnapIndex(s.document);
   const T=renderer.getThree(),cam=renderer._camera,rect=renderer._renderer.domElement.getBoundingClientRect(),p=drag.anchor.clone().add(d),depth=p.clone().sub(cam.position).dot(cam.getWorldDirection(new T.Vector3())),u=cam.isOrthographicCamera?(cam.top-cam.bottom)/cam.zoom/rect.height:2*Math.max(depth,1e-9)*Math.tan(cam.getEffectiveFOV()*Math.PI/360)/rect.height;
   const project=q=>{const v=projectPreciseCadPoint(T,cam,new T.Vector3(q.x,q.y,q.z));return {x:(v.x+1)*rect.width/2,y:(1-v.y)*rect.height/2};};
@@ -45,5 +47,5 @@ export function createNativeEditControls({host,canvas,renderer,getSession,select
  const values=fields=>Object.fromEntries(Object.entries(fields).map(([k,i])=>[k,i.value]));
  function captureDraft(){const current=context();if(!sameBasis(draftBasis,current))return null;return {...current,intent:{operation:'native-transform',kind,lock:lock.value,delta:values(delta),axis:axis.value,pivot:values(pivot),angle:angle.value,nudge:nudge.value,grid:grid.value,aperture:aperture.value,snapType:snapType.value,enabled,previewed:Boolean(prepared)}};}
  function restoreDraft(d){if(d.operation!=='native-transform'||!context())throw Error('Select native geometry');operation(d.kind);lock.value=d.lock;axis.value=d.axis;for(const k of Object.keys(delta)){delta[k].value=d.delta[k];pivot[k].value=d.pivot[k];}angle.value=d.angle;nudge.value=d.nudge;grid.value=d.grid;aperture.value=d.aperture;snapType.value=d.snapType;enabled=Boolean(d.enabled);toggle.textContent=enabled?'Hide gizmo':'Show gizmo';mark();if(d.previewed)prepare();else status('Native draft continued from another view');gizmo.refresh();}
- return {operation,captureDraft,restoreDraft,refresh(){if(draftBasis&&!sameBasis(draftBasis,context()))cancel();if(index?.document!==getSession()?.document)index=null;fieldset.hidden=!getSession()?.hasDocument();gizmo.refresh();},hide(){cancel();gizmo.hide();},destroy(){canvas.removeEventListener('keydown',keydown);cancel();gizmo.destroy();fieldset.remove();}};
+ return {operation,captureDraft,restoreDraft,refresh(){if(draftBasis&&!sameBasis(draftBasis,context())){cancel();staleDraft=true;status('Source or selection changed; previous native preview cleared');}if(index?.document!==getSession()?.document)index=null;fieldset.hidden=!getSession()?.hasDocument();gizmo.refresh();},hide(){cancel();gizmo.hide();},destroy(){canvas.removeEventListener('keydown',keydown);cancel();gizmo.destroy();fieldset.remove();}};
 }

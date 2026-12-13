@@ -358,6 +358,7 @@ export class ViewerCadCoordinator {
   }
   toggleEscMode() { return this.setEscMode(this.escChainMode === 'step-first' ? 'exit' : 'step-first'); }
   _deactivateAllTools(except = null) {
+    this._ctx?.closeSharedNativeEdit?.();
     if (except !== 'draft') { this.draftController?.deactivateTool?.(); this.draftController?.cancel?.(); }
     if (except !== 'insert') { this.insertController?.deactivateTool?.(); this.insertController?.cancel?.(); }
     if (except !== 'annotate') { this.annotateController?.cancelTool?.(); this.annotateController?.cancel?.(); }

@@ -1,6 +1,8 @@
 import {createIndependentEngineeringEditor} from './three-edit-engineering-editor.js';
 import {openThreeEditScopeEditor} from './three-edit-scope-editor.js';
 import {appendEngineeringAttachmentEditor} from './engineering-attachment-editor.js';
+import {openThreeEditCatalogueInsertion} from './three-edit-catalogue-insert.js';
+import {openThreeEditReplacement} from './three-edit-replacement-preview.js';
 import {appendThreeEditProfileEditor} from './three-edit-profile-editor.js';
 // Common engineering command UI adapter. Each view supplies its renderer and
 // selected source owner; all commits use the existing ordered route engine.
@@ -23,6 +25,8 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
    if(operation==='copy'||operation==='delete'){dispose=openThreeEditScopeEditor(host,component,e,operation,{isCurrent,onPreview,onClear,onChange:changed,onResult:result,onCancel:close,initialIntent});scopeSession={engine:e,model:base,componentId:component.id};}
    else if(operation==='attachment'){dispose=appendEngineeringAttachmentEditor(host,component,e,{isCurrent,onPreview,onChange:changed,onResult:result,querySpatial,initialIntent});if(!host.children.length)throw Error('No editable attachment for this selection');scopeSession={engine:e,model:base,componentId:component.id};}
    else if(operation==='profile'){dispose=appendThreeEditProfileEditor(host,component,e,{isCurrent,status,onPreview:c=>endpoint.previewProfile(c),onClear,onChange:changed,initialIntent});if(!dispose)throw Error('No editable authored profile');scopeSession={engine:e,model:base,componentId:component.id};}
+   else if(operation==='catalogue-insert'){dispose=openThreeEditCatalogueInsertion(host,initialIntent.row,component,e,{isCurrent,status,onChange:changed,onPreview,stage,renderer,initialIntent});scopeSession={engine:e,model:base,componentId:component.id};}
+   else if(operation==='catalogue-replace'){dispose=openThreeEditReplacement(host,initialIntent.payload,component,e,{isCurrent,status,onChange:changed,onPreview,onClear,initialIntent});scopeSession={engine:e,model:base,componentId:component.id};}
    else throw Error('Unknown geometry edit '+operation);
   }catch(err){close();throw err;}
  }
