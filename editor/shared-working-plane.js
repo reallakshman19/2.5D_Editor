@@ -26,3 +26,11 @@ export function sourceSpanFeature(nodes,feature,anchor,plane='XYZ'){
  const numerical=typeof plane==='object'?16*Number.EPSILON*Math.max(1,...axes.flatMap(k=>[Math.abs(anchor[k]),Math.abs(point[k])])):0;
  if(axes.some(k=>Math.abs(constrained[k]-point[k])>numerical))throw Error('Source feature lies outside the active plane; choose Free XYZ or another plane');return point;
 }
+
+// Snap to an explicitly identified span in the current authoritative source model.
+export function sourceModelSpanFeature(model,routeId,segmentId,feature,anchor,plane='XYZ'){
+ const route=model?.routes?.find(r=>r.id===routeId),span=route?.segments?.find(s=>s.id===segmentId);
+ if(!span)throw Error('Choose a current source route and span');
+ const nodes=[span.from,span.to].map(id=>route.nodes.find(n=>n.id===id));
+ return sourceSpanFeature(nodes,feature,anchor,plane);
+}

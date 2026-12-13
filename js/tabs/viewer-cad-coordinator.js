@@ -324,7 +324,7 @@ export class ViewerCadCoordinator {
   }
 
   syncSelection(selectedId) {this.syncSelectionIds(selectedId?[selectedId]:[]);}
-  syncSelectionIds(ids) {const valid=this.hasDocument()?ids.filter(id=>Boolean(this.getEntity(id))):[];this.session.selectionManager?.set(valid);const entities=valid.map(id=>this.getEntity(id));if(entities.length===1)this.gripController?.setSelectedEntity(entities[0]);else this.gripController?.clearSelection();this._ctx?.renderer?.highlightEntityIds?.(valid);if(this.hasDocument())this.inspectorController?.renderSelection(entities);}
+  syncSelectionIds(ids) {const valid=this.hasDocument()?ids.filter(id=>{const e=this.getEntity(id);return Boolean(e&&!e.state?.deleted);}):[];this.session.selectionManager?.set(valid);const entities=valid.map(id=>this.getEntity(id));if(entities.length===1)this.gripController?.setSelectedEntity(entities[0]);else this.gripController?.clearSelection();this._ctx?.renderer?.highlightEntityIds?.(valid);if(this.hasDocument())this.inspectorController?.renderSelection(entities);}
 
   _syncActiveFileUi() {
     const name = this.hasDocument() ? (this.session?.sourceName || '') : '';
@@ -445,10 +445,8 @@ export class ViewerCadCoordinator {
   _afterHistoryStep(res, message) {
     const changed=res.changeSet,local=Boolean(changed?.affectedIds?.length&&!changed.resources?.length);
     this._ctx?.renderer?.renderCadModel?.(res.renderModel, { autoFit: false,incremental:local,affectedSourceIds:local?changed.affectedIds:null,deferFrame:local });
-    this._ctx?.renderer?.highlightEntityIds?.([]);
-    this.session.selectionManager?.clear?.();
-    this.gripController?.clearSelection?.();
-    this.inspectorController?.renderSelection([]);
+    // The session prunes deleted entities. Surviving source selections remain valid through history.
+    this.syncSelectionIds(this.session.selectionManager?.getIds()||[]);
     this.layerManager?.refreshIfOpen?.();
     this._ctx?.setViewerStatus(message, 'ok');
     this._ctx?.syncCadHud?.('', null);

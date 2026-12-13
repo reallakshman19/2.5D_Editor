@@ -23,13 +23,14 @@ export class CadInputRouter {
 
   handleKeyDown(ev) {
     const coord = this.coordinator;
-    if (!coord?.hasDocument?.() || ev?.defaultPrevented) return false;
+    if (!coord?.hasDocument?.() || ev?.defaultPrevented || coord._ctx?.isViewerActive?.()===false) return false;
 
     const fnKey = String(ev.key || '').toUpperCase();
     const target = ev.target || (typeof document !== 'undefined' ? document.activeElement : null);
     const tag = String(target?.tagName || '').toUpperCase();
     const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target?.isContentEditable);
 
+    if(coord._ctx?.isSharedNativeEditActive?.()&&['Escape','Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown'].includes(ev.key))return false;
     if (fnKey === 'F8') {
       ev.preventDefault?.();
       coord.toggleOrtho?.();

@@ -54,7 +54,7 @@ function switchTab(target) {
   if(target==='viewer')main?.setPresentationActive?.(true);
   if(target==='viewer')window.__cadInspectorController?.resumeOverview?.();
   const shell=window.__viewerShell,incoming=target==='viewer'?shell:target==='threeEdit'?threeEdit:null;
-  if(incoming){const engine=shell?.getRouteEngine?.(),primary=shell?.getSharedSelection?.().at(-1),draft=editTransfer.take(target,engine,engine?.getState().model,primary);if(draft.kind==='resume')incoming.resumeGeometryDraft?.(draft);else if(draft.kind==='stale')incoming.reportGeometryDraft?.('Source or selection changed; suspended edit discarded');}
+  if(incoming){const context=shell?.getGeometryDraftContext?.(),draft=editTransfer.take(target,context?.engine,context?.model,context?.componentId,context?.revision,context?.selectionIds);if(draft.kind==='resume')incoming.resumeGeometryDraft?.(draft);else if(draft.kind==='stale')incoming.reportGeometryDraft?.('Source or selection changed; suspended edit discarded');}
 }
 
 function initTabRouter() {
