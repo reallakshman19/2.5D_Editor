@@ -36,11 +36,12 @@ export function copyConnectedNetwork(capture){
   return r;
  });
  const copiedComponents=components.map(c=>{
-  const routeId=c.attributes?.ROUTE_ID||c.metadata?.source?.routeId||fittingRefs(c)[0]?.routeId,m=maps.get(routeId),out=transformLegacyFitting(c,point);
+  const routeId=c.attributes?.ROUTE_ID||c.metadata?.source?.routeId||(c.type==='SUPPORT'?c.metadata?.advisoryHostRouteId:null)||fittingRefs(c)[0]?.routeId,m=maps.get(routeId),out=transformLegacyFitting(c,point);
   const auto=/^route:.*:auto-(bend|tee):([^:]+)$/.exec(c.id);
   out.id=auto&&m?'route:'+m.id+':auto-'+auto[1]+':'+node(m,auto[2]):uid('component');
   out.label=String(out.label||out.type).replace(c.id,out.id);
-  if(m&&out.attributes){out.attributes.ROUTE_ID=m.id;if(out.attributes.BRANCH_ROUTE_ID)out.attributes.BRANCH_ROUTE_ID=maps.get(out.attributes.BRANCH_ROUTE_ID)?.id||'';}
+  if(m&&out.attributes){if(Object.hasOwn(out.attributes,'ROUTE_ID')||!out.metadata?.advisoryHostRouteId)out.attributes.ROUTE_ID=m.id;if(out.attributes.BRANCH_ROUTE_ID)out.attributes.BRANCH_ROUTE_ID=maps.get(out.attributes.BRANCH_ROUTE_ID)?.id||'';}
+  if(m&&out.type==='SUPPORT'&&out.metadata?.advisoryHostRouteId)out.metadata.advisoryHostRouteId=m.id;
   if(out.metadata?.source&&typeof out.metadata.source==='object'&&m){
    // Geometry was shifted by transformLegacyFitting; remap identities only.
    const source=out.metadata.source;source.id=out.id;source.routeId=m.id;

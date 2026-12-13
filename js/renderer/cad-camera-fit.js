@@ -168,7 +168,7 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
     ? perspectiveFitDistance(THREE, renderer, Math.max(boxW, boxH) / 2)
     : Math.max(orthoRadius * 2, 500);
   if (renderer._isCadMode) { renderer._camera.up.set(0, 1, 0); renderer._activeViewPreset = 'plan'; }
-  else { renderer._activeViewPreset = 'front'; }
+  else { renderer._camera.up.set(0, 1, 0); renderer._activeViewPreset = 'front'; }
   renderer._camera.position.set(center.x, center.y, center.z + dist);
   renderer._camera.lookAt(center);
   renderer._controls.target.copy(center);
