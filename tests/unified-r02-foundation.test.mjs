@@ -55,3 +55,26 @@ test('real RouteEngine exact guide identity, geometry projection and history',as
  assert.equal(await e.redoAsync(),true);assert.deepEqual(e.getState().model,after);
  }finally{e.dispose();}
 });
+
+import {createClosedPlanarGuide} from '../geometry/engineering-planar-guide.js';
+import {buildEngineeringExportGraph} from '../formats/engineering/export-graph.js';
+import {cegToDxf} from '../formats/dxf/ceg-to-dxf.js';
+test('B05 exact five authored guide families and native DXF export',async()=>{
+ const e=createRouteEngine();try{
+ const a=p(741000,30000),b=p(751000,40000),c=p(741000,35000),d=p(744000,35000),f=p(741000,36000);
+ const cases=[['RECTANGLE',[a,b],{}],['POLYGON',[c,d],{sides:4}],['ELLIPSE',[c,d,f],{}],['CIRCLE',[c,d],{}],['ARC',[c,d,f],{}]];
+ const before=e.getState().model;
+ for(const [type,points,options] of cases)assert.ok(await e.executeAsync(createCommand(CommandTypes.GUIDE_CREATE,{id:'B05-'+type,guideType:type,points,options})));
+ const m=e.getState().model;assert.equal(m.guides.length,5);assert.deepEqual(m.routes,before.routes);assert.deepEqual(m.components,before.components);
+ const rect=m.guides[0].planar,poly=m.guides[1].planar,ellipse=m.guides[2].conic;
+ assert.deepEqual(rect.vertices,[a,p(751000,30000),b,p(741000,40000)]);assert.equal(poly.sides,4);near(Math.hypot(poly.vertices[0].x-c.x,poly.vertices[0].y-c.y),3000);
+ near(ellipse.ratio,1/3);near(conicGuidePoint(ellipse,.25).y,36000);
+ assert.throws(()=>createClosedPlanarGuide('POLYGON',[c,d],{}));assert.throws(()=>createClosedPlanarGuide('RECTANGLE',[a,p(a.x,40000)]));assert.throws(()=>createPlanarConicGuide('ELLIPSE',[c,d,p(742000,35000)]));
+ const graph=buildEngineeringExportGraph({model:m});assert.equal(graph.components['B05-ELLIPSE'].derived.guideConic.kind,'ELLIPSE');
+ const session=createCadDocumentSession(),native=session.loadDxf(cegToDxf(graph),'guide-b05.dxf').document;
+ const actual=native.entities.map(x=>x.type);for(const type of ['POLYLINE','ELLIPSE','CIRCLE','ARC'])assert.ok(actual.includes(type),type+' native output');
+ const nativeEllipse=native.entities.find(x=>x.type==='ELLIPSE');near(nativeEllipse.geometry.ratio,1/3);
+ for(let i=0;i<5;i++)assert.equal(await e.undoAsync(),true);assert.deepEqual(e.getState().model,before);
+ for(let i=0;i<5;i++)assert.equal(await e.redoAsync(),true);assert.deepEqual(e.getState().model,m);
+ }finally{e.dispose();}
+});

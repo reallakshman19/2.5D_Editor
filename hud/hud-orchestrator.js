@@ -66,15 +66,19 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     return ndc?shellApi.renderer?.pick?.(ndc.x,ndc.y):null;
   };
   const selectLater = (inserted, reason) => inserted && setTimeout(() => { try { shellApi.selectComponent?.(inserted, null, reason); } catch (_) {} }, 0);
+  let guideCommit=null;
   const commitConic=async(state,type,points)=>{
     const engine=shellApi.getRouteEngine?.();
     if(!engine)throw Error('Open an engineering project to create a guide');
-    const current=()=>store.getState().mode===state.mode&&store.getState().draftPoints===state.draftPoints&&shellApi.getRouteEngine?.()===engine&&!_isCadActive?.();
-    const command=createCommand(CommandTypes.GUIDE_CREATE,{id:uid('guide'),guideType:type,points},{source:'hud-'+type.toLowerCase()});
-    if(engine.executeAsync){if(!await engine.executeAsync(command,{isCurrent:current}))return false;}
-    else {if(!current())return false;engine.execute(command);}
-    if(current())store.patch({draftPoints:[],currentPreviewPoint:null,errors:[]});
-    emitHudTrace(type+'_COMMIT',{points,guideId:command.payload.id},true);return true;
+    const current=()=>store.getState().mode===state.mode&&store.getState().draftPoints===state.draftPoints&&store.getState().guideSides===state.guideSides&&shellApi.getRouteEngine?.()===engine&&!_isCadActive?.();
+    if(guideCommit===state.draftPoints)return false;
+    const ticket=state.draftPoints;guideCommit=ticket;
+    const command=createCommand(CommandTypes.GUIDE_CREATE,{id:uid('guide'),guideType:type,points,options:{sides:state.guideSides}},{source:'hud-'+type.toLowerCase()});
+    try{if(engine.executeAsync){if(!await engine.executeAsync(command,{isCurrent:current}))return false;}
+      else {if(!current())return false;engine.execute(command);}
+      if(current())store.patch({draftPoints:[],currentPreviewPoint:null,errors:[]});
+      emitHudTrace(type+'_COMMIT',{points,guideId:command.payload.id},true);return true;
+    }finally{if(guideCommit===ticket)guideCommit=null;}
   };
   const autoCollapseBm1 = () => {
     try { shellApi?.bm1Dashboard?.collapse?.(); } catch (_) {}
@@ -112,6 +116,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     store.patch({ visible: true, mode: 'arc-draw', draftPoints: [], errors: [] });
     emitHudTrace('ARC_MODE_OPEN');
   };
+  const activatePlanarGuide=type=>{autoCollapseBm1();store.patch({visible:true,mode:'planar-guide',guideType:type,guideSides:'',draft:null,draftPoints:[],currentPreviewPoint:null,errors:[]});};
   let catalogueEpoch=0;
   const activateInsert = (component,record=null) => {
     const ticket=++catalogueEpoch;
@@ -128,7 +133,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     catalogueEpoch++;
     shellApi.renderer?.clearSnapGlyph?.();
     const state = store.getState();
-    if (['polyline-draw', 'spline-draw', 'circle-draw', 'arc-draw'].includes(state.mode)) { store.patch({ draftPoints: [], errors: [], mode: 'idle' }); emitHudTrace('DRAFT_CANCELLED'); }
+    if (['polyline-draw', 'spline-draw', 'circle-draw', 'arc-draw','planar-guide'].includes(state.mode)) { store.patch({ draftPoints: [], errors: [], mode: 'idle' }); emitHudTrace('DRAFT_CANCELLED'); }
     else if (state.mode === 'modify-tool') { store.patch({ modifyDraft: null, activeTool: null, mode: 'idle', errors: [] }); emitHudTrace('MODIFY_CANCELLED'); }
     store.patch({ mode: 'idle', draft: null, insertContext: null, errors: [], visible: state.visible });
     if (!_isCadActive?.()) shellApi?.clearActiveToolUi?.();
@@ -200,7 +205,8 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
         const draft = updateLineDraftField(state.draft || {}, field, value);
         if(['riseMm','lateralMm','runMm','offsetAngle','offsetMode','targetX','targetY','targetZ'].includes(field)){const e=shellApi.getRouteEngine?.(),route=e?.getRoutes().find(r=>r.id===(draft.routeId||e.getActiveRoute()?.id));draft.offsetSummary=describeOffsetDraft(route,draft);}
         store.patch({ draft, axisLock: draft.axis, errors: draft.errors || [] });
-      } else if (state.mode === 'polyline-draw') patchDraft(updatePolylineDraftField(state.draft || {}, field, value));
+      } else if(state.mode==='planar-guide'&&field==='guideSides'){store.patch({guideSides:value,errors:[]});}
+      else if (state.mode === 'polyline-draw') patchDraft(updatePolylineDraftField(state.draft || {}, field, value));
       else if (state.mode === 'spline-draw') patchDraft(updateSplineDraftField(state.draft || {}, field, value));
       else if (state.mode === 'insert-component') {
         const insertContext = updateInsertContextField(state, field, value, shellApi);
@@ -379,6 +385,12 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     }
     if (state.mode === 'polyline-draw') { if (worldPt) { const draft = addPolylineAbsolutePoint(state.draft || {}, worldPt); patchDraft(draft); emitHudTrace('POLYLINE_POINT_ADDED', { points: draft.points?.length || 0, segments: draft.segments?.length || 0 }, !(draft.errors || []).length); } return; }
     if (state.mode === 'spline-draw') { if (worldPt) { const draft = addSplineAbsolutePoint(state.draft || {}, worldPt); patchDraft(draft); emitHudTrace('SPLINE_POINT_ADDED', { points: draft.points?.length || 0 }, !(draft.errors || []).length); } return; }
+    if(state.mode==='planar-guide'){
+      if(!worldPt)return;
+      const pts=[...(state.draftPoints||[]),worldPt],type=state.guideType;
+      if(pts.length<(type==='ELLIPSE'?3:2)){store.patch({draftPoints:pts,currentPreviewPoint:worldPt,errors:[]});return;}
+      try{await commitConic(state,type,pts);}catch(err){store.patch({errors:[errMsg(err)]});}return;
+    }
     if (state.mode === 'circle-draw') {
       if (!worldPt) return;
       const pts = [...(state.draftPoints || []), worldPt];
@@ -461,7 +473,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
 
     if (state.mode === 'polyline-draw') { if (hit) patchDraft(setPolylinePreviewPoint(state.draft || {}, hit)); return; }
     if (state.mode === 'spline-draw') { if (hit) patchDraft(setSplinePreviewPoint(state.draft || {}, hit)); return; }
-    if (state.mode === 'circle-draw' || state.mode === 'arc-draw' || (state.mode === 'modify-tool' && state.modifyDraft)) { if (hit) store.patch({ currentPreviewPoint: hit }); return; }
+    if (state.mode === 'circle-draw' || state.mode === 'arc-draw' || state.mode==='planar-guide' || (state.mode === 'modify-tool' && state.modifyDraft)) { if (hit) store.patch({ currentPreviewPoint: hit }); return; }
     if (state.mode !== 'line-draw') return;
     const anchor = state.draft?.anchorPoint;
     if (anchor && hit) {
@@ -506,7 +518,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
 
   const api = {
     getState: () => store.getState(), showLineMode: activateLine, showPolylineMode: activatePolyline, showSplineMode: activateSpline,
-    showCircleMode: activateCircle, showArcMode: activateArc, activateModifyTool, showInsertMode: (component = 'VALVE',record=null) => activateInsert(component,record),
+    showCircleMode: activateCircle, showArcMode: activateArc,showRectangleMode:()=>activatePlanarGuide('RECTANGLE'),showPolygonMode:()=>activatePlanarGuide('POLYGON'),showEllipseMode:()=>activatePlanarGuide('ELLIPSE'), activateModifyTool, showInsertMode: (component = 'VALVE',record=null) => activateInsert(component,record),
     getSnapController: () => snapController,
     setCadBridge: (bridge, cadCheckFn = null) => {
       _cadBridge = bridge || null;

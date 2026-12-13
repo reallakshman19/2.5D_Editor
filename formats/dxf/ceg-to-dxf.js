@@ -1,3 +1,4 @@
+import {appendExactEngineeringGuide} from './engineering-guide-writer.js';
 /*
  * formats/dxf/ceg-to-dxf.js
  *
@@ -64,6 +65,7 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
         break;
       }
       case 'GUIDE': {
+        if(appendExactEngineeringGuide(lines,comp,layer))break;
         const pts=(comp.anchorIds||[]).map(id=>anchors[id]?.point).filter(finitePoint);
         if(!appendNativeGuide(lines,pts,layer,comp.derived?.closed===true)){warn('Guide has insufficient valid points');if(metrics)metrics.omitted=(metrics.omitted||0)+1;}
         else if(!['LINE','POLYLINE','3DPOLYLINE'].includes(String(comp.attributes?.guideType||'').toUpperCase()))warn('Guide exported as 3D control/fit polygon, not an exact spline');

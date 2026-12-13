@@ -21,6 +21,7 @@ const TOOL_COLOR = {
   'spline-draw':      '#3b82f6',
   'circle-draw':      '#10b981',
   'arc-draw':         '#f97316',
+  'planar-guide': '#10b981',
   'insert-component': '#a78bfa',
   'modify-tool':      '#f59e0b',
   'idle':             '#64748b',
@@ -32,6 +33,7 @@ const TOOL_TITLE = {
   'spline-draw':      'SPLINE GUIDE',
   'circle-draw':      'CIRCLE',
   'arc-draw':         'ARC DRAW',
+  'planar-guide':'PLANAR GUIDE',
   'insert-component': 'INSERT',
   'modify-tool':      'MODIFY',
   'idle':             'HUD',
@@ -44,6 +46,7 @@ const TOOL_ICON = {
   'spline-draw':      '∿',
   'circle-draw':      '○',
   'arc-draw':         '⌒',
+  'planar-guide':'◇',
   'insert-component': '⊕',
   'modify-tool':      '⟐',
   'idle':             '◈',
@@ -193,6 +196,10 @@ function arcDraftHtml(state) {
     + actionsBar([{ label:'Esc', action:'cancel', danger:true }], ac);
 }
 
+function planarGuideHtml(state){
+ const type=state.guideType,pts=state.draftPoints||[],steps=type==='RECTANGLE'?['First corner','Opposite corner']:type==='POLYGON'?['Center','Vertex']:['Center','Major-axis endpoint','Minor-axis distance point'];
+ return (type==='POLYGON'?`<div class="hud-fields-section">${fieldRow([{id:'guideSides',label:'Sides (3–64)',type:'number',val:state.guideSides??'',flex:1}])}</div>`:'')+infoStrip(['Guide',type,'Action',steps[Math.min(pts.length,steps.length-1)],'Mode','Construction geometry, not pipe'])+actionsBar([{label:'Esc',action:'cancel',danger:true}],TOOL_COLOR['planar-guide']);
+}
 const MODIFY_HINTS = { MOVE:['Click','base node','Then','target'], STRETCH:['Click','end node','Drag','new pos.'], ROTATE:['Click','pivot'], BREAK:['Click','segment midpoint'], DELETE:['Click','to select'] };
 
 function modifyToolHtml(state) {
@@ -342,6 +349,7 @@ export function createHudOverlay(container, handlers = {}) {
       else if (mode === 'spline-draw') body += splineDraftHtml(state);
       else if (mode === 'circle-draw') body += circleDraftHtml(state);
       else if (mode === 'arc-draw') body += arcDraftHtml(state);
+      else if(mode==='planar-guide')body+=planarGuideHtml(state);
       else if (mode === 'modify-tool') body += modifyToolHtml(state);
       else body += `<div class="hud-idle-msg">${esc(state.cadPrompt || 'Left-drag: Window/Crossing · Mid/Right/Space: Pan · Esc: Clear')}</div>`;
       return body + errors;

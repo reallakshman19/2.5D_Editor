@@ -1,3 +1,4 @@
+import {createClosedPlanarGuide,sampleClosedPlanarGuide,translateClosedPlanarGuide} from '../geometry/engineering-planar-guide.js';
 import {createPlanarConicGuide,translateConicGuide,sampleConicGuide} from '../geometry/engineering-conic-guide.js';
 import {editInlineComponent} from '../core/engineering/inline-component-edit.js';
 import {rehostInlineSupport,editHostedSupport} from '../core/engineering/explicit-support-rehost.js';
@@ -93,15 +94,15 @@ export function registerDefaultRouteHandlers() {
   });
   registerCommandHandler(CommandTypes.GUIDE_CREATE, (state, command) => {
     const {id,guideType,points}=command.payload,type=guideType||'LINE';
-    const conic=['CIRCLE','ARC'].includes(type)?createPlanarConicGuide(type,points||[]):null;
-    const guide={id:id||uid('guide'),type,points:conic?sampleConicGuide(conic):(points||[]).map(p=>normalizePoint(p)),attributes:{SOURCE:'guide-layer'},...(conic?{conic}:{})};
+    const conic=['CIRCLE','ARC','ELLIPSE'].includes(type)?createPlanarConicGuide(type,points||[]):null,planar=['RECTANGLE','POLYGON'].includes(type)?createClosedPlanarGuide(type,points||[],command.payload.options):null;
+    const guide={id:id||uid('guide'),type,points:conic?sampleConicGuide(conic):planar?sampleClosedPlanarGuide(planar):(points||[]).map(p=>normalizePoint(p)),attributes:{SOURCE:'guide-layer',guideType:type},...(conic?{conic}:{}),...(planar?{planar}:{})};
     return {model:{...state.model,guides:[...(state.model?.guides||[]),guide]}};
   });
   registerCommandHandler(CommandTypes.GUIDE_MOVE, (state, command) => {
     const rows=state.model?.guides||[],i=recordPosition(rows,command.payload.id),delta=normalizeAxisDelta(command.payload);
     let guides=rows;
-    if(i>=0){const g=rows[i],conic=g.conic?translateConicGuide(g.conic,delta):null;
-      guides=replaceFixedRecords(rows,[[i,{...g,...(conic?{conic}:{}),points:conic?sampleConicGuide(conic):g.points.map(p=>({x:p.x+delta.dx,y:p.y+delta.dy,z:p.z+delta.dz}))}]]);
+    if(i>=0){const g=rows[i],conic=g.conic?translateConicGuide(g.conic,delta):null,planar=g.planar?translateClosedPlanarGuide(g.planar,delta):null;
+      guides=replaceFixedRecords(rows,[[i,{...g,...(conic?{conic}:{}),...(planar?{planar}:{}),points:conic?sampleConicGuide(conic):planar?sampleClosedPlanarGuide(planar):g.points.map(p=>({x:p.x+delta.dx,y:p.y+delta.dy,z:p.z+delta.dz}))}]]);
     }
     return {model:{...(state.model||{}),guides}};
   });
