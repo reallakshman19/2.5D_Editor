@@ -147,6 +147,9 @@ test('advisory-hosted SJSON support tracks translate, rotateNetwork, copyNetwork
     assert.deepEqual(copiedSup.geometry.origin, { x: 1700, y: 0, z: 1000 });
     assert.equal(copiedSup.metadata?.advisoryHostRouteId, copyRes.activeRouteId);
     assert.equal(copiedSup.attributes?.ROUTE_ID, undefined);
+    assert.equal(copiedSup.metadata?.source?.routeId, undefined, 'copy must not promote inferred host to authoritative source custody');
+    assert.deepEqual(copiedSup.metadata?.portRefs||{}, hostedInit.metadata?.portRefs||{});
+    assert.equal(findComp(engine, '=1000/SUP-HOSTED').metadata.advisoryHostRouteId, hostRouteId);
     assert.equal(copyRes.components.filter((c) => c.type === 'SUPPORT').length, 1, 'unhosted support is not copied');
     assert.equal(await engine.undoAsync(), true);
 

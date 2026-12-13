@@ -5,7 +5,7 @@ async function loadPwTest() {
   for (const spec of ['@playwright/test', 'playwright/test']) {
     try { return await import(spec); } catch {}
   }
-  const fallback = path.join(path.dirname(process.execPath), 'node_modules', 'playwright', 'test.mjs');
+  const fallback = path.join(process.env.ENGINEERING_TEST_DEPS || path.dirname(process.execPath), 'node_modules', 'playwright', 'test.mjs');
   return import(pathToFileURL(fallback).href);
 }
 

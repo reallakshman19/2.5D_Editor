@@ -4,6 +4,10 @@ on:
     paths:
       - '.github/workflows/compact20-real-browser.yml'
       - 'tests/compact20-*.mjs'
+      - 'tests/three-edit-connected-browser.mjs'
+      - 'tests/three-edit-ring-browser-journey.mjs'
+      - 'tests/audit-remediation-browser.test.js'
+      - 'js/ui/three-edit-engineering-editor.js'
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,6 +46,20 @@ jobs:
           node --test tests/compact20-witness.test.mjs tests/compact20-elbow-source.test.mjs
           $env:STAGED20_COMPACT = '1'
           node tests/engineering-browser-r09.mjs --staged20
+      - name: Replay existing connected graphical editing observations
+        continue-on-error: true
+        shell: pwsh
+        run: node tests/engineering-browser-r09.mjs --three-edit-connected
+      - name: Replay existing PR39 UI and support regressions
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          node --test tests/staged-sjson-envelope.test.mjs
+          Push-Location tests
+          try {
+            $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $env:GITHUB_WORKSPACE 'artifacts/three-edit/pr39-audit-results.json'
+            node (Join-Path $env:ENGINEERING_TEST_DEPS 'node_modules/playwright/cli.js') test --config playwright.audit-remediation.config.js --workers 1 --reporter=line,json --output (Join-Path $env:GITHUB_WORKSPACE 'artifacts/three-edit/pr39-audit')
+          } finally { Pop-Location }
       - name: Retain full unaltered browser screenshots and receipts
         if: always()
         uses: actions/upload-artifact@v4
