@@ -7,7 +7,7 @@ import {attachNativeGizmo} from './three-edit-gizmo.js';
 import {createSpatialSnapIndex} from '../../../core/geometry/cad-spatial-snap-index.js';
 import {SPATIAL_SNAP_KINDS} from '../../../core/geometry/cad-spatial-snap-features.js';
 export function createNativeEditControls({host,canvas,renderer,getSession,selection,commit,status,active}){
- const n=(t,s)=>{const x=document.createElement(t);if(s!==undefined)x.textContent=s;return x;},preview=createThreeEditPreview(renderer),fieldset=n('fieldset'),legend=n('legend','Native transform · WCS');fieldset.append(legend);host.append(fieldset);
+ const n=(t,s)=>{const x=document.createElement(t);if(s!==undefined)x.textContent=s;return x;},preview=createThreeEditPreview(renderer),fieldset=n('fieldset'),legend=n('legend','Native transform · WCS');fieldset.className='common-native-wcs';fieldset.append(legend);host.append(fieldset);
  const select=(label,values,parent=fieldset)=>{const w=n('label',label),x=n('select');x.setAttribute('aria-label',label);for(const v of values){const o=n('option',v);o.value=v;x.append(o);}w.append(x);parent.append(w);return x;};
  const num=(label,value='',parent=fieldset)=>{const w=n('label',label),x=n('input');x.type='number';x.step='any';x.value=value;x.setAttribute('aria-label',label);w.append(x);parent.append(w);return x;};
  const button=(label,fn,parent=fieldset)=>{const b=n('button',label);b.type='button';b.className='hifi-btn';b.onclick=()=>{try{fn();}catch(e){status(e.message);}};parent.append(b);return b;};
