@@ -12,15 +12,15 @@
 | Current stage | 2 — implementation |
 | Last completed stage | CM01 initial shared selection and viewer command integration |
 | Engineering status | IN_PROGRESS |
-| Exact next action | Inspect CM01 Chromium results, then common edit-session and working planes |
+| Exact next action | Reconcile actual invoked/notice discrepancy; implement CM02 transferable edit intent and CM03 plane/snap |
 ## Handover in 60 seconds
-PR37 merged before this assignment. Current viewer and 3D Edit use common engineering route engine and native CAD document, but independent selection and edit UI. Begin common source selection and command/preview ownership; preserve independent cameras, native DXF fidelity and full XYZ.
+PR37 merged before assignment. CM01 producer artifact 16654094859 shows awaited cross-view endpoint/selection/history subroutine returned before later failure. Full Chromium run incomplete (invoked vs notice). Draft transfer not implemented; CM02 next. No independent review return.
 ## 1. Mission and Engineering Intent
 One editable source per active domain, not one flattened universal document. 2D/2.5D/3D are views; native DXF and engineering route topology remain distinct authoritative domains. Use same transaction/undo/export, no implicit depth loss, mocks, gates, merge or solver changes. Pending edits may be cancelled on switch initially; seamless draft continuation is subsequent work.
 ## 2. Mission Status
 | Work item | Priority | Status | Stage | Evidence |
 |---|---|---|---|---|
-| CM-A common identity and selection | P0 | IMPLEMENTED | 2 | 10/10 direct source-selection checks; browser pending |
+| CM-A common identity and selection | P0 | VALIDATED | 2 | 10/10 direct checks; bounded CM01 cross-view journey returned |
 | CM-B common editing command and preview | P0 | IN_PROGRESS | 2 | viewer reuses existing 3D command forms and preview; session continuation pending |
 | CM-C working planes and snapping | P0 | NOT_STARTED | 1 | preserve XYZ |
 | CM-D cross-view history, publication and exchange | P0 | NOT_STARTED | 1 | existing authority |
@@ -41,3 +41,6 @@ Shared source-ID selection uses existing native session manager and one engineer
 CM01 integration: inactive viewer only stores selection; no repeated hidden inspector rebuild or hidden scene materialization on 3D click. Activation reconciles current IDs; stale edit drafts cleared on revision change. Actual ASIM browser test now performs 2D plan endpoint preview/apply, 2.5D and 3D geometry equality, cross-view Undo/Redo and exact full-model restoration. Pending execution.
 
 Direct checks on exact production source: 10/10 pass (stable primary, source identity, deleted IDs, unknown primary, invalid IDs, native domain separation, actual CAD selection manager, native removal, engineering retention, explicit reset). Browser 2D plan edit/2.5D and 3D projected geometry/Undo-Redo assertions submitted, not executed. View-specific renderers retained. No claim of seamless in-progress draft transfer yet. Next roadmap: CM02 common session; CM03 work plane/XYZ and snap; CM04 shared geometry mutation catalogue/topology/history; CM05 persistence/physical fidelity; CM06 incremental performance and independent review.
+
+## 6. Concept and OnBoard IR R02 — documentation reconciliation
+Production SHA 08ed564681fb0fa46e1d3e476bda25fb42ccf694; artifact 16654094859 has 30 members including failure JSON. Awaited auditSharedGeometryViews precedes auditR04Browser; later screenshots establish cross-view subroutine returned (one actual endpoint, full-model history checks). Later expected notice but got invoked; full runtime not passed. ISS-005: command outcome discrepancy INVESTIGATING. Separate cold-safe owner requirements from Stage 2 producer evidence; align CM01–CM06 IDs, independent source custody, exposure, three review levels, negative controls and native return. No production code changed by this documentation update. No reviewer receipt or independent assessment. Next CM02–06 per roadmap.

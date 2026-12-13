@@ -1,2 +1,20 @@
-# Common geometry editing: 3D ↔ 2.5D ↔ 2D
-Owner direction supersedes isolated 3D improvements; PR37 is merged. Current baseline a7219e32d97538ee66a3b1af0a36417205f5460b. Preserve the existing engineering route authority and native CAD document authority; do not conflate domains or reconstruct geometry from projections. Share source IDs, command semantics, preview/transaction ownership, history, working-plane transforms, snapping, catalogue placement and export. Views own camera, visual profile and screen-only overlays; one model mutation is published to all views. No flattening Z, no automatic restraints, no duplicate geometry store, no solver work. First CM01 shares source selection and existing edit UI in Viewer; draft cancelled on tab switch initially, not yet seamless draft continuation. Native CAD selection manager retained. CM02 common command/preview lifecycle and explicit plane constraints; CM03 bidirectional geometric edits in all views; CM04 unified catalogue/topology and source-preserving exchange; CM05 performance, browser and independent geometric witnesses. At least 5 critical and 2 general falsifiers per task, real input/output coordinates and actual browser operations. No merge without owner approval.
+# Common geometry editing — owner concept R02 (cold-safe)
+Owner direction, 13 December 2026: focus further on 3D Edit to 2.5D/2D common layers so geometry can be edited seamlessly across views. Baseline: a7219e32d97538ee66a3b1af0a36417205f5460b. This note specifies requirements, not a producer diagnosis, solution or test result.
+
+## Engineering intent
+One original editable geometry per active domain; 2D plan/elevation, 2.5D isometric/stick and solid 3D are interchangeable representations. Preserve native CAD document semantics and engineering route/topology semantics without converting either into a lossy drawing or second mutable geometry store. Native DXF entities and engineering pipe/port/support identities must remain traceable.
+
+## Common contracts
+- Identity and selection: canonical source IDs, primary and multi-selection, current document custody, explicit choice of coincident occurrences.
+- Interaction: same command intent for Move, Rotate, Copy, Delete, Stretch/endpoint, Reroute, Insert and attachment/profile operations; distinguish editable and read-only source data.
+- Coordinate system: source XYZ in declared units; XY/XZ/YZ or explicit working plane; screen projection and snap resolve to source coordinates, never silently erase depth. Preserve 3.2 mm gasket separation and actual support station/offset semantics.
+- Draft session: begin in any representation, preview in another, continue editing or cancel without mutation. Apply exactly once; stale source or changed ownership is reported rather than silently overwriting a newer revision.
+- Transactions and publication: one committed change, one authoritative history entry; undo/redo in any view. Incremental source changes update visible views; inactive views reconcile without redundant full rebuilds.
+- Persistence: original identities, topology, restraints, physical dimensions and source metadata survive project save/reopen and applicable DXF/UXML exchange; unsupported source meaning remains explicit.
+- UI: common command meaning and feedback; camera, projection, presentation and overlays remain view-specific. No invented geometry, mocks, nonconfigurable fallbacks, artificial release gates or solver expansion.
+
+## Owner-visible example
+Select a pipe in plan; begin an explicit endpoint edit; switch to isometric to inspect connection; switch to solid 3D to inspect physical geometry; Apply once; undo in plan. Verify unchanged hidden coordinate, affected source IDs and actual committed XYZ. A cancelled preview leaves the model and history untouched.
+
+## Work packages
+CM01 shared source selection; CM02 transferable edit session; CM03 working plane and snap; CM04 command parity and topology; CM05 persistence and physical fidelity; CM06 incremental performance and review. These IDs match the owner roadmap. Each package requires actual relevant evidence, at least five critical and two general falsifiers, and no automatic merge. Reviewer derives expected values from original source, not producer tests.

@@ -1,7 +1,7 @@
-# PR38 roadmap — owner direction
-CM01 shared source selection and reuse existing edit command/preview UI (implemented; actual browser pending).
-CM02 shared draft session: preserve exact intent across all three views, one apply/cancel and one history record; 12 switch-mid-command journeys.
-CM03 common working planes and snap: XY/XZ/YZ plus explicit isometric projection, preserve depth; 30 coordinate/snap cases.
-CM04 bidirectional edit parity: 8 operations × 3 representations, preserve real topology and catalogue dimensions.
-CM05 source persistence: 12 native/engineering save/reopen and DXF/UXML roundtrips; 279 source records, all 22 gaskets and 139 support occurrences accounted for where relevant.
-CM06 incremental presentation: 300 actual interactions, compare baseline p95 and memory, independent 5 critical/2 general falsifiers. No new gates or merge.
+# PR38 roadmap — R02 reconciled owner plan
+CM01 shared source selection and existing edit command/preview UI. Implemented; 10 direct checks and one bounded cross-view endpoint/history journey observed; later command-feedback assertion failed. Do not repeat proven selection cases as new feature work.
+CM02 transferable draft session: 12 switch-mid-command journeys, one apply/cancel and one history record. First reconcile actual CM01 command-feedback discrepancy. Prefer common intent custody to duplicating forms or restarting edits.
+CM03 common working planes and snap: 30 coordinate/snap cases across XY/XZ/YZ and explicit isometric projection, preserve depth. Reject projection flattening.
+CM04 bidirectional edit parity: eight operations × three representations = 24 workflows, preserve actual topology and catalogue dimensions. Reuse command semantics, not isolated icons.
+CM05 persistence and physical fidelity: 12 native/engineering save/reopen and DXF/UXML roundtrips; applicable ASIM 279 source records, 22 gaskets, 139 support occurrences; compare source and actual rendered/native positions. Reject count-only proof.
+CM06 incremental presentation: 300 actual interactions, compare baseline p95 and memory; three-level independent review and at least five critical/two general falsifiers. Reject full rebuild and unprofiled optimization. No new gates or merge.
