@@ -341,11 +341,9 @@ function destroyViewerTab() {
   _sharedEdit?.destroy();_sharedEdit=null;_nativeTransform?.destroy();_nativeTransform=null;sharedSelection.clearEngineering();_disposeDesignerInteractions?.();_disposeDesignerInteractions=null;_designerCatalogue?.destroy();_designerCatalogue=null;
   if (_resizeObserver && container) _resizeObserver.unobserve(container);
   if (_resizeObserver) _resizeObserver.disconnect();
-  _resizeObserver = null;
-  _viewerUiBindings?.destroy?.();
+  _resizeObserver = null;  _viewerUiBindings?.destroy?.();
   _viewerUiBindings = null;
-  _viewerUiStore = null;
-  _cadHudBridge?.destroy?.(); _cadHudBridge = null;
+  _viewerUiStore = null; _cadHudBridge?.destroy?.(); _cadHudBridge = null;
   _hudApi?.destroy?.(); _hudApi = null;
   _masterDbPopup?.destroy?.();
   _masterDbPopup = null;

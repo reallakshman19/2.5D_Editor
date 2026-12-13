@@ -3,7 +3,7 @@ import {createNativeEditControls} from './three-edit-native-controls.js';
 export function createViewerNativeTransform({stage,renderer,getSession,commit,status,active,cancelTools}){
  const host=document.createElement('div');host.className='shared-native-transform';Object.assign(host.style,{position:'absolute',top:'12px',right:'12px',zIndex:'8',maxWidth:'min(320px, 90%)',maxHeight:'calc(100% - 24px)',overflow:'auto'});stage.append(host);
  const launcher=document.createElement('div');launcher.className='designer-context-menu';launcher.setAttribute('aria-label','Shared native commands');Object.assign(launcher.style,{position:'static'});host.append(launcher);
- const panel=document.createElement('div');panel.className='designer-context-menu';Object.assign(panel.style,{position:'static'});host.append(panel);panel.hidden=true;
+ const panel=document.createElement('div');panel.className='designer-context-menu';Object.assign(panel.style,{position:'static'});host.append(panel);panel.hidden=true;panel.style.display='none';
  let controls=null,opened=false,observedSelection=null,unsubscribeSelection=null;
  const available=()=>active()&&getSession()?.hasDocument()&&Boolean(getSession().selectionManager?.count);
  const selection={getIds:()=>getSession()?.selectionManager?.getIds()||[],get count(){return this.getIds().length;},get primaryId(){return getSession()?.selectionManager?.primaryId;}};
