@@ -389,8 +389,12 @@ export class SceneRenderer {
   pickViewPlane(ndcX, ndcY, anchor = null) { return pickViewPlanePoint(THREE, this, ndcX, ndcY, anchor); }
   fitAll() {
     if (this._camera === this._orthoCamera) {
+      this._pipeBatches.flushBounds();
       const box = this._sceneBoundsBox();
-      if (box) { this.fitBox(box, 0.04); return; }
+      // Engineering Fit must retain the user's current plan/elevation/ISO,
+      // rather than resetting to an end-on front view of the piping model.
+      const preserveOrientation = !this._isCadMode && this._lastDomain?.name === 'piping' && Boolean(this._activeViewPreset);
+      if (box) { this.fitBox(box, 0.04, {preserveOrientation}); return; }
     }
     this._fitCameraToSphere(this._sceneBoundsSphere() || new THREE.Sphere(new THREE.Vector3(0, 0, 0), 500));
     this.updateGrid();this._liveFittings?.markFit();

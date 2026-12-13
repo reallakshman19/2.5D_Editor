@@ -3,6 +3,7 @@ import {writeFile,readFile} from 'node:fs/promises';
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 import {points,fittings,supportStations,expectedOccurrences,inspectOccurrences,inspectConnectivity} from './staged20-witness.mjs';
 export async function runStaged20(context,address){
+ if(process.env.STAGED20_REPLAY){const {replayStaged20Views}=await import('./staged20-views-browser.mjs');return replayStaged20Views(context,address,process.env.STAGED20_REPLAY);}
  const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'R19-staged20'),receipt={stages:[],actions:[],errors:[]};page.on('pageerror',e=>receipt.errors.push(e.message));page.on('dialog',d=>d.accept());
  const output='artifacts/three-edit/',persist=()=>writeFile(output+'R19-staged20-receipt.json',JSON.stringify(receipt,null,2));
  const read=()=>page.evaluate(()=>{const s=window.__viewerShell,e=s.getRouteEngine();return {model:e.getState().model,profile:s.renderer._visualProfile,components:e.getDerivedComponents().map(c=>({id:c.id,type:c.type,record:c.attributes?.['CATALOGUE-RECORD-ID']??null,routeId:c.attributes?.ROUTE_ID,segmentId:c.attributes?.SEGMENT_ID,ep1:c.geometry?.ep1,ep2:c.geometry?.ep2,bp:c.geometry?.bp,origin:c.geometry?.origin,odMm:c.geometry?.odMm,smallOdMm:c.geometry?.reducerSmallOdMm,wall:c.geometry?.wallThicknessMm,placement:c.attributes?.['ENGINEERING-PLACEMENT-STATUS']}))};});
