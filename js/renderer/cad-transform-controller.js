@@ -392,7 +392,10 @@ export class CadTransformController {
   }
 
   executeScalarParam(val) {
-    if (!this.activeTool || this.step !== 2 || !this.basePoint || !Number.isFinite(Number(val))) return null;
+    if (!this.activeTool || this.step !== 2 || !this.basePoint) return null;
+    const xyz=this.activeTool===CadTransformTool.SCALE&&val&&typeof val==='object';
+    if(xyz){if(![val.x,val.y,val.z].every(v=>Number.isFinite(v)&&v>0))return null;}
+    else if(val==null||String(val).trim()===''||!Number.isFinite(Number(val)))return null;
     const ids = this.targetEntityIds.length ? this.targetEntityIds : (this.cadSession.selectionManager?.getIds() || []);
     if (!ids.length) { this.cancelTool(); return null; }
     let res = null;

@@ -20,19 +20,19 @@ export async function auditNativeAppliedTransforms({page,run,frames,capture,read
   const selection=await page.evaluate(()=>window.__viewerShell.getCadSession().selectionManager.getIds());assert.deepEqual(selection,[target.id],'Actual pointer selection '+JSON.stringify({target,selection}));
   // Turn grid snap off via the real toolbar if active. Keep this isolated
   // from the engineering benchmark and verify the real controller state.
-  const snap=page.locator('#hifi-snap-mode');if((await snap.innerText()).includes('Grid'))await snap.click();
+  const aids=()=>page.evaluate(()=>{const c=window.__viewerShell.getCadModifyController().transformController.snapController;return {snap:c.isSnapEnabled(),ortho:c.isOrthoEnabled(),polar:c.isPolarEnabled(),label:document.querySelector('#hifi-snap-mode')?.textContent};});const prior=await aids();for(const [key,id] of [['snap','hifi-snap-mode'],['ortho','hifi-ortho-mode'],['polar','hifi-polar-mode']])if((await aids())[key])await page.locator('#'+id).click();const off=await aids();assert.ok(!off.snap&&!off.ortho&&!off.polar,'Actual drafting aids not disabled '+JSON.stringify({prior,off}));console.log('PR41_NATIVE_AIDS '+JSON.stringify({tool,prior,off}));
   const clicks=await page.evaluate(()=>{const r=window.__viewerShell.renderer,b=r._renderer.domElement.getBoundingClientRect();return [[.56,.42],[.72,.52]].map(([u,v])=>{const x=Math.round(b.x+b.width*u),y=Math.round(b.y+b.height*v),p=r.pickPlane((x-b.x)/b.width*2-1,1-(y-b.y)/b.height*2,0);return {x,y,p,visible:document.elementFromPoint(x,y)===r._renderer.domElement};});});assert.ok(clicks.every(p=>p.visible&&p.p));
-  await page.locator('#hifi-tool-'+tool).click();await page.mouse.click(clicks[0].x,clicks[0].y);
+  await page.locator('#hifi-tool-'+tool).click();assert.ok(!(await aids()).snap&&!(await aids()).ortho&&!(await aids()).polar,'Tool activation changed drafting aids');await page.mouse.click(clicks[0].x,clicks[0].y);
   const state=await page.evaluate(()=>{const t=window.__viewerShell.getCadModifyController().transformController;return {step:t.step,base:t.basePoint,ids:t.targetEntityIds,active:t.activeTool};});assert.equal(state.step,2,'Base-point phase not reached');assert.deepEqual(state.ids,[target.id]);
-  const a=clicks[0].p,b=clicks[1].p;assert.ok(near(state.base,a,1e-4),'Base point differs from projected input');
+  const a=clicks[0].p,b=clicks[1].p;assert.ok(near(state.base,a,1e-4),'Base point differs from projected input '+JSON.stringify({actual:state.base,expected:a,aids:await aids()}));
   await page.mouse.move(clicks[1].x,clicks[1].y);await frames();assert.deepEqual(await read(),before,'Transform preview mutated source');
-  await page.mouse.click(clicks[1].x,clicks[1].y);await frames();const after=await read(),old=before.find(e=>e.id===target.id),others=before.filter(e=>e.id!==target.id);
+  const atCommit=await aids();assert.ok(!atCommit.snap&&!atCommit.ortho&&!atCommit.polar,'Drafting aids changed during preview');await page.mouse.click(clicks[1].x,clicks[1].y);await frames();const after=await read(),old=before.find(e=>e.id===target.id),others=before.filter(e=>e.id!==target.id);
   const dx=b.x-a.x,dy=b.y-a.y,dz=(b.z||0)-(a.z||0),angle=Math.atan2(dy,dx),factor=Math.hypot(dx,dy)>1?Math.hypot(dx,dy)/100:1,cos=Math.cos(angle),sin=Math.sin(angle);
   const apply=p=>{const x=p.x-a.x,y=p.y-a.y,z=(p.z||0)-(a.z||0);if(tool==='move'||tool==='copy')return {x:p.x+dx,y:p.y+dy,z:(p.z||0)+dz};if(tool==='rotate')return {x:a.x+cos*x-sin*y,y:a.y+sin*x+cos*y,z:p.z||0};if(tool==='scale')return {x:a.x+x*factor,y:a.y+y*factor,z:(a.z||0)+z*factor};const dot=x*cos+y*sin;return {x:a.x+2*dot*cos-x,y:a.y+2*dot*sin-y,z:p.z||0};};
-  const ids=new Set(before.map(e=>e.id)),edited=tool==='copy'?after.find(e=>!ids.has(e.id)):after.find(e=>e.id===target.id);
-  assert.ok(edited,'No committed entity');assert.equal(after.length,before.length+(tool==='copy'?1:0));assert.deepEqual(after.filter(e=>others.some(o=>o.id===e.id)),others,'Unrelated entities changed');
-  if(tool==='copy')assert.deepEqual(after.find(e=>e.id===target.id),old,'Copy mutated original');
+  const ids=new Set(before.map(e=>e.id)),creates=['copy','mirror'].includes(tool),edited=creates?after.find(e=>!ids.has(e.id)):after.find(e=>e.id===target.id);
+  assert.ok(edited,'No committed entity');assert.equal(after.length,before.length+(creates?1:0));assert.deepEqual(after.filter(e=>others.some(o=>o.id===e.id)),others,'Unrelated entities changed');
+  if(creates)assert.deepEqual(after.find(e=>e.id===target.id),old,tool+' mutated original');
   for(const k of pointKeys)assert.ok(near(edited.geometry[k],apply(old.geometry[k]),1e-3),'Independent '+tool+' '+k+' mismatch '+JSON.stringify({actual:edited.geometry[k],expected:apply(old.geometry[k])}));
-  await capture('native-applied-'+tool);await esc();await page.locator('#hifi-btn-undo').click();await frames();assert.deepEqual(await read(),before,'Exact undo failed');return {id:target.id,applied:true,previewPure:true,undo:true,geometry:edited.geometry};
+  await capture('native-applied-'+tool);await esc();await page.locator('#hifi-btn-undo').click();await frames();assert.deepEqual(await read(),before,'Exact undo failed');for(const [key,id] of [['ortho','hifi-ortho-mode'],['polar','hifi-polar-mode'],['snap','hifi-snap-mode']])if((await aids())[key]!==prior[key])await page.locator('#'+id).click();return {id:target.id,applied:true,previewPure:true,undo:true,geometry:edited.geometry,aids:{prior,off,atCommit}};
  });
 }
