@@ -181,6 +181,8 @@ export class CadCommandBar {
         this.inputEl.value = '';
       } else {
         this.coordinator?._deactivateAllTools?.();
+        this.coordinator?._ctx?.clearActiveToolUi?.();
+        this.coordinator?._ctx?.syncCadHud?.('', null);
         this.inputEl.blur();
       }
       return;

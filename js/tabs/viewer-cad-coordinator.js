@@ -95,7 +95,7 @@ export class ViewerCadCoordinator {
     this.modifyController = new CadModifyController({
       container, renderer, cadSession: this.session,
       overlay: this.gripOverlay, gripController: this.gripController,
-      standaloneKeyEvents: false,
+      standaloneKeyEvents: false, shouldSuppressClick: () => this.shouldSuppressCanvasClick(),
       onPromptChange, onSelectSimilar: (ent) => this.selectSimilar(ent), emit,
     });
     this.modifyController.shouldAllowShortcut = () => !this.isAnyToolActive();
@@ -368,20 +368,29 @@ export class ViewerCadCoordinator {
     if (!except) this._ctx?.clearActiveToolUi?.();
   }
 
-  newBlankDocument(fileName = 'drawing-2d.dxf') {
+  newBlankDocument(fileName = 'drawing-2d.dxf', options = {}) {
     const ctx = this._ctx;
     if (!ctx) return null;
     this._deactivateAllTools();
+    const preserveMode = Boolean(options?.preserveMode);
+    const prevPreset = ctx.renderer?._activeViewPreset || null;
     const { document: cadDoc, renderModel } = this.session.createBlankDocument(fileName);
     ctx.resetNonCadModel();
-    ctx.setViewerMode(VIEWER_UI_MODES.draft2d);
-    ctx.renderer?.setView?.('plan');
-    ctx.setActiveViewPresetUi?.('plan');
+    if (!preserveMode) {
+      ctx.setViewerMode(VIEWER_UI_MODES.draft2d);
+      ctx.renderer?.setView?.('plan');
+      ctx.setActiveViewPresetUi?.('plan');
+    }
     ctx.renderer?.renderCadModel(renderModel, { autoFit: false });
+    if (preserveMode) {
+      const targetPreset = (prevPreset && prevPreset !== 'plan') ? prevPreset : 'iso-ne';
+      ctx.renderer?.setView?.(targetPreset);
+      ctx.setActiveViewPresetUi?.(targetPreset);
+    }
     const THREE = ctx.renderer?.getThree?.() || (typeof window !== 'undefined' && window.THREE) || null;
     if (THREE && typeof ctx.renderer?.fitBox === 'function') {
       const box = new THREE.Box3(new THREE.Vector3(-1000, -1000, 0), new THREE.Vector3(7000, 4000, 0));
-      ctx.renderer.fitBox(box, 0.04);
+      ctx.renderer.fitBox(box, 0.04, { preserveOrientation: preserveMode });
     } else {
       ctx.renderer?.fitAll?.();
     }

@@ -82,9 +82,7 @@ function getMasterDbSummary() {
   return state ? { rowCount: (state.rows || []).length, open: Boolean(state.open), dirty: Boolean(state.dirty), lastResolution: state.lastResolution || null } : null;
 }
 function buildLoadMeta(reason='refresh-scene',meta={}){
-  const cadSummary = meta.entityCount != null
-    ? { entityCount: meta.entityCount, primitiveCount: meta.primitiveCount || 0 }
-    : (_cad.hasDocument?.() ? { entityCount: _cad.getDocument()?.entities?.length || 0, primitiveCount: _cad.session?.renderModel?.primitives?.length || 0 } : null);
+  const cadSummary = meta.entityCount != null ? { entityCount: meta.entityCount, primitiveCount: meta.primitiveCount || 0 } : (_cad.hasDocument?.() ? { entityCount: _cad.getDocument()?.entities?.length || 0, primitiveCount: _cad.session?.renderModel?.primitives?.length || 0 } : null);
   return createSceneLoadMetadata(reason,meta,meta.snapshot||captureSceneComponents(),{cadSummary,domain:getDomain(),selectedId:_selectedComponentId,routeMetrics:_routeEngine?.getMetrics?.(),editorState:_routeEngine?.getState?.()||null,hudState:_hudApi?.getState?.()||null,masterDb:getMasterDbSummary()});
 }
 function refreshScene(reason = 'refresh-scene', meta = {}) {
@@ -206,12 +204,10 @@ async function openGLBFile(file) {
 }
 function ensureCadWorkspace() {
   if (_cad.hasDocument()) return true;
-  if (_engineeringWorkspace?.isPiping()) return false;
+  if (_engineeringWorkspace?.isPiping?.() || (typeof window !== 'undefined' && window.__cegGraph)) return false;
   const mode = _viewerUiStore?.getState?.()?.activeMode;
-  const hasRoutes = (_routeEngine?.getRoutes?.()?.length || 0) > 0;
-  if (mode === VIEWER_UI_MODES.draft2d && !_components.length && !hasRoutes) {
-    if (typeof window !== 'undefined' && window.__cegGraph) return false;
-    return Boolean(_cad.newBlankDocument('drawing-2d.dxf'));
+  if ((mode === VIEWER_UI_MODES.draft2d || mode === VIEWER_UI_MODES.mode3d) && !_components.length && !(_routeEngine?.getRoutes?.()?.length || 0)) {
+    return Boolean(_cad.newBlankDocument('drawing-2d.dxf', { preserveMode: mode === VIEWER_UI_MODES.mode3d }));
   }
   return false;
 }

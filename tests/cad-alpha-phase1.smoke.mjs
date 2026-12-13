@@ -299,7 +299,9 @@ test('Alpha Phase 1: Multiline buildCadPlanarText renders multiple lines cleanly
 });
 
 test('Alpha Phase 1: SceneRenderer.pick scales orthographic threshold by camera zoom', () => {
-  const src = fs.readFileSync(path.resolve(__dirname, '../js/renderer/scene-renderer.js'), 'utf8');
-  assert.match(src, /this\._camera\?\.zoom\s*\|\|\s*1/);
+  const src = fs.readFileSync(path.resolve(__dirname, '../js/renderer/engineering-scene-picking.js'), 'utf8');
+  const fitSrc = fs.readFileSync(path.resolve(__dirname, '../js/renderer/cad-camera-fit.js'), 'utf8');
+  assert.match(src, /renderer\._camera\?\.zoom\s*\|\|\s*1/);
   assert.match(src, /raycaster\.params\.Points\.threshold/);
+  assert.match(fitSrc, /export function computeRendererPickThreshold/);
 });

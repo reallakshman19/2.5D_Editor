@@ -191,7 +191,10 @@ export class CadMarqueeController {
     if (this.draftController?.isToolActive?.()) return;
     if (this.insertController?.isToolActive?.()) return;
     if (this.annotateController?.isToolActive?.()) return;
-    if (this.modifyController?.isToolActive?.() && (!this.modifyController.transformController?.activeTool || this.modifyController.step > 0)) return;
+    if (this.modifyController?.isToolActive?.()) {
+      const tc = this.modifyController.transformController;
+      if (!tc?.activeTool || tc.step > 0) return;
+    }
 
     // Yield precedence to unmodified grip interactions (Shift/Alt always toggle/subtract selection)
     if (this.gripController?.isInteractionActive?.() || (!(ev.shiftKey || ev.altKey) && this.gripController?.hoveredGrip)) return;
@@ -304,6 +307,7 @@ export class CadMarqueeController {
     const distPx = Math.hypot(currX - startScreen.x, currY - startScreen.y);
 
     if (distPx < 4) {
+      if (this.modifyController?.transformController?.activeTool) return;
       const hitEntity = pickCadEntityAtEvent({
         ev,
         container: this.container,
@@ -372,13 +376,15 @@ export class CadMarqueeController {
 
       const selectedIds = selManager.getIds();
       const selectedEntities = selectedIds.map((id) => this.cadSession.getEntity(id)).filter(Boolean);
+      const tc = this.modifyController?.transformController;
+      if (tc?.activeTool && tc.step === 0 && selectedIds.length > 0) {
+        tc.targetEntityIds = [...selectedIds];
+        if (tc.activeTool === 'STRETCH' && !this.isWindowMode) tc.crossingBox = box;
+        tc.step = 1;
+      }
       this.gripController?.setSelectedEntities(selectedEntities, this.cadSession.document);
       this.onSelectionChange(selectedIds, selectedEntities);
-      const tc = this.modifyController?.transformController;
-      if (tc?.activeTool === 'STRETCH' && tc.step === 0 && !this.isWindowMode && selectedIds.length > 0) {
-        tc.targetEntityIds = [...selectedIds];
-        tc.crossingBox = box;
-      }
+      if (tc?.activeTool && tc.step === 1 && selectedIds.length > 0) tc._updatePrompt?.();
 
       this.emit('debug:trace', {
         scope: 'cad-marquee',

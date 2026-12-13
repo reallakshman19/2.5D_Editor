@@ -191,3 +191,16 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
   renderer.updateGrid();
   renderer.renderNow?.();
 }
+
+export function computeRendererPickThreshold(camera, controls, container, zoomOverride = null) {
+  const zoom = Math.max(zoomOverride || camera?.zoom || 1, 1e-6);
+  const heightPx = Math.max(container?.clientHeight || 600, 1);
+  if (camera?.isOrthographicCamera) {
+    const pixelSize = Math.abs((camera.top - camera.bottom) / (heightPx * zoom));
+    return Math.max(0.05, pixelSize * 8);
+  }
+  const dist = camera?.position?.distanceTo?.(controls?.target) || 1000;
+  const fovRad = ((camera?.fov || 45) * Math.PI) / 180;
+  const pixelSize = Math.abs((2 * dist * Math.tan(fovRad / 2)) / (heightPx * zoom));
+  return Math.max(0.05, pixelSize * 8);
+}

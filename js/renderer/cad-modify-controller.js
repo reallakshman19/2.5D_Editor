@@ -81,6 +81,7 @@ export class CadModifyController {
     onPromptChange = null,
     onSelectSimilar = null,
     standaloneKeyEvents = true,
+    shouldSuppressClick = null,
     emit = null,
   } = {}) {
     this.container = container;
@@ -90,6 +91,7 @@ export class CadModifyController {
     this.gripController = gripController;
     this._snapController = snapController;
     this._standaloneKeyEvents = standaloneKeyEvents !== false;
+    this.shouldSuppressClick = shouldSuppressClick || null;
     this.onPromptChange = onPromptChange || (() => {});
     this.emit = emit || (() => {});
 
@@ -330,6 +332,7 @@ export class CadModifyController {
   }
 
   handlePointerClick(ev) {
+    if (this.shouldSuppressClick?.()) { ev?.stopPropagation?.(); return; }
     if (this.transformController?.activeTool) {
       this.transformController.handlePointerClick(ev);
       ev.stopPropagation();

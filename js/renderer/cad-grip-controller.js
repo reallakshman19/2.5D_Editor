@@ -196,6 +196,7 @@ export class CadGripController {
   }
 
   handlePointerDown(ev) {
+    if (this.shouldAllowDeselect && !this.shouldAllowDeselect()) return;
     if (ev.button !== 0 || ev.shiftKey || ev.altKey || !this.selectedEntities.length || this.activeGrips.length === 0) return;
     if (ev.target?.closest?.('.hud-overlay, .masterdb-popup-portal, [data-geometry-controls]')) return;
 
@@ -241,6 +242,7 @@ export class CadGripController {
   }
 
   handlePointerMove(ev) {
+    if (!this.isDragging && this.shouldAllowDeselect && !this.shouldAllowDeselect()) return;
     if (!this.selectedEntities.length || this.activeGrips.length === 0) return;
 
     const zPlane = this.hotGrip?.point?.z || this.activeGrips[0]?.point?.z || 0;

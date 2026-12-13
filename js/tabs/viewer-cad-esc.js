@@ -137,22 +137,26 @@ export function handleCadEscapeKey(coord, ev, { isTyping = false, target = null 
     return false;
   }
 
+  let blurredCmdInput = false;
   // 4. Text inputs inside CAD CommandBar / HUD / Inspector / Layer Manager only
   if (isTyping) {
     const cmdInput = coord.commandBar?.inputEl;
     if (cmdInput && target === cmdInput) {
       if (cmdInput.value) {
         cmdInput.value = '';
-      } else {
+        consumeEsc(ev);
+        return true;
+      }
+      cmdInput.blur?.();
+      blurredCmdInput = true;
+      if (coord.isAnyToolActive?.()) {
         coord._deactivateAllTools?.();
         coord._ctx?.clearActiveToolUi?.();
         coord._ctx?.syncCadHud?.('', null);
-        cmdInput.blur?.();
+        consumeEsc(ev);
+        return true;
       }
-      consumeEsc(ev);
-      return true;
-    }
-    if (target?.closest?.('.hud-overlay')) {
+    } else if (target?.closest?.('.hud-overlay')) {
       if (coord.escChainMode === 'step-first' && resetCadActiveToolStep(coord)) {
         target.blur?.();
         consumeEsc(ev);
@@ -168,17 +172,17 @@ export function handleCadEscapeKey(coord, ev, { isTyping = false, target = null 
       target.blur?.();
       consumeEsc(ev);
       return true;
-    }
-    if (target?.closest?.('#hifi-viewer-inspector, #hifi-layer-manager-panel, #hifi-cad-cmdbar')) {
+    } else if (target?.closest?.('#hifi-viewer-inspector, #hifi-layer-manager-panel, #hifi-cad-cmdbar')) {
       target?.blur?.();
       consumeEsc(ev);
       return true;
+    } else {
+      // Unrelated non-CAD inputs (e.g. Macro tray / external controls): never hijack or block native/widget Esc
+      return false;
     }
-    // Unrelated non-CAD inputs (e.g. Macro tray / external controls): never hijack or block native/widget Esc
-    return false;
   }
 
-  if (target?.closest?.('.hud-overlay') && !coord.isAnyToolActive?.()) {
+  if (target !== coord.commandBar?.inputEl && target?.closest?.('.hud-overlay') && !coord.isAnyToolActive?.()) {
     coord._ctx?.syncCadHud?.('', null, { collapse: true });
     target.blur?.();
     consumeEsc(ev);
@@ -226,6 +230,11 @@ export function handleCadEscapeKey(coord, ev, { isTyping = false, target = null 
 
   if (typeof document !== 'undefined' && document.querySelector?.('.hud-overlay:not(.is-hidden)')) {
     coord._ctx?.syncCadHud?.('', null, { collapse: true });
+    consumeEsc(ev);
+    return true;
+  }
+
+  if (blurredCmdInput) {
     consumeEsc(ev);
     return true;
   }

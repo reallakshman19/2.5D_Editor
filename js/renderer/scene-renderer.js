@@ -366,7 +366,8 @@ export class SceneRenderer {
       this._activeViewPreset = this._visualProfile === '3d' ? 'iso-ne' : (this._isCadMode ? 'plan' : 'front');
     }
     const baseUp = (!this._isCadMode && ['plan','bottom'].includes(pKey)) ? [0, 0, -1] : [0, 1, 0];
-    const upVector = (this._isCadMode && pKey && !['plan','bottom'].includes(pKey)) ? [0, 0, 1] : baseUp;
+    const activeKey = pKey || this._activeViewPreset;
+    const upVector = (this._isCadMode && activeKey && !['plan','bottom'].includes(activeKey)) ? [0, 0, 1] : baseUp;
     this._camera.up.set(...upVector);
     this._controls.object.up.set(...upVector);
     this._camera.position.copy(sphere.center).add(dir.normalize().multiplyScalar(dist));
