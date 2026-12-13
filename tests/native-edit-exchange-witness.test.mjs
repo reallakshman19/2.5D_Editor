@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {makeNativeLineFixture,nativeEditCases,expectedNativeLines,readNativeLines,verifyNativeLines,sourceLines} from './native-edit-exchange-witness.mjs';
+const cases=nativeEditCases(),raw=readNativeLines(makeNativeLineFixture());
+assert.equal(cases.length,12);assert.equal(new Set(cases.map(c=>c.label)).size,12);assert.equal(raw.insunits,4);verifyNativeLines(raw.rows,sourceLines,{handles:true});
+assert.deepEqual(expectedNativeLines(cases.find(c=>c.label==='rotate-x'))[0].start,{x:100,y:-300,z:200});
+assert.deepEqual(expectedNativeLines(cases.find(c=>c.label==='rotate-y'))[0].end,{x:-700,y:500,z:400});
+assert.deepEqual(expectedNativeLines(cases.find(c=>c.label==='rotate-z'))[0].end,{x:-500,y:400,z:700});
+assert.deepEqual(expectedNativeLines(cases.find(c=>c.label==='move-y'))[0].start,{x:100,y:175,z:300});
+const copy=expectedNativeLines(cases.find(c=>c.label==='copy-z'));assert.equal(copy.length,3);assert.equal(copy[2].end.z,725);
+assert.deepEqual(expectedNativeLines(cases.find(c=>c.label==='delete-x')),[sourceLines[1]]);
+assert.throws(()=>verifyNativeLines(raw.rows,[{...sourceLines[0],start:{x:101,y:200,z:300}},sourceLines[1]],{handles:true}));
+assert.throws(()=>verifyNativeLines([{...raw.rows[0],handle:'B'},raw.rows[1]],sourceLines,{handles:true}));
+assert.throws(()=>verifyNativeLines(raw.rows.slice(0,1),sourceLines,{handles:true}));
+console.log('Native edit exchange witness arithmetic and negative cases passed');

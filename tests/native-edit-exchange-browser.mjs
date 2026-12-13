@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {readFile,mkdir,writeFile} from 'node:fs/promises';
+import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
+import {makeNativeLineFixture,nativeEditCases,expectedNativeLines,readNativeLines,verifyNativeLines,sourceLines} from './native-edit-exchange-witness.mjs';
+export async function runNativeEditExchanges(context,address){
+ const results=[];let page=null,evidence=null;
+ const start=async()=>{page=await context.newPage();page.on('dialog',d=>d.accept());evidence=await attachThreeEditEvidence(page,'native-edit-exchange');await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell?.getCadSession?.());};
+ const tab=async view=>{await page.locator(view==='3D'?'#hifi-tab-three-edit':'#hifi-tab-viewer').click();};
+ const panel=view=>page.locator(view==='3D'?'#hifi-panel-three-edit':'#hifi-panel-viewer');
+ const controls=view=>panel(view).locator('fieldset.common-native-wcs');
+ const load=async(bytes,name)=>{await page.locator('#hifi-input-pcf').setInputFiles({name,mimeType:'application/dxf',buffer:Buffer.from(bytes)});await page.waitForFunction(name=>window.__viewerShell.getCadSession().sourceName===name&&window.__viewerShell.getCadSession().hasDocument(),name);};
+ const snapshot=()=>page.evaluate(()=>{const d=window.__viewerShell.getCadSession().document;return {revision:d.revision,rows:d.entities.filter(e=>!e.state?.deleted&&e.type==='LINE').map(e=>({id:e.id,start:e.geometry.start,end:e.geometry.end}))};});
+ const history=async(view,label)=>{if(view==='3D')await panel(view).getByRole('button',{name:label,exact:true}).click();else await page.locator('#hifi-btn-'+label.toLowerCase()).click();};
+ await mkdir('artifacts/three-edit',{recursive:true});
+ try{for(const c of nativeEditCases()){
+  try{
+   if(!page)await start();await tab('Viewer');await load(makeNativeLineFixture(),c.label+'-input.dxf');
+   const before=await snapshot();verifyNativeLines(before.rows,sourceLines);
+   await page.evaluate(id=>window.__viewerShell.setSharedSelection([id],id),before.rows[0].id);await page.locator('#hifi-btn-mode-draft2d').click();await tab(c.from);
+   const label=c.op[0].toUpperCase()+c.op.slice(1);await panel(c.from).getByRole('button',{name:c.from==='3D'?label:'WCS '+label,exact:true}).click();
+   const form=controls(c.from);await form.waitFor({state:'visible'});
+   if(c.op==='move'||c.op==='copy'){await form.getByLabel('Axis lock').selectOption('XYZ');for(const k of ['X','Y','Z'])await form.getByLabel('Δ'+k,{exact:true}).fill(k===c.axis.toUpperCase()?String(c.delta):'0');}
+   if(c.op==='rotate'){await form.getByLabel('Rotation axis').selectOption(c.axis.toUpperCase());for(const k of ['X','Y','Z'])await form.getByLabel('Pivot '+k,{exact:true}).fill('0');await form.getByLabel('Angle (deg)').fill(String(c.angle));}
+   await form.getByRole('button',{name:'Preview',exact:true}).click();assert.deepEqual(await snapshot(),before);
+   const to=c.from==='3D'?'Viewer':'3D';await tab(to);const resumed=controls(to);await resumed.waitFor({state:'visible'});assert.deepEqual(await snapshot(),before);
+   if(c.op==='move'||c.op==='copy')assert.equal(await resumed.getByLabel('Δ'+c.axis.toUpperCase(),{exact:true}).inputValue(),String(c.delta));
+   if(c.op==='rotate'){assert.equal(await resumed.getByLabel('Rotation axis').inputValue(),c.axis.toUpperCase());assert.equal(await resumed.getByLabel('Angle (deg)').inputValue(),String(c.angle));}
+   await resumed.getByRole('button',{name:'Apply',exact:true}).click();const after=await snapshot();assert.ok(after.revision>before.revision,'Apply must create a native revision');verifyNativeLines(after.rows,expectedNativeLines(c));
+   await tab(c.from);await history(c.from,'Undo');verifyNativeLines((await snapshot()).rows,sourceLines);await history(c.from,'Redo');verifyNativeLines((await snapshot()).rows,expectedNativeLines(c));
+   await tab('3D');const [download]=await Promise.all([page.waitForEvent('download'),panel('3D').getByRole('button',{name:'Save DXF',exact:true}).click()]);const bytes=await readFile(await download.path()),raw=readNativeLines(bytes.toString('utf8'));assert.equal(raw.insunits,4,'Native millimetre unit');verifyNativeLines(raw.rows,expectedNativeLines(c),{handles:true});
+   await load(bytes,c.label+'-reopened.dxf');const reopened=await snapshot();verifyNativeLines(reopened.rows,expectedNativeLines(c));
+   results.push({label:c.label,from:c.from,to,status:'PASS',bytes:bytes.length,handles:raw.rows.map(r=>r.handle),rows:raw.rows,previewPure:true,history:true});console.log('R14_NATIVE_EDIT_EXCHANGE '+JSON.stringify(results.at(-1)));
+  }catch(e){results.push({label:c.label,status:'FAIL',message:e.message});console.error('R14_NATIVE_EDIT_EXCHANGE '+JSON.stringify(results.at(-1)));await evidence?.failure(e).catch(()=>{});await page?.close().catch(()=>{});page=null;evidence=null;}
+  await writeFile('artifacts/three-edit/R14-native-edited-exchanges.json',JSON.stringify(results,null,2));
+ }}finally{await page?.close();}
+ assert.equal(results.filter(r=>r.status==='PASS').length,12,'Distinct actual edited DXF exchanges');return results;
+}
