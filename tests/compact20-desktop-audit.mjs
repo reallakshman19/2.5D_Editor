@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 import {auditDesktopNavigation} from './compact20-desktop-navigation.mjs';
 import {auditDesktopCommands} from './compact20-desktop-commands.mjs';
+import {auditDesktopNativeTools} from './compact20-desktop-native.mjs';
 
 const expected={
  'R22-final.eng25d':'f3519a0a8b439624ecfbbea7464d8c1d2a3b0d3d473bf4b60ccfa1228615d01a',
@@ -36,7 +37,7 @@ export async function runDesktopToolAudit(context,address){
   const recordInventory=async view=>{const actual=await page.evaluate(view=>{const root=document.querySelector(view==='3D'?'#hifi-panel-three-edit':'#hifi-panel-viewer');const selector=view==='3D'?'.three-edit-toolbar button,.three-edit-toolbar select,.three-edit-views button,.three-edit-pick-controls select,.three-edit-panel-collapse': '#hifi-viewer-toolbar button,#hifi-viewer-toolbar select,#hifi-viewer-toolbar input,#hifi-left-palette button,#hifi-right-viewbar button,#hifi-inspector-toggle,#hifi-canvas-snapbar button';return [...root.querySelectorAll(selector)].filter(n=>n.getClientRects().length&&getComputedStyle(n).visibility!=='hidden').map(n=>({id:n.dataset.commandId||n.id||n.getAttribute('aria-label')||n.textContent.trim(),label:n.getAttribute('aria-label')||n.title||n.textContent.trim(),tag:n.tagName,disabled:n.disabled}));},view);inventory.push({view,controls:actual});};
   await recordInventory('3D');
   const ctx={page,panel,btn,read,load,frames,capture,run,select,download,native,original,expectedNative,recordInventory,files};
-  await auditDesktopNavigation(ctx);await auditDesktopCommands(ctx);
+  await auditDesktopNavigation(ctx);await auditDesktopCommands(ctx);await auditDesktopNativeTools(ctx);
   report.summary={passed:rows.filter(r=>r.status==='PASS').length,failed:rows.filter(r=>r.status==='FAIL').length,observations:rows.length,errors:errors.length};return report;
  }catch(e){report.fatal=String(e.stack||e);await capture('FATAL').catch(()=>{});return report;}finally{await persist();await page.close();}
 }

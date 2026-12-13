@@ -23,7 +23,7 @@ import { SceneSelectionHighlighter } from './scene-selection-highlighter.js';
 import { applyHeatmap, applyCadHeatmap, clearHeatmap } from '../ui/heatmap.js';
 import { applyCadMouseMapping, setViewportLocked, triggerSafeBlobDownload, attachWebGLContextRecovery } from './cad-viewport-controls.js';
 import { CadTextAtlas } from './cad-text-atlas.js';
-import { computeSceneBoundsBox, computeSceneBoundsSphere, syncOrthoFrustum, perspectiveFitDistance, fitCameraToBox, pickViewPlanePoint, pickNativeCadPlane, projectPreciseCadPoint, settleOrbitControlsAndResetZoom } from './cad-camera-fit.js';
+import { computeSceneBoundsBox, computeSceneBoundsSphere, syncOrthoFrustum, perspectiveFitDistance, fitCameraToBox, pickViewPlanePoint, pickNativeCadPlane, projectPreciseCadPoint, drainOrbitMotion, settleOrbitControlsAndResetZoom } from './cad-camera-fit.js';
 import { appLogger } from '../debug/logger.js';
 import { componentFromUserData } from '../../core/component-model.js';
 import { capabilities } from '../capabilities/capability-registry.js';
@@ -369,6 +369,7 @@ export class SceneRenderer {
     }
     const baseUp = (!this._isCadMode && ['plan','bottom'].includes(pKey)) ? [0, 0, -1] : [0, 1, 0];
     const upVector = (this._isCadMode && pKey && !['plan','bottom'].includes(pKey)) ? [0, 0, 1] : baseUp;
+    drainOrbitMotion(this);
     this._camera.up.set(...upVector);
     this._controls.object.up.set(...upVector);
     this._camera.position.copy(sphere.center).add(dir.normalize().multiplyScalar(dist));

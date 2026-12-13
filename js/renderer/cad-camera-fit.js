@@ -34,6 +34,15 @@ export function syncOrthoFrustum(renderer, radius) {
   renderer._orthoCamera.updateProjectionMatrix();
 }
 
+// OrbitControls retains private pan/rotation deltas during damping. Consume
+// them on the OLD pose, before a programmatic camera repositioning.
+export function drainOrbitMotion(renderer) {
+  const controls=renderer?._controls;if(!controls)return;
+  const damping=controls.enableDamping,rotate=controls.autoRotate;
+  controls.enableDamping=false;controls.autoRotate=false;
+  try { controls.update(); } finally {controls.enableDamping=damping;controls.autoRotate=rotate;}
+}
+
 export function settleOrbitControlsAndResetZoom(renderer) {
   const controls = renderer?._controls;
   if (controls) {
@@ -153,6 +162,7 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
       renderer._perspectiveCamera.far = Math.max(1000, dist + Math.max(boxW, boxH, 1) * 10);
       renderer._perspectiveCamera.updateProjectionMatrix();
     }
+    drainOrbitMotion(renderer);
     renderer._camera.position.copy(center).add(viewDir.multiplyScalar(dist));
     renderer._camera.lookAt(center);
     renderer._controls.target.copy(center);
@@ -175,6 +185,7 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
     : Math.max(orthoRadius * 2, 500);
   if (renderer._isCadMode) { renderer._camera.up.set(0, 1, 0); renderer._activeViewPreset = 'plan'; }
   else { renderer._camera.up.set(0, 1, 0); renderer._activeViewPreset = 'front'; }
+  drainOrbitMotion(renderer);
   renderer._camera.position.set(center.x, center.y, center.z + dist);
   renderer._camera.lookAt(center);
   renderer._controls.target.copy(center);
