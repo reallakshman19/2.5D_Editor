@@ -12,8 +12,8 @@
 | Incoming | 24b7dc71bae8fddf290830bca893fc98e32d1560 |
 | Stage | 2 — integration implementation |
 | Last completed | 1 — initialize and open draft |
-| Engineering status | IN_PROGRESS, 31/31 connected and PR39 4/4; ellipse correction and compact rotation witness replay pending |
-| Exact next action | Inspect combined CI and run existing PR39 audit browser and PR38 compact/model/geometry journeys; correct flange fidelity and graphical command issues |
+| Engineering status | IN_PROGRESS, compact edits 5/5 and mixed DXF 35/35 validated; edited export/reopen and latency pending |
+| Exact next action | Inspect edited-model exchange and 300 pointer receipts; correct demonstrated discrepancies |
 
 Current HEAD: resolve branch for exact integration SHA. Handover in 60 seconds: 18 nonoverlap files ported as exact blobs; eight shared files reconciled. No source branch changed. Highest risk: support advisory ownership and shared preview lifecycle. No main merge.
 
@@ -26,7 +26,7 @@ One authoritative editable geometry per active domain; retain separate renderers
 | INT-01 convergence | P0 | IMPLEMENTED | 2 | 26 PR39 paths; 18 exact and 8 reconciled |
 | INT-02 command parity | P0 | VALIDATED | 2 | 31/31 connected scenarios, six signed drags, three rings and PR39 4/4 groups at 870a381c |
 | INT-03 physical geometry | P0 | VALIDATED | 2 | R22-A schematic flanges: missing explicit clock UI addressed; replay pending |
-| INT-04 exchange | P0 | IN_PROGRESS | 2 | SJSON/DXF/UXML |
+| INT-04 exchange | P0 | IN_PROGRESS | 2 | 35/35 mixed DXF, original UXML 20/42/2; edited export/reopen pending |
 | INT-05 performance | P1 | IN_PROGRESS | 2 | 300 interactions |
 
 ## 3. Engineering Item Register
@@ -56,3 +56,6 @@ Pinned 51d67768 targeted raw logs: 31/31 connected cases, six signed ±100 mm po
 
 ### INT-06/07/08 failure-driven continuation
 Actual 870a381c compact run 49128808846: PR39 four browser groups passed, connected 31/31, three compact translations passed with 20 components and 22 connected route nodes; rotation witness falsely required old segment orientation even though rotated XYZ correctly changes classification. Independent expected orientation now calculated from transformed endpoints, all other segment properties still exact. Mixed DXF 25/30: all five ELLIPSE moves failed field-overlay serialization; source codec omitted extrusion, generic conic transform introduced it with changed geometry representation. ISS-005 production correction: decode explicit native ellipse normal (DXF-defined +Z when omitted), generated writer preserves normal, translation only changes WCS center, affine ellipse retains own source fields/order. Added five inclined partial ellipse cases with nonzero param interval, raw tags, untouched records and undo/redo/reopen. No new gate. Runtime replay pending. Preserve all existing branches. Performance not yet measured on latest optimization; do not claim improvement.
+
+### INT-07A/08A validated; INT-08B edited exchange
+61c25dd6 raw compact run 49129207311 PASS: all five graphical edits, three exact ±100mm drags and two rotations 29.999973920637487° / 30.00003847817881°; 20 occurrences, one network, 22 connected route nodes, 20 history cycles, original 42 anchors and two explicit support hosts. 31/31 connected, PR39 4/4, 35/35 mixed DXF including ten ellipse cases plus LINE witness (36/36 Node test count), two SJSON support tests. ISS-005 validated for translation. Previous test exported only after undo; edited model now captured before undo of Z rotation, with original baseline, exact 20 component/42 anchor/39 port/20 segment/2 support identities, independent rotated anchor and physical vector calculations, source record and incidence comparisons, station preservation, save/reopen and re-export of rotated and original models. This is an engineering witness extension, not a new release gate. Full latest latency/LINE replay and edited export runtime remain pending. Actual validated package archived in Drive https://drive.google.com/file/d/1NwigoR3RX5MNN3V1Uh3qaVPFZNcXKlOX/view. No merge.
