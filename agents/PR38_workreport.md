@@ -7,23 +7,23 @@
 | PR | 38 |
 | Branch | feat/shared-geometry-editing |
 | Base commit | a7219e32d97538ee66a3b1af0a36417205f5460b |
-| Current HEAD | 2502d94a2b62c1a57e42c6f42c7c09c1445842ab (production batch); resolve live PR head |
+| Current HEAD | 854b2720c0a18fbe71f8ed9b2c00f4dce7ca6b10 (production); resolve PR ref for documentation successor |
 | PR status | Draft OPEN |
 | Current stage | 2 — implementation |
-| Last completed stage | CM02/03 initial transferable engineering commands and coordinate constraints |
-| Engineering status | IN_PROGRESS; CM02/03 initial production implemented, browser pending |
-| Exact next action | Verify current browser transfer and command receipts; finish remaining attachment/native sessions and geometric parity |
+| Last completed stage | R04 support/profile transfer, arbitrary working plane and panel handler correction |
+| Engineering status | IN_PROGRESS; R03 endpoint transfer witnessed, later panel result failed; R04 implemented, browser pending |
+| Exact next action | Inspect R04 browser, then native/catalogue/TopoFix intent and broader snaps |
 ## Handover in 60 seconds
-PR38 remains draft. CM01 bounded cross-view endpoint/history browser evidence; full run failed later command feedback. New code transfers endpoint, network move, branch stretch, rotation, reroute, Copy/Delete between viewer and 3D via same-model intent and fresh preview; shared XY/XZ/YZ/XYZ and selected-span start/mid/end snap. 50/50 direct Node v22.16.0 checks on exact published blobs 18accae874f776ce90daa5ca8787c9ce43a55ddf and f81246f12ffebd2f1378426e44090364f093b16d: 36 source coordinate cases (XYZ/XY/XZ/YZ × no snap/3.2/25 mm × signed/zero displacement), five transfer checks, nine source-feature/input checks. These are function-level producer evidence; actual Chromium transfer, apply/history and performance not yet executed on this candidate. Highest risk: actual transferable draft lifecycle and once-only Apply, particularly native/attachment modes still view-local. Next inspect exact current runtime and extend adapters. No merge.
+R03 actual artifact 16656260105 establishes one source-backed endpoint preview transferred 2D→3D→viewer and exact history; later panel feedback failed. R04 fixes replacement toggle returning undefined, adds support station/profile draft transfer and explicit oblique planes. 56/56 direct JavaScript checks executed against published working-plane blob 0b9be36e1dd94882c4d4bdabb522abf82ed6ef24: 36 orthogonal/free coordinate cases, nine independent oblique projection cases, 11 local-snap, source-feature and invalid-frame/input cases. Actual R04 browser not yet verified. Native/catalogue/TopoFix and other attachment subforms not yet transferable. Highest risk: actual R04 interaction parity, source exchange and performance. No merge or independent return.
 ## 1. Mission and Engineering Intent
 One editable source per active domain, not one flattened universal document. 2D/2.5D/3D are views; native DXF and engineering route topology remain distinct authoritative domains. Use same transaction/undo/export, no implicit depth loss, mocks, gates, merge or solver changes. Pending edits may be cancelled on switch initially; seamless draft continuation is subsequent work.
 ## 2. Mission Status
 | Work item | Priority | Status | Stage | Evidence |
 |---|---|---|---|---|
 | CM-A common identity and selection | P0 | VALIDATED | 2 | 10/10 direct checks; bounded CM01 cross-view journey returned |
-| CM-B common editing command and preview | P0 | IN_PROGRESS | 2 | seven operation families transfer intent; attachment/profile/native draft adapters outstanding |
-| CM-C working planes and snapping | P0 | IN_PROGRESS | 2 | 36 orthogonal/free coordinate checks; selected-span feature snap; arbitrary planes outstanding |
-| CM-D cross-view history, publication and exchange | P0 | IN_PROGRESS | 2 | CM01 single endpoint/history witnessed; CM02 transfer journey submitted |
+| CM-B common editing command and preview | P0 | IN_PROGRESS | 2 | R03 endpoint transfer witnessed; R04 support/profile adapters submitted; native/catalogue outstanding |
+| CM-C working planes and snapping | P0 | IN_PROGRESS | 2 | 56 direct plane/feature checks; actual UI pending |
+| CM-D cross-view history, publication and exchange | P0 | IN_PROGRESS | 2 | R03 endpoint/history journey returned; full exchange pending |
 | CM-E performance and UI | P1 | IN_PROGRESS | 2 | data-only handoff; current comparative measurements pending |
 ## 3. Engineering Item Register
 | ID | Type | Priority | Status | Summary | Current PR? |
@@ -57,3 +57,7 @@ Production batch: 2502d94a2b62c1a57e42c6f42c7c09c1445842ab. Current runtime 4906
 R03 artifact 16656260105 (32 files) includes CM02-3D-transferred-preview.png; awaited cross-view endpoint subroutine returned including reverse transfer/apply/history before later invoked/notice failure. RCA: organizeWorkspace replaces Tree/Inspector handlers with a toggle returning undefined, so new receipts did not cure it. R04 toggle returns actual typed panel result and verifies aria-expanded. Support host placement and authored physical profile now carry explicit editable values and preview flag through same model/source handoff; other attachment subforms are not claimed transferable. Explicit arbitrary working plane through source endpoint with user-entered normal and reference axis; local U/V displacement snapping, source feature off-plane rejection, new waypoint constraint. Copy prepared IDs transferred and cancellation browser witness extended. Browser and persistence/profile evidence still pending. Native CAD, catalogue insertion/replacement, TopoFix and broader attachment session adapters remain. No merge.
 
 R04 follow-up: arbitrary-plane input displays effective projected source XYZ and uses that same coordinate for preview/apply; support browser case now transfers prepared station to Viewer and back before committing, when source-eligible cases exist. Not run yet.
+
+## 10. R04 evidence and next action
+56/56 direct JavaScript checks executed against published working-plane blob 0b9be36e1dd94882c4d4bdabb522abf82ed6ef24: 36 orthogonal/free coordinate cases, nine independent oblique projection cases, 11 local-snap, source-feature and invalid-frame/input cases. Actual R04 browser not yet verified.
+ISS-005 root cause located and code corrected, actual runtime pending. IMP-006 support/profile transferable intent; IMP-007 oblique plane math, effective XYZ and local snap; IMP-008 actual Copy and support transfer/cancel/history checks submitted. Next five CM02-C–CM06-C in reconciled roadmap. No artificial gates or merge.
