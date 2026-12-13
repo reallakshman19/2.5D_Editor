@@ -222,27 +222,33 @@ export function buildValveDraft(comp, theme) {
    if(geo){geo.userData.geometryBasis||='explicit axisymmetric through-bore valve body profile; internal trim and actuator not modeled';const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:themeColor(theme,'valve')}));setUserData(mesh,comp);return mesh;}
   }
   let origin;
-  if (comp.geometry.ep1 && comp.geometry.ep2) {
-    const ep1V = toVec3(comp.geometry.ep1);
-    const ep2V = toVec3(comp.geometry.ep2);
+  const hasPorts = Boolean(comp.geometry.ep1 && comp.geometry.ep2);
+  let ep1V = null;
+  let ep2V = null;
+  let spanScene = 0;
+  if (hasPorts) {
+    ep1V = toVec3(comp.geometry.ep1);
+    ep2V = toVec3(comp.geometry.ep2);
+    spanScene = ep1V.distanceTo(ep2V);
     origin = ep1V.clone().add(ep2V).multiplyScalar(0.5);
   } else {
     origin = toVec3(comp.geometry.origin);
   }
 
   const radius = mmToScene(minBore(comp.geometry.bore) / 2);
-  // Prefer the real face-to-face length when PipeData enrichment resolved it.
+  // Prefer the real face-to-face length when PipeData enrichment resolved it,
+  // or the exact port span when both endpoints exist.
   const realF2f = Number(comp.geometry.faceToFaceMm);
   const length = Number.isFinite(realF2f) && realF2f > 0
     ? mmToScene(realF2f) / 2
-    : radius * 3;
+    : (spanScene > 1e-6 ? spanScene / 2 : radius * 3);
 
+  // Align cones along +/-Y so orientCylinder(+Y -> ep2V - ep1V) keeps the valve coaxial.
   const geo1 = new THREE.ConeGeometry(radius * 1.5, length, 12);
   const geo2 = new THREE.ConeGeometry(radius * 1.5, length, 12);
-  geo1.rotateX(-Math.PI / 2);
-  geo2.rotateX(Math.PI / 2);
-  geo1.translate(0, 0, length / 2);
-  geo2.translate(0, 0, -length / 2);
+  geo1.rotateX(Math.PI);
+  geo1.translate(0, length / 2, 0);
+  geo2.translate(0, -length / 2, 0);
 
   const mat = new THREE.MeshStandardMaterial({ color: themeColor(theme, 'valve') });
   const mesh1 = new THREE.Mesh(geo1, mat);
@@ -252,9 +258,7 @@ export function buildValveDraft(comp, theme) {
   group.add(mesh1, mesh2);
   group.position.copy(origin);
 
-  if (comp.geometry.ep1 && comp.geometry.ep2) {
-    const ep1V = toVec3(comp.geometry.ep1);
-    const ep2V = toVec3(comp.geometry.ep2);
+  if (hasPorts && spanScene > 1e-6) {
     orientCylinder(group, ep1V, ep2V);
     group.position.copy(origin); // reset position after rotation
   }

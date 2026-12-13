@@ -241,6 +241,10 @@ export class CadCommandBar {
         this.lastPoint = { ...parsed.toPoint };
         return { ok: true, mode: 'draft-point', point: parsed.toPoint };
       } catch (err) {
+        if (/^(?:LINE|POLYLINE|PLINE|RECTANGLE|RECT|RECTANG|POLYGON|CIRCLE|ARC|ELLIPSE|SPLINE|RAY|XLINE|MTEXT|TEXT|VALVE|FLANGE|TEE|SUPPORT|PIPE|ELBOW|REDUCER|UNDO|REDO|FIT|ZE|ORTHO|POLAR|SNAP|OSNAP|LAYERS|LA)\b/i.test(raw)) {
+          coord?._deactivateAllTools?.();
+          return this._tryIdleCadCommand(raw) || this.getMacroTerminal?.()?.executeInputLine?.(raw);
+        }
         this.setViewerStatus(`Invalid coordinate: ${err.message}`, 'error');
         return { ok: false, error: err.message };
       }

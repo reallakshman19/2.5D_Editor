@@ -229,7 +229,7 @@ function buildViewerUiBindingsConfig() {
     onToggleLineDiagram: (enabled) => setViewerMode(enabled ? VIEWER_UI_MODES.stick : VIEWER_UI_MODES.draft2d),
     onCameraAction: (action, payload) => {
       if (action === 'fit-all') {
-        _sceneRenderer?.fitAll?.();
+        _sceneRenderer?.fitAll?.({ preserveOrientation: true });
         if (_sceneRenderer?._activeViewPreset) {
           _viewerUiBindings?.setActiveViewPreset?.(_sceneRenderer._activeViewPreset);
           _cad.viewCube?.setActivePreset?.(_sceneRenderer._activeViewPreset);
@@ -369,6 +369,7 @@ export function getViewerShellApi() {
   return {
     get renderer() { return _sceneRenderer; },
     getCadSession: () => _cad.session,
+    clearActiveToolUi: () => _viewerUiStore?.dispatch({ type: VIEWER_UI_ACTIONS.setActiveTool, tool: null }),
     commitThreeEditNative: command=>{const r=_cad.session.executeCommand(command);_sceneRenderer.renderCadModel(r.renderModel,{autoFit:false,incremental:true,affectedSourceIds:r.changeSet?.resources?.length?null:r.changeSet?.affectedIds,deferFrame:true});_sceneRenderer.highlightEntityIds(_cad.session.selectionManager?.getIds()||[]);return r;},
     saveThreeEdit:(format='dxf')=>_cad.hasDocument()?_cad.saveDxf():_engineeringWorkspace.export(format,{sourceGraph:_cegGraph,sourceComponents:_components,model:_routeEngine.getState().model}),
     restoreThreeEditProject: async (hydrated,name)=>{const ok=await _engineeringWorkspace.restoreProject({...hydrated,takeFreshUxmlModelOwnership:true,restoreMeta:{sourceName:name,sourceType:'sjson'}});if(ok){_cegGraph=hydrated.project.model.uxmlSource?.graph||null;if(typeof window!=='undefined')window.__cegGraph=_cegGraph;_sceneRenderer.fitAll();}return ok;},

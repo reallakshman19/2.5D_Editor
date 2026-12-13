@@ -133,7 +133,7 @@ export class ViewerCadCoordinator {
     this.viewCube = new CadViewCube({
       container,
       onSelectView: (preset) => { renderer?.setView?.(preset); this._ctx?.setActiveViewPresetUi?.(preset); },
-      onFitAll: () => renderer?.fitAll?.(),
+      onFitAll: () => renderer?.fitAll?.({ preserveOrientation: true }),
       isLocked: () => Boolean(renderer?._viewLocked),
       onToggleState: (open) => byId(VIEWER_UI_IDS.viewCube)?.classList?.toggle?.('active', Boolean(open)),
     });
@@ -379,6 +379,7 @@ export class ViewerCadCoordinator {
     const ctx = this._ctx;
     if (!ctx) return null;
     this._deactivateAllTools();
+    ctx.clearActiveToolUi?.();
     const { document: cadDoc, renderModel } = this.session.createBlankDocument(fileName);
     ctx.resetNonCadModel();
     ctx.setViewerMode(VIEWER_UI_MODES.draft2d);
@@ -406,6 +407,7 @@ export class ViewerCadCoordinator {
     const ctx = this._ctx;
     if (!ctx) return null;
     this._deactivateAllTools();
+    ctx.clearActiveToolUi?.();
     const { document: cadDoc, renderModel } = this.session.loadDxf(text, sourceName);
     ctx.resetNonCadModel();
     ctx.setViewerMode(VIEWER_UI_MODES.draft2d);
