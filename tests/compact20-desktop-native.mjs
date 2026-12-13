@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {auditNativeAppliedTransforms,findNativeLinePick} from './compact20-desktop-native-transforms.mjs';
+import {auditNativePrecisionTools} from './compact20-desktop-native-precision.mjs';
 const source='test/benchmark-piping-rack.dxf';
 const draftCases=[['line','LINE',2],['polyline','LWPOLYLINE',3],['rectangle','LWPOLYLINE',2],['polygon','LWPOLYLINE',2],['spline','SPLINE',3],['circle','CIRCLE',2],['arc','ARC',3],['ellipse','ELLIPSE',3]];
 export async function auditDesktopNativeTools(c){
@@ -17,5 +18,6 @@ export async function auditDesktopNativeTools(c){
  for(const tool of ['dim-linear','dim-aligned','dim-radius','mtext','leader','hatch'])await run('Native annotation activation',tool,async()=>{await esc();const before=await read();await page.locator('#hifi-tool-'+tool).click({timeout:5000});const a=await snap();assert.ok(a.annotation,'Annotation command did not activate '+JSON.stringify(a));await esc();const b=await snap();assert.ok(!b.annotation,'Escape did not close annotation command');assert.deepEqual(await read(),before);return {stage:'activation/cancel only; applied operation pending',controller:a};});
  await run('Native modify apply','Delete / Undo',async()=>{await esc();await page.locator('[data-view="plan"]').click();const before=await read();const target=await findNativeLinePick(page);assert.ok(target,'No unambiguous visible LINE on actual rack');await page.mouse.move(target.x,target.y);await frames();await page.mouse.click(target.x,target.y);await frames();const selected=await page.evaluate(()=>window.__viewerShell.getCadSession().selectionManager.getIds());assert.deepEqual(selected,[target.id],'Pointer selection mismatch '+JSON.stringify({target,selected}));console.log('PR41_NATIVE_DELETE_SELECTED '+JSON.stringify({target,selected}));await page.locator('#hifi-tool-delete').click();await page.waitForFunction(id=>{const e=window.__viewerShell.getCadSession().getEntity(id);return !e||e.state?.deleted;},target.id,{timeout:5000}).catch(e=>{throw Error('Delete failed after exact pointer selection '+target.id+': '+e.message);});assert.deepEqual(await read(),before.filter(e=>e.id!==target.id));await page.locator('#hifi-btn-undo').click();await page.waitForFunction(n=>window.__viewerShell.getCadSession().document.entities.filter(e=>!e.state?.deleted).length===n,before.length);assert.deepEqual(await read(),before);return {id:target.id,deleted:true,undo:true};});
  await auditNativeAppliedTransforms({page,run,frames,capture,read,esc,nativeLoad});
+ await auditNativePrecisionTools({page,run,frames,capture,esc,nativeLoad});
  await load();
 }
