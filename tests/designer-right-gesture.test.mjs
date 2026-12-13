@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {advanceRightGesture,isRightClick} from '../js/ui/designer-interaction.js';
+const start={x:100,y:200,id:3,dragged:false};
+const event=(x,y,pointerId=3,button=2)=>({clientX:x,clientY:y,pointerId,button});
+assert.equal(isRightClick(start,event(100,200)),true);
+assert.equal(isRightClick(start,event(104,200)),true);
+assert.equal(isRightClick(start,event(105,200)),false);
+assert.equal(isRightClick(start,event(103,204)),false);
+const dragged=advanceRightGesture(start,event(145,220));
+assert.equal(dragged.dragged,true);
+assert.equal(isRightClick(advanceRightGesture(dragged,event(100,200)),event(100,200)),false);
+assert.equal(isRightClick(start,event(100,200,4)),false);
+assert.equal(isRightClick(start,event(100,200,3,0)),false);
+assert.equal(advanceRightGesture(start,event(200,200,4)),start);
+assert.equal(isRightClick(null,event(100,200)),false);
+assert.equal(start.dragged,false);
+assert.deepEqual(advanceRightGesture(start,event(102,201)),start);
+console.log('12 right-gesture assertions passed');

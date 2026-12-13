@@ -71,7 +71,7 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,status,o
  (pcf||save).insertAdjacentElement('afterend',lafea);
  const disposeLafea=attachLafeaExport(lafea,{getModel:()=>engine.getState().model,getSelectedId,download,status});
  listeners.push(()=>{disposeLafea();lafea.remove();});
- const disposeEquipment=attachEquipmentWorkspace(document.getElementById('hifi-btn-equipment-3d'),engine,{activate:()=>{if(!switchPiping())return false;onEquipmentView?.();return true;},isCurrent:()=>!closed&&!isCadActive(),getSelectedId,select:onEquipmentSelect,fit:onEquipmentFit,exportLafea:()=>lafea.click(),status});
+ const disposeEquipment=attachEquipmentWorkspace(document.getElementById('hifi-btn-equipment-3d'),engine,{activate:()=>{if(!switchPiping())return false;onEquipmentView?.();return true;},isCurrent:()=>!closed&&!isCadActive(),getSelectedId,select:onEquipmentSelect,fit:onEquipmentFit,exportLafea:id=>disposeLafea.openForSelection(id),status});
  listeners.push(disposeEquipment);
  const disposeDiagnostics=attachDiagnosticsPanel(document.getElementById('hifi-btn-engineering-diagnostics'),engine,scheduler,getSolidSnapshot,runtimeSettings,onSelectContactSource);
  const disposeInventory=attachInventoryPanel(document.getElementById('hifi-btn-engineering-inventory'),engine,scheduler,status,runtimeSettings);

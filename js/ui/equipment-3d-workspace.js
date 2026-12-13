@@ -43,7 +43,7 @@ export function attachEquipmentWorkspace(trigger,engine,{activate,isCurrent,getS
    const details=body.querySelector('details');if(details)details.open=true;
   }
   list.onchange=()=>{choose(list.value);if(mode==='edit'||mode==='nozzle')render();};
-  footer.append(button('Fit 3D view',()=>fit?.()),button('Show in canvas',()=>{if(selected)select?.(selected);close();}),button('Export LAFEA JSON',()=>{if(selected)select?.(selected);close();exportLafea?.();}),button('Close',close));
+  footer.append(button('Fit 3D view',()=>fit?.()),button('Show in canvas',()=>{if(selected)select?.(selected);close();}),button('Export LAFEA JSON',()=>{const sourceId=selected;if(sourceId)select?.(sourceId);close();exportLafea?.(sourceId);}),button('Close',close));
   d.append(heading,description,nav,listLabel,body,message,footer);
   d.addEventListener('close',()=>{if(dialog===d)close();},{once:true});
   document.body.append(d);d.show();trigger.setAttribute('aria-expanded','true');render();d.focus();
