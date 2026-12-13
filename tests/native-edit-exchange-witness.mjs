@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 const axes=['x','y','z'],a={handle:'A',start:{x:100,y:200,z:300},end:{x:400,y:500,z:700}},b={handle:'B',start:{x:-50,y:-70,z:11},end:{x:-120,y:80,z:42}};
 export const sourceLines=[a,b];
+const sentinel={handle:'D',start:{x:800,y:-120,z:65},end:{x:950,y:230,z:180}};
+export const sourceForCase=c=>c?.op==='delete'?[a,b,sentinel]:sourceLines;
+export const targetIndices=c=>c.op!=='delete'||c.axis==='x'?[0]:c.axis==='y'?[1]:[0,1];
 export function nativeEditCases(){
  return ['move','rotate','copy','delete'].flatMap((op,i)=>axes.map((axis,j)=>({op,axis,angle:j===1?-90:90,delta:j===1?-25:25,from:(i+j)%2?'3D':'Viewer',label:op+'-'+axis})));
 }
-export function makeNativeLineFixture(){
+export function makeNativeLineFixture(c){
  const rows=['0','SECTION','2','HEADER','9','$ACADVER','1','AC1015','9','$INSUNITS','70','4','0','ENDSEC','0','SECTION','2','ENTITIES'];
- for(const line of sourceLines)rows.push('0','LINE','5',line.handle,'8','0','10',line.start.x,'20',line.start.y,'30',line.start.z,'11',line.end.x,'21',line.end.y,'31',line.end.z);
+ for(const line of sourceForCase(c))rows.push('0','LINE','5',line.handle,'8','0','10',line.start.x,'20',line.start.y,'30',line.start.z,'11',line.end.x,'21',line.end.y,'31',line.end.z);
  return rows.concat('0','ENDSEC','0','EOF','').join('\n');
 }
 export function expectedNativeLines(c){
@@ -15,7 +18,7 @@ export function expectedNativeLines(c){
   return {...p,[c.axis]:p[c.axis]+c.delta};
  };
  const edited={handle:c.op==='copy'?null:a.handle,start:transform(a.start),end:transform(a.end)};
- return c.op==='delete'?[b]:c.op==='copy'?[a,b,edited]:[edited,b];
+ return c.op==='delete'?sourceForCase(c).filter((_,i)=>!targetIndices(c).includes(i)):c.op==='copy'?[a,b,edited]:[edited,b];
 }
 // Independent DXF group-code reader for these LINE-only fixtures; the application
 // parser/writer is not used to derive expected coordinates or source handles.

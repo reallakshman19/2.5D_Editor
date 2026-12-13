@@ -55,14 +55,18 @@ export async function runDesignerCatalogueBrowser(context,address){
    });
   }
   await d.getByLabel('Catalogue family').selectOption('VALVE');await d.getByLabel('Catalogue nominal size').fill('DN 100');await d.getByLabel('Catalogue search').fill('GATE CL 150 RF');
-  await check('real source record enters existing insertion HUD',async()=>{
-   const row=d.locator('.designer-catalogue-row').first();await row.waitFor();const id=await row.getAttribute('data-record-id');await row.click();await d.getByRole('button',{name:'Use in insertion',exact:true}).click();
-   await page.waitForFunction(id=>window.__viewerShell.getHudState()?.insertContext?.catalogueRecordId===id,id,{timeout:10000});
-   const state=await page.evaluate(()=>window.__viewerShell.getHudState().insertContext);
-   assert.equal(state.provenance,'pipe-component-data');assert.ok(state.catalogueSource);assert.ok(state.length>0);
-   await page.waitForFunction(id=>window.__viewerShell.getHudState()?.placementPreview?.recordId===id,id,{timeout:15000});
-   const preview=await page.evaluate(()=>window.__viewerShell.getHudState().placementPreview);assert.equal(preview.portCount,2);assert.ok(preview.geometry.ep1&&preview.geometry.ep2);
-   await page.locator('[data-action="commit-insert"]').click();await page.waitForFunction(id=>window.__viewerShell.getRouteEngine().getRoutes().some(r=>r.engineering?.some(e=>e.payload?.catalogueRecordId===id))||window.__viewerShell.getRouteEngine().getInlineComponents().some(c=>c.attributes?.['CATALOGUE-RECORD-ID']===id),id,{timeout:15000});
+  await check('real source record enters shared source-bound placement editor',async()=>{
+   const row=d.locator('.designer-catalogue-row').first();await row.waitFor();const id=await row.getAttribute('data-record-id');await row.click();
+   const before=await page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model),target=fixture[0].routeId;
+   await d.getByRole('button',{name:'Use in insertion',exact:true}).click();
+   const form=page.getByRole('form',{name:'3D catalogue insertion'});await form.waitFor({state:'visible'});assert.ok((await form.locator('strong').textContent()).includes(id));
+   await form.getByLabel('Catalogue insertion station mm').fill('2000');await form.getByRole('button',{name:'Preview insertion',exact:true}).click();
+   await form.getByText(/2 ports/).waitFor({timeout:15000});
+   await page.waitForFunction(id=>window.__viewerShell.renderer._scene.getObjectByName('three-edit-prepared-network-preview')?.userData.fittingEvidence?.some(f=>f.source===id),id);
+   assert.deepEqual(await page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model),before);
+   await form.getByRole('button',{name:'Apply insertion',exact:true}).click();await form.waitFor({state:'detached'});
+   const actual=await page.evaluate(({id,target})=>{const e=window.__viewerShell.getRouteEngine(),r=e.getRoutes().find(r=>r.id===target),attachment=r.engineering.find(a=>a.payload?.catalogueRecordId===id),c=e.getDerivedComponents().find(c=>c.id===attachment?.id);return {attachment,geometry:c?.geometry,other:e.getRoutes().find(r=>r.id==='cat02-B')};},{id,target});
+   assert.equal(actual.attachment.payload.provenance,'pipe-component-data');assert.ok(actual.attachment.payload.catalogueSource);assert.ok(actual.geometry.ep1&&actual.geometry.ep2);assert.ok(Math.hypot(...['x','y','z'].map(k=>actual.geometry.ep2[k]-actual.geometry.ep1[k]))>0);assert.deepEqual(actual.other,before.routes.find(r=>r.id==='cat02-B'));
   });
   await check('source replacement uses existing physical ports and undo',async()=>{
    await page.keyboard.press('Escape');
