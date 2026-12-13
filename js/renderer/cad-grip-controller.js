@@ -197,7 +197,7 @@ export class CadGripController {
 
   handlePointerDown(ev) {
     if (ev.button !== 0 || ev.shiftKey || ev.altKey || !this.selectedEntities.length || this.activeGrips.length === 0) return;
-    if (ev.target?.closest?.('.hud-overlay') || ev.target?.closest?.('.masterdb-popup-portal')) return;
+    if (ev.target?.closest?.('.hud-overlay, .masterdb-popup-portal, [data-geometry-controls]')) return;
 
     const zPlane = this.activeGrips[0]?.point?.z || 0;
     const rawPt = this._pickWorldPoint(ev, zPlane);
