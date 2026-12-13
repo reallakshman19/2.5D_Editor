@@ -7,23 +7,25 @@
 | PR | 38 |
 | Branch | feat/shared-geometry-editing |
 | Base commit | a7219e32d97538ee66a3b1af0a36417205f5460b |
-| Current HEAD | 854b2720c0a18fbe71f8ed9b2c00f4dce7ca6b10 (production); resolve PR ref for documentation successor |
+| Current HEAD | 9ecfc7ce47aa39e71d9e43ee50a3834a5d138842 (production); resolve live PR ref |
 | PR status | Draft OPEN |
 | Current stage | 2 — implementation |
-| Last completed stage | R04 support/profile transfer, arbitrary working plane and panel handler correction |
-| Engineering status | IN_PROGRESS; R03 endpoint transfer witnessed, later panel result failed; R04 implemented, browser pending |
-| Exact next action | Inspect R04 browser, then native/catalogue/TopoFix intent and broader snaps |
+| Last completed stage | R05 native WCS and catalogue transfer, source feature selection |
+| Engineering status | IN_PROGRESS; R04 panel and engineering history observed; native selection defect corrected in R05, runtime pending |
+| Exact next action | Inspect R05 actual native/catalogue transfer; complete TopoFix/secondary attachment and screen snaps |
 ## Handover in 60 seconds
-R03 actual artifact 16656260105 establishes one source-backed endpoint preview transferred 2D→3D→viewer and exact history; later panel feedback failed. R04 fixes replacement toggle returning undefined, adds support station/profile draft transfer and explicit oblique planes. 56/56 direct JavaScript checks executed against published working-plane blob 0b9be36e1dd94882c4d4bdabb522abf82ed6ef24: 36 orthogonal/free coordinate cases, nine independent oblique projection cases, 11 local-snap, source-feature and invalid-frame/input cases. Actual R04 browser not yet verified. Native/catalogue/TopoFix and other attachment subforms not yet transferable. Highest risk: actual R04 interaction parity, source exchange and performance. No merge or independent return.
+R04 exact documentation successor 5996e7b99c3e366c8d1c0c42a1946c57d62b1461 artifact 16656615912, 53 files. Actual cross-view endpoint/Copy preview and cancellation journey returned, 7/7 camera presets, 4/4 panel transitions, 100/100 history cycles, 37 exact support positions/139 occurrences. Support placement eligible=0/results=[], NOT_RUN. Native DXF first commit moved Z 10→35, Undo restored 10; following Move failed 10!==11 with selection cleared. RCA: viewer coordinator _afterHistoryStep cleared selection even for surviving entities. R05 corrects retention and adds same native WCS control adapter to Viewer, transfer guarded by exact native session/document/revision and complete ordered selected IDs. Catalogue insertion/replacement shares source row/payload, explicit station/orientation and stable engineering command identity; current model reprepare. Exact other source route/span start/mid/end snap, no off-plane flattening or implied topology.
+24/24 executed Node v22.16.0 direct falsifiers on exact published blobs c570958eeb0242bdbe44d04174223520755006fb and 21b62795100a973738abc0307d7580f41a5a0dfa: 13 native/engineering transfer identity, revision, selection, immutable input and one-shot cases; 11 source-model feature and invalid/off-plane cases. Actual R05 Chromium, native reverse transfer, catalogue transfer, full exchanges and performance remain pending.
+Highest residual risk: actual native and catalogue view handoff plus source fidelity; R06 remaining five: CM02-D TopoFix and secondary network/restraint/attachment session adapters and actual native/catalogue/support draft cases (at least 12 distinct switch journeys, source-eligible support fixture required); CM03-D screen-space source port/feature snapping with actual 30 cases, explicit tolerance and no inferred connection; CM04-D eight operations in three representations, 24 actual workflows; CM05-D 12 native/engineering DXF/UXML/project roundtrips with actual coordinates and identities; CM06-D 300 comparative interactions and independent review. Retire R04 panel and endpoint transfer as proven at that revision. No solver, artificial gates, duplicate model or merge.
 ## 1. Mission and Engineering Intent
 One editable source per active domain, not one flattened universal document. 2D/2.5D/3D are views; native DXF and engineering route topology remain distinct authoritative domains. Use same transaction/undo/export, no implicit depth loss, mocks, gates, merge or solver changes. Pending edits may be cancelled on switch initially; seamless draft continuation is subsequent work.
 ## 2. Mission Status
 | Work item | Priority | Status | Stage | Evidence |
 |---|---|---|---|---|
 | CM-A common identity and selection | P0 | VALIDATED | 2 | 10/10 direct checks; bounded CM01 cross-view journey returned |
-| CM-B common editing command and preview | P0 | IN_PROGRESS | 2 | R03 endpoint transfer witnessed; R04 support/profile adapters submitted; native/catalogue outstanding |
-| CM-C working planes and snapping | P0 | IN_PROGRESS | 2 | 56 direct plane/feature checks; actual UI pending |
-| CM-D cross-view history, publication and exchange | P0 | IN_PROGRESS | 2 | R03 endpoint/history journey returned; full exchange pending |
+| CM-B common editing command and preview | P0 | IN_PROGRESS | 2 | R04 endpoint/Copy witnessed; R05 native/catalogue transfer implemented, runtime pending |
+| CM-C working planes and snapping | P0 | IN_PROGRESS | 2 | R05 exact source-span feature selection, 11 direct checks; screen-space snap outstanding |
+| CM-D cross-view history, publication and exchange | P0 | IN_PROGRESS | 2 | R04 100 history pairs; native history selection corrected; 12 exchanges outstanding |
 | CM-E performance and UI | P1 | IN_PROGRESS | 2 | data-only handoff; current comparative measurements pending |
 ## 3. Engineering Item Register
 | ID | Type | Priority | Status | Summary | Current PR? |
@@ -32,6 +34,11 @@ One editable source per active domain, not one flattened universal document. 2D/
 | ISS-002 | Defect | P0 | INVESTIGATING | Divergent editing UI and preview lifecycle | yes |
 | RISK-003 | Risk | P0 | ACCEPTED | Projection cannot silently erase XYZ depth | yes |
 | DEC-004 | Decision | P0 | ACCEPTED | Keep existing engineering and native CAD engines as domain authorities | yes |
+| ISS-005 | Defect | P0 | VALIDATED | R04 actual panel typed results and visibility | yes |
+| ISS-009 | Defect | P0 | IMPLEMENTED | Preserve surviving native selection on history | yes |
+| IMP-010 | Improvement | P0 | IMPLEMENTED | Native/catalogue shared draft adapters and revision custody | yes |
+| IMP-011 | Improvement | P0 | IMPLEMENTED | Exact source-route/span feature selection | yes |
+| QST-012 | Question | P0 | INVESTIGATING | Eligible source support relocation case unavailable in R04 | yes |
 ## 4. Evidence
 Source inspection only at initialization; browser not run.
 
@@ -68,3 +75,8 @@ R04 current-head artifact 16656615912: 53 members; native-sync.dxf failure 10 !=
 R05 extension: shared catalogue insertion and physical replacement adapters carry explicit catalogue row/payload, host station, orientation, and stable engineering insertion/command IDs; reprepare in destination against same source. Unsupported insertion modes retain existing Viewer HUD flow. Native launcher subscribes to native selection; native stale preview cleared and active native form closes when another CAD tool activates. Added actual native reverse-transfer and catalogue station transfer journeys. Not run yet.
 
 R05 source inspection corrected catalogue current-owner guard scope for both entry points; native closed panel explicitly hidden. Existing viewer orchestration line count reduced to owner limit where practical. Full browser execution remains pending.
+
+## 12. R05 reconciliation and direct falsifiers
+R04 exact documentation successor 5996e7b99c3e366c8d1c0c42a1946c57d62b1461 artifact 16656615912, 53 files. Actual cross-view endpoint/Copy preview and cancellation journey returned, 7/7 camera presets, 4/4 panel transitions, 100/100 history cycles, 37 exact support positions/139 occurrences. Support placement eligible=0/results=[], NOT_RUN. Native DXF first commit moved Z 10→35, Undo restored 10; following Move failed 10!==11 with selection cleared. RCA: viewer coordinator _afterHistoryStep cleared selection even for surviving entities. R05 corrects retention and adds same native WCS control adapter to Viewer, transfer guarded by exact native session/document/revision and complete ordered selected IDs. Catalogue insertion/replacement shares source row/payload, explicit station/orientation and stable engineering command identity; current model reprepare. Exact other source route/span start/mid/end snap, no off-plane flattening or implied topology.
+24/24 executed Node v22.16.0 direct falsifiers on exact published blobs c570958eeb0242bdbe44d04174223520755006fb and 21b62795100a973738abc0307d7580f41a5a0dfa: 13 native/engineering transfer identity, revision, selection, immutable input and one-shot cases; 11 source-model feature and invalid/off-plane cases. Actual R05 Chromium, native reverse transfer, catalogue transfer, full exchanges and performance remain pending.
+Production 9ecfc7ce47aa39e71d9e43ee50a3834a5d138842; runtime 49068341928. R06 remaining five: CM02-D TopoFix and secondary network/restraint/attachment session adapters and actual native/catalogue/support draft cases (at least 12 distinct switch journeys, source-eligible support fixture required); CM03-D screen-space source port/feature snapping with actual 30 cases, explicit tolerance and no inferred connection; CM04-D eight operations in three representations, 24 actual workflows; CM05-D 12 native/engineering DXF/UXML/project roundtrips with actual coordinates and identities; CM06-D 300 comparative interactions and independent review. Retire R04 panel and endpoint transfer as proven at that revision. No solver, artificial gates, duplicate model or merge.
