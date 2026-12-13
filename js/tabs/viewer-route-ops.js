@@ -128,3 +128,12 @@ export async function openSjsonModelOp(textOrBytes, sourceName, shell, getSceneC
   appLogger?.info('VIEWER_TAB_SJSON_IMPORT', { sourceName, ...hydrated.inventory });
   return getSceneComponents?.() || [];
 }
+
+export function handleNonCadDeleteKey(ev, isCad, deleteSelectedRouteComponent) {
+  if (isCad || ev?.defaultPrevented || ev?.ctrlKey || ev?.metaKey || ev?.altKey) return;
+  const tag = String(ev.target?.tagName || (typeof document !== 'undefined' ? document.activeElement?.tagName : '') || '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (ev.key === 'Delete' || ev.key === 'Backspace') {
+    if (deleteSelectedRouteComponent()) { ev.preventDefault?.(); ev.stopPropagation?.(); }
+  }
+}

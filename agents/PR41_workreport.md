@@ -44,3 +44,6 @@ Validation: no local git/network or D-drive browser available in this session; u
 
 ### INT-03 first correction
 Actual source trace: catalogue-assembly-planner chosen() omitted boltClockDeg; catalogue-assembly-layout already propagates explicit signed clock and mating face; flangePhysicalProfile / hubFlangeProfile reject bolted geometry without finite clock. Added optional user-entered angle, no fabricated default or insertion blocker. Compact benchmark explicitly enters 30 degrees and compares both flange profiles and physical mesh. This is a targeted correction, browser outcome pending. Prior integration commit 34b60fea5fa06b14475e198fca32234aef72567f.
+
+### INT-01 combined checkpoint
+Integration 34b60fea: actual compact browser log PASS 6/18/20, one network, 20 history cycles, zero geometry or application errors (run 49121539339); CAD contract checks passed. Existing no-large-modules check failed viewer-tab.js after convergence (run 49121539300). Extracted non-CAD keyboard delete routing to existing viewer-route-ops module without changing behaviour. No gate alteration. Current Viewer line count 595. R22 clock change b9ced0f5 awaits actual browser result. Combined PR39-specific browser replay and five graphical edits remain outstanding.
