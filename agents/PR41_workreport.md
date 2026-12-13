@@ -12,10 +12,10 @@
 | Incoming | 24b7dc71bae8fddf290830bca893fc98e32d1560 |
 | Stage | 2 — integration implementation |
 | Last completed | 1 — initialize and open draft |
-| Engineering status | IN_PROGRESS, exact rotated exchange validated; camera fit and latency attribution pending |
-| Exact next action | Replay exact rotated project reopen and inspect instrumented pointer stage timings |
+| Engineering status | IN_PROGRESS, desktop 108/109 validated on f05ccdef; consolidated DT-R21 implementation |
+| Exact next action | Inspect consolidated 3-resolution desktop receipts and correct actual remaining tool defects |
 
-Current HEAD: resolve branch for exact integration SHA. Handover in 60 seconds: 18 nonoverlap files ported as exact blobs; eight shared files reconciled. No source branch changed. Highest risk: support advisory ownership and shared preview lifecycle. No main merge.
+Current HEAD: resolve branch for exact DT-R21 candidate; last verified f05ccdef12e9db7087452ac2e1f9198f31efe512. Handover in 60 seconds: actual 108/109 desktop observations, five graphical transforms now match actual independent click rays, six precision cases 5/6, AREA defect identified. Highest risk: remaining geometry and annotation application cases and desktop layout stability. No main merge.
 
 ## 1. Mission and Engineering Intent
 One authoritative editable geometry per active domain; retain separate renderers, common source IDs, transfer, transaction history and preview purity. Preserve camera and HUD corrections, SJSON intake, schematic valve and support preview. No solver change, duplicate models, mocks or new release gates.
@@ -27,7 +27,8 @@ One authoritative editable geometry per active domain; retain separate renderers
 | INT-02 command parity | P0 | VALIDATED | 2 | 31/31 connected scenarios, six signed drags, three rings and PR39 4/4 groups at 870a381c |
 | INT-03 physical geometry | P0 | VALIDATED | 2 | R22-A schematic flanges: missing explicit clock UI addressed; replay pending |
 | INT-04 exchange | P0 | VALIDATED | 2 | 35/35 mixed DXF, 12/12 LINE on three predecessors, exact rotated UXML and editable reopen PASS b5e46a5a |
-| INT-05 performance | P1 | IN_PROGRESS | 2 | 300 interactions |
+| INT-05 performance | P1 | IN_PROGRESS | 2 | 300 interactions; Viewer latency remains variable |
+| DT-R21 desktop | P0 | IN_PROGRESS | 2 | 108/109 actual f05ccdef; 3-resolution replay and remaining 13 tools planned |
 
 ## 3. Engineering Item Register
 | ID | Type | Priority | Status | Summary | Current PR? |
@@ -39,6 +40,12 @@ One authoritative editable geometry per active domain; retain separate renderers
 | ISS-001 | Defect | P0 | VALIDATED | assembly UI omitted explicit bolt clock required by flangePhysicalProfile; optional no-default control now forwards to existing layout, compact test checks 9 source dimensions, clock, mating face and wall for each flange | Yes |
 | RISK-002 | Risk | P0 | INVESTIGATING | advisory support not authoritative topology; copy/rehost/delete/export semantics | Yes |
 | RISK-003 | Risk | P0 | INVESTIGATING | schema envelope and source custody | Yes |
+| ISS-008 | Defect | P0 | VALIDATED | Fit residual damping corrected; five recovery cases pass | Yes |
+| ISS-009 | Defect | P0 | IMPLEMENTED | explicit XYZ scalar input accepted; HUD XYZ independently passed; command-bar path not yet verified | Yes |
+| ISS-010 | Defect | P0 | VALIDATED | canvas 740px vs outer 760px; common actual-canvas mapping, five actual transformations pass | Yes |
+| ISS-011 | Defect | P0 | IMPLEMENTED | AREA HUD reversed entity and point arguments; correct and publish measurement | Yes |
+| ISS-012 | Defect | P0 | IMPLEMENTED | marquee used parent modify step instead of active transform step; honor transform ownership | Yes |
+| ISS-013 | Defect | P1 | IMPLEMENTED | equal chamfer distance not forwarded when sync toggled; invalid stretch box may act as whole-object move | Yes |
 
 Validation: no local git/network or D-drive browser available in this session; use existing CI. Five critical + two general falsifiers required; not yet run on integration candidate. No qualification infrastructure added.
 
@@ -90,3 +97,6 @@ Actual cd11ed31 audit 98/103, five transforms now fail at witness 'No actual can
 
 ### DT-20 common desktop input correction
 6756dd6d exact compact replay 49137286521 still running at inspection; do not infer outcome. Source-confirmed same outer-container coordinate conversions across eight native tool controllers and shared entity-pick; consolidate on cadPointerNdc using live rendered canvas bounds, finite coordinates, nonzero viewport. Five native controllers (modify, routing modify, break/join, utility, annotate) silently substituted origin on missing working-plane hit; retain active command and warn rather than fabricate point. Draft/insert retain their existing policies; marquee screen-box coordinate logic not changed. HUD DIST previously invented points for blank input and calculated parallel unitless summary; use canonical distance formatter with native document units, actual explicit/picked first point, require real second point, warn and leave editing available. Source-based fixes, not yet browser-certified. Preserve no-gate advisory audit, 109 prior observations and actual pinned sources. Next inspect existing and new raw receipts, exact pointer and precision checks, remaining applied tools. No mobile work or merge.
+
+### DT-R21 consolidated desktop functional batch
+Owner requested fewer, larger coding batches. Exact f05ccdef actual compact run 49137679482: 108/109, zero page errors; 5/5 graphical transforms and exact undo, XYZ Scale, Array, DIST, MTEXT, Leader PASS; AREA sole FAIL nativeArea undefined. Click witness establishes actual canvas 1023x740 vs container 1023x760 during tool operation, explains prior 520.818 mm X mismatch plus layout changes. ISS-011 source: HUD calls uc.processAction(pt,null) but signature (hitEntity,clickPoint); corrected plus persist and show measured summary. Canvas now CSS-sized 100% in both renderers, resize buffer no CSS inline pixel mutation. Hover and marquee share same canvas mapping; correct marquee precedence to transform's actual step so point clicks do not select other owners. Fix chamfer Sync forwarding and invalid explicit stretch-box handling (warn, preserve active operation). Supplemental actual UI-authored analytic operands on same 80-entity source for 9 remaining modifiers plus 4 annotations, independent geometry and exact undo, original rack unchanged; distinguish from original benchmark. Full 122 observation target × 3 desktop resolutions = 366; same Windows workflow, no separate micro cycles, timeout extended to accommodate three actual runs, per-resolution output/receipts. Source-based production corrections and new audit not yet executed. No new qualification gate, mobile or merge. Existing 31 connected, 35 mixed native DXF, PR39 4/4 replay retained.

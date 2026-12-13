@@ -251,7 +251,7 @@ export function createHudCadBridge({
     else if (field === 'rotateItems') inputs.rotateItems = value === true || value === 'Yes' || value === 'true';
     else if (field === 'equalDist') {
       inputs.equalDist = value === true || value === 'Sync' || value === 'true';
-      if (inputs.equalDist) inputs.chamferDist2 = inputs.chamferDist1;
+      if (inputs.equalDist) {inputs.chamferDist2=inputs.chamferDist1;coordinator.modifyController?.setParam?.('chamferDist2',Number(inputs.chamferDist1));}
     } else if (field === 'splitHeaderOnTee') {
       const b = value === true || value === 'Yes' || value === 'true';
       inputs.splitHeaderOnTee = b;
@@ -314,8 +314,8 @@ export function createHudCadBridge({
       if (field === 'chamferDist2') mod?.setParam?.('chamferDist2', Number(value));
       if (field === 'offsetDistance') mod?.setParam?.('offsetDistance', Number(value));
       if (field === 'stretchBox' && mod?.transformController) {
-        const nums = String(value || '').split(',').map((n) => Number(n.trim()));
-        mod.transformController.crossingBox = (nums.length >= 4 && nums.every(Number.isFinite))
+        const tokens=String(value??'').trim().split(',').map(n=>n.trim()),nums=tokens.map(Number);
+        mod.transformController.crossingBox = (tokens.length===4&&tokens.every(Boolean)&&nums.every(Number.isFinite))
           ? { minX: Math.min(nums[0], nums[2]), maxX: Math.max(nums[0], nums[2]), minY: Math.min(nums[1], nums[3]), maxY: Math.max(nums[1], nums[3]) }
           : null;
       }

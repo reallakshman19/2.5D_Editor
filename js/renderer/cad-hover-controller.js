@@ -1,3 +1,4 @@
+import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-hover-controller.js
  *
@@ -137,10 +138,9 @@ export class CadHoverController {
       this.clear();
       return;
     }
-    const rect = this.container?.getBoundingClientRect?.();
-    if (!rect?.width || !rect?.height) return;
-    const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    const ndc=cadPointerNdc(ev,this.renderer,this.container);
+    if(!ndc){this.clear();return;}
+    const {x:ndcX,y:ndcY,rect}=ndc;
     const spatial = this.cadSession.spatialIndex;
     const cam = this.renderer?._camera;
     const THREE = this.renderer?.getThree?.();

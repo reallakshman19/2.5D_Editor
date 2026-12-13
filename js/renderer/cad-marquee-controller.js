@@ -10,7 +10,7 @@
  */
 
 import { SELECTION_MODES } from '../../core/selection/selection-manager.js';
-import { pickCadEntityAtEvent } from './cad-entity-pick.js';
+import { pickCadEntityAtEvent, cadPointerNdc } from './cad-entity-pick.js';
 
 export class CadMarqueeController {
   /**
@@ -168,14 +168,7 @@ export class CadMarqueeController {
   }
 
   _getNdc(ev) {
-    if (!this.container) return null;
-    const rect = this.container.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    return {
-      x: ((ev.clientX - rect.left) / rect.width) * 2 - 1,
-      y: -((ev.clientY - rect.top) / rect.height) * 2 + 1,
-      rect,
-    };
+    return cadPointerNdc(ev,this.renderer,this.container);
   }
 
   _pickWorldPoint(ev, planeZ = 0) {
@@ -192,7 +185,7 @@ export class CadMarqueeController {
     if (this.draftController?.isToolActive?.()) return;
     if (this.insertController?.isToolActive?.()) return;
     if (this.annotateController?.isToolActive?.()) return;
-    if (this.modifyController?.isToolActive?.() && (!this.modifyController.transformController?.activeTool || this.modifyController.step > 0)) return;
+    if (this.modifyController?.isToolActive?.() && (!this.modifyController.transformController?.activeTool || this.modifyController.transformController.step > 0)) return;
 
     // Yield precedence to unmodified grip interactions (Shift/Alt always toggle/subtract selection)
     if (this.gripController?.isInteractionActive?.() || (!(ev.shiftKey || ev.altKey) && this.gripController?.hoveredGrip)) return;
@@ -223,7 +216,7 @@ export class CadMarqueeController {
   handlePointerMove(ev) {
     if (!this.isDragging || !this.startScreen || !this.marqueeEl) return;
 
-    const rect = this.container.getBoundingClientRect();
+    const rect = this._getNdc(ev)?.rect || this.container.getBoundingClientRect();
     const currX = ev.clientX - rect.left;
     const currY = ev.clientY - rect.top;
 

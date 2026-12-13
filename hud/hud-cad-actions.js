@@ -335,6 +335,8 @@ export function executeHudCadAction(action, ctx) {
           const out = tc._executeCopy?.(ids, dx, dy, dz);
           finishHudTransform(tc, out, `COPY ${deltaTok}`, `COPY applied to ${ids.length} entity(s)`);
         } else if (tool === 'STRETCH') {
+          const rawBox=String(inputs.stretchBox??'').trim();
+          if(rawBox&&!tc.crossingBox){setViewerStatus?.('Stretch box requires four finite coordinates. Correct the box or clear it to move all selected vertices.','idle');sync();return;}
           const box = tc.crossingBox;
           const boxTok = box ? ` BOX=${Math.round(box.minX)},${Math.round(box.minY)},${Math.round(box.maxX)},${Math.round(box.maxY)}` : '';
           const out = tc._executeStretch?.(ids, dx, dy, dz);
@@ -422,7 +424,7 @@ export function executeHudCadAction(action, ctx) {
     }
     if (action === 'cad-mod-add-pt' && tool === 'AREA' && uc) {
       const pt = parsePt(inputs.coordInput, uc.areaPoints?.at(-1) || { x: 0, y: 0, z: 0 });
-      if (pt) { uc.processAction(pt, null); clearField?.('coordInput'); }
+      if (pt) { const result=uc.processAction(null,pt);if(result?.ok)clearField?.('coordInput'); }
       sync();
       return;
     }
@@ -430,7 +432,9 @@ export function executeHudCadAction(action, ctx) {
       if (tool === 'AREA' && uc) {
         const out = uc.finishAreaContour?.();
         if (!out?.ok) throw new Error('AREA requires at least 3 vertices');
-        recordMacro(formatToolMacroPreview(snap), 'Area measured');
+        setLastMeasurement(out.measurement.summary);
+        setViewerStatus?.(out.measurement.summary,'ok');
+        recordMacro(formatToolMacroPreview(snap), out.measurement.summary);
       } else if ((tool === 'BREAK' || tool === 'JOIN') && bc) {
         const brkTarget = bc.targetEntity?.id;
         const brkPt = bc.breakPoint1 ? fmtPtTok(bc.breakPoint1) : '';
