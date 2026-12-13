@@ -3013,3 +3013,21 @@ body {
 .hud-overlay {
   transition: opacity 0.15s ease;
 }
+
+/* ── Debug components table ────────────────────────────────────── */
+.debug-components-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.debug-components-table th,
+.debug-components-table td {
+  padding: 4px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--steel, #3a4255);
+  vertical-align: top;
+}
+.debug-components-table th {
+  color: var(--text-muted, #64748b);
+  font-weight: 600;
+  white-space: nowrap;
+}

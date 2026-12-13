@@ -387,14 +387,21 @@ export class SceneRenderer {
   _sceneBoundsBox() { return (this._isCadMode&&this._cadLinePages?nativeCadSceneBounds(this):null)??computeSceneBoundsBox(THREE, this._meshGroup, this._symbolGroup); }
   fitBox(box, marginRatio = 0.04, options = {}) { fitCameraToBox(THREE, this, box, marginRatio, options); }
   pickViewPlane(ndcX, ndcY, anchor = null) { return pickViewPlanePoint(THREE, this, ndcX, ndcY, anchor); }
-  fitAll() {
+  fitAll({ preserveOrientation = false } = {}) {
+    this._pipeBatches.flushBounds();
+    if (preserveOrientation && this._camera && this._controls?.target) {
+      const box = this._sceneBoundsBox();
+      if (box) { this.fitBox(box, 0.04, { preserveOrientation: true }); this._liveFittings?.markFit(); return; }
+      this._fitCameraToSphere(this._sceneBoundsSphere() || new THREE.Sphere(new THREE.Vector3(0, 0, 0), 500), this._activeViewPreset || null);
+      this.updateGrid(); this._liveFittings?.markFit();
+      return;
+    }
     if (this._camera === this._orthoCamera) {
-      this._pipeBatches.flushBounds();
       const box = this._sceneBoundsBox();
       // Engineering Fit must retain the user's current plan/elevation/ISO,
       // rather than resetting to an end-on front view of the piping model.
       const preserveOrientation = !this._isCadMode && this._lastDomain?.name === 'piping' && Boolean(this._activeViewPreset);
-      if (box) { this.fitBox(box, 0.04, {preserveOrientation}); return; }
+      if (box) { this.fitBox(box, 0.04, {preserveOrientation}); this._liveFittings?.markFit(); return; }
     }
     this._fitCameraToSphere(this._sceneBoundsSphere() || new THREE.Sphere(new THREE.Vector3(0, 0, 0), 500));
     this.updateGrid();this._liveFittings?.markFit();

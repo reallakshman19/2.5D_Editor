@@ -128,6 +128,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     if (['polyline-draw', 'spline-draw', 'circle-draw', 'arc-draw'].includes(state.mode)) { store.patch({ draftPoints: [], errors: [], mode: 'idle' }); emitHudTrace('DRAFT_CANCELLED'); }
     else if (state.mode === 'modify-tool') { store.patch({ modifyDraft: null, activeTool: null, mode: 'idle', errors: [] }); emitHudTrace('MODIFY_CANCELLED'); }
     store.patch({ mode: 'idle', draft: null, insertContext: null, errors: [], visible: state.visible });
+    if (!_isCadActive?.()) shellApi?.clearActiveToolUi?.();
     emitHudTrace('HUD_CANCEL', {}, true);
   };
   const setAxisFn = (axis) => {

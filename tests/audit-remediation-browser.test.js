@@ -1,0 +1,341 @@
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+async function loadPwTest() {
+  for (const spec of ['@playwright/test', 'playwright/test']) {
+    try { return await import(spec); } catch {}
+  }
+  const fallback = path.join(path.dirname(process.execPath), 'node_modules', 'playwright', 'test.mjs');
+  return import(pathToFileURL(fallback).href);
+}
+
+const { test, expect } = await loadPwTest();
+
+async function openFreshApp(page) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('http://127.0.0.1:3098/index.html?cadSelfCheck=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => Boolean(window.__viewerShell && window.__threeEdit && window.__cadCoordinator), null, { timeout: 30000 });
+}
+
+test('F-AUD-01..03 & Debug: Toolbar fit, buildValveDraft orientation, POLAR toggle, Move+Esc, Debug table', async ({ page }) => {
+  await openFreshApp(page);
+
+  // 1440px viewport has zero horizontal page overflow
+  const overflow = await page.evaluate(() => ({
+    scrollW: document.documentElement.scrollWidth,
+    clientW: document.documentElement.clientWidth,
+  }));
+  expect(overflow.scrollW).toBeLessThanOrEqual(overflow.clientW);
+
+  // buildValveDraft aligns cone tips along pipe axis (PCF X->Three Z, PCF Y->Three X, PCF Z->Three Y)
+  const valveAlignments = await page.evaluate(async () => {
+    const { buildValveDraft } = await import('/js/vendor/buildDraftingScene.js');
+    const THREE = window.__viewerShell.renderer.getThree();
+    const cases = [
+      { id: 'vx', type: 'VALVE', geometry: { bore: 100, ep1: { x: 0, y: 0, z: 0 }, ep2: { x: 400, y: 0, z: 0 }, cp: { x: 200, y: 0, z: 0 } }, attributes: { OD_MM: 114.3, 'FACE-TO-FACE-MM': 400 } },
+      { id: 'vy', type: 'VALVE', geometry: { bore: 100, ep1: { x: 0, y: 0, z: 0 }, ep2: { x: 0, y: 400, z: 0 }, cp: { x: 0, y: 200, z: 0 } }, attributes: { OD_MM: 114.3 } },
+      { id: 'vz', type: 'VALVE', geometry: { bore: 100, ep1: { x: 0, y: 0, z: 0 }, ep2: { x: 0, y: 0, z: 500 }, cp: { x: 0, y: 0, z: 250 } }, attributes: { OD_MM: 114.3 } },
+    ];
+    const out = {};
+    for (const c of cases) {
+      const grp = buildValveDraft(c, 'dark');
+      grp.updateMatrixWorld(true);
+      const size = new THREE.Box3().setFromObject(grp).getSize(new THREE.Vector3());
+      out[c.id] = { x: size.x, y: size.y, z: size.z };
+    }
+    return out;
+  });
+  expect(valveAlignments.vx.z).toBeGreaterThan(valveAlignments.vx.x * 2);
+  expect(valveAlignments.vx.z).toBeGreaterThan(valveAlignments.vx.y * 2);
+  expect(valveAlignments.vy.x).toBeGreaterThan(valveAlignments.vy.y * 2);
+  expect(valveAlignments.vz.y).toBeGreaterThan(valveAlignments.vz.x * 2);
+
+  // POLAR toggles cleanly Off -> 45 deg -> Off; non-CAD Move + Esc resets active pill
+  await expect(page.locator('#hifi-polar-mode')).toHaveText('POLAR: Off');
+  await page.click('#hifi-polar-mode');
+  await expect(page.locator('#hifi-polar-mode')).toHaveText('POLAR: 45°');
+  await page.click('#hifi-polar-mode');
+  await expect(page.locator('#hifi-polar-mode')).toHaveText('POLAR: Off');
+
+  await page.click('#hifi-btn-mode-3d');
+  await page.click('#hifi-tool-move');
+  await expect(page.locator('#hifi-canvas-active-pill')).toContainText(/move/i);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#hifi-canvas-active-pill')).toHaveText('Tool: Select');
+
+  // Engineering Diagnostics scrollbar gutter & Debug Components <th> header layout + Copy JSON feedback
+  await page.click('#hifi-btn-engineering-diagnostics');
+  const vpLoc = page.locator('.engineering-table-viewport');
+  await vpLoc.waitFor({ state: 'visible' });
+  const vpStyle = await vpLoc.evaluate((vp) => {
+    const cs = getComputedStyle(vp);
+    return { scrollbarGutter: cs.scrollbarGutter, paddingRight: cs.paddingRight, boxSizing: cs.boxSizing };
+  });
+  expect(vpStyle.scrollbarGutter).toContain('stable');
+  expect(vpStyle.paddingRight).toBe('6px');
+  await page.locator('.engineering-dialog--diagnostics button', { hasText: 'Close' }).click();
+
+  await page.click('#hifi-tab-debug');
+  await page.locator('#hifi-debug-nav button').filter({ hasText: /Components/i }).first().click();
+  const thBoxes = await page.evaluate(() => [...document.querySelectorAll('#hifi-debug-content .debug-components-table th')].map((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, right: r.right };
+  }));
+  expect(thBoxes.length).toBeGreaterThanOrEqual(4);
+  for (let i = 1; i < thBoxes.length; i++) {
+    expect(thBoxes[i].left).toBeGreaterThanOrEqual(thBoxes[i - 1].right - 1);
+  }
+  await page.context().grantPermissions(['clipboard-write']);
+  await page.click('#hifi-debug-copy-json');
+  await expect(page.locator('#hifi-debug-copy-json')).toHaveText('Copied!');
+});
+
+test('F-AUD-04..05: Plan->Fit preserves orientation, Plan->Front resets up, CAD ESC 2-Step & CommandBar fallback', async ({ page }) => {
+  await openFreshApp(page);
+
+  await page.click('#hifi-btn-mode-3d');
+  await page.evaluate(() => {
+    const e = window.__viewerShell.getRouteEngine();
+    e.createPolyline([{ x: 0, y: 0, z: 0 }, { x: 4000, y: 0, z: 0 }, { x: 4000, y: 0, z: 2000 }], { size: '100', odMm: 114.3, wallThicknessMm: 6.02 });
+  });
+  await page.click('.hifi-view-btn[data-view="plan"]');
+  await page.click('#hifi-btn-fit-main');
+  const camAfterPlanFit = await page.evaluate(() => {
+    const r = window.__viewerShell.renderer;
+    const d = r._camera.position.clone().sub(r._controls.target).normalize();
+    return { preset: r._activeViewPreset, dy: d.y };
+  });
+  expect(camAfterPlanFit.preset).toBe('plan');
+  expect(camAfterPlanFit.dy).toBeGreaterThan(0.95);
+
+  await page.click('.hifi-view-btn[data-view="front"]');
+  const camAfterFront = await page.evaluate(() => {
+    const r = window.__viewerShell.renderer;
+    const d = r._camera.position.clone().sub(r._controls.target).normalize();
+    return { preset: r._activeViewPreset, dz: d.z, upY: r._camera.up.y, upZ: r._camera.up.z };
+  });
+  expect(camAfterFront.preset).toBe('front');
+  expect(camAfterFront.upY).toBeGreaterThan(0.95);
+  expect(Math.abs(camAfterFront.upZ)).toBeLessThan(0.1);
+  expect(camAfterFront.dz).toBeGreaterThan(0.95);
+
+  // CAD Plan -> Fit, ESC: 2-Step with #hifi-cad-cmd-input focused, and active draft command fallback
+  await page.click('#hifi-btn-new-dxf');
+  await page.click('.hifi-view-btn[data-view="plan"]');
+  await page.click('#hifi-btn-fit-viewbar');
+  expect(await page.evaluate(() => window.__viewerShell.renderer._activeViewPreset)).toBe('plan');
+
+  await page.click('#hifi-esc-mode');
+  await expect(page.locator('#hifi-esc-mode')).toHaveText('ESC: 2-Step');
+  const cBox = await page.locator('#hifi-viewer-canvas').boundingBox();
+  await page.click('#hifi-tool-line');
+  await page.mouse.click(cBox.x + cBox.width * 0.5, cBox.y + cBox.height * 0.5);
+  expect(await page.evaluate(() => Boolean(window.__cadCoordinator.draftController.anchorPoint))).toBe(true);
+  await page.locator('#hifi-cad-cmd-input').focus();
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => window.__cadCoordinator.draftController.isToolActive())).toBe(true);
+  expect(await page.evaluate(() => window.__cadCoordinator.draftController.anchorPoint)).toBe(null);
+
+  await page.locator('#hifi-cad-cmd-input').fill('LINE 0,0 @1500,0');
+  await page.locator('#hifi-cad-cmd-input').press('Enter');
+  expect(await page.evaluate(() => window.__cadSession.document.entities.some((e) => e.type === 'LINE'))).toBe(true);
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => window.__cadCoordinator.draftController.isToolActive())).toBe(false);
+});
+
+test('F-AUD-06: 3D Edit UI, Preview endpoint status, Warnings modal/count, right-drag pan, New 2D stale state', async ({ page }) => {
+  await openFreshApp(page);
+
+  await page.click('#hifi-tab-three-edit');
+  const panel = page.locator('#hifi-panel-three-edit');
+  await panel.waitFor({ state: 'visible' });
+  await page.getByLabel('Command strip layout').selectOption('expanded');
+
+  const routeId = await page.evaluate(() => {
+    const e = window.__viewerShell.getRouteEngine();
+    return e.createPolyline([{ x: 0, y: 0, z: 0 }, { x: 3000, y: 0, z: 0 }], { size: '100', odMm: 114.3, wallThicknessMm: 6.02 });
+  });
+  await page.waitForFunction((id) => window.__threeEdit.getComponents().some((c) => c.attributes?.ROUTE_ID === id && c.type === 'PIPE'), routeId);
+  await page.evaluate((id) => {
+    const comp = window.__threeEdit.getComponents().find((c) => c.attributes?.ROUTE_ID === id && c.type === 'PIPE');
+    window.__threeEdit.select(comp.id);
+  }, routeId);
+
+  // Chevrons, single-row presets, non-wrapped select, non-selectable summary
+  await expect(panel.locator('.three-edit-inspector .three-edit-panel-collapse')).toHaveText('›');
+  await expect(panel.locator('.three-edit-tree .three-edit-panel-collapse')).toHaveText('‹');
+  const uiChecks = await page.evaluate(() => {
+    const views = [...document.querySelectorAll('#hifi-panel-three-edit .three-edit-views button')];
+    const tops = views.map((b) => Math.round(b.getBoundingClientRect().top));
+    const sel = document.querySelector('#hifi-panel-three-edit .three-edit-pick-controls select');
+    const summary = document.querySelector('#hifi-panel-three-edit .three-edit-tree summary');
+    return {
+      viewTopSpread: Math.max(...tops) - Math.min(...tops),
+      selectHeight: sel ? Math.round(sel.getBoundingClientRect().height) : 0,
+      summaryUserSelect: summary ? getComputedStyle(summary).userSelect : '',
+    };
+  });
+  expect(uiChecks.viewTopSpread).toBeLessThanOrEqual(4);
+  expect(uiChecks.selectHeight).toBeLessThanOrEqual(36);
+  expect(uiChecks.summaryUserSelect).toBe('none');
+
+  // Warnings modal centered + Close button; Preview endpoint updates .three-edit-status; validation error skips Warnings (N)
+  const warnBtn = panel.getByRole('button', { name: /^Warnings \(\d+\)$/ });
+  const warnTextBefore = await warnBtn.textContent();
+  await warnBtn.click();
+  const warnDialogBox = await panel.locator('.three-edit-warnings[open]').boundingBox();
+  expect(warnDialogBox).toBeTruthy();
+  expect(warnDialogBox.x).toBeGreaterThan(200);
+  expect(warnDialogBox.y).toBeGreaterThan(80);
+  await panel.locator('.three-edit-warnings[open] button', { hasText: 'Close' }).click();
+
+  await panel.getByRole('button', { name: 'Edit endpoint', exact: true }).click();
+  const epForm = panel.getByRole('form', { name: 'Viewport XYZ endpoint editor' });
+  await epForm.getByLabel('Viewport endpoint Y mm').fill('250');
+  await epForm.getByRole('button', { name: 'Preview endpoint', exact: true }).click();
+  await expect(epForm.getByRole('status')).toContainText('changed route(s)');
+  await expect(panel.locator('.three-edit-status')).toContainText('changed route(s)');
+
+  await epForm.getByLabel('Viewport endpoint Y mm').fill('');
+  await epForm.getByRole('button', { name: 'Preview endpoint', exact: true }).click();
+  await expect(warnBtn).toHaveText(warnTextBefore);
+
+  // Right-drag pan on canvas must NOT open .three-edit-context; stationary right-click opens it
+  const canvasBox = await panel.locator('.three-edit-canvas').boundingBox();
+  const cx = canvasBox.x + canvasBox.width * 0.5, cy = canvasBox.y + canvasBox.height * 0.5;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(cx + 30, cy + 12, { steps: 4 });
+  await page.mouse.up({ button: 'right' });
+  await expect(panel.locator('.three-edit-context')).toBeHidden();
+
+  await page.mouse.click(cx, cy, { button: 'right' });
+  await expect(panel.locator('.three-edit-context')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel.locator('.three-edit-context')).toBeHidden();
+
+  // Piping inspector value present before New 2D, then cleared after New 2D
+  expect(await panel.locator('.three-edit-inspector').textContent()).toContain('114.3');
+  await page.click('#hifi-tab-viewer');
+  await page.click('#hifi-btn-new-dxf');
+  await page.click('#hifi-tab-three-edit');
+  const inspTextAfterNew2d = await panel.locator('.three-edit-inspector').textContent();
+  expect(inspTextAfterNew2d).not.toContain('114.3');
+  expect(inspTextAfterNew2d).toMatch(/Selection\s*(—|Select geometry)/);
+});
+
+test('F-AUD-07: Managed-stage SJSON envelope, warnings sync, sticky tree header, snap HUD containment, and green support preview/move', async ({ page }) => {
+  await openFreshApp(page);
+  const makeEnvelope = (warnCount, pipeCount = 1) => ({
+    schema: 'inputxml-managed-stage/v1',
+    objects: [{
+      type: 'BRANCH',
+      name: 'PIPE AUTO /ASIM-TEST-6"-S8811951-91261M7-HC-01/B2-LONG-PIPELINE-NAME',
+      attributes: { REF: '=2000/B2', HREF: warnCount >= 1 ? '/OUTSIDE-HREF' : '', TREF: warnCount >= 2 ? '/OUTSIDE-TREF' : '', HPOS: { x: 0, y: 0, z: 0 }, TPOS: { x: pipeCount * 500, y: 0, z: 0 }, ABORE: '100mm', LBORE: '100mm' },
+      children: [
+        ...Array.from({ length: pipeCount }, (_, i) => ({
+          type: 'PIPE',
+          name: `PIPE-${i}`,
+          attributes: { REF: `=2000/P${i}`, APOS: { x: i * 500, y: 0, z: 0 }, LPOS: { x: (i + 1) * 500, y: 0, z: 0 }, ABORE: '100mm', LBORE: '100mm' },
+          enrichedAttributes: { nominalBoreMm: 100, pipeOdMm: 114.3, wallThicknessMm: 6.02 },
+        })),
+        { type: 'SUPPORT', name: 'SUP-HOSTED/SREF', attributes: { REF: '=2000/SUP-HOSTED', NAME: 'SUP-HOSTED/SREF', POS: { x: 250, y: 0, z: 0 } } },
+      ],
+    }],
+  });
+
+  await page.click('#hifi-tab-three-edit');
+  const panel = page.locator('#hifi-panel-three-edit');
+  await page.locator('#hifi-three-edit-import').setInputFiles({
+    name: 'managed-warn-1.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(makeEnvelope(1, 1))),
+  });
+  await expect(panel.getByRole('button', { name: 'Warnings (1)', exact: true })).toBeVisible({ timeout: 20000 });
+
+  page.on('dialog', (d) => d.accept());
+  await page.click('#hifi-tab-viewer');
+  await page.locator('#hifi-input-pcf').setInputFiles({
+    name: 'managed-warn-2.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(makeEnvelope(2, 45))),
+  });
+  await page.click('#hifi-tab-three-edit');
+  await expect(panel.getByRole('button', { name: 'Warnings (2)', exact: true })).toBeVisible({ timeout: 20000 });
+  await page.waitForFunction(() => (window.__threeEdit?.renderer?._symbolGroup?.children?.length || 0) > 0, null, { timeout: 20000 });
+
+  // Sticky tree header stays anchored inside scrolling Model tree
+  const sticky = await page.evaluate(() => {
+    const tree = document.querySelector('#hifi-panel-three-edit .three-edit-tree');
+    const h3 = tree?.querySelector('h3');
+    tree.scrollTop = 260;
+    const tr = tree.getBoundingClientRect(), hr = h3.getBoundingClientRect();
+    return { scrollTop: tree.scrollTop, pos: getComputedStyle(h3).position, visible: hr.top >= tr.top - 1 && hr.bottom <= tr.bottom };
+  });
+  expect(sticky.pos).toBe('sticky');
+  expect(sticky.scrollTop).toBeGreaterThan(0);
+  expect(sticky.visible).toBe(true);
+
+  await panel.locator('.three-edit-tree .three-edit-row', { hasText: 'PIPE-0' }).click();
+  await panel.getByRole('button', { name: 'Move', exact: true }).click();
+  const hudForm = panel.locator('.three-edit-floating-hud .viewport-endpoint-editor');
+  await expect(hudForm).toBeVisible();
+
+  // Snap HUD CSS containment regression check (long option select inside > div + .designer-context-menu buttons)
+  const hudBoxCheck = await page.evaluate(() => {
+    const form = document.querySelector('#hifi-panel-three-edit .three-edit-floating-hud .viewport-endpoint-editor');
+    const wrap = document.createElement('div');
+    const sel = document.createElement('select');
+    const opt = document.createElement('option');
+    opt.textContent = 'uxml:PIPE%20AUTO%20'.repeat(10);
+    sel.append(opt);
+    const b1 = document.createElement('button');
+    b1.type = 'button';
+    b1.textContent = 'Use source feature';
+    wrap.append(sel, b1);
+    form.insertBefore(wrap, form.lastElementChild);
+    const metrics = {
+      scrollW: form.scrollWidth,
+      clientW: form.clientWidth,
+      formW: form.getBoundingClientRect().width,
+      btnW: b1.getBoundingClientRect().width,
+    };
+    wrap.remove();
+    return metrics;
+  });
+  expect(hudBoxCheck.scrollW).toBeLessThanOrEqual(hudBoxCheck.clientW + 1);
+  expect(hudBoxCheck.formW).toBeLessThanOrEqual(491);
+  expect(hudBoxCheck.btnW).toBeLessThan(250);
+
+  const symCenterBefore = await page.evaluate(() => {
+    const r = window.__threeEdit.renderer, T = r.getThree();
+    return new T.Box3().setFromObject(r._symbolGroup).getCenter(new T.Vector3()).toArray();
+  });
+
+  await hudForm.getByLabel('Viewport endpoint Y mm').fill('500');
+  await hudForm.getByRole('button', { name: 'Preview endpoint', exact: true }).click();
+  await expect(hudForm.getByRole('status')).toContainText('1 changed support(s)');
+
+  const previewCheck = await page.evaluate(() => {
+    const r = window.__threeEdit.renderer, ghost = r._scene.getObjectByName('three-edit-prepared-network-preview');
+    const ghostColors = new Set(); let greenHex = null;
+    ghost?.traverse((n) => { if (n.isMesh && n.material?.color) ghostColors.add('#' + n.material.color.getHexString()); });
+    r._symbolGroup?.traverse((n) => { if (!greenHex && n.isMesh && n.material?.color) greenHex = '#' + n.material.color.getHexString(); });
+    return { ghostColors: [...ghostColors], greenHex };
+  });
+  expect(previewCheck.ghostColors).toContain('#67e8f9');
+  expect(previewCheck.ghostColors).toContain('#f59e0b');
+  expect(previewCheck.greenHex).toBe('#00c853');
+
+  await hudForm.getByRole('button', { name: 'Apply endpoint', exact: true }).click();
+  await page.waitForFunction(() => {
+    const sup = window.__viewerShell?.getRouteEngine()?.getState()?.model?.components?.find((c) => c.type === 'SUPPORT');
+    return sup && Math.abs(sup.geometry.origin.y - 500) < 1e-6;
+  }, null, { timeout: 15000 });
+  const symCenterAfter = await page.evaluate(() => {
+    const r = window.__threeEdit.renderer, T = r.getThree();
+    return new T.Box3().setFromObject(r._symbolGroup).getCenter(new T.Vector3()).toArray();
+  });
+  const distMoved = Math.hypot(symCenterAfter[0] - symCenterBefore[0], symCenterAfter[1] - symCenterBefore[1], symCenterAfter[2] - symCenterBefore[2]);
+  expect(Math.abs(distMoved - 0.5)).toBeLessThan(0.02);
+});

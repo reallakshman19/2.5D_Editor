@@ -40,7 +40,7 @@ import { RouteGroupReconciler } from '../renderer/route-group-reconciler.js';
 import { createSceneSnapshotCache, createSceneLoadMetadata } from '../renderer/scene-component-snapshot.js';
 import { EngineeringWorkScheduler } from '../../runtime/engineering/work-scheduler.js';
 import { createViewerCadCoordinator } from './viewer-cad-coordinator.js';
-import { autoBendRouteOp, autoTeeRouteOp, deleteSelectedRouteComponentOp } from './viewer-route-ops.js';
+import { autoBendRouteOp, autoTeeRouteOp, deleteSelectedRouteComponentOp, openSjsonModelOp } from './viewer-route-ops.js';
 let _sceneRenderer = null;
 let _cad = createViewerCadCoordinator(),_sharedEdit=null,_nativeTransform=null,_viewerActive=true;const sharedSelection=createSharedGeometrySelection(()=>_cad.session);
 let _components = [];
@@ -141,6 +141,7 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
   appLogger.info('VIEWER_TAB_OPEN_TEXT_START', { sourceName });
   try {
     const lowerName = String(sourceName || '').toLowerCase();
+    if (lowerName.endsWith('.json') || lowerName.endsWith('.sjson')) return openSjsonModelOp(textOrBytes, sourceName, getViewerShellApi(), getSceneComponents, setViewerStatus, appLogger);
     const isDxf = lowerName.endsWith('.dxf');
     if (isDxf) {
       const { document: cadDoc, renderModel } = _cad.openDxf(textOrBytes, sourceName);
@@ -230,7 +231,7 @@ function buildViewerUiBindingsConfig() {
     onToggleLineDiagram: (enabled) => setViewerMode(enabled ? VIEWER_UI_MODES.stick : VIEWER_UI_MODES.draft2d),
     onCameraAction: (action, payload) => {
       if (action === 'fit-all') {
-        _sceneRenderer?.fitAll?.();
+        _sceneRenderer?.fitAll?.({ preserveOrientation: true });
         if (_sceneRenderer?._activeViewPreset) {
           _viewerUiBindings?.setActiveViewPreset?.(_sceneRenderer._activeViewPreset);
           _cad.viewCube?.setActivePreset?.(_sceneRenderer._activeViewPreset);
@@ -367,6 +368,7 @@ function destroyViewerTab() {
 export function getViewerShellApi() {
   return {
     get renderer() { return _sceneRenderer; },
+    clearActiveToolUi: () => _viewerUiStore?.dispatch({ type: VIEWER_UI_ACTIONS.setActiveTool, tool: null }),
     getGeometryDraftContext:()=>{const ids=sharedSelection.read(),s=_cad.session;if(s.hasDocument())return {engine:s,model:s.document,revision:s.document.revision,componentId:ids.at(-1),selectionIds:ids};return {engine:_routeEngine,model:_routeEngine?.getState().model,componentId:ids.at(-1),selectionIds:ids};},captureGeometryDraft:()=>_cad.hasDocument()?_nativeTransform?.captureDraft():_sharedEdit?.captureDraft(),resumeGeometryDraft:d=>{try{if(d.intent.operation==='native-transform'){_nativeTransform.open(d.intent.kind,d.intent);return;}const c=getSelectedComponent();if(_cad.hasDocument()||c?.id!==d.componentId||(!c&&d.intent.operation!=='topofix'))throw Error('Source selection changed');_sharedEdit.open(c,d.intent.operation,d.intent);}catch(e){setViewerStatus(e.message,'error');}},reportGeometryDraft:m=>setViewerStatus(m,'active'),
     getCadSession: () => _cad.session,getSharedSelection:()=>sharedSelection.read(),setSharedSelection:applySharedSelection,setViewerActive:active=>{if(_viewerActive===Boolean(active))return;_viewerActive=Boolean(active);if(!active){_sharedEdit?.close();_nativeTransform?.close();_designerCatalogue?.close();}else{const ids=sharedSelection.read();applySharedSelection(ids,ids.at(-1));}_nativeTransform?.refresh();},
     commitThreeEditNative: command=>{const r=_cad.session.executeCommand(command);_sceneRenderer.renderCadModel(r.renderModel,{autoFit:false,incremental:true,affectedSourceIds:r.changeSet?.resources?.length?null:r.changeSet?.affectedIds,deferFrame:true});_sceneRenderer.highlightEntityIds(_cad.session.selectionManager?.getIds()||[]);return r;},

@@ -5,6 +5,10 @@
  * module size limits while unifying Auto-Bend, Auto-Tee, and non-CAD Delete.
  */
 
+import { emit as emitBus } from '../../core/event-bus.js';
+import { readStagedSjson } from '../../formats/sjson/staged-sjson-import.js';
+
+
 export function getSelectedRouteRef(selectedComponent, routeEngine) {
   const attrs = selectedComponent?.attributes || {};
   return {
@@ -113,4 +117,14 @@ export function deleteSelectedRouteComponentOp({ cad, routeEngine, selectedCompo
     return true;
   }
   return false;
+}
+
+export async function openSjsonModelOp(textOrBytes, sourceName, shell, getSceneComponents, setViewerStatus, appLogger) {
+  const text = textOrBytes instanceof Blob ? await textOrBytes.text() : (typeof textOrBytes === 'string' ? textOrBytes : new TextDecoder('utf-8').decode(textOrBytes));
+  const hydrated = readStagedSjson(text, sourceName);
+  if (!await shell?.restoreThreeEditProject?.(hydrated, sourceName)) return [];
+  emitBus('three-edit-project-restored', { sourceWarnings: hydrated.warnings || [], sourceName });
+  setViewerStatus(`Loaded ${hydrated.inventory.count} source records · ${hydrated.inventory.branches} branches · ${hydrated.warnings.length} source warnings`, hydrated.warnings.length ? 'active' : 'ok');
+  appLogger?.info('VIEWER_TAB_SJSON_IMPORT', { sourceName, ...hydrated.inventory });
+  return getSceneComponents?.() || [];
 }

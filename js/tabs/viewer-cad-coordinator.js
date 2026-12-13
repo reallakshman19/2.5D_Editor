@@ -133,7 +133,7 @@ export class ViewerCadCoordinator {
     this.viewCube = new CadViewCube({
       container,
       onSelectView: (preset) => { renderer?.setView?.(preset); this._ctx?.setActiveViewPresetUi?.(preset); },
-      onFitAll: () => renderer?.fitAll?.(),
+      onFitAll: () => renderer?.fitAll?.({ preserveOrientation: true }),
       isLocked: () => Boolean(renderer?._viewLocked),
       onToggleState: (open) => byId(VIEWER_UI_IDS.viewCube)?.classList?.toggle?.('active', Boolean(open)),
     });

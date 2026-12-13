@@ -143,6 +143,9 @@ export function handleCadEscapeKey(coord, ev, { isTyping = false, target = null 
     if (cmdInput && target === cmdInput) {
       if (cmdInput.value) {
         cmdInput.value = '';
+      } else if (coord.escChainMode === 'step-first' && resetCadActiveToolStep(coord)) {
+        consumeEsc(ev);
+        return true;
       } else {
         coord._deactivateAllTools?.();
         coord._ctx?.clearActiveToolUi?.();

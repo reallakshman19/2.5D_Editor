@@ -105,15 +105,18 @@ function downloadTextFile(name, text) {
 
 async function copyText(text) {
   if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-    return;
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {}
   }
   const ta = document.createElement('textarea');
   ta.value = text;
   document.body.appendChild(ta);
   ta.select();
-  document.execCommand('copy');
+  const ok = document.execCommand('copy');
   ta.remove();
+  if (!ok) throw new Error('Clipboard copy unavailable');
 }
 
 function renderSummary(container) {
@@ -186,15 +189,15 @@ function renderComponents(container) {
 
     const pages=Math.max(1,Math.ceil(filtered.length/pageSize));page=Math.min(page,pages-1);prev.disabled=page===0;next.disabled=page>=pages-1;pageLabel.textContent=(page+1)+' / '+pages+' · '+filtered.length+' components';
     wrap.innerHTML = `
-      <table class="panel-table">
+      <table class="panel-table debug-components-table">
         <thead>
           <tr>
-            <td class="panel-label">ID</td>
-            <td class="panel-label">Type</td>
-            <td class="panel-label">Origin</td>
-            <td class="panel-label">Bore</td>
-            <td class="panel-label">Pipeline</td>
-            <td class="panel-label">Attrs</td>
+            <th>ID</th>
+            <th>Type</th>
+            <th>Origin</th>
+            <th>Bore</th>
+            <th>Pipeline</th>
+            <th>Attrs</th>
           </tr>
         </thead>
         <tbody>
@@ -256,8 +259,14 @@ export function initDebugTab() {
     try {
       await copyText(JSON.stringify(getDebugSnapshot(), null, 2));
       emit('debug:trace', { scope: 'debug-tab', event: 'COPY_JSON', ok: true, timestamp: Date.now() });
+      const prev = copyBtn.textContent === 'Copied!' || copyBtn.textContent === 'Copy failed' ? 'Copy JSON' : copyBtn.textContent;
+      copyBtn.textContent = 'Copied!';
+      setTimeout(() => { if (copyBtn.textContent === 'Copied!') copyBtn.textContent = prev; }, 1500);
     } catch (err) {
       appLogger.error('DEBUG_COPY_JSON_FAIL', { message: String(err?.message || err) });
+      const prev = copyBtn.textContent === 'Copy failed' || copyBtn.textContent === 'Copied!' ? 'Copy JSON' : copyBtn.textContent;
+      copyBtn.textContent = 'Copy failed';
+      setTimeout(() => { if (copyBtn.textContent === 'Copy failed') copyBtn.textContent = prev; }, 1500);
     }
   });
   exportBtn?.addEventListener('click', () => {

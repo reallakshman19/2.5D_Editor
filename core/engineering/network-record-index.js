@@ -20,11 +20,12 @@ export function routeRecords(routes=empty){
 const refs=c=>fittingRefs(c).map(r=>r.routeId);
 const owner=c=>c.attributes?.ROUTE_ID||c.metadata?.source?.routeId;
 const branch=c=>c.attributes?.BRANCH_ROUTE_ID||c.metadata?.source?.branchRouteId;
+const advisorySupport=c=>c?.type==='SUPPORT'?c.metadata?.advisoryHostRouteId:null;
 const valid=keys=>keys.filter(Boolean);
 const linkIndex=createMembershipIndex(l=>valid([l.a?.routeId,l.b?.routeId]));
 const boundIndex=createMembershipIndex(refs);
 const ownedIndex=createMembershipIndex(c=>valid([...refs(c),owner(c)]));
-const scopedIndex=createMembershipIndex(c=>valid([...refs(c),owner(c),branch(c)]));
+const scopedIndex=createMembershipIndex(c=>valid([...refs(c),owner(c),branch(c),advisorySupport(c)]));
 const protectionIndex=createMembershipIndex(c=>valid([...refs(c),c.attributes?.ROUTE_ID,c.metadata?.source?.routeId]));
 const specIndex=createMembershipIndex(r=>[r.specTemplateId]);
 export function connectionRecords(connections=empty){return linkIndex(connections);}
