@@ -8,13 +8,13 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
  let endpoint=null,dispose=null,box=null,current=null;
  const close=()=>{current=null;dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();};
  const refresh=()=>{if(current&&!current()){close();return;}endpoint?.refresh();};
- function open(component,operation='endpoint'){
+ function open(component,operation='endpoint',initialIntent=null){
   close();if(!component||!active())throw Error('Select an editable engineering component');
   const e=getEngine(),base=e.getState().model,isCurrent=()=>active()&&getSelected()?.id===component.id&&e.getState().model===base;
   current=isCurrent;const result=r=>status(r.message,r.kind),changed=()=>{close();onChange?.();};
   endpoint??=createIndependentEngineeringEditor({host:stage,stage,renderer,getEngine,getSelected,active,status,onChange:changed,getReferenceRoot});
   if(operation==='move')operation=component.type==='SUPPORT'?'attachment':'connected';
-  if(['endpoint','connected','branch','rotate','reroute'].includes(operation)){dispose=endpoint.open(component,operation);return;}
+  if(['endpoint','connected','branch','rotate','reroute'].includes(operation)){dispose=endpoint.open(component,operation,initialIntent);return;}
   box=document.createElement('div');box.className='designer-context-menu shared-engineering-edit-panel';box.setAttribute('aria-label','Shared geometry edit');Object.assign(box.style,{top:'12px',left:'12px',maxHeight:'calc(100% - 24px)',overflow:'auto'});stage.append(box);
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Close geometry edit';cancel.onclick=close;box.append(cancel);
   const host=document.createElement('div');box.append(host);
@@ -26,7 +26,7 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
    else throw Error('Unknown geometry edit '+operation);
   }catch(err){close();throw err;}
  }
- return {open,close,refresh,destroy(){close();endpoint?.destroy();endpoint=null;}};
+ return {open,close,refresh,captureDraft:()=>endpoint?.captureDraft()||null,destroy(){close();endpoint?.destroy();endpoint=null;}};
 }
 export function appendSharedGeometryActions(host,component,open){
  const bar=document.createElement('div');bar.className='shared-geometry-actions';bar.setAttribute('aria-label','Common geometry commands');

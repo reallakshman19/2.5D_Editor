@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {createEditTransfer} from '../editor/shared-edit-transfer.js';
+import {constrainSourcePoint,planeFixedAxis} from '../editor/shared-working-plane.js';
+const engine={},model={},id='pipe',intent={operation:'reroute',waypoints:[{x:1,y:2,z:3}],plane:'XY'},b=createEditTransfer();
+b.capture('viewer',{engine,model,componentId:id,intent});intent.waypoints[0].z=999;const r=b.take('threeEdit',engine,model,id);assert.equal(r.kind,'resume');assert.equal(r.intent.waypoints[0].z,3);assert.equal(b.take('viewer',engine,model,id).kind,'empty');
+for(const [e,m,i] of [[{},model,id],[engine,{},id],[engine,model,'other']]){b.capture('viewer',{engine,model,componentId:id,intent});assert.equal(b.take('threeEdit',e,m,i).kind,'stale');assert.equal(b.take('viewer',engine,model,id).kind,'empty');}
+const anchor={x:430665.59,y:-1165434.706,z:3036.542};for(const plane of ['XYZ','XY','XZ','YZ'])for(const step of [null,3.2,25])for(const sign of [-1,1,0]){
+ const target={x:anchor.x+sign*11,y:anchor.y+sign*7,z:anchor.z+sign*4};const actual=constrainSourcePoint(anchor,target,plane,step),lock=planeFixedAxis(plane);
+ for(const k of ['x','y','z']){const expected=k===lock?anchor[k]:step===null?target[k]:anchor[k]+Math.round((target[k]-anchor[k])/step)*step;assert.equal(actual[k],expected);}
+}
+assert.throws(()=>constrainSourcePoint(anchor,{x:NaN,y:0,z:0},'XY'));assert.throws(()=>constrainSourcePoint(anchor,anchor,'bad'));assert.throws(()=>constrainSourcePoint(anchor,anchor,'XY',0));console.log('Shared edit transfer and 36 source-plane cases passed');
