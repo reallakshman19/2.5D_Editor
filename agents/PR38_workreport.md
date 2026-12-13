@@ -10,7 +10,7 @@
 | Current HEAD | Resolve PR38 ref; R10 changes based on eef2fad0a886e5891d4862b6fbe4535b1e4e09df |
 | PR status | Draft OPEN |
 | Current stage | 2 — implementation |
-| Last completed stage | R09 scope preview lifecycle and HUD assertion correction |
+| Last completed stage | R10 commit 7a82e1ee9df1550b26e70be2967a794bfb2a168e; 26/26 exact-blob direct assertions |
 | Engineering status | IN_PROGRESS; latest R09 log reports 28/28 connected cases; catalogue and native equipment/browser failures remain; R10 fixes submitted |
 | Exact next action | Inspect R10 browser support/catalogue results, complete remaining in-flight command/exchange journeys |
 ## Handover in 60 seconds
@@ -24,7 +24,7 @@ One editable source per active domain, not one flattened universal document. 2D/
 |---|---|---|---|---|
 | CM-A common identity and selection | P0 | VALIDATED | 2 | 10/10 direct checks; bounded CM01 cross-view journey returned |
 | CM-B common editing command and preview | P0 | IN_PROGRESS | 2 | R06 TopoFix/secondary subforms transfer implemented; current actual runtime pending |
-| CM-C working planes and snapping | P0 | VALIDATED | 2 | 30/30 actual R08 snaps/cancel; graphical drag parity pending |
+| CM-C working planes and snapping | P0 | VALIDATED | 2 | 30/30 actual R08 snaps/cancel; R09 six translation/ring pointer cases passed |
 | CM-D cross-view history, publication and exchange | P0 | IN_PROGRESS | 2 | Existing exchange 12 receiver cycles observed, not 12 cross-view edited journeys |
 | CM-E performance and UI | P1 | IN_PROGRESS | 2 | data-only handoff; current comparative measurements pending |
 ## 3. Engineering Item Register
@@ -117,3 +117,5 @@ R10 residual five: CM02-H complete actual in-flight Copy/Delete/catalogue/rerout
 
 ## 21. R10 production batch — catalogue and attachment custody
 Owner approved MCDA continuation. Exact reviewed HEAD eef2fad0a886e5891d4862b6fbe4535b1e4e09df, run 49076755559 / Windows job 150962439270: 28/28 connected matrix including 12 signed cross-view moves and all translation/ring axes, four catalogue x-axis placements before support station strict locator ambiguity; subsequent catalogue timeouts and 10-minute journey timeout. Equipment WebGL and browser-join failures also remain. ISS-021 duplicate Viewer attachment editor: both inspector and transferred shared panel render editable station fields; R10 omits legacy attachment section while shared attachment owns the draft and restores it on close/commit. ISS-022 direct network Extend/Replace bypassed commit custody; common commit wrapper now covers these and nested capture refuses active network commit. ISS-023 late catalogue preparation could publish after Apply; generation invalidated by common beginApply, read snapshot isolated. Scenario recovery returns to 3D instead of allowing a failed Viewer handoff to contaminate later cases. Exact geometry/identity assertions retained. New direct falsifiers added; actual browser and edited exchange not yet observed. No merge, no new gates. Next: 12 unique handoffs, 18 catalogue cases/24 unique operation-view combinations, 12 edited exchanges, targeted snap/axis regression, 300 controlled interactions.
+
+R10 direct validation: Node v22.16.0, exact checked Git hashes d8a442ce4d59f23670b8a421953263e1dccedd46 and f78ce338a1b6de1abc06aff46e3a083c75d501d7, 26/26 assertions passed (immutable source and read snapshots, stale generation, failed preview, duplicate Apply, no capture during Apply, completion after Apply ignored, new intent retained). R10 follow-up ensures network commit flag resets even when preview cleanup throws and reciprocal attachment/network commit exclusion. D-drive runtime 49091798742 started; latest successor runtime to be resolved. No new full browser result claimed.
