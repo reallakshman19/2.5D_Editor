@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createEditTransfer} from '../editor/shared-edit-transfer.js';
-import {constrainSourcePoint,planeFixedAxis,sourceSpanFeature} from '../editor/shared-working-plane.js';
+import {constrainSourcePoint,planeFixedAxis,sourceSpanFeature,makeSourcePlane} from '../editor/shared-working-plane.js';
 const engine={},model={},id='pipe',intent={operation:'reroute',waypoints:[{x:1,y:2,z:3}],plane:'XY'},b=createEditTransfer();
 b.capture('viewer',{engine,model,componentId:id,intent});intent.waypoints[0].z=999;const r=b.take('threeEdit',engine,model,id);assert.equal(r.kind,'resume');assert.equal(r.intent.waypoints[0].z,3);assert.equal(b.take('viewer',engine,model,id).kind,'empty');
 for(const [e,m,i] of [[{},model,id],[engine,{},id],[engine,model,'other']]){b.capture('viewer',{engine,model,componentId:id,intent});assert.equal(b.take('threeEdit',e,m,i).kind,'stale');assert.equal(b.take('viewer',engine,model,id).kind,'empty');}
@@ -11,3 +11,5 @@ const anchor={x:430665.59,y:-1165434.706,z:3036.542};for(const plane of ['XYZ','
 assert.throws(()=>constrainSourcePoint(anchor,{x:NaN,y:0,z:0},'XY'));assert.throws(()=>constrainSourcePoint(anchor,anchor,'bad'));assert.throws(()=>constrainSourcePoint(anchor,anchor,'XY',0));console.log('Shared edit transfer and 36 source-plane cases passed');
 
 const span=[{x:100,y:200,z:300},{x:120,y:260,z:340}];assert.deepEqual(sourceSpanFeature(span,'midpoint',span[0]),{x:110,y:230,z:320});assert.deepEqual(sourceSpanFeature(span,'start',span[0],'XY'),span[0]);assert.throws(()=>sourceSpanFeature(span,'end',span[0],'XY'));assert.throws(()=>sourceSpanFeature(span,'midpoint',span[0],'YZ'));assert.throws(()=>sourceSpanFeature(span,'invalid',span[0]));
+
+const oblique=makeSourcePlane({x:0,y:1,z:1},'x'),base={x:100,y:200,z:300};const point=constrainSourcePoint(base,{x:112,y:210,z:310},oblique);assert.ok(Math.abs(point.x-112)<1e-10&&Math.abs(point.y-200)<1e-10&&Math.abs(point.z-300)<1e-10);const result=constrainSourcePoint(base,{x:106,y:204,z:296},oblique,5);assert.ok(Math.abs(result.x-105)<1e-10&&Math.abs(result.y+result.z-500)<1e-10);assert.throws(()=>makeSourcePlane({x:1,y:0,z:0},'x'));assert.throws(()=>makeSourcePlane({x:0,y:0,z:0},'y'));assert.throws(()=>sourceSpanFeature([{x:100,y:200,z:300},{x:110,y:210,z:310}],'end',base,oblique));

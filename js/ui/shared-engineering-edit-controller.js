@@ -21,8 +21,8 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
   const onPreview=(before,prepared,routeId)=>endpoint.previewNetwork(before,prepared,routeId),onClear=()=>endpoint.clearNetworkPreview();
   try{
    if(operation==='copy'||operation==='delete'){dispose=openThreeEditScopeEditor(host,component,e,operation,{isCurrent,onPreview,onClear,onChange:changed,onResult:result,onCancel:close,initialIntent});scopeSession={engine:e,model:base,componentId:component.id};}
-   else if(operation==='attachment'){appendEngineeringAttachmentEditor(host,component,e,{isCurrent,onPreview,onChange:changed,onResult:result,querySpatial});if(!host.children.length)throw Error('No editable attachment for this selection');}
-   else if(operation==='profile'){if(!appendThreeEditProfileEditor(host,component,e,{isCurrent,status,onPreview:c=>endpoint.previewProfile(c),onClear,onChange:changed}))throw Error('No editable authored profile');}
+   else if(operation==='attachment'){dispose=appendEngineeringAttachmentEditor(host,component,e,{isCurrent,onPreview,onChange:changed,onResult:result,querySpatial,initialIntent});if(!host.children.length)throw Error('No editable attachment for this selection');scopeSession={engine:e,model:base,componentId:component.id};}
+   else if(operation==='profile'){dispose=appendThreeEditProfileEditor(host,component,e,{isCurrent,status,onPreview:c=>endpoint.previewProfile(c),onClear,onChange:changed,initialIntent});if(!dispose)throw Error('No editable authored profile');scopeSession={engine:e,model:base,componentId:component.id};}
    else throw Error('Unknown geometry edit '+operation);
   }catch(err){close();throw err;}
  }
