@@ -11,3 +11,5 @@ Derive at least five critical and two general falsifiers per reviewed package. I
 
 ## Native return
 Return dated baseline BEFORE candidate disclosure: Owner outcome/scope; reviewer identity/exposure; source/custody/config ledger; independent model and arithmetic; baseline paths/symbols and executed witnesses; alternative hypotheses and discriminating negative cases; missing evidence; scoped initial verdict and native receipt URL/revision. No implementation, merge, deployment or approval authority. Stage 2 follows recorded return; absent return means no blind-independence claim, not an artificial product gate.
+
+R03 cold baseline extension: independently derive copy identity and displacement preservation across a view change, source-span start/mid/end arithmetic and off-plane rejection, cancellation and a once-only committed history witness. Identify a wrong transfer that changes source ownership or applies a preview twice. Do not inspect candidate implementation before the recorded baseline.

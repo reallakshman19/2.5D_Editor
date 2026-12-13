@@ -18,3 +18,5 @@ Select a pipe in plan; begin an explicit endpoint edit; switch to isometric to i
 
 ## Work packages
 CM01 shared source selection; CM02 transferable edit session; CM03 working plane and snap; CM04 command parity and topology; CM05 persistence and physical fidelity; CM06 incremental performance and review. These IDs match the owner roadmap. Each package requires actual relevant evidence, at least five critical and two general falsifiers, and no automatic merge. Reviewer derives expected values from original source, not producer tests.
+
+R03 owner-contract refinement: preserve prepared Copy identity and explicit displacement, selected source features and physical fitting records through view changes. Off-plane source features must not be silently projected and identified as exact source ports. Draft transfer must preserve original coordinate values; a prepared preview is not a committed transaction. Native and engineering adapters must follow the same intent lifecycle while retaining their distinct authorities.

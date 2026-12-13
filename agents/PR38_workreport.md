@@ -7,24 +7,24 @@
 | PR | 38 |
 | Branch | feat/shared-geometry-editing |
 | Base commit | a7219e32d97538ee66a3b1af0a36417205f5460b |
-| Current HEAD | 08ed564681fb0fa46e1d3e476bda25fb42ccf694 (production); resolve PR head for evidence-only successor |
+| Current HEAD | 2502d94a2b62c1a57e42c6f42c7c09c1445842ab (production batch); resolve live PR head |
 | PR status | Draft OPEN |
 | Current stage | 2 — implementation |
-| Last completed stage | CM01 initial shared selection and viewer command integration |
+| Last completed stage | CM02/03 initial transferable engineering commands and coordinate constraints |
 | Engineering status | IN_PROGRESS; CM02/03 initial production implemented, browser pending |
 | Exact next action | Verify current browser transfer and command receipts; finish remaining attachment/native sessions and geometric parity |
 ## Handover in 60 seconds
-PR37 merged before assignment. CM01 producer artifact 16654094859 shows awaited cross-view endpoint/selection/history subroutine returned before later failure. Full Chromium run incomplete (invoked vs notice). Draft transfer not implemented; CM02 next. No independent review return.
+PR38 remains draft. CM01 bounded cross-view endpoint/history browser evidence; full run failed later command feedback. New code transfers endpoint, network move, branch stretch, rotation, reroute, Copy/Delete between viewer and 3D via same-model intent and fresh preview; shared XY/XZ/YZ/XYZ and selected-span start/mid/end snap. 50/50 direct Node v22.16.0 checks on exact published blobs 18accae874f776ce90daa5ca8787c9ce43a55ddf and f81246f12ffebd2f1378426e44090364f093b16d: 36 source coordinate cases (XYZ/XY/XZ/YZ × no snap/3.2/25 mm × signed/zero displacement), five transfer checks, nine source-feature/input checks. These are function-level producer evidence; actual Chromium transfer, apply/history and performance not yet executed on this candidate. Highest risk: actual transferable draft lifecycle and once-only Apply, particularly native/attachment modes still view-local. Next inspect exact current runtime and extend adapters. No merge.
 ## 1. Mission and Engineering Intent
 One editable source per active domain, not one flattened universal document. 2D/2.5D/3D are views; native DXF and engineering route topology remain distinct authoritative domains. Use same transaction/undo/export, no implicit depth loss, mocks, gates, merge or solver changes. Pending edits may be cancelled on switch initially; seamless draft continuation is subsequent work.
 ## 2. Mission Status
 | Work item | Priority | Status | Stage | Evidence |
 |---|---|---|---|---|
 | CM-A common identity and selection | P0 | VALIDATED | 2 | 10/10 direct checks; bounded CM01 cross-view journey returned |
-| CM-B common editing command and preview | P0 | IN_PROGRESS | 2 | viewer reuses existing 3D command forms and preview; session continuation pending |
-| CM-C working planes and snapping | P0 | NOT_STARTED | 1 | preserve XYZ |
-| CM-D cross-view history, publication and exchange | P0 | NOT_STARTED | 1 | existing authority |
-| CM-E performance and UI | P1 | NOT_STARTED | 1 | incremental rendering |
+| CM-B common editing command and preview | P0 | IN_PROGRESS | 2 | seven operation families transfer intent; attachment/profile/native draft adapters outstanding |
+| CM-C working planes and snapping | P0 | IN_PROGRESS | 2 | 36 orthogonal/free coordinate checks; selected-span feature snap; arbitrary planes outstanding |
+| CM-D cross-view history, publication and exchange | P0 | IN_PROGRESS | 2 | CM01 single endpoint/history witnessed; CM02 transfer journey submitted |
+| CM-E performance and UI | P1 | IN_PROGRESS | 2 | data-only handoff; current comparative measurements pending |
 ## 3. Engineering Item Register
 | ID | Type | Priority | Status | Summary | Current PR? |
 |---|---|---|---|---|---|
@@ -48,3 +48,7 @@ Production SHA 08ed564681fb0fa46e1d3e476bda25fb42ccf694; artifact 16654094859 ha
 CM02 transferable endpoint, connected move, branch, rotation and reroute intent: one-shot handoff carries raw XYZ, operation, anchor, waypoints, explicit elbow records, clearance inputs, snap/plane and preview request, not model copies or prepared worker results. Incoming view re-prepares against same engine/model/owner; changed identity invalidates, Apply in flight not transferred. Non-endpoint attachment/copy/delete/native drafts remain view-local. CM03 explicit source XY/XZ/YZ/Free XYZ constraints and configurable drag increment, common math; arbitrary plane and feature snaps remain. CM04 common command receipts sequence, immediate synchronous result publication and fresh panel assertion; full parity outstanding. CM05 cross-view browser extended to transfer preview before Apply and preserve exact history. CM06 one-shot data-only transfer avoids background view rebuild; performance and independent runtime pending. Actual tests submitted, not claimed passed. No merge.
 
 CM02 integration: Copy/Delete scope intent also transfers, including stable prepared copy identity and raw displacement; destination re-prepares rather than transfers worker output. Source feature snapping offers exact selected span start/midpoint/end, with warning rather than projected false snap outside the active plane. Native/attachment/profile/insert/TopoFix draft transfer remains outstanding. Cross-view apply/undo browser still pending. No production certification.
+
+## 8. Executed direct checks and next reconciliation
+50/50 direct Node v22.16.0 checks on exact published blobs 18accae874f776ce90daa5ca8787c9ce43a55ddf and f81246f12ffebd2f1378426e44090364f093b16d: 36 source coordinate cases (XYZ/XY/XZ/YZ × no snap/3.2/25 mm × signed/zero displacement), five transfer checks, nine source-feature/input checks. These are function-level producer evidence; actual Chromium transfer, apply/history and performance not yet executed on this candidate.
+Production batch: 2502d94a2b62c1a57e42c6f42c7c09c1445842ab. Current runtime 49065027278 for that revision; later docs-only/whitespace revision may trigger its own CI. Remaining native/attachment/profile/insert/TopoFix draft transfer, arbitrary planes and broader feature snaps, full operation parity, persistence and measured performance. No independent reviewer receipt.
