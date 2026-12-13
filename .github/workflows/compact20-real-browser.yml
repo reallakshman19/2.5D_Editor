@@ -48,6 +48,19 @@ jobs:
           node --test tests/compact20-witness.test.mjs tests/compact20-elbow-source.test.mjs
           $env:STAGED20_COMPACT = '1'
           node tests/engineering-browser-r09.mjs --staged20
+      - name: Retrieve pinned validated desktop benchmark
+        uses: actions/download-artifact@v4
+        with:
+          name: compact20-real-browser
+          run-id: 49130723963
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pr41-desktop-benchmark
+      - name: Desktop actual benchmark toolbar and navigation audit
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $env:PR41_BENCHMARK = Join-Path $env:RUNNER_TEMP 'pr41-desktop-benchmark'
+          node tests/engineering-browser-r09.mjs --desktop-tool-audit
       - name: Replay existing connected graphical editing observations
         continue-on-error: true
         shell: pwsh
