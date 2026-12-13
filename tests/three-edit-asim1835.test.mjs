@@ -18,3 +18,42 @@ test('B01 actual ASIM-1835 pinned bytes, inventory, editable authority and non-m
  console.log('B01_AUTHORITY '+JSON.stringify({routes:m.routes.length,components:visible.length,diagnostics:inventory.diagnostics}));
  }finally{e.dispose();}
 });
+
+// Use real source occurrences, not manufactured fitting records. Each operation
+// runs through the same capture/prepare/merge authority as the shared editor.
+import {captureNetworkTransaction,prepareNetworkTransaction,mergeNetworkTransaction} from '../core/engineering/network-transaction.js';
+const families=[['GASKET'],['ELBOW','BEND'],['OLET','WELDOLET','SOCKOLET','THREADOLET'],['INSTRUMENT'],['VALVE'],['FLANGE','FBLI'],['TEE','EQUAL-TEE','REDUCING-TEE']];
+test('B01 seven actual inline fitting families: explicit open ends, source custody, exact history',()=>{
+ const {parsed}=readAsim1835Fixture(),e=createRouteEngine();
+ try{
+  e.replaceProject(readStagedSjson(parsed,'ASIM-1835').project,{takeUxmlSourceOwnership:true});
+  const initial=e.getState().model,source=initial.uxmlSource,raw=JSON.stringify(source.graph);
+  const chosen=[];
+  for(const family of families){
+   const owner=initial.components.find(c=>family.includes(c.type)&&Object.values(c.metadata?.portRefs||{}).some(Boolean));
+   assert.ok(owner,'Missing source-backed bound family '+family.join('/'));chosen.push(owner.id);
+   const state=e.getState(),before=state.model,command={type:'deleteInlineOwner',ownerId:owner.id,disposition:'retain-open-ends'};
+   const cap=captureNetworkTransaction(state,command),preview=prepareNetworkTransaction(cap);
+   assert.equal(e.getState().model,before);assert.deepEqual(preview.removedComponentIds,[owner.id]);
+   assert.throws(()=>prepareNetworkTransaction({...cap,command:{...command,disposition:'heal'}}));
+   const removed=new Set(preview.removedRouteIds),changed=new Set(preview.routes.map(r=>r.id));
+   for(const r of before.routes.filter(r=>removed.has(r.id)))assert.equal(r.segments.length,0);
+   const result=e.executeNetworkSync(command),after=e.getState().model;
+   assert.equal(after.components.length,before.components.length-1);assert.ok(!after.components.some(c=>c.id===owner.id));
+   assert.deepEqual(after.components,before.components.filter(c=>c.id!==owner.id));
+   const surviving=new Map(after.routes.map(r=>[r.id,r])),oldLinks=new Map(before.connections.map(l=>[l.id,l]));
+   for(const r of before.routes)if(!removed.has(r.id)&&!changed.has(r.id))assert.equal(surviving.get(r.id),r);
+   for(const r of after.routes)if(changed.has(r.id)){const old=before.routes.find(v=>v.id===r.id);for(const n of r.nodes)assert.deepEqual(n,old.nodes.find(v=>v.id===n.id));}
+   assert.ok(after.connections.every(l=>oldLinks.get(l.id)===l),'No new link or moved link');
+   for(const l of after.connections)for(const ref of [l.a,l.b])assert.ok(surviving.get(ref.routeId)?.nodes.some(n=>n.id===ref.nodeId),'Dangling connection '+l.id);
+   assert.equal(after.uxmlSource.graph.document.sjsonInventory,source.graph.document.sjsonInventory);
+   const receipt=after.uxmlSource.graph.document.sourceEditReceipts.at(-1);assert.equal(receipt.liveId,owner.id);assert.equal(receipt.disposition,'retain-open-ends');
+   assert.throws(()=>mergeNetworkTransaction(e.getState(),cap,preview),'Stale deletion must fail');
+   assert.equal(e.undo(),true);assert.deepEqual(e.getState().model,before);
+   assert.equal(e.redo(),true);assert.deepEqual(e.getState().model,after);
+   assert.equal(e.undo(),true);assert.deepEqual(e.getState().model,before);
+   console.log('B01_INLINE_OWNER '+JSON.stringify({family:owner.type,id:owner.id,removedRoutes:result.removedRouteIds.length,exposedTerminals:result.exposedTerminals.length,connectionsRemoved:before.connections.length-after.connections.length}));
+  }
+  assert.equal(new Set(chosen).size,7);assert.equal(JSON.stringify(source.graph),raw);
+ }finally{e.dispose();}
+});

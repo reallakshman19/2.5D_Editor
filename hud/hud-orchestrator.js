@@ -398,6 +398,10 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     const hit = pickHit(ev); if (!hit?.comp) return;
     const engine = shellApi.getRouteEngine?.(); if (!engine) return;
     const routeAttrs = hit.comp.attributes || {}, routeId = routeAttrs.ROUTE_ID, segmentId = routeAttrs.SEGMENT_ID, nodeId = hit.comp.metadata?.source?.nodeId;
+    if(state.activeTool==='DELETE'&&shellApi.openEngineeringGeometryEdit){
+      const model=engine.getState().model,owner=model.components?.find(c=>c.id===hit.comp.id),guide=model.guides?.find(g=>g.id===hit.comp.id);
+      if(guide||owner&&Object.values(owner.metadata?.portRefs||{}).some(Boolean)){shellApi.selectComponent?.(hit.comp,null,'hud-delete-owner');store.patch({activeTool:null,mode:'idle',modifyDraft:null});shellApi.openEngineeringGeometryEdit(hit.comp,'delete');return;}
+    }
     if (!routeId) return;
     try {
       if ((state.activeTool === 'MOVE' || state.activeTool === 'STRETCH') && nodeId) {

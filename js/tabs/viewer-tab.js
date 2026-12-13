@@ -325,7 +325,11 @@ function routeOpCtx() {
 }
 function autoBendRoute(meta={}){return autoBendRouteOp(routeOpCtx(),meta).catch(e=>{setViewerStatus(e.message,'error');return null;});}
 function autoTeeRoute(meta={}){return autoTeeRouteOp(routeOpCtx(),meta).catch(e=>{setViewerStatus(e.message,'error');return null;});}
-function deleteSelectedRouteComponent() { return deleteSelectedRouteComponentOp(routeOpCtx()); }
+function deleteSelectedRouteComponent() {
+  const c=getSelectedComponent(),model=_routeEngine?.getState().model;
+  if(!_cad.hasDocument()&&c&&(model?.components?.some(x=>x.id===c.id&&Object.values(x.metadata?.portRefs||{}).some(Boolean))||model?.guides?.some(g=>g.id===c.id))){openCommonGeometryEdit(c,'delete');return true;}
+  return deleteSelectedRouteComponentOp(routeOpCtx());
+}
 function onNonCadKeyDown(ev) { handleNonCadDeleteKey(ev, _cad.hasDocument(), deleteSelectedRouteComponent); }
 function destroyViewerTab() {
   if (typeof window !== 'undefined') window.removeEventListener('keydown', onNonCadKeyDown);
@@ -400,7 +404,7 @@ export function getViewerShellApi() {
     ...createViewerEngineeringCommands(getRouteEngine),
     autoBendRoute,
     autoTeeRoute,
-    deleteSelectedRouteComponent,
+    deleteSelectedRouteComponent,openEngineeringGeometryEdit:openCommonGeometryEdit,
     createEditorCommand: (type, payload = {}, meta = {}) => createCommand(type, payload, meta),
     fitAll: () => _sceneRenderer?.fitAll?.(),
     setView: (preset) => _sceneRenderer?.setView?.(preset),
