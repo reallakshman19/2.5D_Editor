@@ -1,8 +1,10 @@
-// Catalogue rows are source intent, not permission to retarget a changed model.
+// Source-bound geometry drafts retain their opening model and ordered selection.
 import {sameOrderedSourceIds} from './shared-edit-transfer.js';
-export function captureCatalogueSource(read){
+export function captureGeometrySource(read){
  const initial=read();
- if(!initial?.active||!initial.engine||!initial.model||!Array.isArray(initial.selectionIds))return ()=>false;
- const {engine,model}=initial,ids=[...initial.selectionIds];
- return ()=>{const next=read();return Boolean(next?.active&&next.engine===engine&&next.model===model&&sameOrderedSourceIds(ids,next.selectionIds));};
+ if(!initial?.active||!initial.engine||!initial.model||!Array.isArray(initial.selectionIds))return null;
+ const {engine,model}=initial,ids=[...initial.selectionIds],componentId=ids.at(-1);
+ const isCurrent=()=>{const next=read();return Boolean(next?.active&&next.engine===engine&&next.model===model&&sameOrderedSourceIds(ids,next.selectionIds));};
+ return {isCurrent,draft(intent){return intent&&isCurrent()?{engine,model,componentId,selectionIds:[...ids],intent}:null;}};
 }
+export function captureCatalogueSource(read){return captureGeometrySource(read)?.isCurrent??(()=>false);}

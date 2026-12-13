@@ -46,3 +46,5 @@ R14 contract refinement: catalogue browsing is not authorization to retarget geo
 R15 contract: a context-menu replacement must open the existing replacement workflow, not browse; cancelling source-bound catalogue placement releases the complete draft owner. Native file deletion tests must distinguish single source A, single B, and ordered multi-source A+B with unaffected sentinel D.
 
 R16 contract: replacement cancellation and Escape release the entire shared owner; native physical exchange must report actual source occurrence faces/thickness, support station/origin, explicit link incidence and unresolved mappings. Pointer latency must measure real input and authoritative observed selection rather than render-only CPU.
+
+R17: all source-bound drafts retain the opening engine, immutable model and full authoritative ordered selection, not a local 3D mirror or later source state; model-wide TopoFix remains live. Cancel/Escape releases owner; native twelve-case exchange matrix proven on R15.

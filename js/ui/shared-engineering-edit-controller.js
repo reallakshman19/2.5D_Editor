@@ -1,3 +1,4 @@
+import {captureGeometrySource} from '../../editor/catalogue-source-custody.js';
 import {createIndependentEngineeringEditor} from './three-edit-engineering-editor.js';
 import {openThreeEditScopeEditor} from './three-edit-scope-editor.js';
 import {appendEngineeringAttachmentEditor} from './engineering-attachment-editor.js';
@@ -7,15 +8,15 @@ import {openThreeEditReplacement} from './three-edit-replacement-preview.js';
 import {appendThreeEditProfileEditor} from './three-edit-profile-editor.js';
 // Common engineering command UI adapter. Each view supplies its renderer and
 // selected source owner; all commits use the existing ordered route engine.
-export function createSharedEngineeringEditController({stage,renderer,getEngine,getSelected,active,status,onChange,onAttachmentChange,querySpatial,getReferenceRoot,getVisibleComponents}){
+export function createSharedEngineeringEditController({stage,renderer,getEngine,getSelected,getSourceContext,active,status,onChange,onAttachmentChange,querySpatial,getReferenceRoot,getVisibleComponents}){
  let endpoint=null,dispose=null,box=null,current=null,scopeSession=null,attachmentOpen=false;
  const close=()=>{const wasAttachment=attachmentOpen;attachmentOpen=false;scopeSession=null;current=null;dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();if(wasAttachment)onAttachmentChange?.();};
  const refresh=()=>{if(current&&!current()){close();return;}endpoint?.refresh();};
  function open(component,operation='endpoint',initialIntent=null){
   close();if((!component&&operation!=='topofix')||!active())throw Error('Select an editable engineering component');
-  const e=getEngine(),base=e.getState().model,modelWide=operation==='topofix',isCurrent=()=>active()&&getEngine()===e&&(modelWide||getSelected()?.id===component.id&&e.getState().model===base);
+  const e=getEngine(),base=e.getState().model,modelWide=operation==='topofix',basis=captureGeometrySource(getSourceContext),isCurrent=()=>active()&&getEngine()===e&&(modelWide||basis?.isCurrent()&&getSelected()?.id===component.id&&e.getState().model===base);
   current=isCurrent;const result=r=>status(r.message,r.kind),changed=()=>{close();onChange?.();};
-  endpoint??=createIndependentEngineeringEditor({host:stage,stage,renderer,getEngine,getSelected,active,status,onChange:changed,getReferenceRoot,getVisibleComponents});
+  endpoint??=createIndependentEngineeringEditor({host:stage,stage,renderer,getEngine,getSelected,getSourceContext,active,status,onChange:changed,getReferenceRoot,getVisibleComponents});
   if(operation==='move')operation=component.type==='SUPPORT'?'attachment':'connected';
   if(['endpoint','connected','branch','rotate','reroute'].includes(operation)){dispose=endpoint.open(component,operation,initialIntent);return;}
   box=document.createElement('div');box.className='designer-context-menu shared-engineering-edit-panel';box.dataset.geometryControls='true';box.setAttribute('aria-label','Shared geometry edit');Object.assign(box.style,{top:'12px',left:'12px',maxHeight:'calc(100% - 24px)',overflow:'auto'});stage.append(box);
@@ -23,16 +24,16 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
   const host=document.createElement('div');box.append(host);
   const onPreview=(before,prepared,routeId)=>endpoint.previewNetwork(before,prepared,routeId),onClear=()=>endpoint.clearNetworkPreview();
   try{
-   if(operation==='copy'||operation==='delete'){dispose=openThreeEditScopeEditor(host,component,e,operation,{isCurrent,onPreview,onClear,onChange:changed,onResult:result,onCancel:close,initialIntent});scopeSession={engine:e,model:base,componentId:component.id};}
-   else if(operation==='attachment'){dispose=appendEngineeringAttachmentEditor(host,component,e,{isCurrent,onPreview,onChange:changed,onResult:result,querySpatial,initialIntent});if(!host.children.length)throw Error('No editable attachment for this selection');scopeSession={engine:e,model:base,componentId:component.id};attachmentOpen=true;onAttachmentChange?.();}
-   else if(operation==='profile'){dispose=appendThreeEditProfileEditor(host,component,e,{isCurrent,status,onPreview:c=>endpoint.previewProfile(c),onClear,onChange:changed,initialIntent});if(!dispose)throw Error('No editable authored profile');scopeSession={engine:e,model:base,componentId:component.id};}
-   else if(operation==='catalogue-insert'){dispose=openThreeEditCatalogueInsertion(host,initialIntent.row,component,e,{isCurrent,status,onChange:changed,onCancel:close,onPreview,stage,renderer,initialIntent});scopeSession={engine:e,model:base,componentId:component.id};}
-   else if(operation==='catalogue-replace'){dispose=openThreeEditReplacement(host,initialIntent.payload,component,e,{isCurrent,status,onChange:changed,onCancel:close,onPreview,onClear,initialIntent});scopeSession={engine:e,model:base,componentId:component.id};}
+   if(operation==='copy'||operation==='delete'){dispose=openThreeEditScopeEditor(host,component,e,operation,{isCurrent,onPreview,onClear,onChange:changed,onResult:result,onCancel:close,initialIntent});scopeSession={basis};}
+   else if(operation==='attachment'){dispose=appendEngineeringAttachmentEditor(host,component,e,{isCurrent,onPreview,onChange:changed,onResult:result,querySpatial,initialIntent});if(!host.children.length)throw Error('No editable attachment for this selection');scopeSession={basis};attachmentOpen=true;onAttachmentChange?.();}
+   else if(operation==='profile'){dispose=appendThreeEditProfileEditor(host,component,e,{isCurrent,status,onPreview:c=>endpoint.previewProfile(c),onClear,onChange:changed,onCancel:close,initialIntent});if(!dispose)throw Error('No editable authored profile');scopeSession={basis};}
+   else if(operation==='catalogue-insert'){dispose=openThreeEditCatalogueInsertion(host,initialIntent.row,component,e,{isCurrent,status,onChange:changed,onCancel:close,onPreview,stage,renderer,initialIntent});scopeSession={basis};}
+   else if(operation==='catalogue-replace'){dispose=openThreeEditReplacement(host,initialIntent.payload,component,e,{isCurrent,status,onChange:changed,onCancel:close,onPreview,onClear,initialIntent});scopeSession={basis};}
    else if(operation==='topofix'){dispose=openTopoFix(host,e,{isCurrent,initialIntent,onChange,onResult:result,onFocus:ids=>renderer.highlightEntityIds(ids.length?ids:(getSelected()?[getSelected().id]:[])),onPreview:(before,r,routeId)=>routeId||r.removedRouteIds?.length?onPreview(before,r,routeId||r.removedRouteIds[0]):onClear()});scopeSession={engine:e,modelWide:true};}
    else throw Error('Unknown geometry edit '+operation);
   }catch(err){close();throw err;}
  }
- return {open,close,refresh,isAttachmentOpen:()=>attachmentOpen,isAcquiring:()=>Boolean(endpoint?.isAcquiring()),captureDraft:()=>{if(scopeSession){const intent=dispose?.captureIntent?.();return intent?scopeSession.modelWide?{engine:scopeSession.engine,model:scopeSession.engine.getState().model,componentId:getSelected()?.id,intent}:{...scopeSession,intent}:null;}return endpoint?.captureDraft()||null;},destroy(){close();endpoint?.destroy();endpoint=null;}};
+ return {open,close,refresh,isAttachmentOpen:()=>attachmentOpen,isAcquiring:()=>Boolean(endpoint?.isAcquiring()),captureDraft:()=>{if(scopeSession){const intent=dispose?.captureIntent?.();return intent?scopeSession.modelWide?captureGeometrySource(getSourceContext)?.draft(intent)||null:scopeSession.basis?.draft(intent)||null:null;}return endpoint?.captureDraft()||null;},destroy(){close();endpoint?.destroy();endpoint=null;}};
 }
 export function appendSharedGeometryActions(host,component,open){
  const bar=document.createElement('div');bar.className='shared-geometry-actions';bar.setAttribute('aria-label','Common geometry commands');
