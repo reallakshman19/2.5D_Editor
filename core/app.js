@@ -29,7 +29,7 @@ function switchTab(target) {
   if (target === 'design') return;
   if (target === _activeTab) return;
   const outgoing=_activeTab==='viewer'?window.__viewerShell:_activeTab==='threeEdit'?threeEdit:null;
-  if(outgoing)editTransfer.capture(_activeTab,outgoing.captureGeometryDraft?.());
+  if(outgoing)editTransfer.capture(_activeTab,outgoing.captureGeometryDraft?.(),window.__viewerShell?.getGeometryDraftContext?.());
 
   if (typeof _destroyFn === 'function') {
     try {

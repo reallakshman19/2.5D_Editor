@@ -20,3 +20,18 @@ b.capture('threeEdit',{engine:session,model:doc,revision:3,componentId:'b',selec
 b.capture('threeEdit',{engine:session,model:doc,revision:3,componentId:'b',selectionIds:ids,intent:raw});assert.equal(b.take('viewer',session,doc,'b',3,['c','b']).kind,'stale');
 b.capture('threeEdit',{engine:session,model:doc,revision:3,componentId:'b',selectionIds:ids,intent:raw});assert.deepEqual(b.take('viewer',session,doc,'b',3,ids).intent,raw);assert.equal(b.take('viewer',session,doc,'b',3,ids).kind,'empty');
 const sourceModel={routes:[{id:'r',nodes:[{id:'a',x:100,y:200,z:300},{id:'b',x:120,y:240,z:300}],segments:[{id:'s',from:'a',to:'b'}]}]};assert.deepEqual(sourceModelSpanFeature(sourceModel,'r','s','midpoint',{x:0,y:0,z:300},'XY'),{x:110,y:220,z:300});assert.throws(()=>sourceModelSpanFeature(sourceModel,'r','missing','end',{x:0,y:0,z:300},'XY'));assert.throws(()=>sourceModelSpanFeature(sourceModel,'r','s','end',{x:0,y:0,z:301},'XY'));
+
+const engineeringDraft={engine,model,componentId:'b',intent:{operation:'copy',copyId:'source-copy',delta:[25,0,0]}};
+const selected=['a','b'],ctx={engine,model,componentId:'b',selectionIds:selected};
+b.capture('viewer',engineeringDraft,ctx);selected[0]='changed';assert.equal(b.take('threeEdit',engine,model,'b',undefined,['a','b']).kind,'resume');
+b.capture('viewer',engineeringDraft,{...ctx,selectionIds:['a','b']});assert.equal(b.take('threeEdit',engine,model,'b',undefined,['c','b']).kind,'stale');
+b.capture('viewer',engineeringDraft,{...ctx,selectionIds:['a','c','b']});assert.equal(b.take('threeEdit',engine,model,'b',undefined,['c','a','b']).kind,'stale');
+b.capture('viewer',engineeringDraft,{...ctx,selectionIds:['a','b']});assert.equal(b.take('threeEdit',engine,model,'b',undefined,['b']).kind,'stale');
+b.capture('viewer',engineeringDraft,{...ctx,model:{}});assert.equal(b.take('threeEdit',engine,model,'b',undefined,selected).kind,'empty');
+b.capture('viewer',engineeringDraft,{...ctx,componentId:'other'});assert.equal(b.take('threeEdit',engine,model,'other',undefined,selected).kind,'empty');
+b.capture('viewer',engineeringDraft,{...ctx,engine:{}});assert.equal(b.take('threeEdit',engine,model,'b',undefined,selected).kind,'empty');
+b.capture('threeEdit',{engine:session,model:doc,revision:3,componentId:'b',selectionIds:ids,intent:raw},{engine:session,model:doc,revision:4,componentId:'b',selectionIds:ids});assert.equal(b.take('viewer',session,doc,'b',4,ids).kind,'empty');
+b.capture('threeEdit',{engine:session,model:doc,revision:3,componentId:'b',selectionIds:ids,intent:raw},{engine:session,model:doc,revision:3,componentId:'b',selectionIds:['c','b']});assert.equal(b.take('viewer',session,doc,'b',3,['c','b']).kind,'empty');
+b.capture('viewer',engineeringDraft,ctx);b.capture('viewer',null,ctx);assert.equal(b.take('threeEdit',engine,model,'b',undefined,selected).kind,'empty');
+b.capture('viewer',engineeringDraft,ctx);const resume=b.take('threeEdit',engine,model,'b',undefined,selected);assert.deepEqual(resume.intent,engineeringDraft.intent);assert.equal(b.take('viewer',engine,model,'b',undefined,selected).kind,'empty');
+console.log('12 additional ordered-selection custody assertions passed');
