@@ -353,7 +353,7 @@ export class SceneRenderer {
   _sceneBoundsSphere() { this._pipeBatches.flushBounds();if(this._isCadMode&&this._cadLinePages){const box=this._sceneBoundsBox();return box?.getBoundingSphere(new THREE.Sphere())??null;}return computeSceneBoundsSphere(THREE, this._meshGroup, this._symbolGroup); }
   _fitCameraToSphere(sphere, preset = null) {
     const r = Math.max(sphere.radius || 1, 0.001);
-    if (this._camera === this._orthoCamera) this._syncOrthoFrustum(r * (preset ? 1.05 : 1.1));
+    if (this._camera === this._orthoCamera) {const aspect=Math.max(this._container.clientWidth,1)/Math.max(this._container.clientHeight,1);this._syncOrthoFrustum(r * (preset ? 1.05 : 1.1)/Math.min(1,aspect));}
     const dist = this._camera === this._perspectiveCamera ? this._perspectiveFitDistance(r) : (r * 2.2);
     const dir = new THREE.Vector3(0, 0, 1);
     const pKey = preset ? resolvePreset(preset) : null;

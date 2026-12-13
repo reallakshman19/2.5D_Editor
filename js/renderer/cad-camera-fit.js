@@ -126,9 +126,14 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
     right.normalize();
     const camUp = new THREE.Vector3().crossVectors(viewDir, right).normalize();
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    let perspectiveDistance=0;
+    const tanV=Math.tan(THREE.MathUtils.degToRad(renderer._perspectiveCamera.fov)/2),tanH=tanV*aspect;
     for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
       const rel = new THREE.Vector3(x - center.x, y - center.y, z - center.z);
       const px = rel.dot(right), py = rel.dot(camUp);
+      // Depth toward the camera reduces the available projected half-width.
+      // Fit every actual box corner, including the nearer face, at the current FOV.
+      perspectiveDistance=Math.max(perspectiveDistance,rel.dot(viewDir)+(1+marginRatio)*Math.max(Math.abs(px)/tanH,Math.abs(py)/tanV));
       if (px < minX) minX = px; if (px > maxX) maxX = px;
       if (py < minY) minY = py; if (py > maxY) maxY = py;
     }
@@ -140,7 +145,7 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
     const orthoRadius = aspect >= (boxW / boxH) ? (boxH / 2) * (1 + marginRatio) : ((boxW / aspect) / 2) * (1 + marginRatio);
     syncOrthoFrustum(renderer, orthoRadius);
     const dist = renderer._camera === renderer._perspectiveCamera
-      ? perspectiveFitDistance(THREE, renderer, Math.max(boxW, boxH) / 2)
+      ? Math.max(perspectiveDistance,perspectiveFitDistance(THREE,renderer,Math.max(boxW,boxH)/2))
       : Math.max(orthoRadius * 2, curDir.length(), 500);
     if (renderer._camera === renderer._perspectiveCamera) {
       renderer._perspectiveCamera.near = Math.max(0.01, dist - Math.max(boxW, boxH, 1) * 6);
