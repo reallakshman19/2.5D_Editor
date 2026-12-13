@@ -39,7 +39,7 @@ import { RouteGroupReconciler } from '../renderer/route-group-reconciler.js';
 import { createSceneSnapshotCache, createSceneLoadMetadata } from '../renderer/scene-component-snapshot.js';
 import { EngineeringWorkScheduler } from '../../runtime/engineering/work-scheduler.js';
 import { createViewerCadCoordinator } from './viewer-cad-coordinator.js';
-import { autoBendRouteOp, autoTeeRouteOp, deleteSelectedRouteComponentOp } from './viewer-route-ops.js';
+import { autoBendRouteOp, autoTeeRouteOp, deleteSelectedRouteComponentOp, openSjsonModelOp } from './viewer-route-ops.js';
 
 let _sceneRenderer = null;
 let _cad = createViewerCadCoordinator();
@@ -140,6 +140,7 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
   appLogger.info('VIEWER_TAB_OPEN_TEXT_START', { sourceName });
   try {
     const lowerName = String(sourceName || '').toLowerCase();
+    if (lowerName.endsWith('.json') || lowerName.endsWith('.sjson')) return openSjsonModelOp(textOrBytes, sourceName, getViewerShellApi(), getSceneComponents, setViewerStatus, appLogger);
     const isDxf = lowerName.endsWith('.dxf');
     if (isDxf) {
       const { document: cadDoc, renderModel } = _cad.openDxf(textOrBytes, sourceName);

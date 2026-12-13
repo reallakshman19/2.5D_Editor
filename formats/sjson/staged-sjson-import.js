@@ -8,7 +8,9 @@ const positive=n=>typeof n==='number'&&Number.isFinite(n)&&n>0?n:null;
 const equal=(a,b)=>a&&b&&Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<=1e-6;
 const mm=s=>typeof s==='string'&&/^\d+(?:\.\d+)?mm$/i.test(s)?Number(s.slice(0,-2)):null;
 export function readStagedSjson(input,name='Staged SJSON'){
- const roots=typeof input==='string'?JSON.parse(input):input;if(!Array.isArray(roots)||!roots.length)throw Error('Expected staged SJSON branch array');
+ const parsed=typeof input==='string'?JSON.parse(input):input;
+ const roots=Array.isArray(parsed)?parsed:(parsed&&typeof parsed==='object'&&Array.isArray(parsed.objects)?parsed.objects:null);
+ if(!Array.isArray(roots)||!roots.length)throw Error('Expected staged SJSON branch array');
  const rows=[],branches=[],components=[],warnings=[],ids=new Set(),counts={};let diagnostics=0;
  function walk(node,branch=null){
   if(!node||typeof node!=='object'||!node.type||!node.name)throw Error('Invalid staged SJSON source record');
@@ -55,5 +57,15 @@ export function readStagedSjson(input,name='Staged SJSON'){
  graph.document.sjsonInventory.relations=relations;graph.document.sjsonInventory.supportGroups=[...supportGroups.values()];graph.document.sjsonInventory.derivedPorts=derivedPorts;graph.document.sjsonInventory.explicitBranchLinks=branchLinks.map(l=>l.id);graph.document.sjsonInventory.supportStations=stagedSupportStations(rows,branches,graph.document.sjsonInventory.supportGroups);
  for(const c of Object.values(graph.components))c.sourceRef={...c.sourceRef,format:'STAGED-SJSON'};
  const hydrated=hydrateEditableUxml({ceg:graph,components},name,{takeOwnership:true});
+ // Retain unique-station SJSON pipe route association for rigid network transforms without altering custody/portRefs.
+ const pipeRouteBySource=new Map();
+ for(const r of hydrated.project.model.routes||[])for(const s of r.segments||[])if(s.uxmlSourceId)pipeRouteBySource.set(s.uxmlSourceId,r.id);
+ const uniqueSupportHost=new Map();
+ for(const obs of graph.document.sjsonInventory.supportStations.observations||[])if(obs.status==='unique-geometric-candidate'&&obs.candidates?.length===1)uniqueSupportHost.set(obs.id,obs.candidates[0].componentId);
+ for(const c of hydrated.project.model.components||[]){
+  if(c.type!=='SUPPORT')continue;
+  const hostRouteId=pipeRouteBySource.get(uniqueSupportHost.get(c.id));
+  if(hostRouteId){c.metadata ||= {};c.metadata.advisoryHostRouteId=hostRouteId;}
+ }
  return {...hydrated,warnings:[...warnings,...hydrated.warnings],inventory:{count:rows.length,counts,branches:branches.length,diagnostics,sourceLinks:graph.topologyLinks.length}};
 }

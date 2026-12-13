@@ -223,3 +223,119 @@ test('F-AUD-06: 3D Edit UI, Preview endpoint status, Warnings modal/count, right
   expect(inspTextAfterNew2d).not.toContain('114.3');
   expect(inspTextAfterNew2d).toMatch(/Selection\s*(—|Select geometry)/);
 });
+
+test('F-AUD-07: Managed-stage SJSON envelope, warnings sync, sticky tree header, snap HUD containment, and green support preview/move', async ({ page }) => {
+  await openFreshApp(page);
+  const makeEnvelope = (warnCount, pipeCount = 1) => ({
+    schema: 'inputxml-managed-stage/v1',
+    objects: [{
+      type: 'BRANCH',
+      name: 'PIPE AUTO /ASIM-TEST-6"-S8811951-91261M7-HC-01/B2-LONG-PIPELINE-NAME',
+      attributes: { REF: '=2000/B2', HREF: warnCount >= 1 ? '/OUTSIDE-HREF' : '', TREF: warnCount >= 2 ? '/OUTSIDE-TREF' : '', HPOS: { x: 0, y: 0, z: 0 }, TPOS: { x: pipeCount * 500, y: 0, z: 0 }, ABORE: '100mm', LBORE: '100mm' },
+      children: [
+        ...Array.from({ length: pipeCount }, (_, i) => ({
+          type: 'PIPE',
+          name: `PIPE-${i}`,
+          attributes: { REF: `=2000/P${i}`, APOS: { x: i * 500, y: 0, z: 0 }, LPOS: { x: (i + 1) * 500, y: 0, z: 0 }, ABORE: '100mm', LBORE: '100mm' },
+          enrichedAttributes: { nominalBoreMm: 100, pipeOdMm: 114.3, wallThicknessMm: 6.02 },
+        })),
+        { type: 'SUPPORT', name: 'SUP-HOSTED/SREF', attributes: { REF: '=2000/SUP-HOSTED', NAME: 'SUP-HOSTED/SREF', POS: { x: 250, y: 0, z: 0 } } },
+      ],
+    }],
+  });
+
+  await page.click('#hifi-tab-three-edit');
+  const panel = page.locator('#hifi-panel-three-edit');
+  await page.locator('#hifi-three-edit-import').setInputFiles({
+    name: 'managed-warn-1.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(makeEnvelope(1, 1))),
+  });
+  await expect(panel.getByRole('button', { name: 'Warnings (1)', exact: true })).toBeVisible({ timeout: 20000 });
+
+  page.on('dialog', (d) => d.accept());
+  await page.click('#hifi-tab-viewer');
+  await page.locator('#hifi-input-pcf').setInputFiles({
+    name: 'managed-warn-2.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(makeEnvelope(2, 45))),
+  });
+  await page.click('#hifi-tab-three-edit');
+  await expect(panel.getByRole('button', { name: 'Warnings (2)', exact: true })).toBeVisible({ timeout: 20000 });
+  await page.waitForFunction(() => (window.__threeEdit?.renderer?._symbolGroup?.children?.length || 0) > 0, null, { timeout: 20000 });
+
+  // Sticky tree header stays anchored inside scrolling Model tree
+  const sticky = await page.evaluate(() => {
+    const tree = document.querySelector('#hifi-panel-three-edit .three-edit-tree');
+    const h3 = tree?.querySelector('h3');
+    tree.scrollTop = 260;
+    const tr = tree.getBoundingClientRect(), hr = h3.getBoundingClientRect();
+    return { scrollTop: tree.scrollTop, pos: getComputedStyle(h3).position, visible: hr.top >= tr.top - 1 && hr.bottom <= tr.bottom };
+  });
+  expect(sticky.pos).toBe('sticky');
+  expect(sticky.scrollTop).toBeGreaterThan(0);
+  expect(sticky.visible).toBe(true);
+
+  await panel.locator('.three-edit-tree .three-edit-row', { hasText: 'PIPE-0' }).click();
+  await panel.getByRole('button', { name: 'Move', exact: true }).click();
+  const hudForm = panel.locator('.three-edit-floating-hud .viewport-endpoint-editor');
+  await expect(hudForm).toBeVisible();
+
+  // Snap HUD CSS containment regression check (long option select inside > div + .designer-context-menu buttons)
+  const hudBoxCheck = await page.evaluate(() => {
+    const form = document.querySelector('#hifi-panel-three-edit .three-edit-floating-hud .viewport-endpoint-editor');
+    const wrap = document.createElement('div');
+    const sel = document.createElement('select');
+    const opt = document.createElement('option');
+    opt.textContent = 'uxml:PIPE%20AUTO%20'.repeat(10);
+    sel.append(opt);
+    const b1 = document.createElement('button');
+    b1.type = 'button';
+    b1.textContent = 'Use source feature';
+    wrap.append(sel, b1);
+    form.insertBefore(wrap, form.lastElementChild);
+    const metrics = {
+      scrollW: form.scrollWidth,
+      clientW: form.clientWidth,
+      formW: form.getBoundingClientRect().width,
+      btnW: b1.getBoundingClientRect().width,
+    };
+    wrap.remove();
+    return metrics;
+  });
+  expect(hudBoxCheck.scrollW).toBeLessThanOrEqual(hudBoxCheck.clientW + 1);
+  expect(hudBoxCheck.formW).toBeLessThanOrEqual(491);
+  expect(hudBoxCheck.btnW).toBeLessThan(250);
+
+  const symCenterBefore = await page.evaluate(() => {
+    const r = window.__threeEdit.renderer, T = r.getThree();
+    return new T.Box3().setFromObject(r._symbolGroup).getCenter(new T.Vector3()).toArray();
+  });
+
+  await hudForm.getByLabel('Viewport endpoint Y mm').fill('500');
+  await hudForm.getByRole('button', { name: 'Preview endpoint', exact: true }).click();
+  await expect(hudForm.getByRole('status')).toContainText('1 changed support(s)');
+
+  const previewCheck = await page.evaluate(() => {
+    const r = window.__threeEdit.renderer, ghost = r._scene.getObjectByName('three-edit-prepared-network-preview');
+    const ghostColors = new Set(); let greenHex = null;
+    ghost?.traverse((n) => { if (n.isMesh && n.material?.color) ghostColors.add('#' + n.material.color.getHexString()); });
+    r._symbolGroup?.traverse((n) => { if (!greenHex && n.isMesh && n.material?.color) greenHex = '#' + n.material.color.getHexString(); });
+    return { ghostColors: [...ghostColors], greenHex };
+  });
+  expect(previewCheck.ghostColors).toContain('#67e8f9');
+  expect(previewCheck.ghostColors).toContain('#f59e0b');
+  expect(previewCheck.greenHex).toBe('#00c853');
+
+  await hudForm.getByRole('button', { name: 'Apply endpoint', exact: true }).click();
+  await page.waitForFunction(() => {
+    const sup = window.__viewerShell?.getRouteEngine()?.getState()?.model?.components?.find((c) => c.type === 'SUPPORT');
+    return sup && Math.abs(sup.geometry.origin.y - 500) < 1e-6;
+  }, null, { timeout: 15000 });
+  const symCenterAfter = await page.evaluate(() => {
+    const r = window.__threeEdit.renderer, T = r.getThree();
+    return new T.Box3().setFromObject(r._symbolGroup).getCenter(new T.Vector3()).toArray();
+  });
+  const distMoved = Math.hypot(symCenterAfter[0] - symCenterBefore[0], symCenterAfter[1] - symCenterBefore[1], symCenterAfter[2] - symCenterBefore[2]);
+  expect(Math.abs(distMoved - 0.5)).toBeLessThan(0.02);
+});
