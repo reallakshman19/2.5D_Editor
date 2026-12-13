@@ -329,13 +329,11 @@ export class SceneRenderer {
   setTheme(theme) {
     this._renderDirty=true;const normalizedTheme = theme === 'DrawLight' ? 'DraftLight' : (theme === 'DrawDark' ? 'DraftDark' : theme);
     this._theme = normalizedTheme;
+    (this._container?.closest?.('#hifi-viewer-stage') || this._container)?.setAttribute?.('data-canvas-theme', normalizedTheme);
     const clearColors = { DraftLight: 0xe2e8f0, Blueprint: 0x1e3a8a, MonochromeTechnical: 0x171717, HighContrastReview: 0x000000 };
-    this._renderer.setClearColor(clearColors[normalizedTheme] || 0x0f172a);
-    if (this._isCadMode && this._lastCadModel) {
-      this.renderCadModel(this._lastCadModel, { autoFit: false });
-    } else if (this._lastComponents && this._lastDomain) {
-      this.loadComponents(this._lastComponents, this._lastDomain, false);
-    }
+    this._renderer.setClearColor(clearColors[normalizedTheme] ?? 0x0f172a);
+    if (this._isCadMode && this._lastCadModel) this.renderCadModel(this._lastCadModel, { autoFit: false });
+    else if (this._lastComponents && this._lastDomain) this.loadComponents(this._lastComponents, this._lastDomain, false);
   }
 
   setLabelsVisible(visible) {
@@ -530,7 +528,7 @@ export class SceneRenderer {
       child.geometry?.dispose?.();
       this._disposeMaterial(child.material);
     }
-    const preview = buildHudPreviewObject(hudState, THREE, this._isCadMode);
+    const preview = buildHudPreviewObject(hudState, THREE, this._isCadMode, this._theme);
     if (preview) this._previewGroup.add(preview);
   }
 

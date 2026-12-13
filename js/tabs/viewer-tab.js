@@ -82,7 +82,10 @@ function getMasterDbSummary() {
   return state ? { rowCount: (state.rows || []).length, open: Boolean(state.open), dirty: Boolean(state.dirty), lastResolution: state.lastResolution || null } : null;
 }
 function buildLoadMeta(reason='refresh-scene',meta={}){
-  return createSceneLoadMetadata(reason,meta,meta.snapshot||captureSceneComponents(),{domain:getDomain(),selectedId:_selectedComponentId,routeMetrics:_routeEngine?.getMetrics?.(),editorState:_routeEngine?.getState?.()||null,hudState:_hudApi?.getState?.()||null,masterDb:getMasterDbSummary()});
+  const cadSummary = meta.entityCount != null
+    ? { entityCount: meta.entityCount, primitiveCount: meta.primitiveCount || 0 }
+    : (_cad.hasDocument?.() ? { entityCount: _cad.getDocument()?.entities?.length || 0, primitiveCount: _cad.session?.renderModel?.primitives?.length || 0 } : null);
+  return createSceneLoadMetadata(reason,meta,meta.snapshot||captureSceneComponents(),{cadSummary,domain:getDomain(),selectedId:_selectedComponentId,routeMetrics:_routeEngine?.getMetrics?.(),editorState:_routeEngine?.getState?.()||null,hudState:_hudApi?.getState?.()||null,masterDb:getMasterDbSummary()});
 }
 function refreshScene(reason = 'refresh-scene', meta = {}) {
   const domain = getDomain();
@@ -220,8 +223,8 @@ function buildViewerUiBindingsConfig() {
     onRedo: () => _cad.hasDocument()?_cad.redo():_routeEngine?.redoAsync().catch(e=>setViewerStatus(e.message,'error')),
     isDirty: () => Boolean(_cad.session?.isDirty?.()),
     onPointerMoveCanvas: (ndcX, ndcY) => {
-      const snapPt = _cad.getSnapController?.()?.lastCandidate?.point;
-      const pt = snapPt || _sceneRenderer?.pickPlane?.(ndcX, ndcY, 0);
+      const snapPt = _cad.isAnyToolActive() ? _cad.getSnapController?.()?.lastCandidate?.point : null;
+      const pt = snapPt || _sceneRenderer?.pickViewPlane?.(ndcX, ndcY, null) || _sceneRenderer?.pickPlane?.(ndcX, ndcY, 0);
       if (pt) _viewerUiBindings?.setCursorPoint?.(pt);
     },
     onOpenTextModel: openTextModel,

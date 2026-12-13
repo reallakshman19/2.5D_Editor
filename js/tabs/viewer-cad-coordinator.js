@@ -23,13 +23,13 @@ import { CadAnnotateController } from '../renderer/cad-annotate-controller.js';
 import { CadOcrConvertController } from '../renderer/cad-ocr-convert-controller.js';
 import { CadContextMenu } from '../ui/cad/cad-context-menu.js';
 import { CadViewCube } from '../ui/cad/cad-view-cube.js';
-import { installCadTextDblClickEditor, openInlineTextEditForEntity } from '../ui/cad/cad-text-edit-helper.js';
+import { installCadTextDblClickEditor, openInlineBlockCreatePrompt, openInlineTextEditForEntity } from '../ui/cad/cad-text-edit-helper.js';
 import { renderPanel } from '../ui/component-panel.js';
 import { VIEWER_UI_MODES } from '../ui/viewer-ui-state.js';
 import { VIEWER_UI_IDS, byId } from '../ui/viewer-ui-contract.js';
 import { CadCommandBar } from '../ui/cad/cad-command-bar.js';
 import { applySelectionOp, collectSimilarEntities, copySelectionOp, pasteClipboardOp, selectAllVisibleOp, selectSimilarOp, zoomToSelectionOp } from '../ui/cad/cad-selection-helpers.js';
-import { createBlockFromSelectionOp, cutSelectionOp, pasteCutSnapshotsOp, runQuickLayerActionOp } from '../ui/cad/cad-layer-quick-ops.js';
+import { createBlockFromSelectionOp, cutSelectionOp, getNamedBlockNames, pasteCutSnapshotsOp, runQuickLayerActionOp } from '../ui/cad/cad-layer-quick-ops.js';
 
 const MODIFY_TOOLS = new Set([
   'MOVE', 'STRETCH', 'ROTATE', 'SCALE', 'COPY', 'MIRROR',
@@ -364,6 +364,7 @@ export class ViewerCadCoordinator {
     if (except !== 'annotate') { this.annotateController?.cancelTool?.(); this.annotateController?.cancel?.(); }
     if (except !== 'modify') { this.modifyController?.cancelTool?.(); this.modifyController?.cancel?.(); }
     if (except !== 'ocr') { this.ocrConvertController?.cancelTool?.(); }
+    if (this._snapController) this._snapController.lastCandidate = null;
     if (!except) this._ctx?.clearActiveToolUi?.();
   }
 
@@ -448,7 +449,9 @@ export class ViewerCadCoordinator {
     this._ctx?.renderer?.renderCadModel?.(res.renderModel, { autoFit: false,incremental:local,affectedSourceIds:local?changed.affectedIds:null,deferFrame:local });
     // The session prunes deleted entities. Surviving source selections remain valid through history.
     this.syncSelectionIds(this.session.selectionManager?.getIds()||[]);
-    this.layerManager?.refreshIfOpen?.();
+    if (this.layerManager?.refreshIfOpen) this.layerManager.refreshIfOpen();
+    else this.layerManager?.refresh?.();
+    this._syncLayerPill?.();
     this._ctx?.setViewerStatus(message, 'ok');
     this._ctx?.syncCadHud?.('', null);
   }
@@ -500,9 +503,10 @@ export class ViewerCadCoordinator {
   copySelection() { return copySelectionOp(this); }
   cutSelection() { return cutSelectionOp(this); }
   createBlockFromSelection(name, basePoint = null, opts = {}) { return createBlockFromSelectionOp(this, name, basePoint, opts); }
+  promptCreateBlockFromSelection(pos = {}) { return openInlineBlockCreatePrompt(this, pos); }
   activateBlockInsertTool(name = null, opts = {}) {
     this._deactivateAllTools('insert');
-    const blocks = this.session?.document?.blocks ? Object.keys(this.session.document.blocks).filter((n) => !String(n).startsWith('*')) : [];
+    const blocks = getNamedBlockNames(this.session?.document);
     const targetName = name || blocks[0] || '';
     if (!targetName) {
       this._ctx?.clearActiveToolUi?.();
@@ -510,6 +514,10 @@ export class ViewerCadCoordinator {
       return false;
     }
     const res = this.insertController?.activateBlockTool?.(targetName, opts);
+    if (!res) {
+      this._ctx?.clearActiveToolUi?.();
+      return false;
+    }
     this._ctx?.setActiveToolUi?.('block');
     this._ctx?.syncCadHud?.('', 'BLOCK', { reopen: true });
     return res;

@@ -11,6 +11,7 @@
 
 import { SELECTION_MODES } from '../../core/selection/selection-manager.js';
 import { pickCadEntityAtEvent } from './cad-entity-pick.js';
+import { pickEventWorldPoint } from './cad-camera-fit.js';
 
 export class CadMarqueeController {
   /**
@@ -179,9 +180,7 @@ export class CadMarqueeController {
   }
 
   _pickWorldPoint(ev, planeZ = 0) {
-    const ndc = this._getNdc(ev);
-    if (!ndc || !this.renderer?.pickPlane) return null;
-    return this.renderer.pickPlane(ndc.x, ndc.y, planeZ);
+    return pickEventWorldPoint(this.renderer, this.container, ev, planeZ);
   }
 
   handlePointerDown(ev) {

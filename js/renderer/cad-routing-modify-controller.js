@@ -10,6 +10,7 @@
 
 import { FilletCommand, AutoTeeCommand, AutoBendPolylineCommand } from '../../core/commands/cad/index.js';
 import { intersectLineLine, pointDistance } from '../../core/geometry/cad-intersections.js';
+import { pickEventWorldPoint } from './cad-camera-fit.js';
 
 export const CadRoutingTool = Object.freeze({
   AUTO_BEND: 'AUTO_BEND',
@@ -180,12 +181,7 @@ export class CadRoutingModifyController {
   }
 
   _pickWorldPoint(ev, planeZ = 0) {
-    if (!this.renderer || !this.container) return null;
-    const rect = this.container.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
-    return this.renderer.pickPlane ? this.renderer.pickPlane(ndcX, ndcY, planeZ) : null;
+    return pickEventWorldPoint(this.renderer, this.container, ev, planeZ);
   }
 
   _pickEntityAt(ev, fallbackWorldPt = null) {

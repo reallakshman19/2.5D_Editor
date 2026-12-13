@@ -9,6 +9,7 @@ export function checkpoint(document,command,extraIds=[]) {
     images:new Map([...new Set([...commandIds(command,document),...extraIds])].map(id=>document.getEntity(id)).filter(Boolean).map(e=>[e,snapshotEntityState(e)])),
     handles:new Set(document.handles.knownHandles),next:document.handles.nextNumericHandle,
     blocks:new Map(document.blocks),blockRecords:[...document.blockRecords],layerRecords:[...document.layerRecords],layerMap:new Map(document.tables.layers),
+    layerStates:[...(document.tables?.layers?.values?.()||document.layerRecords||[])].map(l=>[l,{off:Boolean(l.off),frozen:Boolean(l.frozen),locked:Boolean(l.locked),flags:Number(l.flags)||0,colorIndex:l.colorIndex,trueColor:l.trueColor??null}]),
     resourceTables:[document.tables.blockRecords,document.tables.layerTable].map(t=>({table:t,records:new Map(t.records),orderedRecords:[...t.orderedRecords],handle:t.handle})),diagnostics:[...document.diagnostics]};
 }
 export function rollback(document,state) {
@@ -17,6 +18,7 @@ export function rollback(document,state) {
   document.entityIndex=state.index;document.entitiesById=state.index;document.layerEntityIndex=state.layers;
   for(const entity of state.images.keys()) document.adoptEntity(entity,entity.definitionId);
   document.blocks=state.blocks;document.blockRecords=state.blockRecords;document.layerRecords=state.layerRecords;document.tables.layers=state.layerMap;document.diagnostics=state.diagnostics;
+  for(const [layer,s] of state.layerStates||[]) Object.assign(layer,s);
   for(const r of state.resourceTables){r.table.records=r.records;r.table.orderedRecords=r.orderedRecords;r.table.handle=r.handle;}
   document.handles.knownHandles=state.handles;document.handles.nextNumericHandle=state.next;
 }

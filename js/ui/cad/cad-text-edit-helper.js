@@ -103,6 +103,44 @@ export function openInlineTextEditForEntity(coord, entity, { screenX = null, scr
   return true;
 }
 
+export function openInlineBlockCreatePrompt(coord, { screenX = null, screenY = null, clientX = null, clientY = null } = {}) {
+  const container = coord?._ctx?.container || coord?.container;
+  const session = coord?.session;
+  if (!container || !session?.hasDocument?.()) return false;
+  const selIds = (session.selectionManager?.getIds?.() || []).filter((id) => session.getEntity?.(id));
+  if (!selIds.length) {
+    coord._ctx?.setViewerStatus?.('BLOCK: Select source entities first', 'idle');
+    return false;
+  }
+  if (!coord._textEditPrompt) coord._textEditPrompt = new CadInlineTextPrompt({ container });
+  const rect = container.getBoundingClientRect?.() || { left: 0, top: 0, width: 800, height: 600 };
+  const sx = Number.isFinite(screenX) ? screenX : (Number.isFinite(clientX) ? clientX - rect.left + 8 : 120);
+  const sy = Number.isFinite(screenY) ? screenY : (Number.isFinite(clientY) ? clientY - rect.top + 8 : 120);
+  const doc = session.document;
+  let seq = 1;
+  while (doc?.getBlock?.(`BLOCK_${seq}`)) seq += 1;
+  const defaultName = `BLOCK_${seq}`;
+
+  coord._ctx?.setViewerStatus?.('Create Block: enter name and press Enter (Esc to cancel)', 'active');
+  coord._textEditPrompt.open({
+    screenX: sx,
+    screenY: sy,
+    initialText: defaultName,
+    multiline: false,
+    title: 'Create Block',
+    onCommit: (nextName) => {
+      const clean = String(nextName || '').trim() || defaultName;
+      try {
+        coord.createBlockFromSelection?.(clean);
+      } catch (err) {
+        coord._ctx?.setViewerStatus?.(`Create Block failed: ${err?.message || String(err)}`, 'error');
+      }
+    },
+    onCancel: () => coord._ctx?.setViewerStatus?.('Create Block cancelled', 'idle'),
+  });
+  return true;
+}
+
 export function installCadTextDblClickEditor({ container = null, coordinator = null, renderer = null } = {}) {
   if (!container || !coordinator || typeof container.addEventListener !== 'function') return () => {};
   const onDblClick = (ev) => {

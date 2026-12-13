@@ -165,6 +165,8 @@ function updateCanvasOverlays(state) {
     activeProfile.textContent = `PROFILE: ${label}`;
   }
 
+  byId('hifi-viewer-stage')?.setAttribute?.('data-canvas-theme', String(state.theme || 'DraftLight'));
+
   byId(VIEWER_UI_IDS.snapToggle)?.classList.toggle('active', Boolean(state.snapEnabled));
   byId(VIEWER_UI_IDS.layerToggle)?.classList.toggle('active', Boolean(state.layersOpen));
   byId(VIEWER_UI_IDS.lockView)?.classList.toggle('active', Boolean(state.viewLocked));

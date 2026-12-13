@@ -1,6 +1,16 @@
-import { test, expect } from '@playwright/test';
+import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
+
+async function loadPwTest() {
+  for (const spec of ['@playwright/test', 'playwright/test']) {
+    try { return await import(spec); } catch {}
+  }
+  const fallback = path.join(path.dirname(process.execPath), 'node_modules', 'playwright', 'test.mjs');
+  return import(pathToFileURL(fallback).href);
+}
+
+const { test, expect } = await loadPwTest();
 
 const ROOT = path.resolve('.');
 const DXF_FIXTURE = path.join(ROOT, 'tests/fixtures/dxf/fid07-visual-fixture.dxf');
@@ -27,7 +37,8 @@ test('FID-07 DXF import produces screenshot artifact', async ({ page }) => {
   page.on('console', (msg) => consoleLines.push(`[${msg.type()}] ${msg.text()}`));
   page.on('pageerror', (err) => consoleLines.push(`[pageerror] ${err.message}`));
 
-  await page.goto('http://127.0.0.1:3000/index.html', { waitUntil: 'networkidle' });
+  await page.goto('http://127.0.0.1:3097/index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => Boolean(window.__cadCoordinator), null, { timeout: 20000 });
   const fileInput = await findFileInput(page);
   await fileInput.setInputFiles(DXF_FIXTURE);
 

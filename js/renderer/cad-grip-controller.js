@@ -9,6 +9,7 @@
 import { GripManager } from '../../core/grips/grip-manager.js';
 import { GripRole, GripState } from '../../core/grips/grip-point.js';
 import { CompositeCadCommand } from '../../core/commands/cad/index.js';
+import { pickEventWorldPoint } from './cad-camera-fit.js';
 
 export class CadGripController {
   /**
@@ -190,9 +191,8 @@ export class CadGripController {
   }
 
   _pickWorldPoint(ev, planeZ = 0) {
-    const ndc = this._getNdc(ev);
-    if (!ndc || !this.renderer?.pickPlane) return null;
-    return this.renderer.pickPlane(ndc.x, ndc.y, planeZ);
+    const anchor = this.dragStartPoint || this.activeGrips?.[0]?.point || planeZ;
+    return pickEventWorldPoint(this.renderer, this.container, ev, anchor);
   }
 
   handlePointerDown(ev) {
@@ -260,7 +260,7 @@ export class CadGripController {
           targetPt = {
             x: snapCandidate.point.x,
             y: snapCandidate.point.y,
-            z: zPlane,
+            z: Number.isFinite(snapCandidate.point.z) ? snapCandidate.point.z : zPlane,
           };
           if (snapCandidate.isObjectSnap || snapCandidate.isConstrained) {
             this.renderer?.setSnapGlyph?.(snapCandidate);
@@ -327,7 +327,7 @@ export class CadGripController {
     if (shouldResolve) {
       const snapCandidate = this.snapController.resolveSnap(rawPt, this.dragStartPoint, { shiftKey });
       if (snapCandidate?.point) {
-        targetPt = { x: snapCandidate.point.x, y: snapCandidate.point.y, z: zPlane };
+        targetPt = { x: snapCandidate.point.x, y: snapCandidate.point.y, z: Number.isFinite(snapCandidate.point.z) ? snapCandidate.point.z : zPlane };
       }
     }
 
