@@ -323,17 +323,8 @@ export class ViewerCadCoordinator {
     return true;
   }
 
-  syncSelection(selectedId) {
-    if (this.hasDocument() && selectedId) {
-      this.session.selectionManager?.select([selectedId]);
-      this.gripController?.setSelectedEntity(this.getEntity(selectedId));
-      this._ctx?.renderer?.highlightEntityIds?.([selectedId]);
-    } else {
-      this.session.selectionManager?.clear?.();
-      this.gripController?.clearSelection();
-      this._ctx?.renderer?.highlightEntityIds?.([]);
-    }
-  }
+  syncSelection(selectedId) {this.syncSelectionIds(selectedId?[selectedId]:[]);}
+  syncSelectionIds(ids) {const valid=this.hasDocument()?ids.filter(id=>Boolean(this.getEntity(id))):[];this.session.selectionManager?.set(valid);const entities=valid.map(id=>this.getEntity(id));if(entities.length===1)this.gripController?.setSelectedEntity(entities[0]);else this.gripController?.clearSelection();this._ctx?.renderer?.highlightEntityIds?.(valid);if(this.hasDocument())this.inspectorController?.renderSelection(entities);}
 
   _syncActiveFileUi() {
     const name = this.hasDocument() ? (this.session?.sourceName || '') : '';

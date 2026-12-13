@@ -34,3 +34,6 @@ One editable source per active domain, not one flattened universal document. 2D/
 | DEC-004 | Decision | P0 | ACCEPTED | Keep existing engineering and native CAD engines as domain authorities | yes |
 ## 4. Evidence
 Source inspection only at initialization; browser not run.
+
+## 5. CM01 implementation
+Shared source-ID selection uses existing native session manager and one engineering selection manager. 3D retains only presentation mirror, reconciled on activation/publication; viewer selection can carry multi-selection and primary. Viewer inspector/context now expose same existing geometry editing UI kernels for Move/Rotate/Copy/Delete/endpoint/reroute/attachment/profile. Same authoritative engine, preview overlay and history. Inactive view draft cancelled; cross-view draft continuation and explicit working-plane constraints remain next work. Added source selection tests and real Chromium view switching journey (pending). No merge.

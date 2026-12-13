@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {createSharedGeometrySelection,orderedSelection} from '../core/selection/shared-geometry-selection.js';
+import {SelectionManager} from '../core/selection/selection-manager.js';
+let session=null;const shared=createSharedGeometrySelection(()=>session);
+assert.deepEqual(shared.set(['a','b','a'],'a'),['b','a']);
+assert.deepEqual(shared.read(),['b','a']);
+assert.deepEqual(shared.set(['a','b','missing'],'a',id=>id!=='missing'),['b','a']);
+assert.deepEqual(orderedSelection(['a','b'],'missing'),['a','b']);
+session={hasDocument:()=>true,selectionManager:new SelectionManager()};
+assert.deepEqual(shared.read(),[]);shared.set(['native-1','native-2'],'native-1');assert.deepEqual(session.selectionManager.getIds(),['native-2','native-1']);session.selectionManager.remove('native-1');assert.deepEqual(shared.read(),['native-2']);
+session=null;assert.deepEqual(shared.read(),['b','a']);shared.clearEngineering();assert.deepEqual(shared.read(),[]);console.log('Shared geometry selection assertions passed');

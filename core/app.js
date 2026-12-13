@@ -46,7 +46,7 @@ function switchTab(target) {
 
   _activeTab = target;
   const main=window.__viewerShell?.renderer;
-  if(target!=='viewer')main?.setPresentationActive?.(false);
+  window.__viewerShell?.setViewerActive?.(target==='viewer');if(target!=='viewer')main?.setPresentationActive?.(false);
   threeEdit?.setActive(target==='threeEdit');
   if(target==='viewer')main?.setPresentationActive?.(true);
   if(target==='viewer')window.__cadInspectorController?.resumeOverview?.();
