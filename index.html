@@ -596,7 +596,7 @@
     .panel-table          { width: 100%; border-collapse: collapse; }
     .panel-table td       { padding: 1px 0; vertical-align: top; }
     .panel-label          { color: var(--text-muted, #64748b); width: 45%; padding-right: 6px; }
-    .panel-value          { color: var(--text-primary, #e8eaf0); word-break: break-all; }
+    .panel-value          { color: var(--text-primary, #e8eaf0); overflow-wrap: anywhere; word-break: normal; }
     .row-highlight td     { color: var(--amber, #f59e0b); }
 
     .debug-search {
@@ -795,6 +795,37 @@
   text-decoration: underline;
 }
 
+#hifi-viewer-stage[data-canvas-theme]:not([data-canvas-theme="DraftLight"]):not([data-canvas-theme="DrawLight"]) #hifi-canvas-snapbar,
+#hifi-viewer-stage[data-canvas-theme]:not([data-canvas-theme="DraftLight"]):not([data-canvas-theme="DrawLight"]) #hifi-canvas-active-pill,
+#hifi-viewer-stage[data-canvas-theme]:not([data-canvas-theme="DraftLight"]):not([data-canvas-theme="DrawLight"]) #hifi-canvas-view-badge {
+  background: rgba(15, 23, 42, 0.88);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #e2e8f0;
+}
+#hifi-viewer-stage[data-canvas-theme="HighContrastReview"] #hifi-canvas-snapbar,
+#hifi-viewer-stage[data-canvas-theme="HighContrastReview"] #hifi-canvas-active-pill,
+#hifi-viewer-stage[data-canvas-theme="HighContrastReview"] #hifi-canvas-view-badge {
+  background: rgba(0, 0, 0, 0.94);
+  border-color: #ffffff;
+  color: #ffffff;
+}
+#hifi-viewer-stage[data-canvas-theme]:not([data-canvas-theme="DraftLight"]):not([data-canvas-theme="DrawLight"]) .hifi-snap-sep {
+  color: rgba(148, 163, 184, 0.45);
+}
+#hifi-viewer-stage[data-canvas-theme]:not([data-canvas-theme="DraftLight"]):not([data-canvas-theme="DrawLight"]) .hifi-snap-toggle {
+  color: #cbd5e1;
+}
+#hifi-viewer-stage[data-canvas-theme]:not([data-canvas-theme="DraftLight"]):not([data-canvas-theme="DrawLight"]) .hifi-snap-toggle:hover {
+  background: rgba(148, 163, 184, 0.16);
+}
+#hifi-viewer-stage[data-canvas-theme]:not([data-canvas-theme="DraftLight"]):not([data-canvas-theme="DrawLight"]) .hifi-snap-toggle.active {
+  background: rgba(56, 189, 248, 0.22);
+  color: #38bdf8;
+}
+#hifi-viewer-stage[data-canvas-theme]:not([data-canvas-theme="DraftLight"]):not([data-canvas-theme="DrawLight"]) #hifi-active-layer-pill {
+  color: #38bdf8;
+}
+
 .hifi-viewcube-btn {
   height: 36px;
   font-size: 9px;
@@ -897,7 +928,7 @@
               <button class="hifi-palette-btn" id="hifi-tool-rectangle" data-hifi-tool="rectangle" title="Rectangle (2 corners)">REC</button>
               <button class="hifi-palette-btn" id="hifi-tool-polygon" data-hifi-tool="polygon" title="Polygon (PG)">PG</button>
               <button class="hifi-palette-btn" id="hifi-tool-spline" data-hifi-tool="spline" title="Spline">SP</button>
-              <button class="hifi-palette-btn" id="hifi-tool-circle" data-hifi-tool="circle" title="Circle (click center then radius point)">&#9711;</button>
+              <button class="hifi-palette-btn" id="hifi-tool-circle" data-hifi-tool="circle" title="Circle (C — click center then radius point)">&#9711;</button>
               <button class="hifi-palette-btn" id="hifi-tool-arc" data-hifi-tool="arc" title="Arc (click center, then start-point, then end-point)">&#8978;</button>
               <button class="hifi-palette-btn" id="hifi-tool-ellipse" data-hifi-tool="ellipse" title="Ellipse (EL)">EL</button>
 
@@ -924,7 +955,7 @@
               <button class="hifi-palette-btn" id="hifi-tool-extend" data-hifi-tool="extend" title="Extend (E)">EX</button>
               <button class="hifi-palette-btn" id="hifi-tool-offset" data-hifi-tool="offset" title="Offset (O)">OF</button>
               <button class="hifi-palette-btn" id="hifi-tool-fillet" data-hifi-tool="fillet" title="Fillet (F)">FL</button>
-              <button class="hifi-palette-btn" id="hifi-tool-chamfer" data-hifi-tool="chamfer" title="Chamfer (C)">CH</button>
+              <button class="hifi-palette-btn" id="hifi-tool-chamfer" data-hifi-tool="chamfer" title="Chamfer (CH / CHA)">CH</button>
               <button class="hifi-palette-btn" id="hifi-tool-delete" data-hifi-tool="delete" title="Delete (D / Del)">D</button>
 
               <div class="hifi-palette-label">Annotate</div>
@@ -964,17 +995,17 @@
                 <div id="hifi-canvas-snapbar">
                   <span id="hifi-cursor-coord">X 0.0&nbsp;&nbsp;Y 0.0&nbsp;&nbsp;Z 0.0</span>
                   <span class="hifi-snap-sep">|</span>
-                  <span id="hifi-snap-mode" class="hifi-snap-toggle active" title="Toggle Object/Grid Snap (F3)">SNAP: Grid</span>
+                  <span id="hifi-snap-mode" class="hifi-snap-toggle active" role="button" title="Toggle Object/Grid Snap (F3)">SNAP: Grid</span>
                   <span class="hifi-snap-sep">|</span>
-                  <span id="hifi-ortho-mode" class="hifi-snap-toggle" title="Toggle Ortho 90° Constraint (F8 or hold Shift)">ORTHO: Off</span>
+                  <span id="hifi-ortho-mode" class="hifi-snap-toggle" role="button" title="Toggle Ortho 90° Constraint (F8 or hold Shift)">ORTHO: Off</span>
                   <span class="hifi-snap-sep">|</span>
-                  <span id="hifi-polar-mode" class="hifi-snap-toggle" title="Toggle Polar 45° Tracking (F10)">POLAR: Off</span>
+                  <span id="hifi-polar-mode" class="hifi-snap-toggle" role="button" title="Toggle Polar 45° Tracking (F10)">POLAR: Off</span>
                   <span class="hifi-snap-sep">|</span>
-                  <span id="hifi-esc-mode" class="hifi-snap-toggle" title="Toggle Esc behavior: Exit Tool vs 2-Step (Reset Chain then Exit)">ESC: Exit</span>
+                  <span id="hifi-esc-mode" class="hifi-snap-toggle" role="button" title="Toggle Esc behavior: Exit Tool vs 2-Step (Reset Chain then Exit)">ESC: Exit</span>
                   <span class="hifi-snap-sep">|</span>
                   <span id="hifi-active-profile">PROFILE: Draft 2D</span>
                   <span class="hifi-snap-sep">|</span>
-                  <span id="hifi-active-layer-pill" title="Click to open Layer Manager">LAYER: 0</span>
+                  <span id="hifi-active-layer-pill" role="button" title="Click to open Layer Manager">LAYER: 0</span>
                 </div>
               </div>
             </div>

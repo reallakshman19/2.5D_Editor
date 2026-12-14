@@ -110,6 +110,7 @@ function buildFallbackTextOutline(prim, height, THREE) {
  * @returns {string} CSS hex color string
  */
 function resolveTextColorHex(prim, theme = 'NavisDark') {
+  if (theme === 'MonochromeTechnical') return '#f5f5f5';
   const isLight = theme === 'DraftLight' || theme === 'DrawLight';
   if (prim.style?.colorIndex === 7 || prim.style?.color === 0xffffff) {
     return isLight ? '#0f172a' : '#ffffff';

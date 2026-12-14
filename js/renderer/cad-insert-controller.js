@@ -13,6 +13,7 @@ import { DxfBlock } from '../../formats/dxf/model/dxf-block.js';
 import { DxfEntity } from '../../formats/dxf/model/dxf-entity.js';
 import { AddEntityCommand } from '../../core/commands/cad/entity-modify-commands.js';
 import { attachBlockDefinition } from '../../core/commands/cad/edit-commands/generated-entity.js';
+import { pickEventWorldPoint } from './cad-camera-fit.js';
 
 export const CAD_SYMBOL_NAMES = {
   VALVE: 'SYM_VALVE',
@@ -223,12 +224,7 @@ export class CadInsertController {
   }
 
   _pickWorldPoint(ev) {
-    if (!this.renderer || !this.container) return null;
-    const rect = this.container.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
-    return this.renderer.pickPlane ? this.renderer.pickPlane(ndcX, ndcY, 0) : null;
+    return pickEventWorldPoint(this.renderer, this.container, ev, 0);
   }
 
   computeAlignment(point, tolerance = 500) {
@@ -508,8 +504,9 @@ export class CadInsertController {
 
     const geom = new this.THREE.BufferGeometry();
     geom.setAttribute('position', new this.THREE.Float32BufferAttribute(positions, 3));
+    const isLight = this.renderer?._theme === 'DraftLight' || this.renderer?._theme === 'DrawLight';
     const mat = new this.THREE.LineBasicMaterial({
-      color: 0x00ffff,
+      color: isLight ? 0x0284c7 : 0x00ffff,
       depthTest: false,
       transparent: true,
       opacity: 0.85,

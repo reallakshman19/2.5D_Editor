@@ -84,7 +84,7 @@ export function pickViewPlanePoint(THREE, renderer, ndcX, ndcY, anchorPoint = nu
   if (!cam || !THREE?.Raycaster || !THREE?.Plane || !THREE?.Vector3) return null;
   const camDir = new THREE.Vector3();
   cam.getWorldDirection?.(camDir);
-  if (Math.abs(camDir.z) >= 0.7 && typeof renderer.pickPlane === 'function') {
+  if (Math.abs(camDir.z) >= 0.25 && typeof renderer.pickPlane === 'function') {
     return renderer.pickPlane(ndcX, ndcY, anchorPoint?.z ?? 0);
   }
   const raycaster = new THREE.Raycaster();
@@ -100,6 +100,21 @@ export function pickViewPlanePoint(THREE, renderer, ndcX, ndcY, anchorPoint = nu
   if (!Number.isFinite(hit.x) || !Number.isFinite(hit.y) || !Number.isFinite(hit.z)) return null;
   if (!renderer._isCadMode && (Math.abs(hit.x) > 1e7 || Math.abs(hit.y) > 1e7 || Math.abs(hit.z) > 1e7)) return null;
   return { x: hit.x, y: hit.y, z: hit.z };
+}
+
+export function pickEventWorldPoint(renderer, container, ev, anchor = null) {
+  if (!renderer || !container || !ev) return null;
+  const rect = container.getBoundingClientRect?.();
+  if (!rect?.width || !rect?.height) return null;
+  const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+  const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+  if (!Number.isFinite(ndcX) || !Number.isFinite(ndcY)) return null;
+  const anchorPt = anchor && typeof anchor === 'object' ? anchor : { x: 0, y: 0, z: Number(anchor || 0) };
+  if (typeof renderer.pickViewPlane === 'function') {
+    const viewPt = renderer.pickViewPlane(ndcX, ndcY, anchorPt);
+    if (viewPt) return viewPt;
+  }
+  return typeof renderer.pickPlane === 'function' ? renderer.pickPlane(ndcX, ndcY, anchorPt.z || 0) : null;
 }
 
 export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options = {}) {
@@ -175,4 +190,17 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
   settleOrbitControlsAndResetZoom(renderer);
   renderer.updateGrid();
   renderer.renderNow?.();
+}
+
+export function computeRendererPickThreshold(camera, controls, container, zoomOverride = null) {
+  const zoom = Math.max(zoomOverride || camera?.zoom || 1, 1e-6);
+  const heightPx = Math.max(container?.clientHeight || 600, 1);
+  if (camera?.isOrthographicCamera) {
+    const pixelSize = Math.abs((camera.top - camera.bottom) / (heightPx * zoom));
+    return Math.max(0.05, pixelSize * 8);
+  }
+  const dist = camera?.position?.distanceTo?.(controls?.target) || 1000;
+  const fovRad = ((camera?.fov || 45) * Math.PI) / 180;
+  const pixelSize = Math.abs((2 * dist * Math.tan(fovRad / 2)) / (heightPx * zoom));
+  return Math.max(0.05, pixelSize * 8);
 }

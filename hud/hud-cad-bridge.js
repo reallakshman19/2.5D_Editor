@@ -8,6 +8,7 @@ import {resolveOcrArchiveName} from '../core/geometry/ocr-reconstruct/archive-la
  */
 
 import { clonePt, fmtPtTok, parsePt, executeHudCadAction } from './hud-cad-actions.js';
+import { getNamedBlockNames } from '../js/ui/cad/cad-layer-quick-ops.js';
 
 const TOOL_DEFAULTS = Object.freeze({
   idle: { cmdInput: '' },
@@ -111,7 +112,7 @@ export function createHudCadBridge({
     }
 
     if (family === 'insert' && controller) {
-      const blockNames = doc?.blocks ? Object.keys(doc.blocks).filter((n) => !String(n).startsWith('*')) : [];
+      const blockNames = getNamedBlockNames(doc);
       if (tool === 'BLOCK') {
         inputs.blockName = controller.activeBlockName || (blockNames.includes(inputs.blockName) ? inputs.blockName : (blockNames[0] || inputs.blockName));
       }

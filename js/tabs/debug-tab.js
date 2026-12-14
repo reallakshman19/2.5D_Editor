@@ -6,6 +6,7 @@ import { DEBUG_UI_IDS, DEBUG_SECTION_ATTR, byId, queryAll } from '../ui/viewer-u
 let readComponents=()=>[];
 const debugState = {
   get components(){return readComponents();},
+  cadSummary: null,
   domain: null,
   selectedId: null,
   sourceName: '',
@@ -128,6 +129,7 @@ function renderSummary(container) {
       <table class="panel-table">
         <tr><td class="panel-label">Domain</td><td class="panel-value">${esc(debugState.domain?.label || debugState.domain?.name || '—')}</td></tr>
         <tr><td class="panel-label">Components</td><td class="panel-value">${debugState.components.length}</td></tr>
+        ${debugState.cadSummary ? `<tr><td class="panel-label">CAD Entities</td><td class="panel-value">${debugState.cadSummary.entityCount} (${debugState.cadSummary.primitiveCount} primitives)</td></tr>` : ''}
         <tr><td class="panel-label">Selected</td><td class="panel-value">${esc(debugState.selectedId || '—')}</td></tr>
         <tr><td class="panel-label">Source</td><td class="panel-value">${esc(debugState.sourceName || '—')}</td></tr>
         <tr><td class="panel-label">Loaded At</td><td class="panel-value">${esc(formatTs(debugState.loadedAt))}</td></tr>
@@ -144,7 +146,7 @@ function renderSummary(container) {
       <div class="panel-section-title">Counts by Type</div>
       <table class="panel-table">
         <thead><tr><td class="panel-label">Type</td><td class="panel-value">Count</td></tr></thead>
-        <tbody>${typeRows || '<tr><td colspan="2" class="panel-value">No components loaded</td></tr>'}</tbody>
+        <tbody>${typeRows || `<tr><td colspan="2" class="panel-value">${debugState.cadSummary ? `Native DXF active (${debugState.cadSummary.entityCount} CAD entities)` : 'No components loaded'}</td></tr>`}</tbody>
       </table>
     </div>`;
 }
@@ -274,8 +276,9 @@ export function initDebugTab() {
   });
 
   on('model-loaded', payload => {
-    const { domain, sourceName, loadedAt, source, hudState, masterDb }=payload;
+    const { domain, sourceName, loadedAt, source, hudState, masterDb, cadSummary } = payload;
     readComponents=()=>{const components=payload.components;return Array.isArray(components)?components:[];};
+    debugState.cadSummary = cadSummary || null;
     // Do not retain an obsolete full-scene array in a hidden debug tab.
     validatedComponents=null;validatedDomain=null;validationCache=[];
     debugState.domain = domain || null;

@@ -34,7 +34,10 @@ export async function autoBendRouteOp(ctx, meta = {}) {
   if (cad?.hasDocument?.()) return cad.activateModifyTool('AUTO_BEND', meta);
   if (!routeEngine) throw new Error('Route engine not initialized');
   const candidate = resolveAutoBendCandidate(routeEngine, selectedComponent);
-  if (!candidate) throw new Error('No bend conversion candidate found');
+  if (!candidate) {
+    setViewerStatus?.('AUTO BEND: Open/create a 2D drawing or a route bend candidate first', 'idle');
+    return null;
+  }
   const route = routeEngine.getRoutes?.().find((item) => item.id === candidate.routeId) || routeEngine.getActiveRoute?.() || null;
   const query = { component: 'ELBOW', subtype: route?.spec?.elbowSubtype||routeEngine.getProjectDefaults?.()?.elbowSubtype||'', schedule:route?.spec?.schedule||'',endType:routeEngine.getProjectDefaults?.()?.elbowEndType||'', size: candidate.size || route?.spec?.size || '', rating: candidate.rating || route?.spec?.rating || '', angle: candidate.angle };
   try { await masterDbResolver?.prepare?.(query.component); } catch(error) { setViewerStatus('Catalogue unavailable; using manual dimensions: '+error.message,'active'); }
@@ -62,7 +65,10 @@ export async function autoTeeRouteOp(ctx, meta = {}) {
   if (!routeEngine) throw new Error('Route engine not initialized');
   const ref = getSelectedRouteRef(selectedComponent, routeEngine);
   const candidate = routeEngine.getAutoTeeCandidate?.(ref.routeId, null) || routeEngine.getAutoTeeCandidate?.(null, null);
-  if (!candidate) throw new Error('No tee conversion candidate found');
+  if (!candidate) {
+    setViewerStatus?.('AUTO TEE: Open/create a 2D drawing or a route tee candidate first', 'idle');
+    return null;
+  }
   const route=routeEngine.getRoutes?.().find(item=>item.id===candidate.routeId);
   const query = { component: 'TEE', schedule:route?.spec?.schedule||'',endType:routeEngine.getProjectDefaults?.()?.teeEndType||'', subtype: candidate.subtype || 'EQUAL', size: candidate.runSize || '', branchSize: candidate.branchSize || candidate.runSize || '', rating: candidate.rating || '' };
   try { await masterDbResolver?.prepare?.(query.component); } catch(error) { setViewerStatus('Catalogue unavailable; using manual dimensions: '+error.message,'active'); }

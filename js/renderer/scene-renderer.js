@@ -329,13 +329,11 @@ export class SceneRenderer {
   setTheme(theme) {
     this._renderDirty=true;const normalizedTheme = theme === 'DrawLight' ? 'DraftLight' : (theme === 'DrawDark' ? 'DraftDark' : theme);
     this._theme = normalizedTheme;
+    (this._container?.closest?.('#hifi-viewer-stage') || this._container)?.setAttribute?.('data-canvas-theme', normalizedTheme);
     const clearColors = { DraftLight: 0xe2e8f0, Blueprint: 0x1e3a8a, MonochromeTechnical: 0x171717, HighContrastReview: 0x000000 };
-    this._renderer.setClearColor(clearColors[normalizedTheme] || 0x0f172a);
-    if (this._isCadMode && this._lastCadModel) {
-      this.renderCadModel(this._lastCadModel, { autoFit: false });
-    } else if (this._lastComponents && this._lastDomain) {
-      this.loadComponents(this._lastComponents, this._lastDomain, false);
-    }
+    this._renderer.setClearColor(clearColors[normalizedTheme] ?? 0x0f172a);
+    if (this._isCadMode && this._lastCadModel) this.renderCadModel(this._lastCadModel, { autoFit: false });
+    else if (this._lastComponents && this._lastDomain) this.loadComponents(this._lastComponents, this._lastDomain, false);
   }
 
   setLabelsVisible(visible) {
@@ -368,7 +366,8 @@ export class SceneRenderer {
       this._activeViewPreset = this._visualProfile === '3d' ? 'iso-ne' : (this._isCadMode ? 'plan' : 'front');
     }
     const baseUp = (!this._isCadMode && ['plan','bottom'].includes(pKey)) ? [0, 0, -1] : [0, 1, 0];
-    const upVector = (this._isCadMode && pKey && !['plan','bottom'].includes(pKey)) ? [0, 0, 1] : baseUp;
+    const activeKey = pKey || this._activeViewPreset;
+    const upVector = (this._isCadMode && activeKey && !['plan','bottom'].includes(activeKey)) ? [0, 0, 1] : baseUp;
     this._camera.up.set(...upVector);
     this._controls.object.up.set(...upVector);
     this._camera.position.copy(sphere.center).add(dir.normalize().multiplyScalar(dist));
@@ -534,7 +533,7 @@ export class SceneRenderer {
       child.geometry?.dispose?.();
       this._disposeMaterial(child.material);
     }
-    const preview = buildHudPreviewObject(hudState, THREE, this._isCadMode);
+    const preview = buildHudPreviewObject(hudState, THREE, this._isCadMode, this._theme);
     if (preview) this._previewGroup.add(preview);
   }
 

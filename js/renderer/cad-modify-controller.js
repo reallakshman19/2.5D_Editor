@@ -19,6 +19,7 @@ import {
   ExtendEntitiesCommand,
   DeleteEntitiesCommand,
 } from '../../core/commands/cad/index.js';
+import { pickEventWorldPoint } from './cad-camera-fit.js';
 import {
   CadTransformController,
   CadTransformTool,
@@ -80,6 +81,7 @@ export class CadModifyController {
     onPromptChange = null,
     onSelectSimilar = null,
     standaloneKeyEvents = true,
+    shouldSuppressClick = null,
     emit = null,
   } = {}) {
     this.container = container;
@@ -89,6 +91,7 @@ export class CadModifyController {
     this.gripController = gripController;
     this._snapController = snapController;
     this._standaloneKeyEvents = standaloneKeyEvents !== false;
+    this.shouldSuppressClick = shouldSuppressClick || null;
     this.onPromptChange = onPromptChange || (() => {});
     this.emit = emit || (() => {});
 
@@ -325,15 +328,11 @@ export class CadModifyController {
   }
 
   _pickWorldPoint(ev, planeZ = 0) {
-    if (!this.renderer || !this.container) return null;
-    const rect = this.container.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
-    return this.renderer.pickPlane ? this.renderer.pickPlane(ndcX, ndcY, planeZ) : null;
+    return pickEventWorldPoint(this.renderer, this.container, ev, this.basePoint || planeZ);
   }
 
   handlePointerClick(ev) {
+    if (this.shouldSuppressClick?.()) { ev?.stopPropagation?.(); return; }
     if (this.transformController?.activeTool) {
       this.transformController.handlePointerClick(ev);
       ev.stopPropagation();
@@ -568,7 +567,7 @@ export class CadModifyController {
       }
     } else if (!isTyping && !(ev.ctrlKey || ev.metaKey || ev.altKey) && this.cadSession?.hasDocument?.() && !this.isToolActive()) {
       if (typeof this.shouldAllowShortcut === 'function' && !this.shouldAllowShortcut(ev)) return;
-      const map = { M: 'MOVE', S: 'STRETCH', R: 'ROTATE', B: 'BREAK', J: 'JOIN', T: 'TRIM', E: 'EXTEND', O: 'OFFSET', F: 'FILLET', C: 'CHAMFER', X: 'EXPLODE' };
+      const map = { M: 'MOVE', S: 'STRETCH', R: 'ROTATE', B: 'BREAK', J: 'JOIN', T: 'TRIM', E: 'EXTEND', O: 'OFFSET', F: 'FILLET', X: 'EXPLODE' };
       const tool = map[ev.key?.toUpperCase()];
       if (tool) { this.activateTool(tool); ev.preventDefault?.(); }
     }

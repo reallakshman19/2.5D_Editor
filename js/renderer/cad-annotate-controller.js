@@ -16,6 +16,7 @@ import { AddEntityCommand, CompositeCadCommand } from '../../core/commands/cad/i
 import { buildRegularPolygonVertices } from '../../core/geometry/cad-primitive-generators.js';
 import { getDocumentUnitLabel } from '../../core/geometry/cad-unit-format.js';
 import { CadInlineTextPrompt } from '../ui/cad/cad-inline-text-prompt.js';
+import { pickEventWorldPoint } from './cad-camera-fit.js';
 
 export const CadAnnotateTool = Object.freeze({
   DIM_LINEAR: 'DIM_LINEAR',
@@ -179,12 +180,7 @@ export class CadAnnotateController {
   }
 
   _pickWorldPoint(ev, planeZ = 0) {
-    if (!this.renderer || !this.container) return null;
-    const rect = this.container.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
-    return this.renderer.pickPlane ? this.renderer.pickPlane(ndcX, ndcY, planeZ) : null;
+    return pickEventWorldPoint(this.renderer, this.container, ev, this.points?.[this.points.length - 1] || planeZ);
   }
 
   _findNearbyCurve(pt) {

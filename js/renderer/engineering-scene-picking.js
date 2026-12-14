@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {setPreciseCadRay} from './cad-camera-fit.js';
+import {setPreciseCadRay, computeRendererPickThreshold} from './cad-camera-fit.js';
 import {hasIdentityWorld} from './engineering-page-ray-index.js';
 import {FITTING_DETAIL_LAYER} from './engineering-fitting-overview.js';
 import {worldPerCssPixel,rankScreenOwners,intersectionMissDistance,isExactSurfaceHit,pickBroadPhaseDepth,withinPickClip} from './engineering-screen-pick-policy.js';
@@ -8,13 +8,10 @@ import {rankEngineeringLineHit} from './engineering-line-pick.js';
 export function pickSceneComponent(renderer,ndcX,ndcY,options={}) {
     const raycaster = new THREE.Raycaster();raycaster.layers.enable(FITTING_DETAIL_LAYER);
     const zoom = Math.max(renderer._camera?.zoom || 1, 1e-6);
-    const pixelSize = renderer._camera?.isOrthographicCamera
-      ? ((renderer._camera.top - renderer._camera.bottom) / (Math.max(renderer._container?.clientHeight || 600, 1) * zoom))
-      : 1;
     const screenMode=!renderer._isCadMode&&Number.isFinite(options.pixelTolerance)&&options.pixelTolerance>0;
     const rect=renderer._renderer.domElement.getBoundingClientRect(),camera=renderer._camera;
     const targetDepth=renderer._controls?.target?.distanceTo(camera.position),screenScale=worldPerCssPixel(camera,rect.height,pickBroadPhaseDepth(camera,targetDepth));
-    const threshold=screenMode&&screenScale!==null?screenScale*options.pixelTolerance:Math.max(0.05,Math.abs(pixelSize)*8);
+    const threshold=screenMode&&screenScale!==null?screenScale*options.pixelTolerance:computeRendererPickThreshold(camera,renderer._controls,renderer._container,zoom);
     raycaster.params.Line.threshold = threshold;
     raycaster.params.Points.threshold = threshold;
     renderer._camera.updateMatrixWorld();if(renderer._isCadMode)setPreciseCadRay(THREE,raycaster,renderer._camera,ndcX,ndcY);else raycaster.setFromCamera({x:ndcX,y:ndcY},renderer._camera);
