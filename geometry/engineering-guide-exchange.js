@@ -2,11 +2,10 @@ import {annotationPoints,createGuideAnnotation} from './engineering-guide-annota
 import {validateOrientedPlanar} from './engineering-guide-transform.js';
 // Versioned exact construction geometry in canonical millimetres.
 // Do not infer pressure topology from a display polyline or unknown extension.
-import {sampleConicGuide} from './engineering-conic-guide.js';
+import {sampleConicGuide,validGuideConic} from './engineering-conic-guide.js';
 import {sampleClosedPlanarGuide,createClosedPlanarGuide} from './engineering-planar-guide.js';
 import {samplePathGuide,createPathGuide} from './engineering-path-guide.js';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
-const TAU=2*Math.PI;
 export function exactGuideFromDerived(d){
  if(d?.guideCoordinateUnit!=='MM'||d?.guideBasisVersion!==1)throw Error('Unknown guide basis or coordinate unit');
  const entries=[['conic',d.guideConic],['planar',d.guidePlanar],['path',d.guidePath],['annotation',d.guideAnnotation]].filter(([,v])=>v!=null);
@@ -15,10 +14,7 @@ export function exactGuideFromDerived(d){
  let points;
  if(key==='annotation'){const a=createGuideAnnotation(type,b.definition,{height:b.height,text:b.text});return {type,annotation:a,points:annotationPoints(a)};}
  if(key==='conic'){
-  if(!['CIRCLE','ARC','ELLIPSE'].includes(type)||!finite(b.center)||!finite(b.normal)||b.normal.x!==0||b.normal.y!==0||b.normal.z!==1||!Number.isFinite(b.startAngle)||!(b.sweep>0&&b.sweep<=TAU))throw Error('Invalid XY conic basis');
-  if(type!=='ARC'&&b.sweep!==TAU)throw Error('Expected closed conic');
-  if(type==='ELLIPSE'){if(!finite(b.majorAxis)||b.majorAxis.z!==0||!(Math.hypot(b.majorAxis.x,b.majorAxis.y)>0)||!(b.ratio>0&&b.ratio<=1))throw Error('Invalid ellipse axes');}
-  else if(!Number.isFinite(b.radius)||!(b.radius>0))throw Error('Invalid conic radius');
+  if(!validGuideConic(b))throw Error('Invalid exact conic basis');
   points=sampleConicGuide(b);
  }else if(key==='planar'){
   if(b.oriented){if(!validateOrientedPlanar(b))throw Error('Invalid oriented planar primitive');}

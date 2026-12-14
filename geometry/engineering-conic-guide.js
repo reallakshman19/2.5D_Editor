@@ -1,3 +1,4 @@
+import {affineVector,ocsAffine,inverseOcsPoint,cross3,dot3} from './cad/affine3d.js';
 // Exact authored XY guide parameters, independent of renderer tessellation.
 const TAU=2*Math.PI;
 const finitePoint=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
@@ -21,13 +22,31 @@ export function createPlanarConicGuide(type,points){
  if(!(sweep>0))throw Error('Select a distinct arc end direction');
  return {kind:type,center:{...center},normal:{x:0,y:0,z:1},radius,startAngle,sweep};
 }
+// Circular angles use native OCS; centres and ellipse axes are authoritative WCS.
+export function guideConicDirection(g,a){
+ if(g.kind==='ELLIPSE'){const u=g.majorAxis,v=cross3(g.normal,u);return {x:u.x*Math.cos(a)+v.x*g.ratio*Math.sin(a),y:u.y*Math.cos(a)+v.y*g.ratio*Math.sin(a),z:u.z*Math.cos(a)+v.z*g.ratio*Math.sin(a)};}
+ return affineVector({x:g.radius*Math.cos(a),y:g.radius*Math.sin(a),z:0},ocsAffine(g.normal));
+}
 export function conicGuidePoint(g,t){
- const a=g.startAngle+g.sweep*t;
- if(g.kind==='ELLIPSE'){const u=g.majorAxis,v={x:-u.y*g.ratio,y:u.x*g.ratio};return {x:g.center.x+u.x*Math.cos(a)+v.x*Math.sin(a),y:g.center.y+u.y*Math.cos(a)+v.y*Math.sin(a),z:g.center.z};}
- return {x:g.center.x+g.radius*Math.cos(a),y:g.center.y+g.radius*Math.sin(a),z:g.center.z};
+ const d=guideConicDirection(g,g.startAngle+g.sweep*t);
+ return {x:g.center.x+d.x,y:g.center.y+d.y,z:g.center.z+d.z};
+}
+export function validGuideConic(g){
+ if(!['CIRCLE','ARC','ELLIPSE'].includes(g?.kind)||!finitePoint(g.center)||!finitePoint(g.normal)||Math.abs(Math.hypot(g.normal.x,g.normal.y,g.normal.z)-1)>1e-9||!Number.isFinite(g.startAngle)||!(g.sweep>0&&g.sweep<=TAU)||g.kind!=='ARC'&&g.sweep!==TAU)return false;
+ if(g.kind!=='ELLIPSE')return Number.isFinite(g.radius)&&g.radius>0;
+ if(!finitePoint(g.majorAxis)||!(g.ratio>0&&g.ratio<=1))return false;
+ const length=Math.hypot(g.majorAxis.x,g.majorAxis.y,g.majorAxis.z);
+ return length>0&&Math.abs(dot3(g.normal,g.majorAxis))<=length*1e-9;
+}
+export function guideConicNativeGeometry(g){
+ if(!validGuideConic(g))throw Error('Invalid exact construction conic');
+ const extrusion={...g.normal};
+ if(g.kind==='ELLIPSE')return {center:{...g.center},extrusion,majorAxis:{...g.majorAxis},ratio:g.ratio,startParam:0,endParam:TAU};
+ const deg=a=>positive(a)*180/Math.PI;
+ return {center:inverseOcsPoint(g.center,ocsAffine(extrusion)),extrusion,radius:g.radius,startAngle:deg(g.startAngle),endAngle:deg(g.startAngle+g.sweep)};
 }
 // Ellipse circumference requires quadrature, not circular radius*sweep.
-export function conicGuideLength(g){if(g.kind!=='ELLIPSE')return g.radius*g.sweep;const a=Math.hypot(g.majorAxis.x,g.majorAxis.y),b=a*g.ratio,n=2048,h=g.sweep/n,speed=t=>Math.hypot(a*Math.sin(t),b*Math.cos(t));let sum=speed(g.startAngle)+speed(g.startAngle+g.sweep);for(let i=1;i<n;i++)sum+=(i%2?4:2)*speed(g.startAngle+i*h);return sum*h/3;}
+export function conicGuideLength(g){if(g.kind!=='ELLIPSE')return g.radius*g.sweep;const a=Math.hypot(g.majorAxis.x,g.majorAxis.y,g.majorAxis.z),b=a*g.ratio,n=2048,h=g.sweep/n,speed=t=>Math.hypot(a*Math.sin(t),b*Math.cos(t));let sum=speed(g.startAngle)+speed(g.startAngle+g.sweep);for(let i=1;i<n;i++)sum+=(i%2?4:2)*speed(g.startAngle+i*h);return sum*h/3;}
 export function translateConicGuide(g,delta){
  return {...g,center:{x:g.center.x+delta.dx,y:g.center.y+delta.dy,z:g.center.z+delta.dz}};
 }
