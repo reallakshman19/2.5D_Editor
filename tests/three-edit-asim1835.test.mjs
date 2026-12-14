@@ -57,3 +57,13 @@ test('B01 seven actual inline fitting families: explicit open ends, source custo
   assert.equal(new Set(chosen).size,7);assert.equal(JSON.stringify(source.graph),raw);
  }finally{e.dispose();}
 });
+
+import {engineeringModifyIntent} from '../js/ui/shared-palette-intents.js';
+test('R03 actual ASIM-1835 palette routes seven physical owners to scope delete, not guide transform',()=>{
+ const {parsed}=readAsim1835Fixture(),e=createRouteEngine();try{
+ e.replaceProject(readStagedSjson(parsed,'ASIM-1835').project,{takeUxmlSourceOwnership:true});const m=e.getState().model,visible=new Map(e.getDerivedComponents().map(c=>[c.id,c]));
+ for(const family of families){const owner=m.components.find(c=>family.includes(c.type)&&Object.values(c.metadata?.portRefs||{}).some(Boolean));assert.ok(owner);const c=visible.get(owner.id);assert.ok(c);assert.deepEqual(engineeringModifyIntent('DELETE',m,c),{kind:'shared',operation:'delete'});assert.notEqual(engineeringModifyIntent('SCALE',m,c).kind,'shared');}
+ const pipe=[...visible.values()].find(c=>c.type==='PIPE'&&c.attributes?.ROUTE_ID&&c.attributes?.SEGMENT_ID);assert.ok(pipe);for(const [t,op] of [['MOVE','move'],['ROTATE','rotate'],['STRETCH','endpoint'],['COPY','copy'],['DELETE','delete']])assert.deepEqual(engineeringModifyIntent(t,m,pipe),{kind:'shared',operation:op});
+ assert.equal(engineeringModifyIntent('BREAK',m,pipe).kind,'break');assert.equal(e.getState().model,m);
+ }finally{e.dispose();}
+});

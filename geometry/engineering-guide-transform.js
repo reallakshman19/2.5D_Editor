@@ -1,3 +1,4 @@
+import {LINE_GUIDE_EDITS,planLineGuideEdit} from './engineering-guide-line-edit.js';
 // Exact similarity transforms of construction geometry. Never scale pressure stock.
 import {sampleConicGuide} from './engineering-conic-guide.js';
 import {sampleClosedPlanarGuide} from './engineering-planar-guide.js';
@@ -44,8 +45,9 @@ export function planGuideEdit(guides,payload){
  const g=guides.find(x=>x.id===payload.id);if(!g)throw Error('Guide no longer exists');
  const op=payload.transform;
  if(!op||typeof op.kind!=='string')throw Error('Choose guide operation');
+ if(LINE_GUIDE_EDITS.includes(op.kind))return planLineGuideEdit(guides,g,payload);
  if(!['copy','array'].includes(op.kind))return guides.map(x=>x===g?transformConstructionGuide(g,op):x);
  const count=op.kind==='copy'?1:op.count;
  if(!Number.isInteger(count)||count<1||count>1000||!Array.isArray(payload.copyIds)||payload.copyIds.length!==count||new Set(payload.copyIds).size!==count||payload.copyIds.some(id=>typeof id!=='string'||!id||guides.some(x=>x.id===id)))throw Error('Choose unique copy identities and count (1–1000)');
- return [...guides,...payload.copyIds.map((id,i)=>({...transformConstructionGuide(g,{kind:'copy',delta:mul(op.delta,i+1)}),id}))];
+ return [...guides,...payload.copyIds.map((id,i)=>{const next=transformConstructionGuide(g,{kind:'copy',delta:mul(op.delta,i+1)}),attributes={...next.attributes};for(const k of ['SOURCE-ID','CREF','ROUTE_ID','SEGMENT_ID'])delete attributes[k];return {...next,id,attributes:{...attributes,SOURCE:'guide-layer'}};})];
 }

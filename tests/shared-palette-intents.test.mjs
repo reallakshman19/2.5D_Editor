@@ -8,5 +8,4 @@ test('41 common palette IDs dispatch through explicit adapter without aliases',(
  assert.throws(()=>dispatchPaletteIntent('unknown',{}));assert.throws(()=>dispatchPaletteIntent('line',{}));
 });
 
-import {readStagedSjson} from '../formats/sjson/staged-sjson-import.js';
-// Actual source routing is checked in the existing Windows ASIM benchmark, not fabricated geometry.
+// Actual source routing is checked in the existing Windows ASIM benchmark.

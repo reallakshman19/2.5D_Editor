@@ -1,3 +1,4 @@
+import {openGuideCreateEditor} from './engineering-guide-create-editor.js';
 import {openGuideMoveEditor} from './engineering-guide-move-editor.js';
 import {captureGeometrySource} from '../../editor/catalogue-source-custody.js';
 import {createIndependentEngineeringEditor} from './three-edit-engineering-editor.js';
@@ -14,8 +15,8 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
  const close=()=>{const wasAttachment=attachmentOpen;attachmentOpen=false;scopeSession=null;current=null;dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();if(wasAttachment)onAttachmentChange?.();};
  const refresh=()=>{if(current&&!current()){close();return;}endpoint?.refresh();};
  function open(component,operation='endpoint',initialIntent=null){
-  close();if((!component&&operation!=='topofix')||!active())throw Error('Select an editable engineering component');
-  const e=getEngine(),base=e.getState().model,modelWide=operation==='topofix',basis=captureGeometrySource(getSourceContext),isCurrent=()=>active()&&getEngine()===e&&(modelWide||basis?.isCurrent()&&getSelected()?.id===component.id&&e.getState().model===base);
+  close();if((!component&&!['topofix','guide-create'].includes(operation))||!active())throw Error('Select an editable engineering component');
+  const e=getEngine(),base=e.getState().model,modelWide=operation==='topofix',basis=captureGeometrySource(getSourceContext),isCurrent=()=>active()&&getEngine()===e&&(modelWide||basis?.isCurrent()&&getSelected()?.id===component?.id&&e.getState().model===base);
   current=isCurrent;const result=r=>status(r.message,r.kind),changed=()=>{close();onChange?.();};
   endpoint??=createIndependentEngineeringEditor({host:stage,stage,renderer,getEngine,getSelected,getSourceContext,active,status,onChange:changed,getReferenceRoot,getVisibleComponents});
   if(operation==='move')operation=component.type==='SUPPORT'?'attachment':'connected';
@@ -25,7 +26,8 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
   const host=document.createElement('div');box.append(host);
   const onPreview=(before,prepared,routeId)=>endpoint.previewNetwork(before,prepared,routeId),onClear=()=>endpoint.clearNetworkPreview();
   try{
-   if(operation.startsWith('guide-')){dispose=openGuideMoveEditor(host,component,e,{isCurrent,onChange:changed,onResult:result,initialIntent,operation});scopeSession={basis};}
+   if(operation==='guide-create'){dispose=openGuideCreateEditor(host,e,{isCurrent,onChange:changed,onResult:result,initialIntent});scopeSession={basis};}
+   else if(operation.startsWith('guide-')){dispose=openGuideMoveEditor(host,component,e,{isCurrent,onChange:changed,onResult:result,initialIntent,operation});scopeSession={basis};}
    else if(operation==='copy'||operation==='delete'){dispose=openThreeEditScopeEditor(host,component,e,operation,{isCurrent,onPreview,onClear,onChange:changed,onResult:result,onCancel:close,initialIntent});scopeSession={basis};}
    else if(operation==='attachment'){dispose=appendEngineeringAttachmentEditor(host,component,e,{isCurrent,onPreview,onChange:changed,onResult:result,querySpatial,initialIntent});if(!host.children.length)throw Error('No editable attachment for this selection');scopeSession={basis};attachmentOpen=true;onAttachmentChange?.();}
    else if(operation==='profile'){dispose=appendThreeEditProfileEditor(host,component,e,{isCurrent,status,onPreview:c=>endpoint.previewProfile(c),onClear,onChange:changed,onCancel:close,initialIntent});if(!dispose)throw Error('No editable authored profile');scopeSession={basis};}

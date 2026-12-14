@@ -165,3 +165,22 @@ test('R03 exact guide transforms, analytical distances, distinct copies, native/
  assert.ok(await e.undoAsync());assert.deepEqual(e.getState().model,mirrored);assert.ok(await e.redoAsync());assert.deepEqual(e.getState().model,m);
  }finally{e.dispose();}
 });
+
+import {guideMeasurement} from '../geometry/engineering-guide-line-edit.js';
+test('R03 line editing: hand geometry versus actual authority, source selection, history and no physical mutation',async()=>{
+ const e=createRouteEngine();try{
+ const make=(id,a,b)=>e.executeAsync(createCommand(CommandTypes.GUIDE_CREATE,{id,guideType:'LINE',points:[a,b]}));
+ await make('line',p(731000,30000),p(741000,30000));await make('other',p(741000,30000),p(741000,35000));await make('unrelated',p(731000,50000),p(741000,50000));
+ const initial=e.getState().model,edit=(id,transform,copyIds)=>e.executeAsync(createCommand(CommandTypes.GUIDE_TRANSFORM,{id,transform,copyIds})),get=id=>e.getState().model.guides.find(g=>g.id===id);
+ near(guideMeasurement(get('line'),'dist').value,10000);
+ await edit('line',{kind:'trim',endpoint:1,point:p(739000,30000)});near(guideMeasurement(get('line'),'dist').value,8000);
+ await edit('line',{kind:'extend',endpoint:1,point:p(741000,30000)});near(guideMeasurement(get('line'),'dist').value,10000);
+ await edit('line',{kind:'join',otherId:'other'});assert.equal(get('line').type,'POLYLINE');assert.ok(!get('other'));assert.deepEqual(get('line').path.definition,[p(731000,30000),p(741000,30000),p(741000,35000)]);
+ await edit('line',{kind:'explode'},['exploded']);assert.equal(get('line').type,'LINE');near(guideMeasurement(get('exploded'),'dist').value,5000);
+ await edit('line',{kind:'break',point:p(735000,30000)},['split']);near(guideMeasurement(get('line'),'dist').value,4000);near(guideMeasurement(get('split'),'dist').value,6000);
+ await edit('line',{kind:'offset',distance:500});assert.deepEqual(get('line').path.definition,[p(731000,30500),p(735000,30500)]);
+ await edit('line',{kind:'stretch',endpoint:1,point:p(731000,33500,4000)});near(guideMeasurement(get('line'),'dist').value,5000);
+ const final=e.getState().model;assert.deepEqual(get('unrelated'),initial.guides[2]);assert.equal(final.routes.length,0);assert.equal(final.components.length,0);
+ for(let i=0;i<7;i++)assert.ok(await e.undoAsync());assert.deepEqual(e.getState().model,initial);for(let i=0;i<7;i++)assert.ok(await e.redoAsync());assert.deepEqual(e.getState().model,final);
+ }finally{e.dispose();}
+});

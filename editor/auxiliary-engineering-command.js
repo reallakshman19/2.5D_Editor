@@ -17,7 +17,7 @@ export function captureAuxiliaryCommand(state,command){
  const scoped={routes:[],components:[],guides:[]},full=[];
  if(guides.has(command.type)){
   const rows=model.guides||[],ids=Array.isArray(command.payload.id)?command.payload.id:[command.payload.id];
-  scoped.guides=recordsByIds(rows,[...ids,...(command.payload.copyIds||[])]);
+  scoped.guides=recordsByIds(rows,[...ids,...(command.payload.copyIds||[]),command.payload.transform?.otherId]);
   // Preserve the legacy full-order path for an explicitly colliding creation.
   if(command.type===CommandTypes.GUIDE_CREATE&&scoped.guides.length){scoped.guides=rows;full.push('guides');}
  }
