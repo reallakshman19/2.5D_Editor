@@ -99,7 +99,7 @@ test('B05 exact construction LINE POLYLINE SPLINE, analytic midpoint and native 
  }finally{e.dispose();}
 });
 test('Native Match Properties: absent/explicit scale, transparency, untouched geometry, history and reopen',()=>{
- const session=createCadDocumentSession(),{document:doc}=session.createBlankDocument('match-exact.dxf');
+ const session=createCadDocumentSession(),{document:doc}=session.createBlankDocument('match-exact.dxf',{acadVersion:'AC1024'});
  const add=(y,style)=>{const entity=new DxfEntity({type:'LINE',layerId:'0',style,geometry:{start:p(0,y),end:p(1000,y),extrusion:p(0,0,1)},state:{generated:true}});session.executeCommand(new AddEntityCommand(entity));return entity;};
  const src=add(0,{}),target=add(500,{lineTypeScale:3,transparency:33554560}),explicit=add(1000,{lineTypeScale:2.5,transparency:33554560}),other=add(1500,{});
  const prior=structuredClone(target.style),geometry=structuredClone(target.geometry),unrelated=structuredClone(other.style);
@@ -133,7 +133,7 @@ test('B05 eight exact guides through UXML XML, editable reopen, move, delete, re
  }finally{e.dispose();reopened.dispose();}
 });
 test('Native imported record overlay: optional scale and transparency insert, update, remove; save without mutating geometry',()=>{
- const s=createCadDocumentSession(),{document:doc}=s.createBlankDocument('style-overlay.dxf');
+ const s=createCadDocumentSession(),{document:doc}=s.createBlankDocument('style-overlay.dxf',{acadVersion:'AC1024'});
  const add=(y,style)=>{const e=new DxfEntity({type:'LINE',layerId:'0',style,geometry:{start:p(0,y),end:p(1000,y),extrusion:p(0,0,1)},state:{generated:true}});s.executeCommand(new AddEntityCommand(e));};
  add(0,{});add(500,{lineTypeScale:2.5,transparency:33554560});add(1000,{lineTypeScale:3,transparency:33554600});
  const original=DxfDocumentWriter.writeBytes(doc),session=createCadDocumentSession(),native=session.loadDxf(original,'style-overlay.dxf').document;
@@ -142,4 +142,26 @@ test('Native imported record overlay: optional scale and transparency insert, up
  session.executeCommand(new MatchPropertiesCommand(plain.id,[target.id]));let rows=reparse();assert.equal(rows[2].style.lineTypeScale,undefined);assert.equal(rows[2].style.transparency,null);assert.deepEqual(rows[2].geometry,old);
  session.executeCommand(new MatchPropertiesCommand(styled.id,[plain.id,target.id]));rows=reparse();for(const i of [0,2]){assert.equal(rows[i].style.lineTypeScale,2.5);assert.equal(rows[i].style.transparency,33554560);}
  assert.deepEqual(rows[1].geometry,styled.geometry);assert.deepEqual(rows[2].geometry,old);session.undo();rows=reparse();assert.equal(rows[2].style.lineTypeScale,undefined);session.undo();assert.deepEqual(DxfDocumentWriter.writeBytes(native),original);
+});
+
+import {transformConstructionGuide} from '../geometry/engineering-guide-transform.js';
+test('R03 exact guide transforms, analytical distances, distinct copies, native/UXML reopen and undo',async()=>{
+ const e=createRouteEngine();try{
+ const a=p(731000,30000),b=p(741000,40000),c=p(731000,35000),d=p(734000,35000),q=p(731000,36000);
+ for(const [type,points,options] of [['LINE',[a,b],{}],['POLYLINE',[a,b,c,a],{}],['SPLINE',[a,b,c],{}],['RECTANGLE',[a,b],{}],['POLYGON',[c,d],{sides:5}],['ELLIPSE',[c,d,q],{}],['CIRCLE',[c,d],{}],['ARC',[c,d,q],{}]])await e.executeAsync(createCommand(CommandTypes.GUIDE_CREATE,{id:'r03-'+type,guideType:type,points,options}));
+ const before=e.getState().model,pivot=a,apply=payload=>e.executeAsync(createCommand(CommandTypes.GUIDE_TRANSFORM,payload));
+ for(const g of before.guides){await apply({id:g.id,transform:{kind:'rotate',pivot,angle:90}});const actual=e.getState().model.guides.find(x=>x.id===g.id);assert.equal(actual.type,g.type);const expected=g.conic?.center||g.points[0],got=actual.conic?.center||actual.points[0];near(got.x,pivot.x-(expected.y-pivot.y));near(got.y,pivot.y+(expected.x-pivot.x));}
+ const rotated=e.getState().model;for(const g of rotated.guides)await apply({id:g.id,transform:{kind:'scale',pivot,factor:2}});
+ const scaled=e.getState().model;near(scaled.guides.find(g=>g.type==='CIRCLE').conic.radius,6000);
+ const ellipse=scaled.guides.find(g=>g.type==='ELLIPSE');near(Math.hypot(ellipse.conic.majorAxis.x,ellipse.conic.majorAxis.y),6000);near(ellipse.conic.ratio,1/3);assert.ok(Number.isFinite(conicGuideLength(ellipse.conic)));
+ for(const g of scaled.guides)await apply({id:g.id,transform:{kind:'mirror',pivot,angle:0}});
+ const mirrored=e.getState().model,arc=mirrored.guides.find(g=>g.type==='ARC');near(arc.conic.sweep,Math.PI/2);
+ await apply({id:'r03-CIRCLE',transform:{kind:'array',delta:p(0,0,3200),count:3},copyIds:['array-1','array-2','array-3']});
+ const m=e.getState().model;assert.equal(m.guides.length,11);assert.equal(m.routes.length,0);assert.equal(m.components.length,0);near(m.guides.find(g=>g.id==='array-3').conic.center.z,9600);
+ assert.throws(()=>transformConstructionGuide(ellipse,{kind:'scale',pivot,factor:0}));assert.throws(()=>transformConstructionGuide(ellipse,{kind:'mirror',pivot,angle:NaN}));
+ const round=hydrateEditableUxml(uxmlToCeg(cegToUxmlXml(buildEngineeringExportGraph({model:m})),{skipCatalogueEnrichment:true}),'R03').project.model;
+ assert.equal(round.guides.length,11);for(const g of m.guides){const actual=round.guides.find(x=>x.id===g.id);assert.ok(actual);for(const k of ['path','planar','conic','points'])assert.deepEqual(actual[k],g[k]);}
+ const doc=createCadDocumentSession().loadDxf(cegToDxf(buildEngineeringExportGraph({model:m})),'r03-transforms.dxf').document;assert.ok(doc.entities.some(x=>x.type==='SPLINE'));assert.ok(doc.entities.some(x=>x.type==='ELLIPSE'));assert.equal(doc.entities.filter(x=>x.type==='CIRCLE').length,4);
+ assert.ok(await e.undoAsync());assert.deepEqual(e.getState().model,mirrored);assert.ok(await e.redoAsync());assert.deepEqual(e.getState().model,m);
+ }finally{e.dispose();}
 });

@@ -6,7 +6,7 @@ import {getCommandHandler} from './command-handlers.js';
 import {routeRecordDelta,applyRouteRecordDelta} from '../core/engineering/route-record-delta.js';
 import {recordPositions,recordsByIds,replaceFixedRecords} from './fixed-collection-change.js';
 import {routeRecords,connectionRecords,componentRecords} from '../core/engineering/network-record-index.js';
-const guides=new Set([CommandTypes.GUIDE_CREATE,CommandTypes.GUIDE_MOVE,CommandTypes.GUIDE_DELETE]);
+const guides=new Set([CommandTypes.GUIDE_CREATE,CommandTypes.GUIDE_MOVE,CommandTypes.GUIDE_TRANSFORM,CommandTypes.GUIDE_DELETE]);
 const inline=new Set([CommandTypes.SET_INLINE_SUPPORT_RESTRAINT,CommandTypes.ATTACH_NODE_SUPPORT,CommandTypes.INSERT_COMPONENT,CommandTypes.DELETE_COMPONENT,CommandTypes.ADD_AUTHORED_COMPONENTS,CommandTypes.ADD_NATIVE_PIPING,CommandTypes.EDIT_AUTHORED_EQUIPMENT,CommandTypes.EDIT_INLINE_COMPONENT,CommandTypes.TRANSFORM_DERIVED_SOLID]);
 const fittings=new Set([CommandTypes.AUTO_BEND,CommandTypes.AUTO_TEE]);
 const kinds=['routes','components','guides'];
@@ -17,7 +17,7 @@ export function captureAuxiliaryCommand(state,command){
  const scoped={routes:[],components:[],guides:[]},full=[];
  if(guides.has(command.type)){
   const rows=model.guides||[],ids=Array.isArray(command.payload.id)?command.payload.id:[command.payload.id];
-  scoped.guides=recordsByIds(rows,ids);
+  scoped.guides=recordsByIds(rows,[...ids,...(command.payload.copyIds||[])]);
   // Preserve the legacy full-order path for an explicitly colliding creation.
   if(command.type===CommandTypes.GUIDE_CREATE&&scoped.guides.length){scoped.guides=rows;full.push('guides');}
  }

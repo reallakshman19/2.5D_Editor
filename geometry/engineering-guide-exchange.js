@@ -1,3 +1,4 @@
+import {validateOrientedPlanar} from './engineering-guide-transform.js';
 // Versioned exact construction geometry in canonical millimetres.
 // Do not infer pressure topology from a display polyline or unknown extension.
 import {sampleConicGuide} from './engineering-conic-guide.js';
@@ -18,8 +19,8 @@ export function exactGuideFromDerived(d){
   else if(!Number.isFinite(b.radius)||!(b.radius>0))throw Error('Invalid conic radius');
   points=sampleConicGuide(b);
  }else if(key==='planar'){
-  const checked=createClosedPlanarGuide(type,b.definition,{sides:b.sides});
-  if(!b.closed||b.vertices?.length!==checked.vertices.length||!b.vertices.every((p,i)=>finite(p)&&Math.hypot(p.x-checked.vertices[i].x,p.y-checked.vertices[i].y,p.z-checked.vertices[i].z)<=1e-6))throw Error('Inconsistent closed guide vertices');
+  if(b.oriented){if(!validateOrientedPlanar(b))throw Error('Invalid oriented planar primitive');}
+  else {const checked=createClosedPlanarGuide(type,b.definition,{sides:b.sides});if(!b.closed||b.vertices?.length!==checked.vertices.length||!b.vertices.every((p,i)=>finite(p)&&Math.hypot(p.x-checked.vertices[i].x,p.y-checked.vertices[i].y,p.z-checked.vertices[i].z)<=1e-6))throw Error('Inconsistent closed guide vertices');}
   points=sampleClosedPlanarGuide(b);
  }else{
   const checked=createPathGuide(type,b.definition);

@@ -25,7 +25,7 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
   const host=document.createElement('div');box.append(host);
   const onPreview=(before,prepared,routeId)=>endpoint.previewNetwork(before,prepared,routeId),onClear=()=>endpoint.clearNetworkPreview();
   try{
-   if(operation==='guide-move'){dispose=openGuideMoveEditor(host,component,e,{isCurrent,onChange:changed,onResult:result,initialIntent});scopeSession={basis};}
+   if(operation.startsWith('guide-')){dispose=openGuideMoveEditor(host,component,e,{isCurrent,onChange:changed,onResult:result,initialIntent,operation});scopeSession={basis};}
    else if(operation==='copy'||operation==='delete'){dispose=openThreeEditScopeEditor(host,component,e,operation,{isCurrent,onPreview,onClear,onChange:changed,onResult:result,onCancel:close,initialIntent});scopeSession={basis};}
    else if(operation==='attachment'){dispose=appendEngineeringAttachmentEditor(host,component,e,{isCurrent,onPreview,onChange:changed,onResult:result,querySpatial,initialIntent});if(!host.children.length)throw Error('No editable attachment for this selection');scopeSession={basis};attachmentOpen=true;onAttachmentChange?.();}
    else if(operation==='profile'){dispose=appendThreeEditProfileEditor(host,component,e,{isCurrent,status,onPreview:c=>endpoint.previewProfile(c),onClear,onChange:changed,onCancel:close,initialIntent});if(!dispose)throw Error('No editable authored profile');scopeSession={basis};}
@@ -39,7 +39,7 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
 }
 export function appendSharedGeometryActions(host,component,open){
  const bar=document.createElement('div');bar.className='shared-geometry-actions';bar.setAttribute('aria-label','Common geometry commands');
- const actions=component.type==='GUIDE'?[['Move','guide-move'],['Delete','delete']]:component.type==='PIPE'?[['Move','move'],['Rotate','rotate'],['Copy','copy'],['Delete','delete'],['Edit endpoint','endpoint'],['Reroute','reroute'],['Edit attachment','attachment']]:[['Delete','delete'],['Edit attachment','attachment'],...(component.type==='SUPPORT'?[['Move','move']]:[]),...(['SUPPORT','VALVE'].includes(component.type)?[['Edit profile','profile']]:[])];
+ const actions=component.type==='GUIDE'?[['Move','guide-move'],['Rotate','guide-rotate'],['Copy','guide-copy'],['Scale','guide-scale'],['Mirror','guide-mirror'],['Array','guide-array'],['Delete','delete']]:component.type==='PIPE'?[['Move','move'],['Rotate','rotate'],['Copy','copy'],['Delete','delete'],['Edit endpoint','endpoint'],['Reroute','reroute'],['Edit attachment','attachment']]:[['Delete','delete'],['Edit attachment','attachment'],...(component.type==='SUPPORT'?[['Move','move']]:[]),...(['SUPPORT','VALVE'].includes(component.type)?[['Edit profile','profile']]:[])];
  for(const [label,operation] of actions){const b=document.createElement('button');b.type='button';b.className='hifi-btn';b.textContent=label;b.onclick=()=>open(component,operation);bar.append(b);}
  host.prepend(bar);return bar;
 }

@@ -1,3 +1,4 @@
+import {planGuideEdit} from '../geometry/engineering-guide-transform.js';
 import {createPathGuide,samplePathGuide,translatePathGuide} from '../geometry/engineering-path-guide.js';
 import {createClosedPlanarGuide,sampleClosedPlanarGuide,translateClosedPlanarGuide} from '../geometry/engineering-planar-guide.js';
 import {createPlanarConicGuide,translateConicGuide,sampleConicGuide} from '../geometry/engineering-conic-guide.js';
@@ -108,6 +109,7 @@ export function registerDefaultRouteHandlers() {
     }
     return {model:{...(state.model||{}),guides}};
   });
+  registerCommandHandler(CommandTypes.GUIDE_TRANSFORM,(state,command)=>({model:{...state.model,guides:planGuideEdit(state.model.guides||[],command.payload)}}));
   registerCommandHandler(CommandTypes.GUIDE_DELETE, (state, command) => {
     const idList = Array.isArray(command.payload.id) ? command.payload.id : [command.payload.id];
     return { model: { ...(state.model || {}), guides: (state.model?.guides || []).filter((g) => !idList.includes(g.id)) } };

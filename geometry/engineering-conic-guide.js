@@ -26,7 +26,8 @@ export function conicGuidePoint(g,t){
  if(g.kind==='ELLIPSE'){const u=g.majorAxis,v={x:-u.y*g.ratio,y:u.x*g.ratio};return {x:g.center.x+u.x*Math.cos(a)+v.x*Math.sin(a),y:g.center.y+u.y*Math.cos(a)+v.y*Math.sin(a),z:g.center.z};}
  return {x:g.center.x+g.radius*Math.cos(a),y:g.center.y+g.radius*Math.sin(a),z:g.center.z};
 }
-export function conicGuideLength(g){return g.radius*g.sweep;}
+// Ellipse circumference requires quadrature, not circular radius*sweep.
+export function conicGuideLength(g){if(g.kind!=='ELLIPSE')return g.radius*g.sweep;const a=Math.hypot(g.majorAxis.x,g.majorAxis.y),b=a*g.ratio,n=2048,h=g.sweep/n,speed=t=>Math.hypot(a*Math.sin(t),b*Math.cos(t));let sum=speed(g.startAngle)+speed(g.startAngle+g.sweep);for(let i=1;i<n;i++)sum+=(i%2?4:2)*speed(g.startAngle+i*h);return sum*h/3;}
 export function translateConicGuide(g,delta){
  return {...g,center:{x:g.center.x+delta.dx,y:g.center.y+delta.dy,z:g.center.z+delta.dz}};
 }
