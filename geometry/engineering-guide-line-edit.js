@@ -1,6 +1,7 @@
 import {guideStyleAttributes,matchGuideStyle} from './engineering-guide-style.js';
 import {solveGuideCorner} from './engineering-guide-corner.js';
 import {sampleConicGuide} from './engineering-conic-guide.js';
+import {cross3} from './cad/affine3d.js';
 // Source-specific construction edits; no proximity-based pressure topology.
 import {createPathGuide,samplePathGuide} from './engineering-path-guide.js';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
@@ -39,7 +40,19 @@ export function guideMeasurement(g,kind){
  if(kind==='dist'){if(g.path?.kind!=='LINE')throw Error('Distance requires an exact LINE');return {value:dist(...g.path.definition),unit:'mm'};}
  if(kind!=='area')throw Error('Unknown measurement');
  if(g.conic?.kind==='CIRCLE')return {value:Math.PI*g.conic.radius**2,unit:'mm²'};
- if(g.conic?.kind==='ELLIPSE')return {value:Math.PI*(g.conic.majorAxis.x**2+g.conic.majorAxis.y**2)*g.conic.ratio,unit:'mm²'};
+ if(g.conic?.kind==='ELLIPSE')return {value:Math.PI*dot(g.conic.majorAxis,g.conic.majorAxis)*g.conic.ratio,unit:'mm²'};
  const p=g.planar?.vertices||(g.path?.kind==='POLYLINE'&&g.path.closed?g.path.definition.slice(0,-1):null);
- if(!p||p.length<3||p.some(q=>Math.abs(q.z-p[0].z)>EPS))throw Error('Area requires a closed XY primitive');const local=p.map(q=>sub(q,p[0]));let twice=0;for(let i=0;i<local.length;i++){const a=local[i],b=local[(i+1)%local.length];twice+=a.x*b.y-a.y*b.x;}return {value:Math.abs(twice)/2,unit:'mm²'};
+ if(!p||p.length<3||!p.every(finite))throw Error('Area requires a closed planar primitive');
+ // Work in local WCS to avoid large-origin cancellation. Select a stable
+ // normal from the longest radial chord and its widest perpendicular chord.
+ const local=p.map(q=>sub(q,p[0])),length=q=>Math.hypot(q.x,q.y,q.z);
+ let axis=local[0],span=0;for(const q of local){const d=length(q);if(d>span){axis=q;span=d;}}
+ if(!span)return {value:0,unit:'mm²'};
+ const u=mul(axis,1/span);let n={x:0,y:0,z:0},height=0;for(const q of local){const c=cross3(u,q),d=length(c);if(d>height){height=d;n=c;}}
+ if(!height)return {value:0,unit:'mm²'};
+ const normal=mul(n,1/height),tol=Math.max(EPS,span*16*Number.EPSILON);
+ if(local.some(q=>Math.abs(dot(q,normal))>tol))throw Error('Area requires a closed planar primitive; selected vertices are noncoplanar');
+ let twice=0,compensation=0;
+ for(let i=0;i<local.length;i++){const term=dot(cross3(local[i],local[(i+1)%local.length]),normal)-compensation,next=twice+term;compensation=(next-twice)-term;twice=next;}
+ return {value:Math.abs(twice)/2,unit:'mm²'};
 }

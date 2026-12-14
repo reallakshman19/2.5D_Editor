@@ -12,3 +12,6 @@ Owner outcome: seamless editing in native DXF and engineering piping across plan
 - Additional source custody: compact/staged model files and original user benchmark inputs only from owner-authorized source; no synthetic substitute when missing.
 
 Stage 1: send only this assignment and STAGE1_COLD_PROMPT.md. Do not send candidate links, findings, author witness or concept containing solution. Actual reviewer byte receipt and baseline derivation must be returned first. Stage 2 packet is prepared separately for owner-controlled disclosure. Current builder authored parts of candidate, so its inspection is SELF_REVIEW.
+
+
+MF-IR02 supersedes MR-04 sequence. Owner authorized fresh review 14 Dec 2026; existing PR41 MERGE-FINAL, READ_ONLY. Distinct reviewer not identified, receipt and execution NOT_RUN. Stage 1 only original baseline and source ledger; stage 2 withheld until recorded independent derivation. No merge authority. Shared Drive cold packet https://docs.google.com/document/d/1vbCHjyfjYMy063RTDtGgSfE2j0Kfnud00uNUdG_6_-8/edit .

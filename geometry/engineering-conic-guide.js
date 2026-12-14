@@ -41,7 +41,7 @@ export function validGuideConic(g){
 export function guideConicNativeGeometry(g){
  if(!validGuideConic(g))throw Error('Invalid exact construction conic');
  const extrusion={...g.normal};
- if(g.kind==='ELLIPSE')return {center:{...g.center},extrusion,majorAxis:{...g.majorAxis},ratio:g.ratio,startParam:0,endParam:TAU};
+ if(g.kind==='ELLIPSE')return {center:{...g.center},extrusion,majorAxis:{...g.majorAxis},ratio:g.ratio,startParam:positive(g.startAngle),endParam:positive(g.startAngle)+TAU};
  const deg=a=>positive(a)*180/Math.PI;
  return {center:inverseOcsPoint(g.center,ocsAffine(extrusion)),extrusion,radius:g.radius,startAngle:deg(g.startAngle),endAngle:deg(g.startAngle+g.sweep)};
 }
