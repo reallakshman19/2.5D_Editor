@@ -13,6 +13,7 @@ import { computeHatchPatternLines } from '../../core/geometry/cad-primitive-gene
 const DEFAULT_LINE_COLOR = 0xffffff;
 
 export function resolveColor(prim, theme = 'NavisDark') {
+  if (theme === 'MonochromeTechnical') return 0xe5e5e5;
   const isLight = theme === 'DraftLight' || theme === 'DrawLight';
   if (prim.style && Number.isFinite(prim.style.color)) {
     if ((prim.style.colorIndex === 7 || prim.style.color === 0xffffff) && isLight) {

@@ -1,0 +1,6 @@
+/* Read the actual active renderer theme; overlay chrome stays legible without modifying source entity colours. */
+#hifi-viewer-stage[data-canvas-theme]:not([data-canvas-theme="DraftLight"]):not([data-canvas-theme="DrawLight"]) :is(#hifi-canvas-snapbar,#hifi-canvas-active-pill,#hifi-canvas-view-badge){background:rgba(15,23,42,.88);border-color:rgba(148,163,184,.35);color:#e2e8f0}
+#hifi-viewer-stage[data-canvas-theme="HighContrastReview"] :is(#hifi-canvas-snapbar,#hifi-canvas-active-pill,#hifi-canvas-view-badge){background:#000;border-color:#fff;color:#fff}
+#hifi-viewer-stage[data-canvas-theme]:not([data-canvas-theme="DraftLight"]):not([data-canvas-theme="DrawLight"]) .hifi-snap-toggle{color:#cbd5e1}
+#hifi-viewer-stage[data-canvas-theme]:not([data-canvas-theme="DraftLight"]):not([data-canvas-theme="DrawLight"]) .hifi-snap-toggle:hover{background:rgba(148,163,184,.16)}
+#hifi-viewer-stage[data-canvas-theme]:not([data-canvas-theme="DraftLight"]):not([data-canvas-theme="DrawLight"]) .hifi-snap-toggle.active{background:rgba(56,189,248,.22);color:#38bdf8}

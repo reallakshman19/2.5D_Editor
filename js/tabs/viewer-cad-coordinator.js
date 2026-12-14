@@ -371,20 +371,20 @@ export class ViewerCadCoordinator {
     if (!except) this._ctx?.clearActiveToolUi?.();
   }
 
-  newBlankDocument(fileName = 'drawing-2d.dxf') {
+  newBlankDocument(fileName = 'drawing-2d.dxf',options={}) {
     const ctx = this._ctx;
     if (!ctx) return null;
     this._deactivateAllTools();
+    const preserve=Boolean(options.preserveMode),preset=ctx.renderer?._activeViewPreset;
     const { document: cadDoc, renderModel } = this.session.createBlankDocument(fileName);
     ctx.resetNonCadModel();
-    ctx.setViewerMode(VIEWER_UI_MODES.draft2d);
-    ctx.renderer?.setView?.('plan');
-    ctx.setActiveViewPresetUi?.('plan');
+    if(!preserve){ctx.setViewerMode(VIEWER_UI_MODES.draft2d);ctx.renderer?.setView?.('plan');ctx.setActiveViewPresetUi?.('plan');}
     ctx.renderer?.renderCadModel(renderModel, { autoFit: false });
+    if(preserve&&preset){ctx.renderer?.setView?.(preset);ctx.setActiveViewPresetUi?.(preset);}
     const THREE = ctx.renderer?.getThree?.() || (typeof window !== 'undefined' && window.THREE) || null;
     if (THREE && typeof ctx.renderer?.fitBox === 'function') {
       const box = new THREE.Box3(new THREE.Vector3(-1000, -1000, 0), new THREE.Vector3(7000, 4000, 0));
-      ctx.renderer.fitBox(box, 0.04);
+      ctx.renderer.fitBox(box, 0.04,{preserveOrientation:preserve});
     } else {
       ctx.renderer?.fitAll?.();
     }
@@ -393,7 +393,7 @@ export class ViewerCadCoordinator {
     this.layerManager?.refresh?.();
     this._syncLayerPill();
     ctx.getMacroTerminal?.()?.updateBadges?.();
-    ctx.setViewerStatus(`New 2D drawing (${fileName})`, 'ok');
+    ctx.setViewerStatus(`New ${preserve?'native CAD':'2D'} drawing (${fileName})`, 'ok');
     ctx.emitModelLoaded('new-blank-dxf', { sourceName: fileName, sourceType: 'dxf' });
     return { document: cadDoc, renderModel };
   }

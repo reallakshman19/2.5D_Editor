@@ -7,9 +7,9 @@
 const THEME_GRID_COLORS = {
   NavisDark: { minor: 0x1e293b, major: 0x334155, opacity: 0.6 },
   DraftDark: { minor: 0x1e293b, major: 0x334155, opacity: 0.6 },
-  DraftLight: { minor: 0xe2e8f0, major: 0xcbd5e1, opacity: 0.8 },
-  Blueprint: { minor: 0x1e3a8a, major: 0x3b82f6, opacity: 0.5 },
-  MonochromeTechnical: { minor: 0x27272a, major: 0x3f3f46, opacity: 0.7 },
+  DraftLight: { minor: 0xcbd5e1, major: 0x94a3b8, opacity: 0.75 },
+  Blueprint: { minor: 0x2549a6, major: 0x60a5fa, opacity: 0.65 },
+  MonochromeTechnical: { minor: 0x27272a, major: 0x52525b, opacity: 0.75 },
   HighContrastReview: { minor: 0x334155, major: 0x64748b, opacity: 0.8 },
 };
 

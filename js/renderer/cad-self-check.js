@@ -35,6 +35,7 @@ export function runCadSelfCheck({ coordinator = null, renderer = null } = {}) {
       ['cmdBar', '#hifi-cad-cmdbar'],
       ['snapBar', '#hifi-canvas-snapbar'],
       ['viewCube', '#hifi-view-cube-overlay'],
+      ['layerPanel', '.hifi-layer-panel'],
     ];
 
     const boxes = [];

@@ -6,13 +6,14 @@
 
 const SCENE_SCALE = 0.001;
 
-export function buildHudPreviewObject(hudState, THREE, isCadMode) {
+export function buildHudPreviewObject(hudState, THREE, isCadMode, theme = 'NavisDark') {
   if (!hudState?.visible || !hudState?.mode || hudState.mode === 'idle') return null;
 
   const toV = (p) => (isCadMode
     ? new THREE.Vector3(p.x, p.y, p.z || 0)
     : new THREE.Vector3(p.y * SCENE_SCALE, p.z * SCENE_SCALE, p.x * SCENE_SCALE));
-  const mat = new THREE.LineBasicMaterial({ color: 0xffff00, depthTest: false });
+  const isLight = theme === 'DraftLight' || theme === 'DrawLight';
+  const mat = new THREE.LineBasicMaterial({ color: isLight ? 0x0284c7 : 0xffff00, depthTest: false });
 
   if (hudState.mode === 'line-draw') {
     const a = hudState.draft?.anchorPoint;

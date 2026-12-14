@@ -1,3 +1,4 @@
+import {pickEventWorldPoint} from './cad-camera-fit.js';
 import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-draft-controller.js
@@ -182,11 +183,9 @@ export class CadDraftController {
   }
 
   _pickWorldPoint(ev) {
-    if (!this.renderer || !this.container) return null;
-    const ndc=cadPointerNdc(ev,this.renderer,this.container);
-    if(!ndc)return null;
-    const {x:ndcX,y:ndcY,rect}=ndc;
-    return this.renderer.pickPlane ? this.renderer.pickPlane(ndcX, ndcY, 0) : null;
+    const spatial=this.renderer?._visualProfile==='3d'&&[CadDraftTool.LINE,CadDraftTool.SPLINE].includes(this.activeTool);
+    const anchor=this.anchorPoint||{x:0,y:0,z:0};
+    return pickEventWorldPoint(this.renderer,this.container,ev,anchor,spatial?'view':'plane');
   }
 
   _onPointerMove(ev) {
@@ -218,7 +217,8 @@ export class CadDraftController {
     if (this.anchorPoint) {
       const dx = this.currentPreviewPoint.x - this.anchorPoint.x;
       const dy = this.currentPreviewPoint.y - this.anchorPoint.y;
-      const dist = Math.hypot(dx, dy);
+      const dz=this.currentPreviewPoint.z-this.anchorPoint.z;
+      const dist = [CadDraftTool.LINE,CadDraftTool.SPLINE].includes(this.activeTool)?Math.hypot(dx,dy,dz):Math.hypot(dx,dy);
       const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
       const toolName = this.activeTool.toUpperCase();
       const doc = this.cadSession?.document;
@@ -277,7 +277,8 @@ export class CadDraftController {
 
   handlePointClick(pt) {
     if (!this.activeTool || !this.cadSession?.hasDocument?.()) return;
-    const p = { x: norm(pt.x), y: norm(pt.y), z: norm(pt.z || 0) };
+    const spatial=[CadDraftTool.LINE,CadDraftTool.SPLINE].includes(this.activeTool);
+    const p = { x: norm(pt.x), y: norm(pt.y), z: norm(!spatial&&this.anchorPoint?this.anchorPoint.z:pt.z||0) };
 
     if (!this.anchorPoint) {
       this.anchorPoint = { ...p };

@@ -329,6 +329,7 @@ export class SceneRenderer {
   setTheme(theme) {
     this._renderDirty=true;const normalizedTheme = theme === 'DrawLight' ? 'DraftLight' : (theme === 'DrawDark' ? 'DraftDark' : theme);
     this._theme = normalizedTheme;
+    (this._container?.closest?.('#hifi-viewer-stage')||this._container)?.setAttribute?.('data-canvas-theme',normalizedTheme);
     const clearColors = { DraftLight: 0xe2e8f0, Blueprint: 0x1e3a8a, MonochromeTechnical: 0x171717, HighContrastReview: 0x000000 };
     this._renderer.setClearColor(clearColors[normalizedTheme] || 0x0f172a);
     if (this._isCadMode && this._lastCadModel) {
@@ -367,8 +368,9 @@ export class SceneRenderer {
       if (this._visualProfile === '3d') dir.set(1, 1, 1);
       this._activeViewPreset = this._visualProfile === '3d' ? 'iso-ne' : (this._isCadMode ? 'plan' : 'front');
     }
-    const baseUp = (!this._isCadMode && ['plan','bottom'].includes(pKey)) ? [0, 0, -1] : [0, 1, 0];
-    const upVector = (this._isCadMode && pKey && !['plan','bottom'].includes(pKey)) ? [0, 0, 1] : baseUp;
+    const activeKey=pKey||this._activeViewPreset;
+    const baseUp = (!this._isCadMode && ['plan','bottom'].includes(activeKey)) ? [0, 0, -1] : [0, 1, 0];
+    const upVector = (this._isCadMode && activeKey && !['plan','bottom'].includes(activeKey)) ? [0, 0, 1] : baseUp;
     drainOrbitMotion(this);
     this._camera.up.set(...upVector);
     this._controls.object.up.set(...upVector);
@@ -472,10 +474,10 @@ export class SceneRenderer {
     return highlighter.highlightEntityIds({children:roots},ids);
   }
 
-  projectWorldToNdc(x, y, z = 0) {
+  projectWorldToNdc(x, y, z = 0,includeDepth=false) {
     if (!this._camera) return null;
     const point=new THREE.Vector3(x,y,z||0),v=this._isCadMode?projectPreciseCadPoint(THREE,this._camera,point):point.project(this._camera);
-    return Number.isFinite(v.x) && Number.isFinite(v.y) ? { x: v.x, y: v.y } : null;
+    return Number.isFinite(v.x)&&Number.isFinite(v.y)&&(!includeDepth||Number.isFinite(v.z))?{x:v.x,y:v.y,...(includeDepth?{z:v.z}:{})}:null;
   }
 
   async exportGLB(engineeringState=null,encode=null) {
@@ -542,7 +544,7 @@ export class SceneRenderer {
       child.geometry?.dispose?.();
       this._disposeMaterial(child.material);
     }
-    const preview = buildHudPreviewObject(hudState, THREE, this._isCadMode);
+    const preview = buildHudPreviewObject(hudState, THREE, this._isCadMode,this._theme);
     if (preview) this._previewGroup.add(preview);
   }
 

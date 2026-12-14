@@ -208,9 +208,9 @@ function ensureCadWorkspace() {
   if (_engineeringWorkspace?.isPiping()) return false;
   const mode = _viewerUiStore?.getState?.()?.activeMode;
   const hasRoutes = (_routeEngine?.getRoutes?.()?.length || 0) > 0;
-  if (mode === VIEWER_UI_MODES.draft2d && !_components.length && !hasRoutes) {
+  if ([VIEWER_UI_MODES.draft2d,VIEWER_UI_MODES.mode3d].includes(mode)&&!_components.length&&!hasRoutes&&!_sceneRenderer?._glbReference?.root) {
     if (typeof window !== 'undefined' && window.__cegGraph) return false;
-    return Boolean(_cad.newBlankDocument('drawing-2d.dxf'));
+    return Boolean(_cad.newBlankDocument('drawing-2d.dxf',{preserveMode:mode===VIEWER_UI_MODES.mode3d}));
   }
   return false;
 }
@@ -222,8 +222,8 @@ function buildViewerUiBindingsConfig() {
     onRedo: () => _cad.hasDocument()?_cad.redo():_routeEngine?.redoAsync().catch(e=>setViewerStatus(e.message,'error')),
     isDirty: () => Boolean(_cad.session?.isDirty?.()),
     onPointerMoveCanvas: (ndcX, ndcY) => {
-      const snapPt = _cad.getSnapController?.()?.lastCandidate?.point;
-      const pt = snapPt || _sceneRenderer?.pickPlane?.(ndcX, ndcY, 0);
+      const snapPt = _cad.isAnyToolActive()?_cad.getSnapController?.()?.lastCandidate?.point:null;
+      const pt = snapPt || (_viewerUiStore?.getState()?.activeMode===VIEWER_UI_MODES.mode3d?_sceneRenderer?.pickViewPlane?.(ndcX,ndcY,null):_sceneRenderer?.pickPlane?.(ndcX,ndcY,0));
       if (pt) _viewerUiBindings?.setCursorPoint?.(pt);
     },
     onOpenTextModel: openTextModel,

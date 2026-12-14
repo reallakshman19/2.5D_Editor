@@ -105,14 +105,15 @@ export class CadInputRouter {
         if (res) { ev.preventDefault?.(); ev.stopPropagation?.(); }
         return true;
       }
-      if (String(ev.key || '').toUpperCase() === 'L' && (!coord.modifyController?.shouldAllowShortcut || coord.modifyController.shouldAllowShortcut(ev))) {
+      const draftTool=({L:'line',C:'circle'})[fnKey];
+      if (draftTool && (!coord.modifyController?.shouldAllowShortcut || coord.modifyController.shouldAllowShortcut(ev))) {
         ev.preventDefault?.();
-        coord.activateDraftTool?.('line');
+        coord.activateDraftTool?.(draftTool);
         return true;
       }
       const MODIFY_KEY_MAP = {
         M: 'MOVE', S: 'STRETCH', R: 'ROTATE', B: 'BREAK', J: 'JOIN',
-        T: 'TRIM', E: 'EXTEND', O: 'OFFSET', F: 'FILLET', C: 'CHAMFER', X: 'EXPLODE',
+        T: 'TRIM', E: 'EXTEND', O: 'OFFSET', F: 'FILLET', X: 'EXPLODE',
       };
       const tool = MODIFY_KEY_MAP[String(ev.key || '').toUpperCase()];
       if (tool && (!coord.modifyController?.shouldAllowShortcut || coord.modifyController.shouldAllowShortcut(ev))) {

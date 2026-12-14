@@ -193,7 +193,7 @@ export class CadGripController {
   _pickScreenGrip(ev) {
     const ndc=this._getNdc(ev);if(!ndc)return null;
     let best=null,distance=Infinity,depth=Infinity;
-    for(const g of this.activeGrips){const p=this.renderer?.projectWorldToNdc?.(g.point.x,g.point.y,g.point.z);if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Number.isFinite(p.z)&&(p.z< -1||p.z>1))continue;const d=Math.hypot((p.x-ndc.x)*ndc.rect.width/2,(p.y-ndc.y)*ndc.rect.height/2);const z=Number.isFinite(p.z)?p.z:0;if(d<=this.tolerancePx&&(d<distance||(d===distance&&z<depth))){best=g;distance=d;depth=z;}}
+    for(const g of this.activeGrips){const p=this.renderer?.projectWorldToNdc?.(g.point.x,g.point.y,g.point.z,true);if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Number.isFinite(p.z)&&(p.z< -1||p.z>1))continue;const d=Math.hypot((p.x-ndc.x)*ndc.rect.width/2,(p.y-ndc.y)*ndc.rect.height/2);const z=Number.isFinite(p.z)?p.z:0;if(d<=this.tolerancePx&&(d<distance||(d===distance&&z<depth))){best=g;distance=d;depth=z;}}
     return best;
   }
 
