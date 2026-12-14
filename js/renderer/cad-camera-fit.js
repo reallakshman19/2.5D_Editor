@@ -112,6 +112,20 @@ export function pickViewPlanePoint(THREE, renderer, ndcX, ndcY, anchorPoint = nu
   return { x: hit.x, y: hit.y, z: hit.z };
 }
 
+// Depth offsets are signed toward the camera. Preserve the existing navigation
+// allowance, but never let the projected XY envelope discard actual depth.
+export function fitDepthEnvelope(distance,minDepth,maxDepth,transverseSpan,perspective){
+ const span=Math.max(1,transverseSpan,maxDepth-minDepth);
+ const pad=Math.max(0.01,span*0.04);
+ const nearDepth=distance-maxDepth,farDepth=distance-minDepth;
+ return perspective
+  ?{near:Math.max(0.01,Math.min(distance-span*6,nearDepth-pad)),far:Math.max(1000,distance+span*10,farDepth+pad)}
+  :{near:Math.min(-10000,nearDepth-pad),far:Math.max(100000,farDepth+pad)};
+}
+function applyDepthEnvelope(camera,distance,minDepth,maxDepth,span,perspective){
+ Object.assign(camera,fitDepthEnvelope(distance,minDepth,maxDepth,span,perspective));
+ camera.updateProjectionMatrix();
+}
 export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options = {}) {
   if (!box || box.isEmpty?.()) return;
   const center = new THREE.Vector3();
@@ -136,15 +150,16 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
     right.normalize();
     const camUp = new THREE.Vector3().crossVectors(viewDir, right).normalize();
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    let perspectiveDistance=0;
+    let perspectiveDistance=0,minDepth=Infinity,maxDepth=-Infinity;
     const perspective=renderer._camera===renderer._perspectiveCamera;
     const tanV=perspective?Math.tan(THREE.MathUtils.degToRad(renderer._perspectiveCamera.fov)/2):null,tanH=perspective?tanV*aspect:null;
     for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
       const rel = new THREE.Vector3(x - center.x, y - center.y, z - center.z);
-      const px = rel.dot(right), py = rel.dot(camUp);
+      const px = rel.dot(right), py = rel.dot(camUp),depth=rel.dot(viewDir);
+      minDepth=Math.min(minDepth,depth);maxDepth=Math.max(maxDepth,depth);
       // Depth toward the camera reduces the available projected half-width.
       // Fit every actual box corner, including the nearer face, at the current FOV.
-      if(perspective)perspectiveDistance=Math.max(perspectiveDistance,rel.dot(viewDir)+(1+marginRatio)*Math.max(Math.abs(px)/tanH,Math.abs(py)/tanV));
+      if(perspective)perspectiveDistance=Math.max(perspectiveDistance,depth+(1+marginRatio)*Math.max(Math.abs(px)/tanH,Math.abs(py)/tanV));
       if (px < minX) minX = px; if (px > maxX) maxX = px;
       if (py < minY) minY = py; if (py > maxY) maxY = py;
     }
@@ -155,14 +170,11 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
     const boxH = Math.max(rawH, degenerateFloor);
     const orthoRadius = aspect >= (boxW / boxH) ? (boxH / 2) * (1 + marginRatio) : ((boxW / aspect) / 2) * (1 + marginRatio);
     syncOrthoFrustum(renderer, orthoRadius);
-    const dist = renderer._camera === renderer._perspectiveCamera
-      ? Math.max(perspectiveDistance,perspectiveFitDistance(THREE,renderer,Math.max(boxW,boxH)/2))
-      : Math.max(orthoRadius * 2, curDir.length(), 500);
-    if (renderer._camera === renderer._perspectiveCamera) {
-      renderer._perspectiveCamera.near = Math.max(0.01, dist - Math.max(boxW, boxH, 1) * 6);
-      renderer._perspectiveCamera.far = Math.max(1000, dist + Math.max(boxW, boxH, 1) * 10);
-      renderer._perspectiveCamera.updateProjectionMatrix();
-    }
+    const clearance=Math.max(1,(maxDepth-minDepth)*0.04);
+    const dist = perspective
+      ? Math.max(perspectiveDistance,perspectiveFitDistance(THREE,renderer,Math.max(boxW,boxH)/2),maxDepth+clearance)
+      : Math.max(orthoRadius * 2, curDir.length(), 500,maxDepth+clearance);
+    applyDepthEnvelope(renderer._camera,dist,minDepth,maxDepth,Math.max(boxW,boxH),perspective);
     drainOrbitMotion(renderer);
     renderer._camera.position.copy(center).add(viewDir.multiplyScalar(dist));
     renderer._camera.lookAt(center);
@@ -181,9 +193,11 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
   const orthoRadius = aspect >= (boxW / boxH) ? (boxH / 2) * (1 + marginRatio) : ((boxW / aspect) / 2) * (1 + marginRatio);
   syncOrthoFrustum(renderer, orthoRadius);
 
-  const dist = renderer._camera === renderer._perspectiveCamera
-    ? perspectiveFitDistance(THREE, renderer, Math.max(boxW, boxH) / 2)
-    : Math.max(orthoRadius * 2, 500);
+  const perspective=renderer._camera===renderer._perspectiveCamera,halfDepth=size.z/2;
+  const dist = perspective
+    ? halfDepth+perspectiveFitDistance(THREE,renderer,Math.max(boxW,boxH)/2)
+    : Math.max(orthoRadius * 2,500,halfDepth+Math.max(1,size.z*0.04));
+  applyDepthEnvelope(renderer._camera,dist,-halfDepth,halfDepth,Math.max(boxW,boxH),perspective);
   if (renderer._isCadMode) { renderer._camera.up.set(0, 1, 0); renderer._activeViewPreset = 'plan'; }
   else { renderer._camera.up.set(0, 1, 0); renderer._activeViewPreset = 'front'; }
   drainOrbitMotion(renderer);

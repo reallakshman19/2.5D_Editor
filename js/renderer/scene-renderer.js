@@ -23,7 +23,7 @@ import { SceneSelectionHighlighter } from './scene-selection-highlighter.js';
 import { applyHeatmap, applyCadHeatmap, clearHeatmap } from '../ui/heatmap.js';
 import { applyCadMouseMapping, setViewportLocked, triggerSafeBlobDownload, attachWebGLContextRecovery } from './cad-viewport-controls.js';
 import { CadTextAtlas } from './cad-text-atlas.js';
-import { computeSceneBoundsBox, computeSceneBoundsSphere, syncOrthoFrustum, perspectiveFitDistance, fitCameraToBox, pickViewPlanePoint, pickNativeCadPlane, projectPreciseCadPoint, drainOrbitMotion, settleOrbitControlsAndResetZoom } from './cad-camera-fit.js';
+import { computeSceneBoundsBox, computeSceneBoundsSphere, syncOrthoFrustum, perspectiveFitDistance, fitCameraToBox, fitDepthEnvelope, pickViewPlanePoint, pickNativeCadPlane, projectPreciseCadPoint, drainOrbitMotion, settleOrbitControlsAndResetZoom } from './cad-camera-fit.js';
 import { appLogger } from '../debug/logger.js';
 import { componentFromUserData } from '../../core/component-model.js';
 import { capabilities } from '../capabilities/capability-registry.js';
@@ -376,11 +376,8 @@ export class SceneRenderer {
     this._controls.object.up.set(...upVector);
     this._camera.position.copy(sphere.center).add(dir.normalize().multiplyScalar(dist));
     this._camera.lookAt(sphere.center);
-    if (this._camera === this._perspectiveCamera) {
-      this._perspectiveCamera.near = Math.max(0.01, dist - r * 6);
-      this._perspectiveCamera.far = Math.max(1000, dist + r * 10);
-      this._perspectiveCamera.updateProjectionMatrix();
-    }
+    Object.assign(this._camera,fitDepthEnvelope(dist,-r,r,r,this._camera===this._perspectiveCamera));
+    this._camera.updateProjectionMatrix();
     this._controls.target.copy(sphere.center);
     settleOrbitControlsAndResetZoom(this);
     this.updateGrid();

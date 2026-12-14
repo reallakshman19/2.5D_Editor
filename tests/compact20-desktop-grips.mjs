@@ -20,4 +20,19 @@ export async function auditNativeGripGestures({page,run,frames,capture,esc,nativ
   if(kind==='apply'){const after=await read(),actual=after.find(v=>v.id===e.id);assert.ok(near(actual.geometry.start,e.geometry.start)&&near(actual.geometry.end,witness.target),'Independent ray intersection '+JSON.stringify({actual:actual.geometry.end,expected:witness.target}));assert.deepEqual(after.filter(v=>v.id!==e.id),before.filter(v=>v.id!==e.id));await capture('native-spatial-grip-applied');await page.locator('#hifi-btn-undo').click();await frames();}
   assert.deepEqual(await read(),before,'Click/cancel/undo changed source');await capture('native-grip-'+kind);return {mode,preset,kind,sourceId:e.id,expected:witness.target,actualPointer:true,undo:kind==='apply'};
  });
+ await run('Native camera depth','Deep spatial drawing Fit',async()=>{
+  await nativeLoad();await esc();const original=await read(),ids=new Set(original.map(e=>e.id));
+  await command('LINE 10000,30000,-500000 20000,30000,500000');
+  const before=await read(),added=before.filter(e=>!ids.has(e.id));assert.equal(added.length,1);assert.ok(near(added[0].geometry.start,{x:10000,y:30000,z:-500000})&&near(added[0].geometry.end,{x:20000,y:30000,z:500000}));
+  const results=[];
+  for(const [mode,preset] of [['hifi-btn-mode-draft2d','plan'],['hifi-btn-mode-3d','plan'],['hifi-btn-mode-3d','iso-ne']]){
+   await page.locator('#'+mode).click();await page.locator('.hifi-view-btn[data-view="'+preset+'"]').click();await frames();
+   const observe=()=>page.evaluate(()=>{const r=window.__viewerShell.renderer,T=r.getThree(),b=r._sceneBoundsBox(),camera=r._camera;camera.updateMatrixWorld(true);const rows=[];for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z])rows.push(new T.Vector3(x,y,z).project(camera).toArray());return {rows,near:camera.near,far:camera.far,orientation:camera.quaternion.toArray()};});
+   const first=await observe();await page.locator('#hifi-btn-fit-main').click();await frames();const fit=await observe();
+   for(const observation of [first,fit])assert.ok(observation.rows.every(row=>row.every(v=>Number.isFinite(v)&&Math.abs(v)<=1+1e-6)),JSON.stringify({mode,preset,observation}));
+   assert.ok(first.orientation.every((v,i)=>Math.abs(v-fit.orientation[i])<1e-7));assert.deepEqual(await read(),before);results.push({mode,preset,first,fit});
+  }
+  await capture('native-deep-drawing-fit');return {sourceId:added[0].id,depth:1000000,results};
+ });
+
 }
