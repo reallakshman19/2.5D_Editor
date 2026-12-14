@@ -4,7 +4,7 @@ import {encodeNativeValue,encodeNativeTagBlock} from './dxf-native-encoding.js';
 
 const point = (name, x) => ['x', 'y', 'z'].map((axis, i) => [name + '.' + axis, x + i * 10]);
 const COMMON = [['layerId', 8], ['style.colorIndex', 62], ['style.trueColor', 420],
-  ['style.lineType', 6], ['style.lineWeight', 370], ['style.transparency', 440]];
+  ['style.lineType', 6], ['style.lineTypeScale',48], ['style.lineWeight', 370], ['style.transparency', 440]];
 const FIELDS = {
   LINE: [...point('geometry.start', 10), ...point('geometry.end', 11)],
   RAY:[...point('geometry.point',10),...point('geometry.direction',11)],XLINE:[...point('geometry.point',10),...point('geometry.direction',11)],
@@ -65,16 +65,17 @@ export function encodeValue(value, encoding) {
   return encodeDxfText(text, encoding);
 }
 
-const COMMON_CODES = new Set([8, 62, 420, 6, 370, 440, 67, 410]);
+const COMMON_CODES = new Set([8, 62, 420, 6, 48, 370, 440, 67, 410]);
 
 /** Patch only changed, uniquely selected native fields. Opaque control groups/XDATA never participate. */
-export function fieldOverlays(before, after, tags, stream, newline, patches) {
+export function fieldOverlays(before, after, tags, stream, newline, patches,targetVersion=stream.acadVersion) {
   const fields = FIELDS[before.type];
   if (!fields || before.type !== after.type) throw new Error('Unsupported modified entity type: ' + after.type);
   const expected = semantic(before), actual = semantic(after);
   const native = nativeTags(tags);
   const baseStart = native.findIndex(t => t.code === 100 && String(t.value).trim() === 'AcDbEntity');
   const nextSubclass = baseStart >= 0 ? native.slice(baseStart + 1).find(t => t.code === 100) : null;
+  const commonScope=baseStart<0?native:native.slice(baseStart+1,nextSubclass?native.indexOf(nextSubclass):native.length);
   const commonExtra = [];
   const extra = [];
   const plans = [...COMMON, ...fields, ...point('geometry.extrusion', 210)];
@@ -96,7 +97,7 @@ export function fieldOverlays(before, after, tags, stream, newline, patches) {
   const normalChanged=normalFields.some(([path])=>get(before,path)!==get(after,path));
   const insertNormal=normalChanged&&normalTags.length===0;
   if(insertNormal){
-    const vector=normalFields.map(([path,code])=>{const value=get(after,path);validateField(code,value,stream.acadVersion);return code+newline+String(value)+newline;}).join('');
+    const vector=normalFields.map(([path,code])=>{const value=get(after,path);validateField(code,value,targetVersion);return code+newline+String(value)+newline;}).join('');
     // ARC stores extrusion in AcDbCircle, before its AcDbArc subclass.
     const arcSubclass=before.type==='ARC'?native.find(t=>t.code===100&&String(t.value).trim()==='AcDbArc'):null;
     if(arcSubclass)patches.push({start:arcSubclass.start,end:arcSubclass.start,bytes:encodeNativeTagBlock(vector,stream)});
@@ -105,7 +106,11 @@ export function fieldOverlays(before, after, tags, stream, newline, patches) {
   for (const [path, code] of plans) {
     const old = get(before, path), value = get(after, path);
     if (old === value) continue;
-    if (value === undefined || value === null) throw new Error('Unsupported field removal: ' + path);
+    if(value===undefined||value===null){
+      if(![48,420,440].includes(code))throw new Error('Unsupported field removal: '+path);
+      const hits=commonScope.filter(t=>t.code===code);if(hits.length>1)throw Error('Ambiguous optional style field '+code);
+      if(hits.length)patches.push({start:hits[0].start,end:hits[0].end,bytes:new Uint8Array()});set(expected,path,value);continue;
+    }
     if (path === 'attributes.height' && !(value > 0)) throw new Error('Invalid text height');
     if (path === 'geometry.radius' && !(value > 0)) throw new Error('Invalid circle/arc radius');
     if (before.type === 'MTEXT' && path === 'attributes.text') {
@@ -117,7 +122,7 @@ export function fieldOverlays(before, after, tags, stream, newline, patches) {
       const chars=Array.from(normalized), chunks = []; for (let i=0;i<chars.length;i+=250) chunks.push(chars.slice(i,i+250).join(''));
       if (!chunks.length) chunks.push('');
       patches.push({start:at,end:at,bytes:encodeNativeTagBlock(chunks.map((s,i)=>(i===chunks.length-1?1:3)+newline+s+newline).join(''),stream)});
-    } else if(!(insertNormal&&[210,220,230].includes(code))) change(code, value);
+    } else if(!(insertNormal&&[210,220,230].includes(code))) change(code,value,COMMON_CODES.has(code)?commonScope:native);
     set(expected, path, value);
   }
   // These modes are derived from the fields above; inconsistent mode-only edits are rejected.
@@ -149,7 +154,7 @@ export function fieldOverlays(before, after, tags, stream, newline, patches) {
       const hits=source.filter(t=>t.code===code), token=hits[['SOLID','TRACE','3DFACE'].includes(before.type)?0:i];
       if(!token&&face){if(i===3&&!native.some(t=>t.code===13)&&!explicitFourth)continue;change(code,value);continue;}
       if(!token) throw new Error('Unsupported missing repeated native field');
-      validateField(code,value,stream.acadVersion);
+      validateField(code,value,targetVersion);
       patches.push({start:token.valueStart,end:token.valueEnd,bytes:encodeNativeValue(code,value,stream)});
     }
     set(expected,path,values);
@@ -170,7 +175,7 @@ export function fieldOverlays(before, after, tags, stream, newline, patches) {
     patches.push({ start: at, end: at, bytes: encodeNativeTagBlock((xdata ? '' : suffix) + extra.join(''), stream) });
   }
   function change(code, value, scoped = native) {
-    validateField(code, value, stream.acadVersion);
+    validateField(code, value, targetVersion);
     const hits = scoped.filter(t => t.code === code);
     if (hits.length > 1) throw new Error('Unsupported ambiguous native field selector: ' + code);
     encodeValue(value,stream.encoding);
@@ -196,7 +201,7 @@ export function fieldOverlays(before, after, tags, stream, newline, patches) {
         if (hits.length) change(code, vertices[i][key], groups[i]);
         else {
           const at = groups[i].at(-1).end;
-          validateField(code, vertices[i][key], stream.acadVersion);
+          validateField(code, vertices[i][key], targetVersion);
           encodeValue(vertices[i][key], stream.encoding);
           patches.push({ start: at, end: at, bytes: encodeNativeTagBlock(code + newline + String(vertices[i][key]) + newline, stream) });
         }
@@ -209,6 +214,7 @@ export function fieldOverlays(before, after, tags, stream, newline, patches) {
 }
 
 function validateField(code, value, version) {
+  if(code===48&&!(Number.isFinite(value)&&value>0))throw Error('Invalid native line type scale');
   const numeric = (code >= 10 && code <= 99) || (code >= 210 && code <= 239) ||
     (code >= 370 && code <= 389) || (code >= 420 && code <= 459);
   const integer = (code >= 60 && code <= 99) || code >= 370;

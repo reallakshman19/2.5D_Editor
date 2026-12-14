@@ -1,5 +1,5 @@
 import {CommandTypes} from '../../editor/command-types.js';
-export function appendFittingReplacement(root,record,run){
+export function appendFittingReplacement(root,record,run,initialIntent=null){
  if(!['VALVE','FLANGE','TEE','REDUCER'].includes(record.type))return;
  const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
  const section=el('div'),select=el('select'),retain=el('input'),fields=new Map();
@@ -19,7 +19,7 @@ export function appendFittingReplacement(root,record,run){
   retain.disabled=select.value!==record.type;if(retain.disabled)retain.checked=false;
   for(const [k,{wrap}] of fields)wrap.hidden=k.startsWith('reducer')?select.value!=='REDUCER':k.startsWith('branch')&&k!=='branchSize'?select.value!=='TEE':k==='branchSize'?!['TEE','REDUCER'].includes(select.value):false;
  }
- select.onchange=refresh;refresh();
+ if(initialIntent){select.value=initialIntent.type;retain.checked=initialIntent.retain;placement.value=initialIntent.placement;for(const [k,{control}] of fields)if(Object.hasOwn(initialIntent.fields,k))control.value=initialIntent.fields[k];}select.onchange=refresh;refresh();
  const status=el('div'),button=el('button','Replace fitting');button.type='button';
  button.onclick=()=>{
   const values={};for(const [key,{control,wrap}] of fields)if(!wrap.hidden&&control.value.trim()!=='')values[key]=control.type==='number'?control.valueAsNumber:control.value.trim();
@@ -28,5 +28,5 @@ export function appendFittingReplacement(root,record,run){
   if(Object.values(values).some(v=>typeof v==='number'&&!Number.isFinite(v))||has&&!Object.values(branchPoint).every(Number.isFinite)){status.textContent='Enter valid numbers and all three coordinates for a new branch';return;}
   status.textContent='';run(CommandTypes.REPLACE_PIPE_FITTING,{component:select.value,fields:values,retainDimensions:retain.checked,branchPoint,placementMode:placement.value});
  };
- section.append(button,status);root.append(section);
+ section.append(button,status);root.append(section);return ()=>({type:select.value,retain:retain.checked,placement:placement.value,fields:Object.fromEntries([...fields].map(([k,f])=>[k,f.control.value]))});
 }

@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {createPreviewIntent} from '../editor/shared-preview-intent.js';
+const p=createPreviewIntent(),cmd={type:'copyNetwork',copyId:'copy-001',dx:250},a=p.begin(cmd);
+assert.deepEqual(p.capture(),{previewed:true,command:cmd});
+cmd.dx=999;assert.equal(p.read().dx,250);
+const transferred=p.capture();transferred.command.dx=0;assert.equal(p.read().dx,250);
+const b=p.begin({type:'copyNetwork',copyId:'copy-002',dx:-25});
+assert.equal(p.complete(a),false);assert.equal(p.read().copyId,'copy-002');
+p.fail(a);assert.equal(p.read().copyId,'copy-002');
+assert.equal(p.complete(b),true);assert.equal(p.capture().command.dx,-25);
+p.beginApply();assert.equal(p.capture(),null);assert.throws(()=>p.begin(cmd));
+assert.equal(p.beginApply(),false);p.finishApply();assert.equal(p.capture().previewed,true);
+p.invalidate();assert.equal(p.capture().previewed,false);assert.equal(p.read(),null);
+const c=p.begin(cmd);p.fail(c);assert.equal(p.capture().command,null);assert.equal(p.complete(c),false);
+// Apply may start while an asynchronous preview is outstanding.
+const d=p.begin({type:'insert',id:'physical-1',point:{x:1,y:2,z:3}});
+const applyCommand=p.read();applyCommand.point.z=99;
+assert.equal(p.read().point.z,3);
+assert.equal(p.beginApply(),true);
+assert.equal(p.capture(),null);
+assert.equal(p.complete(d),false);
+assert.equal(p.beginApply(),false);
+p.finishApply();
+assert.equal(p.complete(d),false);
+assert.equal(p.read(),null);
+const e=p.begin({type:'delete',id:'physical-2'});
+assert.equal(p.complete(d),false);
+assert.equal(p.complete(e),true);
+assert.equal(p.read().id,'physical-2');
+console.log('26 preview intent checks passed');
+
+const oneShot=createPreviewIntent(),ticket=oneShot.begin({type:'delete',id:'one'});assert.equal(oneShot.complete(ticket),true);assert.equal(oneShot.beginApply(),true);oneShot.finishApply(true);assert.equal(oneShot.read(),null);assert.equal(oneShot.capture().previewed,false);assert.equal(oneShot.complete(ticket),false);

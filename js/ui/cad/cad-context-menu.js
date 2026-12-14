@@ -61,6 +61,7 @@ export class CadContextMenu {
         { label: `Clear Selection (${selCount})`, action: () => coord.clearSelection?.() },
         { label: 'Zoom to Selection', action: () => coord.zoomToSelection?.() },
         { label: 'Select Similar', action: () => coord.selectSimilar?.(selEntities[0]) },
+        { label: 'Create Block...', action: () => coord.promptCreateBlockFromSelection?.({ clientX: ev.clientX, clientY: ev.clientY }) },
         { label: 'Isolate Selected Layer', action: () => coord.isolateSelectedLayers?.() },
         { label: 'Show All Layers', action: () => coord.turnAllLayersOn?.() },
         { label: 'Section Properties', action: () => {

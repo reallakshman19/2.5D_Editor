@@ -1,3 +1,4 @@
+import {captureCatalogueSource} from '../../editor/catalogue-source-custody.js';
 import {renderTerminalPreview,physicalTerminalPreview} from './designer-terminal-preview.js';
 import {appendCataloguePipeAuthoring} from './catalogue-pipe-authoring.js';
 import {appendCatalogueJoint} from './catalogue-joint-authoring.js';
@@ -15,7 +16,7 @@ const node=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)
 const option=(value,label=value)=>{const e=node('option',label);e.value=value;return e;};
 const insertable=new Set(['ELBOW','TEE','VALVE','FLANGE','REDUCER','SUPPORT']);
 const label=r=>[r.component,r.subtype,r.size?'DN '+r.size:'',r.nominalNps?'NPS '+r.nominalNps:'',r.branchSize?'× DN '+r.branchSize:'',r.angle!=null?r.angle+'°':'',r.rating?'CL '+r.rating:'',r.schedule?'SCH '+r.schedule:'',r.smallSchedule?'Small-end SCH '+r.smallSchedule:'',r.facing,r.endType,r.materialGrade].filter(Boolean).join(' · ');
-export function createDesignerCatalogue({library,getSelected,onInsert,onApplyPipe,onCreatePipe,getCatalogueClasses,onAssembly,onBranchOutlet,onPreviewBranchPipe,openOverrides,onPreviewReplacement,onReplace,onStageReplacement}){
+export function createDesignerCatalogue({library,getSelected,getSourceContext,onInsert,onApplyPipe,onCreatePipe,getCatalogueClasses,onAssembly,onBranchOutlet,onPreviewBranchPipe,openOverrides,onPreviewReplacement,onReplace,onStageReplacement}){
  let dialog=null,epoch=0;
  const previewQueue=createLatestPreviewQueue();
  function close(){epoch++;previewQueue.clear();dialog?.remove();dialog=null;}
@@ -23,7 +24,8 @@ export function createDesignerCatalogue({library,getSelected,onInsert,onApplyPip
   close();const d=dialog=node('dialog');d.className='designer-catalogue';d.setAttribute('aria-label','Component catalogue');
   const title=node('h2','Component catalogue'),note=node('p','PipeComponentData · source-backed records. Select a record to inspect its real dimensions.');
   const family=node('select'),search=node('input'),size=node('input'),subtype=node('select'),results=node('div'),source=node('div'),pager=node('div'),status=node('p');
-  const selection=getSelected?.(),contextSize=selection?.attributes?.SIZE;
+  const selection=getSelected?.(),contextSize=selection?.attributes?.SIZE,sourceCurrent=captureCatalogueSource(getSourceContext);
+  const requireSource=()=>{if(dialog===d&&sourceCurrent())return true;status.textContent='Source model or selection changed — reopen catalogue to apply to the current geometry. Browsing remains available.';return false;};
   family.setAttribute('aria-label','Catalogue family');family.append(...PCD_FAMILIES.map(x=>option(x)));
   family.value=familyForComponent(component||selection?.type)||'PIPE';
   search.type='search';search.placeholder='Search type, alias, schedule, class';search.setAttribute('aria-label','Catalogue search');
@@ -47,10 +49,10 @@ export function createDesignerCatalogue({library,getSelected,onInsert,onApplyPip
    if(library.hasConflict(r.id))source.append(node('p','Upstream source conflict: selected canonical record must be reviewed.'));
    const compat=contextCompatibility(r,selection?.attributes);if(compat.conflicts.length)source.append(node('p','Context differs: '+compat.conflicts.join(', ')));if(compat.unknown.length)source.append(node('p','Not specified in source: '+compat.unknown.join(', ')));
    const wallChoice=node('input'),odChoice=node('input');wallChoice.type=odChoice.type='checkbox';const side=node('select');side.setAttribute('aria-label','Eccentric flat side');side.append(option('','Choose flat side'),...['X+','X-','Y+','Y-','Z+','Z-'].map(x=>option(x)));if(r.component==='REDUCER'){const label=node('label','Explicitly adopt matching pipe-end wall dimensions (not certified fitting wall) ');label.append(wallChoice);const detail=node('details');detail.append(node('summary','Matching pipe-end provenance'),node('pre',JSON.stringify({ends:r.matingPipeEnds,warnings:r.matingPipeWarnings},null,2)));const odLabel=node('label','Explicitly adopt matching pipe-end OD (preserve original fitting source) ');odLabel.append(odChoice);source.append(detail,label,odLabel);if(/ECC/i.test(r.subtype))source.append(side);}const current=()=>dialog===d&&ticket===inspectEpoch&&selected===r;let refreshEndPreview=()=>{};const chooseEnds=r.component==='REDUCER'?appendReducerEndSourceControls(source,r,library,current,()=>refreshEndPreview()):x=>x;const authorBody=appendCatalogueBodyAuthoring(source,r,()=>refreshEndPreview());const placeFlange=appendFlangeSourcePlacement(source,r,()=>refreshEndPreview());const chosenRow=()=>{const selected=odChoice.checked?useMatchingPipeEndOds(r):r;const explicit=chooseEnds(selected);return placeFlange(authorBody(wallChoice.checked?useMatchingPipeEndWalls(explicit):explicit));};const replacement=catalogueReplacement(r,selection);
-   const jointApply=async(...args)=>{const ok=await onAssembly?.(...args);if(ok&&dialog===d)close();return ok;};
-   if(mode!=='replace'&&r.component==='PIPE'&&onCreatePipe)appendCataloguePipeAuthoring(source,r,async(...args)=>{const ok=await onCreatePipe(...args);if(ok&&dialog===d)close();return ok;},current,library,getCatalogueClasses?.()||[]);
+   const jointApply=async(...args)=>{if(!requireSource())return false;const ok=await onAssembly?.(...args);if(ok&&dialog===d)close();return ok;};
+   if(mode!=='replace'&&r.component==='PIPE'&&onCreatePipe)appendCataloguePipeAuthoring(source,r,async(...args)=>{if(!requireSource())return false;const ok=await onCreatePipe(...args);if(ok&&dialog===d)close();return ok;},current,library,getCatalogueClasses?.()||[]);
    if(mode!=='replace')appendCatalogueJoint(source,r,library,selection,onAssembly?jointApply:null,current);
-   if(mode!=='replace'&&onBranchOutlet)appendCatalogueOutlet(source,r,library,selection,async(...args)=>{const ok=await onBranchOutlet(...args);if(ok&&dialog===d)close();return ok;},current,onPreviewBranchPipe);
+   if(mode!=='replace'&&onBranchOutlet)appendCatalogueOutlet(source,r,library,selection,async(...args)=>{if(!requireSource())return false;const ok=await onBranchOutlet(...args);if(ok&&dialog===d)close();return ok;},current,(...args)=>requireSource()?onPreviewBranchPipe?.(...args):Promise.resolve({row:null,warnings:['Source changed; reopen catalogue']}));
    if(mode==='replace'&&replacement&&onReplace){
     const status=node('p','Preparing existing-port comparison…'),button=node('button','Replace at existing ports'),modeSelect=node('select'),networkView=node('div');
     modeSelect.setAttribute('aria-label','Replacement placement');
@@ -61,17 +63,17 @@ export function createDesignerCatalogue({library,getSelected,onInsert,onApplyPip
     const request=()=>{const p=catalogueReplacement(chosenRow(),selection).payload;return {...p,fields:{...p.fields,...(side.value?{eccentricFacing:side.value}:{})},placementMode:modeSelect.value};};
     function preview(){
      const generation=++previewEpoch,mode=modeSelect.value;button.textContent=mode==='keep'?'Replace at existing ports':'Replace using selected placement';
-     status.textContent='Preparing physical fit…';
-     let payload;try{payload=request();}catch(e){status.textContent=e.message;return;}previewQueue.submit(()=>onPreviewReplacement?.(payload,selection),p=>{if(dialog!==d||ticket!==inspectEpoch||selected!==r||generation!==previewEpoch)return;const span=p?.placement;if(p?.preparedRoutes)renderTerminalPreview(networkView,physicalTerminalPreview({routes:p.beforeRoutes||[]},{routes:p.preparedRoutes},payload.routeId),{includeIso:true});status.textContent=p?`${p.portCount} physical ports. ${span?`Installed ${span.installedLengthMm.toFixed(3)} mm; nominal ${span.nominalLengthMm??'unknown'} mm. `:''}${span?.mode?'Placement: '+span.mode+'. ':''}${p.geometryStatus||''} ${p.warnings.join('; ')}`:'Preview unavailable; review physical placement.';},e=>{if(dialog===d&&ticket===inspectEpoch&&generation===previewEpoch)status.textContent=e.message;});
+     if(!sourceCurrent()){status.textContent='Source changed — reopen catalogue';return;}status.textContent='Preparing physical fit…';
+     let payload;try{payload=request();}catch(e){status.textContent=e.message;return;}previewQueue.submit(()=>onPreviewReplacement?.(payload,selection),p=>{if(dialog!==d||ticket!==inspectEpoch||selected!==r||generation!==previewEpoch||!sourceCurrent())return;const span=p?.placement;if(p?.preparedRoutes)renderTerminalPreview(networkView,physicalTerminalPreview({routes:p.beforeRoutes||[]},{routes:p.preparedRoutes},payload.routeId),{includeIso:true});status.textContent=p?`${p.portCount} physical ports. ${span?`Installed ${span.installedLengthMm.toFixed(3)} mm; nominal ${span.nominalLengthMm??'unknown'} mm. `:''}${span?.mode?'Placement: '+span.mode+'. ':''}${p.geometryStatus||''} ${p.warnings.join('; ')}`:'Preview unavailable; review physical placement.';},e=>{if(dialog===d&&ticket===inspectEpoch&&generation===previewEpoch)status.textContent=e.message;});
     }
-    if(onStageReplacement){const stage=node('button','Preview replacement in 3D');stage.type='button';stage.onclick=()=>{try{const payload=request();close();onStageReplacement(payload,selection);}catch(e){status.textContent=e.message;}};source.append(stage);}
+    if(onStageReplacement){const stage=node('button','Preview replacement in 3D');stage.type='button';stage.onclick=()=>{try{if(!requireSource())return;const payload=request();close();onStageReplacement(payload,selection);}catch(e){status.textContent=e.message;}};source.append(stage);}
     modeSelect.onchange=preview;side.onchange=preview;wallChoice.onchange=preview;odChoice.onchange=preview;refreshEndPreview=preview;preview();
-    button.onclick=async()=>{try{const applied=await onReplace(request(),selection);if(applied&&dialog===d)close();else status.textContent='Selection or model changed; reopen catalogue for current target.';}catch(e){status.textContent=e.message;}};
+    button.onclick=async()=>{try{if(!requireSource())return;const applied=await onReplace(request(),selection);if(applied&&dialog===d)close();else status.textContent='Selection or model changed; reopen catalogue for current target.';}catch(e){status.textContent=e.message;}};
    }else if(insertable.has(r.component)){
-    if(r.component==='VALVE')appendFlangedAssemblyPlanner(source,r,library,()=>dialog===d&&ticket===inspectEpoch&&selected===r,{selection,onApply:async(...args)=>{const applied=await onAssembly?.(...args);if(applied&&dialog===d)close();return applied;}});
-    const button=node('button','Use in insertion');button.type='button';button.onclick=()=>{const chosen=chosenRow();close();onInsert(chosen);};source.append(button);
+    if(r.component==='VALVE')appendFlangedAssemblyPlanner(source,r,library,()=>dialog===d&&ticket===inspectEpoch&&selected===r,{selection,onApply:async(assembly,station,host)=>{if(!requireSource())return false;const applied=await onAssembly?.({...assembly,valve:chosenRow()},station,host);if(applied&&dialog===d)close();return applied;}});
+    const button=node('button','Use in insertion');button.type='button';button.onclick=()=>{if(!requireSource())return;const chosen=chosenRow();close();onInsert(chosen);};source.append(button);
    }else if(r.component==='PIPE'&&selection?.type==='PIPE'&&selection.attributes?.SEGMENT_ID&&onApplyPipe){
-    const apply=node('button','Apply exact pipe record to selected span'),message=node('p');apply.type='button';source.append(apply,message);apply.onclick=async()=>{try{const ok=await onApplyPipe(r,selection);if(ok&&dialog===d)close();else message.textContent='Selection changed; reopen catalogue';}catch(e){message.textContent=e.message;}};
+    const apply=node('button','Apply exact pipe record to selected span'),message=node('p');apply.type='button';source.append(apply,message);apply.onclick=async()=>{try{if(!requireSource())return;const ok=await onApplyPipe(r,selection);if(ok&&dialog===d)close();else message.textContent='Selection changed; reopen catalogue';}catch(e){message.textContent=e.message;}};
    }else source.append(node('p',r.component==='GASKET'?'Use this source family in a flanged valve assembly; select the valve and mating gasket.':'Reference catalogue only for this component family; existing modelling tools remain available.'));
   }
   function render(){

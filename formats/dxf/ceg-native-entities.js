@@ -33,10 +33,10 @@ export function appendNativeArc(lines,comp,anchors,layer,warn){
  if(arc.inferred)warn('Arc plane and minor sweep inferred from authored endpoint radii; verify intended sweep');
  arc.writer.write({layerId:layer,geometry:arc.geometry},lines);return true;
 }
-export function appendNativeGuide(lines,points,layer,closed=false){
+export function appendNativeGuide(lines,points,layer,closed=false,style=undefined){
  if(points.length<2)return false;
- PolylineWriter.write({layerId:layer,state:{modified:true},source:{},attributes:{flags:8},geometry:{closed,vertices:points.map(p=>({...p,flags:32}))}},lines);
+ PolylineWriter.write({layerId:layer,style,state:{modified:true},source:{},attributes:{flags:8},geometry:{closed,vertices:points.map(p=>({...p,flags:32}))}},lines);
  return true;
 }
-export function appendNativeLine(lines,a,b,layer){if(!finitePoint(a)||!finitePoint(b))return false;LineWriter.write({layerId:layer,geometry:{start:a,end:b}},lines);return true;}
+export function appendNativeLine(lines,a,b,layer,style=undefined){if(!finitePoint(a)||!finitePoint(b))return false;LineWriter.write({layerId:layer,style,geometry:{start:a,end:b}},lines);return true;}
 export function appendNativePoint(lines,p,layer){if(!finitePoint(p))return false;PointWriter.write({layerId:layer,geometry:{position:p,point:p}},lines);return true;}

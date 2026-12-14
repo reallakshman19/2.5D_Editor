@@ -34,8 +34,7 @@ export function normalizeDxfPoint(value, fallback = null) {
 }
 
 function normalizeVertices(ent) {
-  const candidates = firstDefined(ent?.vertices, ent?.points, ent?.controlPoints, []);
-  if (!Array.isArray(candidates)) return [];
+  const candidates = [ent?.vertices,ent?.points,ent?.controlPoints,ent?.fitPoints].find(v=>Array.isArray(v)&&v.length)||[];
   return candidates
     .map((pt) => normalizeDxfPoint(pt, null))
     .filter(Boolean);

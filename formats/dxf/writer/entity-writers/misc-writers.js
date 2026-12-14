@@ -58,6 +58,8 @@ export const EllipseWriter = {
     pushTag(lines, 40, String(entity.geometry?.ratio ?? 1.0));
     pushTag(lines, 41, String(entity.geometry?.startParam ?? 0));
     pushTag(lines, 42, String(entity.geometry?.endParam ?? (Math.PI * 2)));
+    const normal = entity.geometry?.extrusion;
+    if (normal) { pushTag(lines, 210, String(normal.x)); pushTag(lines, 220, String(normal.y)); pushTag(lines, 230, String(normal.z)); }
   },
 };
 

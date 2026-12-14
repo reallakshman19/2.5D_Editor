@@ -136,8 +136,9 @@ export class CadDocumentSession {
     return Boolean(this.document);
   }
 
-  createBlankDocument(fileName = 'drawing-2d.dxf') {
-    return this.loadDxf(MINIMAL_BLANK_DXF, fileName);
+  createBlankDocument(fileName = 'drawing-2d.dxf',{acadVersion='AC1015'}={}) {
+    if(!['AC1015','AC1018','AC1021','AC1024','AC1027','AC1032'].includes(acadVersion))throw Error('Choose a supported blank DXF version');
+    return this.loadDxf(MINIMAL_BLANK_DXF.replace('AC1015',acadVersion),fileName);
   }
 
   loadDxf(input, fileName = 'untitled.dxf') {

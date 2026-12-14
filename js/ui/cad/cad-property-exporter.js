@@ -13,13 +13,17 @@ import { computeEntityAreaAndPerimeter } from '../../../core/geometry/cad-area-m
 
 import { computeEntityLength, computeEntityArea } from './cad-inspector-adapter.js';
 
-function escCsv(val) {
-  if (val == null) return '';
-  const str = String(val);
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-    return `"${str.replaceAll('"', '""')}"`;
-  }
+// Preserve finite decimal measurements while neutralizing spreadsheet text expressions.
+function sanitizeSpreadsheetCell(val) {
+  if(val==null)return '';
+  const str=String(val),trimmed=str.trimStart();
+  if(/^[\t\r\n]/.test(str)||/^[=＠@＋－]/u.test(trimmed))return "'"+str;
+  if(/^[+-]/.test(trimmed)&&(!/^[+-](?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)||!Number.isFinite(Number(trimmed))))return "'"+str;
   return str;
+}
+function escCsv(val) {
+  const str=sanitizeSpreadsheetCell(val);
+  return /[,"\r\n]/.test(str)?'"'+str.replaceAll('"','""')+'"':str;
 }
 
 function roundNum(n, decimals = 3) {
@@ -250,7 +254,9 @@ export async function copyTableToClipboard(entities, cadDoc = null) {
   const rows = [headers.join('\t')];
 
   for (const {record:rec} of entries) {
-    rows.push([rec.handle,rec.type,rec.layer,rec.length,rec.radius,rec.area,rec.text,rec.unit,rec.rootHandle,rec.occurrenceId,rec.rowRole,rec.worldType].join('\t'));
+    const cells = [rec.handle,rec.type,rec.layer,rec.length,rec.radius,rec.area,rec.text,rec.unit,rec.rootHandle,rec.occurrenceId,rec.rowRole,rec.worldType]
+      .map((v) => String(sanitizeSpreadsheetCell(v)).replace(/[\t\r\n]+/g, ' '));
+    rows.push(cells.join('\t'));
   }
 
   const tsv = rows.join('\n');

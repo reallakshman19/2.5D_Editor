@@ -51,6 +51,9 @@ function scanCommandLayers(doc, command, out, seen, planned) {
 
   if (command.entity?.layerId) addIfImplicit(command.entity.layerId);
   if (command.targetLayer) addIfImplicit(command.targetLayer);
+  if (Array.isArray(command.changes)) {
+    for (const c of command.changes) if (c?.layerName) addIfImplicit(c.layerName);
+  }
 
   const idArrays = [command.entityIds, command.sourceEntityIds, command.targetEntityIds, command.cuttingEdgeIds, command.boundaryEdgeIds, command.leftIds, command.rightIds];
   const singleIds = [command.entityId, command.entity1Id, command.entity2Id, command.sourceEntityId, command.headerId, command.branchId];

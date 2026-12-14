@@ -1,3 +1,4 @@
+import {canPresentScene} from './scene-presentation-lifecycle.js';
 import {publishNativeCadScene,nativeCadSceneBounds} from './native-cad-scene-publication.js';
 import {buildInsulationExport} from './engineering-insulation-solid.js';
 import {EngineeringLabelPublication} from './engineering-label-publication.js';
@@ -23,7 +24,7 @@ import { SceneSelectionHighlighter } from './scene-selection-highlighter.js';
 import { applyHeatmap, applyCadHeatmap, clearHeatmap } from '../ui/heatmap.js';
 import { applyCadMouseMapping, setViewportLocked, triggerSafeBlobDownload, attachWebGLContextRecovery } from './cad-viewport-controls.js';
 import { CadTextAtlas } from './cad-text-atlas.js';
-import { computeSceneBoundsBox, computeSceneBoundsSphere, syncOrthoFrustum, perspectiveFitDistance, fitCameraToBox, pickViewPlanePoint, pickNativeCadPlane, projectPreciseCadPoint, settleOrbitControlsAndResetZoom } from './cad-camera-fit.js';
+import { computeSceneBoundsBox, computeSceneBoundsSphere, syncOrthoFrustum, perspectiveFitDistance, fitCameraToBox, fitDepthEnvelope, pickViewPlanePoint, pickNativeCadPlane, projectPreciseCadPoint, drainOrbitMotion, settleOrbitControlsAndResetZoom } from './cad-camera-fit.js';
 import { appLogger } from '../debug/logger.js';
 import { componentFromUserData } from '../../core/component-model.js';
 import { capabilities } from '../capabilities/capability-registry.js';
@@ -37,11 +38,11 @@ const resolvePreset = (p) => PRESET_ALIASES[String(p || '').trim().toLowerCase()
 
 export class SceneRenderer {
   constructor(container,{independent=false,presentationActive=true}={}) {
-    this._independentViewport=independent;this._presentationActive=Boolean(presentationActive);
+    this._independentViewport=independent;this._presentationActive=Boolean(presentationActive);this._disposed=false;this._presentationDocument=container.ownerDocument;
     this._container = container;
     this._renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this._renderer.setClearColor(0x0f172a);
-    if(independent)Object.assign(this._renderer.domElement.style,{width:'100%',height:'100%'});
+    Object.assign(this._renderer.domElement.style,{width:'100%',height:'100%'});
     this._container.appendChild(this._renderer.domElement);
     this._css2dRenderer = new CSS2DRenderer();
     this._css2dRenderer.domElement.classList.add('hifi-css2d-layer');
@@ -99,6 +100,8 @@ export class SceneRenderer {
       onLost: () => { this._contextLost = true; if (this._animId) { cancelAnimationFrame(this._animId); this._animId = null; } },
       onRestored: () => { this._renderDirty=true;this._contextLost = false; this._cadTextAtlas?.invalidateGpuTextures?.(); if (this._isCadMode && this._lastCadModel) this.renderCadModel(this._lastCadModel, { autoFit: false }); this._animate(); },
     });
+    this._visibilityChanged=()=>{this._renderDirty=true;if(!this._canPresent()){this._stopPresentationFrame();return;}this._animate();};
+    this._presentationDocument?.addEventListener('visibilitychange',this._visibilityChanged);
     this._applyControlsForProfile('draft2d');
     this.onResize();
     this._animate();
@@ -232,7 +235,7 @@ export class SceneRenderer {
   }
 
   renderNow() {
-    if (this._contextLost || !this._presentationActive) {this._renderDirty=true;return;}
+    if (!this._canPresent()) {this._renderDirty=true;return;}
     const activation=this._activationFrame,first=activation&&activation.firstFrameMs===null,started=first?performance.now():0;publishSceneFrame(this);if(first){activation.submissionMs=performance.now()-started;activation.firstFrameMs=performance.now()-activation.started;}
   }
 
@@ -329,6 +332,7 @@ export class SceneRenderer {
   setTheme(theme) {
     this._renderDirty=true;const normalizedTheme = theme === 'DrawLight' ? 'DraftLight' : (theme === 'DrawDark' ? 'DraftDark' : theme);
     this._theme = normalizedTheme;
+    (this._container?.closest?.('#hifi-viewer-stage')||this._container)?.setAttribute?.('data-canvas-theme',normalizedTheme);
     const clearColors = { DraftLight: 0xe2e8f0, Blueprint: 0x1e3a8a, MonochromeTechnical: 0x171717, HighContrastReview: 0x000000 };
     this._renderer.setClearColor(clearColors[normalizedTheme] || 0x0f172a);
     if (this._isCadMode && this._lastCadModel) {
@@ -353,7 +357,7 @@ export class SceneRenderer {
   _sceneBoundsSphere() { this._pipeBatches.flushBounds();if(this._isCadMode&&this._cadLinePages){const box=this._sceneBoundsBox();return box?.getBoundingSphere(new THREE.Sphere())??null;}return computeSceneBoundsSphere(THREE, this._meshGroup, this._symbolGroup); }
   _fitCameraToSphere(sphere, preset = null) {
     const r = Math.max(sphere.radius || 1, 0.001);
-    if (this._camera === this._orthoCamera) this._syncOrthoFrustum(r * (preset ? 1.05 : 1.1));
+    if (this._camera === this._orthoCamera) {const aspect=Math.max(this._container.clientWidth,1)/Math.max(this._container.clientHeight,1);this._syncOrthoFrustum(r * (preset ? 1.05 : 1.1)/Math.min(1,aspect));}
     const dist = this._camera === this._perspectiveCamera ? this._perspectiveFitDistance(r) : (r * 2.2);
     const dir = new THREE.Vector3(0, 0, 1);
     const pKey = preset ? resolvePreset(preset) : null;
@@ -367,17 +371,16 @@ export class SceneRenderer {
       if (this._visualProfile === '3d') dir.set(1, 1, 1);
       this._activeViewPreset = this._visualProfile === '3d' ? 'iso-ne' : (this._isCadMode ? 'plan' : 'front');
     }
-    const baseUp = (!this._isCadMode && ['plan','bottom'].includes(pKey)) ? [0, 0, -1] : [0, 1, 0];
-    const upVector = (this._isCadMode && pKey && !['plan','bottom'].includes(pKey)) ? [0, 0, 1] : baseUp;
+    const activeKey=pKey||this._activeViewPreset;
+    const baseUp = (!this._isCadMode && ['plan','bottom'].includes(activeKey)) ? [0, 0, -1] : [0, 1, 0];
+    const upVector = (this._isCadMode && activeKey && !['plan','bottom'].includes(activeKey)) ? [0, 0, 1] : baseUp;
+    drainOrbitMotion(this);
     this._camera.up.set(...upVector);
     this._controls.object.up.set(...upVector);
     this._camera.position.copy(sphere.center).add(dir.normalize().multiplyScalar(dist));
     this._camera.lookAt(sphere.center);
-    if (this._camera === this._perspectiveCamera) {
-      this._perspectiveCamera.near = Math.max(0.01, dist - r * 6);
-      this._perspectiveCamera.far = Math.max(1000, dist + r * 10);
-      this._perspectiveCamera.updateProjectionMatrix();
-    }
+    Object.assign(this._camera,fitDepthEnvelope(dist,-r,r,r,this._camera===this._perspectiveCamera));
+    this._camera.updateProjectionMatrix();
     this._controls.target.copy(sphere.center);
     settleOrbitControlsAndResetZoom(this);
     this.updateGrid();
@@ -386,11 +389,22 @@ export class SceneRenderer {
   setView(preset) { this._fitCameraToSphere(this._sceneBoundsSphere() || new THREE.Sphere(new THREE.Vector3(0, 0, 0), 500), preset); }
   _sceneBoundsBox() { return (this._isCadMode&&this._cadLinePages?nativeCadSceneBounds(this):null)??computeSceneBoundsBox(THREE, this._meshGroup, this._symbolGroup); }
   fitBox(box, marginRatio = 0.04, options = {}) { fitCameraToBox(THREE, this, box, marginRatio, options); }
-  pickViewPlane(ndcX, ndcY, anchor = null) { return pickViewPlanePoint(THREE, this, ndcX, ndcY, anchor); }
-  fitAll() {
+  pickViewPlane(ndcX, ndcY, anchor = null, options={}) { return pickViewPlanePoint(THREE, this, ndcX, ndcY, anchor,options); }
+  fitAll({ preserveOrientation = false } = {}) {
+    this._pipeBatches.flushBounds();
+    if (preserveOrientation && this._camera && this._controls?.target) {
+      const box = this._sceneBoundsBox();
+      if (box) { this.fitBox(box, 0.04, { preserveOrientation: true }); this._liveFittings?.markFit(); return; }
+      this._fitCameraToSphere(this._sceneBoundsSphere() || new THREE.Sphere(new THREE.Vector3(0, 0, 0), 500), this._activeViewPreset || null);
+      this.updateGrid(); this._liveFittings?.markFit();
+      return;
+    }
     if (this._camera === this._orthoCamera) {
       const box = this._sceneBoundsBox();
-      if (box) { this.fitBox(box, 0.04); return; }
+      // Engineering Fit must retain the user's current plan/elevation/ISO,
+      // rather than resetting to an end-on front view of the piping model.
+      const preserveOrientation = !this._isCadMode && this._lastDomain?.name === 'piping' && Boolean(this._activeViewPreset);
+      if (box) { this.fitBox(box, 0.04, {preserveOrientation}); this._liveFittings?.markFit(); return; }
     }
     this._fitCameraToSphere(this._sceneBoundsSphere() || new THREE.Sphere(new THREE.Vector3(0, 0, 0), 500));
     this.updateGrid();this._liveFittings?.markFit();
@@ -460,10 +474,10 @@ export class SceneRenderer {
     return highlighter.highlightEntityIds({children:roots},ids);
   }
 
-  projectWorldToNdc(x, y, z = 0) {
+  projectWorldToNdc(x, y, z = 0,includeDepth=false) {
     if (!this._camera) return null;
     const point=new THREE.Vector3(x,y,z||0),v=this._isCadMode?projectPreciseCadPoint(THREE,this._camera,point):point.project(this._camera);
-    return Number.isFinite(v.x) && Number.isFinite(v.y) ? { x: v.x, y: v.y } : null;
+    return Number.isFinite(v.x)&&Number.isFinite(v.y)&&(!includeDepth||Number.isFinite(v.z))?{x:v.x,y:v.y,...(includeDepth?{z:v.z}:{})}:null;
   }
 
   async exportGLB(engineeringState=null,encode=null) {
@@ -488,7 +502,7 @@ export class SceneRenderer {
     const w = Math.min(cw, 4096), h = Math.min(ch, 4096);
     if (w === this._lastViewportW && h === this._lastViewportH) return;
     this._lastViewportW = w; this._lastViewportH = h;this._renderDirty=true;
-    this._renderer.setSize(w, h, !this._independentViewport); this._css2dRenderer.setSize(w, h);
+    this._renderer.setSize(w, h, false); this._css2dRenderer.setSize(w, h);
     const aspect = w / h;
     this._perspectiveCamera.aspect = aspect; this._perspectiveCamera.updateProjectionMatrix();
     const radius = Math.max(this._orthoRadius || ((this._orthoCamera.top - this._orthoCamera.bottom) / 2 || 1), 0.001);
@@ -498,8 +512,8 @@ export class SceneRenderer {
   }
 
   dispose() {
+    this._disposed=true;this._presentationDocument?.removeEventListener('visibilitychange',this._visibilityChanged);this._stopPresentationFrame();
     this._liveFittings?.dispose();
-    if (this._animId) cancelAnimationFrame(this._animId);
     this._detachContextRecovery?.(); this._cadTextAtlas?.dispose?.();
     this._controls.dispose(); this._renderer.dispose();
     this._renderer.domElement.parentNode?.removeChild(this._renderer.domElement);
@@ -530,15 +544,18 @@ export class SceneRenderer {
       child.geometry?.dispose?.();
       this._disposeMaterial(child.material);
     }
-    const preview = buildHudPreviewObject(hudState, THREE, this._isCadMode);
+    const preview = buildHudPreviewObject(hudState, THREE, this._isCadMode,this._theme);
     if (preview) this._previewGroup.add(preview);
   }
 
-  setPresentationActive(active,{resize=true}={}){const next=Boolean(active);if(next===this._presentationActive)return;this._presentationActive=next;this._renderDirty=true;if(!next){if(this._animId)cancelAnimationFrame(this._animId);this._animId=null;this._activationFrame=null;return;}this._activationFrame={started:performance.now(),firstFrameMs:null,submissionMs:null};if(resize)this.onResize();if(this._independentViewport&&this._isCadMode){this._animId=requestAnimationFrame(()=>this._animate());}else this._animate();}
+  _canPresent(){return canPresentScene({active:this._presentationActive,contextLost:this._contextLost,disposed:this._disposed,visibilityState:this._presentationDocument?.visibilityState});}
+  _stopPresentationFrame(){if(this._animId!==null)cancelAnimationFrame(this._animId);this._animId=null;}
+  _queuePresentationFrame(){if(this._canPresent()&&this._animId===null)this._animId=requestAnimationFrame(()=>{this._animId=null;this._animate();});}
+  setPresentationActive(active,{resize=true}={}){const next=Boolean(active);if(this._disposed||next===this._presentationActive)return;this._presentationActive=next;this._renderDirty=true;if(!next){this._stopPresentationFrame();this._activationFrame=null;return;}this._activationFrame={started:performance.now(),firstFrameMs:null,submissionMs:null};if(resize)this.onResize();if(this._independentViewport&&this._isCadMode)this._queuePresentationFrame();else this._animate();}
   getActivationFrameStats(){const a=this._activationFrame;return a?{firstFrameMs:a.firstFrameMs,submissionMs:a.submissionMs}:null;}
   _animate() {
-    if (this._contextLost||!this._presentationActive) return;
-    this._animId = requestAnimationFrame(() => this._animate());
+    if (!this._canPresent()||this._animId!==null) return;
+    this._queuePresentationFrame();
     this._controls.update();const cameraChanged=this._cameraRevision.changed(this._camera);
     const hudState = !this._independentViewport&&typeof window !== 'undefined' ? window.__hudApi?.getState?.() : null;
     if (this._previewOwner !== 'cad-draft' && !(this._isCadMode && hudState?.mode === 'cad-tool') && hudState && ((hudState.visible && hudState.mode && hudState.mode !== 'idle') || this._previewGroup.children.length > 0)) {

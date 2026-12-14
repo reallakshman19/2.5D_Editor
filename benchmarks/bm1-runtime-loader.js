@@ -1,5 +1,6 @@
 import { CommandTypes, createCommand } from '../editor/command-types.js';
 import { BM1_CENTERLINE_FIXTURE } from './bm1-centerline.fixture.js';
+import {planBm1Removal} from './bm1-runtime-custody.js';
 
 export const BM1_RUNTIME_LOADER_VERSION = 'bm1-runtime-loader/v1';
 export const BM1_RUNTIME_ROUTE_IDS = Object.freeze({
@@ -13,7 +14,6 @@ export function loadBm1FixtureIntoRouteEngine(routeEngine, fixture = BM1_CENTERL
   }
 
   const routeDefs = buildBm1RouteDefinitions(fixture);
-  const routeIds = routeDefs.map((route) => route.id);
   const beforeRoutes = routeEngine.getRoutes?.() || [];
   const existingMatches = routeDefs.every((routeDef) => routeMatchesDefinition(beforeRoutes.find((route) => route.id === routeDef.id), routeDef));
 
@@ -21,10 +21,9 @@ export function loadBm1FixtureIntoRouteEngine(routeEngine, fixture = BM1_CENTERL
     return loaderResult('existing', fixture, routeDefs, routeEngine, { removedRoutes: 0, removedComponents: 0 });
   }
 
-  const removedComponents = removeBm1Components(routeEngine, routeIds);
-  const removedRoutes = removeBm1Routes(routeEngine, routeIds);
-
+  const {removedRoutes,removedComponents,warnings}=clearBm1FixtureFromRouteEngine(routeEngine,fixture);
   for (const routeDef of routeDefs) {
+    if(routeEngine.getRoutes().some(r=>r.id===routeDef.id))continue;
     routeEngine.createPolyline(routeDef.points, routeDef.spec, {
       routeId: routeDef.id,
       source: 'bm1-runtime-loader',
@@ -32,8 +31,7 @@ export function loadBm1FixtureIntoRouteEngine(routeEngine, fixture = BM1_CENTERL
       routeRole: routeDef.role,
     });
   }
-
-  return loaderResult(removedRoutes || removedComponents ? 'recreated' : 'created', fixture, routeDefs, routeEngine, { removedRoutes, removedComponents });
+  return loaderResult(warnings.length?'retained-with-warning':removedRoutes||removedComponents?'recreated':'created',fixture,routeDefs,routeEngine,{removedRoutes,removedComponents,warnings});
 }
 
 export function buildBm1RouteDefinitions(fixture = BM1_CENTERLINE_FIXTURE) {
@@ -53,7 +51,8 @@ function loaderResult(mode, fixture, routeDefs, routeEngine, counts) {
   return {
     id: fixture.id,
     version: BM1_RUNTIME_LOADER_VERSION,
-    runtimeLoaded: true,
+    runtimeLoaded: routeDefs.every(d=>routeMatchesDefinition(routes.find(r=>r.id===d.id),d)),
+    warnings:counts.warnings||[],
     mode,
     fixtureId: fixture.id,
     routeIds: routeDefs.map((route) => route.id),
@@ -142,35 +141,21 @@ function sameSpec(actual, expected) {
   return Object.entries(expected).every(([key, value]) => String(actual[key] ?? '') === String(value));
 }
 
-function removeBm1Routes(routeEngine, routeIds) {
-  const routes = routeEngine.getRoutes?.() || [];
-  let removed = 0;
-  for (const route of routes) {
-    if (!routeIds.includes(route.id)) continue;
-    executeRouteEngineCommand(routeEngine, CommandTypes.ROUTE_DELETE, { routeId: route.id });
-    removed += 1;
-  }
-  return removed;
-}
-
-function removeBm1Components(routeEngine, routeIds) {
-  const components = routeEngine.getInlineComponents?.() || routeEngine.getState?.()?.model?.components || [];
-  let removed = 0;
-  for (const component of components) {
-    if (!routeIds.includes(componentRouteId(component))) continue;
-    executeRouteEngineCommand(routeEngine, CommandTypes.DELETE_COMPONENT, { id: component.id, routeId: componentRouteId(component) });
-    removed += 1;
-  }
-  return removed;
+// Use the existing command history and topology reconciliation, not direct
+// model mutation. Each actual deletion has its own ordinary Undo record.
+export function clearBm1FixtureFromRouteEngine(routeEngine,fixture=BM1_CENTERLINE_FIXTURE){
+ if(!routeEngine?.getState||!routeEngine?.getRoutes||!routeEngine?.execute)throw Error('Clear BM1 requires an active engineering model');
+ const defs=buildBm1RouteDefinitions(fixture),plan=planBm1Removal(routeEngine.getState().model,defs,fixture.id);
+ let removedRoutes=0,removedComponents=0;
+ for(const id of plan.componentIds){executeRouteEngineCommand(routeEngine,CommandTypes.DELETE_COMPONENT,{id});if(!(routeEngine.getState().model.components||[]).some(c=>c.id===id))removedComponents++;}
+ for(const routeId of plan.routeIds){executeRouteEngineCommand(routeEngine,CommandTypes.ROUTE_DELETE,{routeId});if(!routeEngine.getRoutes().some(r=>r.id===routeId))removedRoutes++;}
+ const retainedRouteIds=defs.map(d=>d.id).filter(id=>routeEngine.getRoutes().some(r=>r.id===id));
+ return {cleared:retainedRouteIds.length===0,removedRoutes,removedComponents,retainedRouteIds,warnings:plan.warnings};
 }
 
 function executeRouteEngineCommand(routeEngine, type, payload) {
   if (typeof routeEngine.execute !== 'function') throw new Error(`BM1 runtime loader requires routeEngine.execute() for ${type}`);
   routeEngine.execute(createCommand(type, payload, { source: 'bm1-runtime-loader' }));
-}
-
-function componentRouteId(component) {
-  return component?.routeId || component?.metadata?.source?.routeId || component?.attributes?.ROUTE_ID || component?.attributes?.ROUTE || '';
 }
 
 function samePoint(a, b) {

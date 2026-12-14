@@ -1,0 +1,2 @@
+# Preserve canonical LF checksums on vendored byte-verified packages across Windows checkouts.
+vendor/pipe-component-data/** text eol=lf

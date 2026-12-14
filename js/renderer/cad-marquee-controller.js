@@ -10,7 +10,7 @@
  */
 
 import { SELECTION_MODES } from '../../core/selection/selection-manager.js';
-import { pickCadEntityAtEvent } from './cad-entity-pick.js';
+import { pickCadEntityAtEvent, cadPointerNdc } from './cad-entity-pick.js';
 
 export class CadMarqueeController {
   /**
@@ -168,14 +168,7 @@ export class CadMarqueeController {
   }
 
   _getNdc(ev) {
-    if (!this.container) return null;
-    const rect = this.container.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    return {
-      x: ((ev.clientX - rect.left) / rect.width) * 2 - 1,
-      y: -((ev.clientY - rect.top) / rect.height) * 2 + 1,
-      rect,
-    };
+    return cadPointerNdc(ev,this.renderer,this.container);
   }
 
   _pickWorldPoint(ev, planeZ = 0) {
@@ -186,16 +179,16 @@ export class CadMarqueeController {
 
   handlePointerDown(ev) {
     if (ev.button !== 0 || !this.cadSession?.hasDocument?.() || this.isSpacePanning?.()) return;
-    if (ev.target?.closest?.('.hud-overlay, .masterdb-popup-portal, .hifi-layer-panel, .cad-layer-panel, #hifi-cad-cmdbar, .cad-context-menu, .cad-inline-text-prompt, .cad-view-cube')) return;
+    if (ev.target?.closest?.('.hud-overlay, .masterdb-popup-portal, .hifi-layer-panel, .cad-layer-panel, #hifi-cad-cmdbar, .cad-context-menu, .cad-inline-text-prompt, .cad-view-cube, [data-geometry-controls]')) return;
 
     // Yield precedence to active drafting, insert, annotate, or pick-first modify tools
     if (this.draftController?.isToolActive?.()) return;
     if (this.insertController?.isToolActive?.()) return;
     if (this.annotateController?.isToolActive?.()) return;
-    if (this.modifyController?.isToolActive?.() && (!this.modifyController.transformController?.activeTool || this.modifyController.step > 0)) return;
+    if (this.modifyController?.isToolActive?.() && (!this.modifyController.transformController?.activeTool || this.modifyController.transformController.step > 0)) return;
 
     // Yield precedence to unmodified grip interactions (Shift/Alt always toggle/subtract selection)
-    if (this.gripController?.isInteractionActive?.() || (!(ev.shiftKey || ev.altKey) && this.gripController?.hoveredGrip)) return;
+    if (this.gripController?.isInteractionActive?.() || (!this.modifyController?.isToolActive?.() && !(ev.shiftKey || ev.altKey) && this.gripController?.pickScreenGrip?.(ev))) return;
 
     const ndc = this._getNdc(ev);
     if (!ndc) return;
@@ -223,7 +216,7 @@ export class CadMarqueeController {
   handlePointerMove(ev) {
     if (!this.isDragging || !this.startScreen || !this.marqueeEl) return;
 
-    const rect = this.container.getBoundingClientRect();
+    const rect = this._getNdc(ev)?.rect || this.container.getBoundingClientRect();
     const currX = ev.clientX - rect.left;
     const currY = ev.clientY - rect.top;
 
@@ -305,6 +298,7 @@ export class CadMarqueeController {
     const distPx = Math.hypot(currX - startScreen.x, currY - startScreen.y);
 
     if (distPx < 4) {
+      if(this.modifyController?.transformController?.activeTool)return;
       const hitEntity = pickCadEntityAtEvent({
         ev,
         container: this.container,
@@ -373,13 +367,15 @@ export class CadMarqueeController {
 
       const selectedIds = selManager.getIds();
       const selectedEntities = selectedIds.map((id) => this.cadSession.getEntity(id)).filter(Boolean);
-      this.gripController?.setSelectedEntities(selectedEntities, this.cadSession.document);
-      this.onSelectionChange(selectedIds, selectedEntities);
       const tc = this.modifyController?.transformController;
-      if (tc?.activeTool === 'STRETCH' && tc.step === 0 && !this.isWindowMode && selectedIds.length > 0) {
-        tc.targetEntityIds = [...selectedIds];
-        tc.crossingBox = box;
+      if(tc?.activeTool&&tc.step===0&&selectedIds.length){
+        tc.targetEntityIds=[...selectedIds];
+        if(tc.activeTool==='STRETCH'){tc.crossingBox=!this.isWindowMode?box:null;if(tc.crossingBox)tc.step=1;}
+        else tc.step=1;
       }
+      this.gripController?.setSelectedEntities(selectedEntities,this.cadSession.document);
+      this.onSelectionChange(selectedIds,selectedEntities);
+      if(tc?.activeTool)tc._updatePrompt?.();
 
       this.emit('debug:trace', {
         scope: 'cad-marquee',

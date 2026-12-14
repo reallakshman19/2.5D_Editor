@@ -1,3 +1,4 @@
+import {prepareInlineOwnerDeletion} from './delete-inline-owner.js';
 import {prepareTopoFix} from './topofix-repair.js';
 import {preparePipeScopeDeletion} from './delete-pipe-scope.js';
 import {classPortCompatibility} from './connected-class-catalogue.js';
@@ -60,8 +61,11 @@ export function inspectConnections(routes,connections=[]){
 }
 export function captureNetworkTransaction(state,command){
  const {model}=state,connections=model.connections||empty,root=command.routeId,specifications=model.specifications||empty;
- let ids;
- if(['topoFixClose','topoFixDrop','topoFixDuplicate'].includes(command.type))ids=new Set(model.routes.map(r=>r.id));
+ let ids,inlineOwner;
+ if(command.type==='deleteInlineOwner'){
+  inlineOwner=(model.components||empty).find(c=>c.id===command.ownerId);if(!inlineOwner)throw Error('Selected inline owner no longer exists');
+  ids=new Set(fittingRefs(inlineOwner).map(r=>r.routeId));
+ }else if(['topoFixClose','topoFixDrop','topoFixDuplicate'].includes(command.type))ids=new Set(model.routes.map(r=>r.id));
  else if(command.type==='saveSpecification')ids=new Set((specificationRoutes(model.routes).get(command.specId)||empty).map(r=>r.id));
  else if(['assignSpecification','detachSpecification','applyMaterial','splitRoute','trimPipeEnd','applyCataloguePipe','deletePipeScope'].includes(command.type))ids=new Set([root]);
  else if(command.type==='routeToPort'&&command.nozzleId){ids=new Set([command.a?.routeId]);}
@@ -80,9 +84,10 @@ export function captureNetworkTransaction(state,command){
  const originals=recordsByIds(model.routes,ids);
  if(!originals.some(r=>r.id===root)&&['fitSpan','replaceReducer','replaceConnectedFitting','replaceCoupledCatalogue','propagatePipeSpec','moveBranch','translate','rotateNetwork','rotateNodes','bulkProperty','nodeEdit','copyNetwork'].includes(command.type))throw Error('Selected route no longer exists');
  let components=['topoFixClose','topoFixDrop','topoFixDuplicate'].includes(command.type)?(model.components||[]):componentRecords(model.components).scoped.collect(ids);
+ if(inlineOwner&&!components.includes(inlineOwner))components=[...components,inlineOwner];
  if(command.type==='routeToPort'&&command.nozzleId){const nozzle=(model.components||[]).find(c=>c.id===command.nozzleId);if(!nozzle)throw Error('Nozzle no longer exists');if(!components.includes(nozzle))components=[...components,nozzle];}
  const localConnections=classFit||['fitSpan','replaceReducer','replaceConnectedFitting','replaceCoupledCatalogue','nodeEdit','rotateNodes','moveBranch','propagatePipeSpec'].includes(command.type)?connectionRecords(connections).collect(ids):undefined;
- return {kind:'network',command:structuredClone(command),connections,localConnections,originals,components,...(['topoFixClose','topoFixDrop','topoFixDuplicate','deletePipeScope'].includes(command.type)?{uxmlSource:model.uxmlSource}:{}),...(classFit?{assignedRouteIds}:{}),specifications,projectDefaults:model.projectDefaults,propertySchema:model.propertySchema,materials:model.materials||empty};
+ return {kind:'network',command:structuredClone(command),connections,localConnections,originals,components,...(['topoFixClose','topoFixDrop','topoFixDuplicate','deletePipeScope','deleteInlineOwner'].includes(command.type)?{uxmlSource:model.uxmlSource}:{}),...(classFit?{assignedRouteIds}:{}),specifications,projectDefaults:model.projectDefaults,propertySchema:model.propertySchema,materials:model.materials||empty};
 }
 const shifted=(p,d)=>p&&[p.x,p.y,p.z].every(Number.isFinite)?{...p,x:p.x+d.x,y:p.y+d.y,z:p.z+d.z}:p;
 function moveLegacyComponent(c,d){
@@ -97,7 +102,7 @@ function moveLegacyComponent(c,d){
 }
 export function prepareNetworkTransaction(capture){
  const result=prepareNetworkOperation(capture);
- if(capture.command.type==='deletePipeScope')return result; // physical coordinates retained
+ if(['deletePipeScope','deleteInlineOwner'].includes(capture.command.type))return result; // physical coordinates retained
  // A bound, fixed nozzle is not moved by a piping-network edit. Compare its
  // authored face and outward axis to the proposed physical pipe, not a label.
  if(result.routes?.length||result.components?.length){
@@ -114,6 +119,7 @@ function prepareNetworkOperation(capture){
  const {command,connections,originals,components}=capture;
  if(['topoFixClose','topoFixDrop','topoFixDuplicate'].includes(command.type))return prepareTopoFix(capture);
  if(command.type==='deletePipeScope')return preparePipeScopeDeletion(capture);
+ if(command.type==='deleteInlineOwner')return prepareInlineOwnerDeletion(capture);
  if(['saveSpecification','assignSpecification','detachSpecification'].includes(command.type))return prepareSpecificationTransaction(capture);
  if(command.type==='applyCataloguePipe'){const route=originals.find(r=>r.id===command.routeId);if(!route)throw Error('Selected route no longer exists');const next=applyCataloguePipeRow(route,command.segmentId,command.row);return {kind:'network',routes:[next.route],components:[],connections,warnings:next.warnings};}
  if(['setMaterialRegistry','applyMaterial'].includes(command.type))return prepareMaterialTransaction(capture);
@@ -205,6 +211,13 @@ export function mergeNetworkTransaction(state,capture,result){
  if(result.specifications){
   if((model.specifications||empty)!==capture.specifications)throw Error('Specification registry changed; repeat operation');
   if(capture.command.type==='saveSpecification'&&(specificationRoutes(model.routes).get(capture.command.specId)||empty).length!==(capture.assignedRouteIds?.length??capture.originals.length))throw Error('Specification assignments changed; repeat operation');
+ }
+ if(capture.command.type==='deleteInlineOwner'){
+  if(model.uxmlSource!==capture.uxmlSource)throw Error('Source provenance changed; repeat deletion');
+  const ids=new Set(capture.originals.map(r=>r.id)),scoped=componentRecords(componentRows).scoped.collect(ids);
+  if(scoped.some(c=>!capture.components.includes(c)))throw Error('Port ownership changed; repeat deletion');
+  const removed=new Set(result.removedRouteIds||[]),deleted=new Set(result.removedComponentIds||[]),rows=removed.size?model.routes.filter(r=>!removed.has(r.id)):model.routes;
+  return {model:{...model,routes:result.routes.length?replaceRecordsById(rows,result.routes):rows,components:componentRows.filter(c=>!deleted.has(c.id)),connections:result.connections,...(result.uxmlSource?{uxmlSource:result.uxmlSource}:{})},selection:{...state.selection,ids:[],activeRouteId:null},diagnostics:{...state.diagnostics,networkWarnings:result.warnings}};
  }
  if(capture.command.type==='deletePipeScope'){
   if(model.uxmlSource!==capture.uxmlSource)throw Error('Source provenance changed; repeat deletion');

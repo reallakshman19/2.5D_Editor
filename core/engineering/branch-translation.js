@@ -60,7 +60,7 @@ export function translateBranch({command,originals,components,connections}){
  const fitted=translateBoundFittings(components,originals,routes),updated=fitted.updated.slice();
  for(const c of components){
   if(fittingRefs(c).length)continue;
-  const rid=c.attributes?.ROUTE_ID||c.metadata?.source?.routeId,ids=moved.get(rid);if(!ids)continue;
+  const rid=c.attributes?.ROUTE_ID||c.metadata?.source?.routeId||(c.type==='SUPPORT'?c.metadata?.advisoryHostRouteId:null),ids=moved.get(rid);if(!ids)continue;
   const source=c.metadata?.source;
   if(ids.has(source?.nodeId)||ids.size===records.get(rid).nodes.length)updated.push(transformLegacyFitting(c,point));
   else warnings.push('Unbound inline component '+c.id+' retained; exact branch ownership unavailable');

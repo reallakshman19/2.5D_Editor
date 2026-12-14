@@ -4,7 +4,7 @@ import { encodeRecord } from './dxf-record-writer.js';
 import {encodeNativeTagBlock} from './dxf-native-encoding.js';
 
 /** Record edits use preserved source identity, not moving array indexes. */
-export function entityOverlays(before, doc, newline, patches, validateReferences) {
+export function entityOverlays(before, doc, newline, patches, validateReferences,targetVersion=doc.source.acadVersion) {
   const created=[],deleted=[],originalHandles=new Set(before.raw.records.map(r=>r.handle).filter(Boolean));
   const used=new Set(originalHandles);
   editList(before.entities,doc.entities,()=>sectionEnd('ENTITIES'));
@@ -20,7 +20,7 @@ export function entityOverlays(before, doc, newline, patches, validateReferences
     if(!block || block.source?.headerRawTags?.length || block.source?.endBlkRawTags?.length) {
       throw new Error('Unsupported BLOCK topology edit');
     }
-    const {chunk,entities}=encodeNewBlock(block,doc,newline,used);
+    const {chunk,entities}=encodeNewBlock(block,doc,newline,used,targetVersion);
     newBlockChunks.push(chunk);
     created.push(...entities);
   }
@@ -65,7 +65,7 @@ export function entityOverlays(before, doc, newline, patches, validateReferences
         const next=current.slice(i+1).find(e=>e.source.span && !e.state.deleted);
         const at=next?.source.span.start ?? (typeof end==='function'?end():end);
         if(!Number.isInteger(at))throw new Error('Absent record insertion boundary');
-        patches.push({start:at,end:at,bytes:encodeRecord(after,doc,newline)});created.push(after);continue;
+        patches.push({start:at,end:at,bytes:encodeRecord(after,doc,newline,null,targetVersion)});created.push(after);continue;
       }
       if(start<last || retained.has(start))throw new Error('Unsupported native record reorder/duplicate');
       last=start;retained.add(start);
@@ -75,11 +75,11 @@ export function entityOverlays(before, doc, newline, patches, validateReferences
       const hatchRewrite=after.type==='HATCH' && (!same(old.geometry,after.geometry)||!same(old.attributes,after.attributes));
       if(old.type!==after.type || after.source.affinePayloadRelocated || topology || splineTopology || leaderTopology || hatchRewrite) {
         const span=old.source.sequenceSpan || old.source.span;
-        patches.push({start:span.start,end:span.end,bytes:encodeRecord(after,doc,newline,old)});
+        patches.push({start:span.start,end:span.end,bytes:encodeRecord(after,doc,newline,old,targetVersion)});
       } else {
         if(after.state.modified || !same(old,after)) {
           validateReferences(old,after,doc);
-          fieldOverlays(old,after,old.source.rawTags,before.tokenStream,newline,patches);
+          fieldOverlays(old,after,old.source.rawTags,before.tokenStream,newline,patches,targetVersion);
         }
         if(old.type==='POLYLINE')editPolyline(old,after);
         else editList(old.attributes.attribs || [],after.attributes.attribs || [],old.source.seqendRawTags?.[0]?.start);
@@ -100,7 +100,7 @@ export function entityOverlays(before, doc, newline, patches, validateReferences
       const synthetic={...existing,geometry:{...existing.geometry,point:{x:b[i].x,y:b[i].y,z:b[i].z}},attributes:{...existing.attributes,flags:b[i].flags}};
       for(const key of ['bulge','startWidth','endWidth'])synthetic.geometry[key]=b[i][key];
       if(!same(child,existing) && !same(existing,synthetic))throw new Error('Conflicting native POLYLINE/VERTEX edits');
-      if(after.state.modified || existing.state.modified || !same(child,synthetic))fieldOverlays(child,synthetic,child.source.rawTags,before.tokenStream,newline,patches);
+      if(after.state.modified || existing.state.modified || !same(child,synthetic))fieldOverlays(child,synthetic,child.source.rawTags,before.tokenStream,newline,patches,targetVersion);
     }
   }
   function validateDeletionClosure() {
@@ -124,7 +124,7 @@ function collectHandles(e) {
   if(end)result.push(end.trim().toUpperCase());
   return result;
 }
-function encodeNewBlock(block,doc,newline,used) {
+function encodeNewBlock(block,doc,newline,used,targetVersion) {
   if(!block.name || /[\r\n\0]/.test(String(block.name)))throw new Error('Invalid native block name');
   const version=Number(String(doc.source.acadVersion).replace('AC',''));
   const modern=Number.isFinite(version) && version>=1012;
@@ -155,7 +155,7 @@ function encodeNewBlock(block,doc,newline,used) {
   for(const ent of block.entities || []) {
     if(ent.state?.deleted)continue;
     for(const h of collectHandles(ent))reserveHandle(h);
-    chunks.push(encodeRecord(ent,doc,newline));
+    chunks.push(encodeRecord(ent,doc,newline,null,targetVersion));
     addedEntities.push(ent);
   }
   const endRows=[];

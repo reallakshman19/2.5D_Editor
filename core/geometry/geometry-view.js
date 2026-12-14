@@ -1,3 +1,4 @@
+import {exactGuideFromDerived,hasExactGuideBasis} from '../../geometry/engineering-guide-exchange.js';
 /**
  * core/geometry/geometry-view.js
  * Derive renderer-compatible geometry fields from Canonical Edit Graph anchors.
@@ -211,6 +212,9 @@ export function componentToGeometryView(component, graph) {
     geometry.points = raw.points;
   }
 
+  if(component.type==='GUIDE'&&hasExactGuideBasis(derived))try{
+    const basis=exactGuideFromDerived(derived);geometry.points=basis.points;geometry.origin=basis.conic?.center||basis.points[0];for(const k of ['conic','planar','path','annotation'])if(basis[k])geometry[k]=basis[k];geometry.closed=basis.conic?basis.type!=='ARC':Boolean(basis.planar?.closed||basis.path?.closed);
+  }catch{/* retain original source anchor projection; hydration reports unresolved basis */}
   const rawAttributes = safeObj(component?.rawAttributes);
   if (rawAttributes.dxfStyle) {
     geometry.dxfStyle = rawAttributes.dxfStyle;

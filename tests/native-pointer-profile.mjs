@@ -1,0 +1,8 @@
+// Browser-test observation only. Each wrapper calls the original implementation
+// with its actual receiver/arguments and restores the original property descriptor.
+export function installNativePointerProfile(view){
+ window.__nativePointerProfile?.dispose();const shell=window.__viewerShell,r=view==='3D'?window.__threeEdit.renderer:shell.renderer,session=shell.getCadSession(),restores=[];let active=null;
+ const watch=(object,key,label)=>{if(typeof object?.[key]!=='function')return;const original=object[key],own=Object.getOwnPropertyDescriptor(object,key);if(own&&!own.configurable)return;Object.defineProperty(object,key,{configurable:true,writable:true,value:function(...args){const sample=active;if(!sample)return Reflect.apply(original,this,args);const start=performance.now();try{return Reflect.apply(original,this,args);}finally{const elapsed=performance.now()-start,row=sample[label]??={calls:0,totalMs:0,maxMs:0};row.calls++;row.totalMs+=elapsed;row.maxMs=Math.max(row.maxMs,elapsed);}}});restores.push(()=>{if(own)Object.defineProperty(object,key,own);else delete object[key];});};
+ watch(session.spatialIndex,'searchPoint','spatialPlan');watch(session.spatialIndex,'searchProjectedPoint','spatialProjected');watch(r,'pick','rendererPick');watch(r,'highlightEntityIds','highlight');watch(r,'highlight','highlightSingle');watch(r,'renderNow','renderNow');watch(r._renderer,'render','webglCpuSubmit');watch(session.selectionManager,'set','selectionSet');watch(session.selectionManager,'select','selectionSelect');
+ window.__nativePointerProfile={begin(){active={};},finish(){const out=active;active=null;return out;},dispose(){active=null;for(const restore of restores.reverse())restore();delete window.__nativePointerProfile;}};
+}

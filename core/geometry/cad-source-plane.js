@@ -14,3 +14,12 @@ export function sourcePlaneZ(entity) {
  if(!points.length || points.some(p=>!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z ?? 0)))return null;
  const z=points[0].z ?? 0;return points.every(p=>Math.abs((p.z ?? 0)-z)<1e-8) ? z : null;
 }
+
+// Only supported spatial grip geometry; do not broaden the planar snap kernel.
+export function isSpatialGripEntity(entity){
+ const g=entity?.geometry,ex=g?.extrusion,flags=entity?.attributes?.flags??0;
+ if(!g||ex&&(ex.x||ex.y||ex.z!==1))return false;
+ const points=entity.type==='LINE'?[g.start,g.end]:entity.type==='POLYLINE'&&(flags&8)&&!(flags&80)?g.vertices:null;
+ return Array.isArray(points)&&points.length>=2&&points.every(p=>p&&[p.x,p.y,p.z??0].every(Number.isFinite));
+}
+export function supportsSourceGrip(entity){return isSpatialGripEntity(entity)||sourcePlaneZ(entity)!=null;}

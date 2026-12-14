@@ -9,6 +9,7 @@ import { appLogger } from '../js/debug/logger.js';
 import { capabilities } from '../js/capabilities/capability-registry.js';
 import { domain as pipingDomain } from '../domains/piping/index.js';
 import { initViewerTab } from '../js/tabs/viewer-tab.js';
+import {createEditTransfer} from '../editor/shared-edit-transfer.js';
 import {createThreeEditTab} from '../js/tabs/three-edit-tab.js';
 import { initDebugTab } from '../js/tabs/debug-tab.js';
 import { initBm1DashboardPanel } from '../js/ui/bm1-dashboard-panel.js';
@@ -17,7 +18,7 @@ import { TAB_IDS, PANEL_IDS } from '../js/ui/viewer-ui-contract.js';
 window.capabilities = capabilities;
 
 const TABS = ['viewer', 'threeEdit', 'debug', 'design'];
-let threeEdit=null;
+let threeEdit=null;const editTransfer=createEditTransfer();
 const BM1_DASHBOARD_TOGGLE_ID = 'hifi-btn-bm1-dashboard';
 
 let _activeTab = null;
@@ -27,6 +28,8 @@ let _bm1DashboardApi = null;
 function switchTab(target) {
   if (target === 'design') return;
   if (target === _activeTab) return;
+  const outgoing=_activeTab==='viewer'?window.__viewerShell:_activeTab==='threeEdit'?threeEdit:null;
+  if(outgoing)editTransfer.capture(_activeTab,outgoing.captureGeometryDraft?.(),window.__viewerShell?.getGeometryDraftContext?.());
 
   if (typeof _destroyFn === 'function') {
     try {
@@ -46,10 +49,12 @@ function switchTab(target) {
 
   _activeTab = target;
   const main=window.__viewerShell?.renderer;
-  if(target!=='viewer')main?.setPresentationActive?.(false);
+  window.__viewerShell?.setViewerActive?.(target==='viewer');if(target!=='viewer')main?.setPresentationActive?.(false);
   threeEdit?.setActive(target==='threeEdit');
   if(target==='viewer')main?.setPresentationActive?.(true);
   if(target==='viewer')window.__cadInspectorController?.resumeOverview?.();
+  const shell=window.__viewerShell,incoming=target==='viewer'?shell:target==='threeEdit'?threeEdit:null;
+  if(incoming){const context=shell?.getGeometryDraftContext?.(),draft=editTransfer.take(target,context?.engine,context?.model,context?.componentId,context?.revision,context?.selectionIds);if(draft.kind==='resume')incoming.resumeGeometryDraft?.(draft);else if(draft.kind==='stale')incoming.reportGeometryDraft?.('Source or selection changed; suspended edit discarded');}
 }
 
 function initTabRouter() {

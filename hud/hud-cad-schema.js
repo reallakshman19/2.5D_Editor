@@ -374,7 +374,7 @@ export function buildCadToolViewSpec(snap = {}) {
           : [[
             { id: 'factor', label: 'Factor', type: 'number', val: String(inputs.factor ?? 2), step: 0.1, flex: 1 },
             { id: 'basePt', label: 'Base (x,y)', type: 'text', val: inputs.basePt || ptText(snap.basePoint) || '', placeholder: '0,0', flex: 2 },
-          ]]),
+          ],[{id:'scaleReferenceLength',label:'Pointer reference length',type:'number',val:inputs.scaleReferenceLength??'',min:0,flex:1}]]),
       ];
       info = ['Sel', String(snap.targetCount || sel), 'Step', stepBadge || '0'];
       actions = [

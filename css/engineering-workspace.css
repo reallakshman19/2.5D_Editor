@@ -151,7 +151,7 @@ dialog.engineering-dialog--diagnostics[open] {
 .engineering-disclosure { margin: 6px 0; border: 1px solid var(--steel); border-radius: 4px; padding: 6px 9px; }
 .engineering-disclosure summary { cursor: pointer; color: var(--text-secondary); font-weight: 600; }
 .engineering-disclosure[open] > p { margin: 8px 0 4px; }
-.engineering-table-viewport { max-width: 100%; min-width: 0; max-height: 44dvh; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--steel); border-radius: 4px; scrollbar-width: thin; }
+.engineering-table-viewport { max-width: 100%; min-width: 0; max-height: 44dvh; overflow: auto; scrollbar-gutter: stable; padding-right: 6px; box-sizing: border-box; overscroll-behavior: contain; border: 1px solid var(--steel); border-radius: 4px; scrollbar-width: thin; }
 .engineering-table-viewport table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
 .engineering-table-viewport th { position: sticky; top: 0; z-index: 2; white-space: normal; min-width: 86px; max-width: 160px; }
 .engineering-table-viewport td { white-space: nowrap; min-width: 70px; font-variant-numeric: tabular-nums; }

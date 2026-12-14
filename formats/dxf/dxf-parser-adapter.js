@@ -197,7 +197,7 @@ export function parseDxfToRawModel(dxfText) {
           handle,
           layer,
           points: ent.vertices.map((v) => scalePointToMm(v, model.units.mmPerUnit)),
-          sourcePointType: ent.raw?.fitPoints?.length ? 'FIT' : 'CONTROL',
+          sourcePointType: ent.raw?.controlPoints?.length ? 'CONTROL' : ent.raw?.fitPoints?.length ? 'FIT' : 'CONTROL',
           sourceUnits: model.units,
         });
         break;

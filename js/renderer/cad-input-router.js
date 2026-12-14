@@ -23,13 +23,14 @@ export class CadInputRouter {
 
   handleKeyDown(ev) {
     const coord = this.coordinator;
-    if (!coord?.hasDocument?.() || ev?.defaultPrevented) return false;
+    if (!coord?.hasDocument?.() || ev?.defaultPrevented || coord._ctx?.isViewerActive?.()===false) return false;
 
     const fnKey = String(ev.key || '').toUpperCase();
     const target = ev.target || (typeof document !== 'undefined' ? document.activeElement : null);
     const tag = String(target?.tagName || '').toUpperCase();
     const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target?.isContentEditable);
 
+    if(coord._ctx?.isSharedNativeEditActive?.()&&['Escape','Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown'].includes(ev.key))return false;
     if (fnKey === 'F8') {
       ev.preventDefault?.();
       coord.toggleOrtho?.();
@@ -104,14 +105,15 @@ export class CadInputRouter {
         if (res) { ev.preventDefault?.(); ev.stopPropagation?.(); }
         return true;
       }
-      if (String(ev.key || '').toUpperCase() === 'L' && (!coord.modifyController?.shouldAllowShortcut || coord.modifyController.shouldAllowShortcut(ev))) {
+      const draftTool=({L:'line',C:'circle'})[fnKey];
+      if (draftTool && (!coord.modifyController?.shouldAllowShortcut || coord.modifyController.shouldAllowShortcut(ev))) {
         ev.preventDefault?.();
-        coord.activateDraftTool?.('line');
+        coord.activateDraftTool?.(draftTool);
         return true;
       }
       const MODIFY_KEY_MAP = {
         M: 'MOVE', S: 'STRETCH', R: 'ROTATE', B: 'BREAK', J: 'JOIN',
-        T: 'TRIM', E: 'EXTEND', O: 'OFFSET', F: 'FILLET', C: 'CHAMFER', X: 'EXPLODE',
+        T: 'TRIM', E: 'EXTEND', O: 'OFFSET', F: 'FILLET', X: 'EXPLODE',
       };
       const tool = MODIFY_KEY_MAP[String(ev.key || '').toUpperCase()];
       if (tool && (!coord.modifyController?.shouldAllowShortcut || coord.modifyController.shouldAllowShortcut(ev))) {

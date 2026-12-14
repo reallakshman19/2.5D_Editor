@@ -347,8 +347,16 @@ test('CadAnnotateController isolates MTEXT and LEADER pending text and formats I
   ann.setPendingText(CadAnnotateTool.LEADER, 'VALVE CALLOUT');
   assert.equal(ann.mtextText, 'PIPE NOTE');
   assert.equal(ann.leaderText, 'VALVE CALLOUT');
-  assert.equal(ann._docUnit(), 'in');
   ann.activateTool(CadAnnotateTool.DIM_LINEAR);
+  assert.equal(ann._dimensionText(2), '2 in');
+  ann.activateTool(CadAnnotateTool.DIM_LINEAR,{unitSuffix:'mm'});
+  assert.equal(ann._dimensionText(2), '50.8 mm');
+  ann.activateTool(CadAnnotateTool.DIM_LINEAR,{unitSuffix:'m'});
+  assert.equal(ann._dimensionText(2), '0.0508 m');
+  ann.activateTool(CadAnnotateTool.DIM_LINEAR,{unitSuffix:'none'});
+  assert.equal(ann._dimensionText(2), '2');
+  ann.activateTool(CadAnnotateTool.DIM_LINEAR);
+  assert.equal(ann._dimensionText(2), '2 in');
   assert.match(prompts.at(-1), /DIM_LINEAR/i);
 });
 

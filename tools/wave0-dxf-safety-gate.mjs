@@ -25,7 +25,7 @@ function runNpmScript(id, title, scriptName) {
 
   const result = spawnSync(npmCommand(), ['run', scriptName], {
     encoding: 'utf8',
-    shell: false,
+    shell: process.platform === 'win32',
     timeout: 180000,
   });
 

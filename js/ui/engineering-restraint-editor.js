@@ -2,8 +2,8 @@ import {CommandTypes} from '../../editor/command-types.js';
 import {resolveRestraint,RESTRAINT_DIRECTIONS,RESTRAINT_NUMERIC_FIELDS} from '../../core/engineering/support-restraints.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const textVector=v=>v?[v.x,v.y,v.z].join(','):'';
-export function appendRestraintEditor(root,rows,pipeAxis,run,{type=CommandTypes.SET_SUPPORT_RESTRAINT}={}){
- root.append(el('div','Support restraints · model XYZ'));
+export function appendRestraintEditor(root,rows,pipeAxis,run,{type=CommandTypes.SET_SUPPORT_RESTRAINT,initialIntent=null}={}){
+ root.append(el('div','Support restraints · model XYZ'));const captures=[];
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
  function editor(record,index){
   const details=el('details'),summary=el('summary',record?record.kind+' · '+record.frame+' · '+(record.direction||'Unspecified'):'Add restraint');details.append(summary);
@@ -23,7 +23,7 @@ export function appendRestraintEditor(root,rows,pipeAxis,run,{type=CommandTypes.
   control('connectionTargetId','Connection target ID (optional; source identity)').value=record?.connectionTargetId??'';
   const side=control('unilateral','Action',['','Bilateral','Unilateral']);side.value=typeof record?.unilateral==='boolean'?(record.unilateral?'Unilateral':'Bilateral'):'';
   function refresh(){const frame=fields.frame.c.value,direction=fields.direction.c.value.replace(/[+-]$/,'');fields.vector.wrap.hidden=frame!=='GLOBAL'||direction!=='CUSTOM';fields.reference.wrap.hidden=frame!=='PIPE'||!['LATERAL','LATERAL_2'].includes(direction);}
-  fields.frame.c.onchange=refresh;fields.direction.c.onchange=refresh;refresh();
+  const draft=initialIntent?.find(d=>d.index===index);if(draft){for(const [k,f] of Object.entries(fields))if(Object.hasOwn(draft.fields,k))f.c.value=draft.fields[k];details.open=Boolean(draft.open);}fields.frame.c.onchange=refresh;fields.direction.c.onchange=refresh;refresh();captures.push(()=>({index,open:details.open,fields:Object.fromEntries(Object.entries(fields).map(([k,f])=>[k,f.c.value]))}));
   const status=el('div');status.setAttribute('aria-live','polite');
   if(record){const d=resolveRestraint(record,pipeAxis);status.textContent=d.resolvedAxis?'Resolved XYZ: '+textVector(d.resolvedAxis):d.directionWarning||'';}
   details.append(button(record?'Apply restraint':'Add restraint',()=>{
@@ -38,5 +38,5 @@ export function appendRestraintEditor(root,rows,pipeAxis,run,{type=CommandTypes.
   if(record)details.append(button('Remove restraint',()=>run(type,{action:'remove',index})));
   details.append(status);root.append(details);
  }
- rows.forEach(editor);editor(null,rows.length);
+ rows.forEach(editor);editor(null,rows.length);return ()=>captures.map(c=>c());
 }

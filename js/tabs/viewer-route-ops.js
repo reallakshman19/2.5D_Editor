@@ -5,6 +5,10 @@
  * module size limits while unifying Auto-Bend, Auto-Tee, and non-CAD Delete.
  */
 
+import { emit as emitBus } from '../../core/event-bus.js';
+import { readStagedSjson } from '../../formats/sjson/staged-sjson-import.js';
+
+
 export function getSelectedRouteRef(selectedComponent, routeEngine) {
   const attrs = selectedComponent?.attributes || {};
   return {
@@ -34,7 +38,7 @@ export async function autoBendRouteOp(ctx, meta = {}) {
   if (cad?.hasDocument?.()) return cad.activateModifyTool('AUTO_BEND', meta);
   if (!routeEngine) throw new Error('Route engine not initialized');
   const candidate = resolveAutoBendCandidate(routeEngine, selectedComponent);
-  if (!candidate) throw new Error('No bend conversion candidate found');
+  if (!candidate) {setViewerStatus?.('AUTO BEND: Open/create a 2D drawing or select a route bend candidate first','idle');return null;}
   const route = routeEngine.getRoutes?.().find((item) => item.id === candidate.routeId) || routeEngine.getActiveRoute?.() || null;
   const query = { component: 'ELBOW', subtype: route?.spec?.elbowSubtype||routeEngine.getProjectDefaults?.()?.elbowSubtype||'', schedule:route?.spec?.schedule||'',endType:routeEngine.getProjectDefaults?.()?.elbowEndType||'', size: candidate.size || route?.spec?.size || '', rating: candidate.rating || route?.spec?.rating || '', angle: candidate.angle };
   try { await masterDbResolver?.prepare?.(query.component); } catch(error) { setViewerStatus('Catalogue unavailable; using manual dimensions: '+error.message,'active'); }
@@ -62,7 +66,7 @@ export async function autoTeeRouteOp(ctx, meta = {}) {
   if (!routeEngine) throw new Error('Route engine not initialized');
   const ref = getSelectedRouteRef(selectedComponent, routeEngine);
   const candidate = routeEngine.getAutoTeeCandidate?.(ref.routeId, null) || routeEngine.getAutoTeeCandidate?.(null, null);
-  if (!candidate) throw new Error('No tee conversion candidate found');
+  if (!candidate) {setViewerStatus?.('AUTO TEE: Open/create a 2D drawing or select a route tee candidate first','idle');return null;}
   const route=routeEngine.getRoutes?.().find(item=>item.id===candidate.routeId);
   const query = { component: 'TEE', schedule:route?.spec?.schedule||'',endType:routeEngine.getProjectDefaults?.()?.teeEndType||'', subtype: candidate.subtype || 'EQUAL', size: candidate.runSize || '', branchSize: candidate.branchSize || candidate.runSize || '', rating: candidate.rating || '' };
   try { await masterDbResolver?.prepare?.(query.component); } catch(error) { setViewerStatus('Catalogue unavailable; using manual dimensions: '+error.message,'active'); }
@@ -113,4 +117,23 @@ export function deleteSelectedRouteComponentOp({ cad, routeEngine, selectedCompo
     return true;
   }
   return false;
+}
+
+export async function openSjsonModelOp(textOrBytes, sourceName, shell, getSceneComponents, setViewerStatus, appLogger) {
+  const text = textOrBytes instanceof Blob ? await textOrBytes.text() : (typeof textOrBytes === 'string' ? textOrBytes : new TextDecoder('utf-8').decode(textOrBytes));
+  const hydrated = readStagedSjson(text, sourceName);
+  if (!await shell?.restoreThreeEditProject?.(hydrated, sourceName)) return [];
+  emitBus('three-edit-project-restored', { sourceWarnings: hydrated.warnings || [], sourceName });
+  setViewerStatus(`Loaded ${hydrated.inventory.count} source records · ${hydrated.inventory.branches} branches · ${hydrated.warnings.length} source warnings`, hydrated.warnings.length ? 'active' : 'ok');
+  appLogger?.info('VIEWER_TAB_SJSON_IMPORT', { sourceName, ...hydrated.inventory });
+  return getSceneComponents?.() || [];
+}
+
+export function handleNonCadDeleteKey(ev, isCad, deleteSelectedRouteComponent) {
+  if (isCad || ev?.defaultPrevented || ev?.ctrlKey || ev?.metaKey || ev?.altKey) return;
+  const tag = String(ev.target?.tagName || (typeof document !== 'undefined' ? document.activeElement?.tagName : '') || '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (ev.key === 'Delete' || ev.key === 'Backspace') {
+    if (deleteSelectedRouteComponent()) { ev.preventDefault?.(); ev.stopPropagation?.(); }
+  }
 }

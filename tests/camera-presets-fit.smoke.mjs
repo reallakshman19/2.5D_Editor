@@ -86,8 +86,11 @@ test('Camera Presets - Shorthand aliases and 3D mode plan up-vector calibration'
 
 test('SceneRenderer - Source contracts for camera preset aliases and default sphere', () => {
   const src = fs.readFileSync('js/renderer/scene-renderer.js', 'utf8');
+  const fitSrc = fs.readFileSync('js/renderer/cad-camera-fit.js', 'utf8');
   assert.ok(src.includes('PRESET_ALIASES'), 'Must declare PRESET_ALIASES');
   assert.ok(src.includes('resolvePreset'), 'Must declare resolvePreset helper');
-  assert.ok(src.includes('(!this._isCadMode && pKey === \'plan\') ? [0, 0, -1] : [0, 1, 0]'), 'Must calibrate 3D plan camera up vector');
+  assert.ok(src.includes("(!this._isCadMode && ['plan','bottom'].includes(pKey)) ? [0, 0, -1] : [0, 1, 0]"), 'Must calibrate 3D plan/bottom camera up vector');
   assert.ok(src.includes('this._sceneBoundsSphere() || new THREE.Sphere'), 'Must fallback to default origin sphere when empty');
+  assert.ok(src.includes('fitAll({ preserveOrientation = false } = {})'), 'fitAll must accept preserveOrientation option');
+  assert.ok(fitSrc.includes('renderer._camera.up.set(0, 1, 0)'), 'fitCameraToBox must restore default Y-up when resetting orientation');
 });

@@ -1,3 +1,4 @@
+import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-transform-controller.js
  *
@@ -125,16 +126,11 @@ export class CadTransformController {
 
     this.activeTool = toolName;
     this.basePoint = null;
-    this.crossingBox = options.crossingBox || null;
+    this.crossingBox = options.crossingBox || null;this.scaleReferenceLength=null;
 
     const currentSelected = this.cadSession?.selectionManager?.getIds() || [];
-    if (currentSelected.length > 0) {
-      this.targetEntityIds = [...currentSelected];
-      this.step = 1; // Direct jump to specify base point
-    } else {
-      this.targetEntityIds = [];
-      this.step = 0;
-    }
+    this.targetEntityIds=[...currentSelected];
+    this.step=currentSelected.length&&(toolName!==CadTransformTool.STRETCH||this.crossingBox)?1:0;
 
     this._updatePrompt();
     this.emit('debug:trace', {
@@ -187,7 +183,7 @@ export class CadTransformController {
       case CadTransformTool.SCALE:
         if (this.step === 0) return 'SCALE: Select objects to scale, then click base point';
         if (this.step === 1) return 'SCALE: Specify base point';
-        return 'SCALE: Specify factor, XYZ=2,1,1, or target point';
+        return 'SCALE: Enter factor / XYZ, or specify reference length and target point';
 
       case CadTransformTool.STRETCH:
         if (this.step === 0) return 'STRETCH: Select objects by crossing window, then click base point';
@@ -210,11 +206,9 @@ export class CadTransformController {
 
   _pickEntityAt(ev) {
     if (!this.renderer || !this.container) return null;
-    const rect = this.container.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-
-    const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    const ndc=cadPointerNdc(ev,this.renderer,this.container);
+    if(!ndc)return null;
+    const {x:ndcX,y:ndcY,rect}=ndc;
     const hit = this.renderer.pick?.(ndcX, ndcY);
 
     if (hit?.comp && this.cadSession?.hasDocument?.()) {
@@ -232,11 +226,9 @@ export class CadTransformController {
 
   _pickWorldPoint(ev, anchorOrZ = 0) {
     if (!this.renderer || !this.container) return null;
-    const rect = this.container.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-
-    const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    const ndc=cadPointerNdc(ev,this.renderer,this.container);
+    if(!ndc)return null;
+    const {x:ndcX,y:ndcY,rect}=ndc;
     const anchor = typeof anchorOrZ === 'object' && anchorOrZ ? anchorOrZ : { x: 0, y: 0, z: Number(anchorOrZ) || 0 };
     if (typeof this.renderer.pickViewPlane === 'function') {
       return this.renderer.pickViewPlane(ndcX, ndcY, anchor);
@@ -250,8 +242,8 @@ export class CadTransformController {
 
     const hitEntity = this._pickEntityAt(ev);
     const anchor = this.basePoint || hitEntity?.geometry?.start || entityStretchAnchor(hitEntity) || 0;
-    const clickPoint = this._pickWorldPoint(ev, anchor) || (this.basePoint ? { ...this.basePoint } : { x: 0, y: 0, z: 0 });
-
+    const clickPoint = this._pickWorldPoint(ev, anchor);
+    if (!clickPoint) { this._updatePrompt('Pointer does not intersect the working plane; choose a visible point.'); return; }
     this.processAction(hitEntity, clickPoint, { shiftKey: Boolean(ev?.shiftKey) });
   }
 
@@ -261,6 +253,7 @@ export class CadTransformController {
 
     // Step 0: Object selection phase
     if (this.step === 0) {
+      if(this.activeTool===CadTransformTool.STRETCH&&!this.crossingBox){this._updatePrompt('STRETCH: select a crossing window; use MOVE for whole entities.');return null;}
       if (hitEntity) {
         if (!this.targetEntityIds.includes(hitEntity.id)) {
           this.targetEntityIds.push(hitEntity.id);
@@ -309,7 +302,8 @@ export class CadTransformController {
   handlePointerMove(ev) {
     if (!this.activeTool || this.step !== 2 || !this.basePoint) return;
 
-    let targetPt = this._pickWorldPoint(ev, this.basePoint) || { ...this.basePoint };
+    let targetPt = this._pickWorldPoint(ev, this.basePoint);
+    if (!targetPt) { this.overlay?.clearPreviewStretch?.(); this.renderer?.clearSnapGlyph?.(); return; }
     const shiftKey = Boolean(ev?.shiftKey);
     const shouldResolve = this.snapController?.shouldResolvePoint?.(shiftKey) ?? this.snapController?.isSnapEnabled?.();
     if (shouldResolve) {
@@ -330,8 +324,8 @@ export class CadTransformController {
       this._updatePrompt(`ROTATE: Angle = ${angleDeg.toFixed(1)}° (click to commit)`);
     } else if (this.activeTool === CadTransformTool.SCALE) {
       const dist = Math.hypot(dx, dy);
-      const factor = dist > 1 ? dist / 100 : 1;
-      this._updatePrompt(`SCALE: Factor ~ ${factor.toFixed(2)}x (click to commit)`);
+      const ref=this.scaleReferenceLength;
+      this._updatePrompt(ref>0?`SCALE: Factor ~ ${(dist/ref).toFixed(4)}x (click to commit)`:'SCALE: Enter a positive reference length in HUD, or enter a factor.');
     } else {
       const dist = Math.hypot(dx, dy, dz);
       const zNote = Math.abs(dz) > 1e-4 ? `, ΔZ=${dz.toFixed(2)}` : '';
@@ -373,8 +367,8 @@ export class CadTransformController {
 
       case CadTransformTool.SCALE: {
         const dist = Math.hypot(dx, dy);
-        const factor = dist > 1 ? dist / 100 : 1;
-        result = this._executeScale(ids, this.basePoint, factor);
+        const ref=this.scaleReferenceLength;if(!(ref>0&&dist>0)){this._updatePrompt('Enter a positive reference length and choose a distinct target point, or enter a factor.');return null;}
+        result = this._executeScale(ids, this.basePoint, dist/ref);
         break;
       }
 
@@ -392,7 +386,10 @@ export class CadTransformController {
   }
 
   executeScalarParam(val) {
-    if (!this.activeTool || this.step !== 2 || !this.basePoint || !Number.isFinite(Number(val))) return null;
+    if (!this.activeTool || this.step !== 2 || !this.basePoint) return null;
+    const xyz=this.activeTool===CadTransformTool.SCALE&&val&&typeof val==='object';
+    if(xyz){if(![val.x,val.y,val.z].every(v=>Number.isFinite(v)&&v>0))return null;}
+    else if(val==null||String(val).trim()===''||!Number.isFinite(Number(val)))return null;
     const ids = this.targetEntityIds.length ? this.targetEntityIds : (this.cadSession.selectionManager?.getIds() || []);
     if (!ids.length) { this.cancelTool(); return null; }
     let res = null;
@@ -473,7 +470,7 @@ export class CadTransformController {
     if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4 && Math.abs(dz) < 1e-4) return null;
     const doc = this.cadSession.document;
     const box = this.crossingBox;
-
+    if(!box||!(typeof box.contains==='function'||[box.minX,box.minY,box.maxX,box.maxY].every(Number.isFinite)&&box.minX<box.maxX&&box.minY<box.maxY)){this._updatePrompt('STRETCH requires a valid crossing window; use MOVE for whole entities.');return null;}
     const commands = [];
     const fullyEnclosedIds = [];
 

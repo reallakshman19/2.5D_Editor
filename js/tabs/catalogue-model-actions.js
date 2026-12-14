@@ -2,10 +2,11 @@ import {resolveClassBranchPipe} from '../../core/engineering/class-branch-pipe.j
 import {catalogueRouteCommands} from '../../core/engineering/catalogue-route-plan.js';
 import {cataloguePipeRoutePayload} from '../../core/engineering/catalogue-authoring.js';
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
-export function catalogueModelActions({getEngine,getSelected,isCadActive,status,getResolver}){
+export function catalogueModelActions({getEngine,getSelected,getSelectionIds,isCadActive,status,getResolver}){
+ const selectionKey=()=>JSON.stringify(getSelectionIds?.()??[getSelected()?.id].filter(Boolean));
  const context=target=>{
-  const engine=getEngine(),model=engine.getState().model,routeId=target.attributes?.ROUTE_ID,segmentId=target.attributes?.SEGMENT_ID;
-  const current=()=>getEngine()===engine&&engine.getState().model===model&&getSelected()?.id===target.id&&!isCadActive();
+  const engine=getEngine(),model=engine.getState().model,routeId=target.attributes?.ROUTE_ID,segmentId=target.attributes?.SEGMENT_ID,ids=selectionKey();
+  const current=()=>getEngine()===engine&&engine.getState().model===model&&getSelected()?.id===target.id&&selectionKey()===ids&&!isCadActive();
   if(!current()||!routeId||!segmentId)throw Error('Select an authored pipe span in Piping mode');
   return {engine,model,routeId,segmentId,current};
  };
@@ -37,8 +38,8 @@ export function catalogueModelActions({getEngine,getSelected,isCadActive,status,
   },
   async onAssembly(assembly,stationMm,target){
    if(target.attributes?.['ASSEMBLY-ID']){
-    const engine=getEngine(),model=engine.getState().model,routeId=target.attributes.ROUTE_ID,id=target.attributes.ENGINEERING_ATTACHMENT_ID,assemblyId=target.attributes['ASSEMBLY-ID'];
-    const current=()=>getEngine()===engine&&engine.getState().model===model&&getSelected()?.id===target.id&&!isCadActive();if(!current())throw Error('Selection changed; reopen catalogue');
+    const engine=getEngine(),model=engine.getState().model,routeId=target.attributes.ROUTE_ID,id=target.attributes.ENGINEERING_ATTACHMENT_ID,assemblyId=target.attributes['ASSEMBLY-ID'],ids=selectionKey();
+    const current=()=>getEngine()===engine&&engine.getState().model===model&&getSelected()?.id===target.id&&selectionKey()===ids&&!isCadActive();if(!current())throw Error('Selection changed; reopen catalogue');
     const before=engine.getRoutes().find(r=>r.id===routeId),result=await engine.executePrepared([createCommand(CommandTypes.REPLACE_PIPE_FITTING,{routeId,id,assembly},{source:'catalogue-assembly-replacement'})],{isCurrent:current}),after=engine.getRoutes().find(r=>r.id===routeId),changed=after!==before&&after?.engineering.some(e=>e.payload?.assemblyId===assemblyId)&&engine.getState().diagnostics?.networkWarnings?.some(w=>w.startsWith('Assembly replaced atomically'));
     status((engine.getState().diagnostics?.networkWarnings||[]).join('; '),'active');return Boolean(result&&changed);
    }

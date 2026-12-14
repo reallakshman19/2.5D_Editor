@@ -21,6 +21,7 @@ const TOOL_COLOR = {
   'spline-draw':      '#3b82f6',
   'circle-draw':      '#10b981',
   'arc-draw':         '#f97316',
+  'planar-guide': '#10b981',
   'insert-component': '#a78bfa',
   'modify-tool':      '#f59e0b',
   'idle':             '#64748b',
@@ -32,6 +33,7 @@ const TOOL_TITLE = {
   'spline-draw':      'SPLINE GUIDE',
   'circle-draw':      'CIRCLE',
   'arc-draw':         'ARC DRAW',
+  'planar-guide':'PLANAR GUIDE',
   'insert-component': 'INSERT',
   'modify-tool':      'MODIFY',
   'idle':             'HUD',
@@ -44,6 +46,7 @@ const TOOL_ICON = {
   'spline-draw':      '∿',
   'circle-draw':      '○',
   'arc-draw':         '⌒',
+  'planar-guide':'◇',
   'insert-component': '⊕',
   'modify-tool':      '⟐',
   'idle':             '◈',
@@ -193,6 +196,10 @@ function arcDraftHtml(state) {
     + actionsBar([{ label:'Esc', action:'cancel', danger:true }], ac);
 }
 
+function planarGuideHtml(state){
+ const type=state.guideType,pts=state.draftPoints||[],steps=type==='LINE'?['Start point','End point']:type==='POLYLINE'?['First point','Next point; Finish when complete']:type==='RECTANGLE'?['First corner','Opposite corner']:type==='POLYGON'?['Center','Vertex']:['Center','Major-axis endpoint','Minor-axis distance point'];
+ return (type==='POLYGON'?`<div class="hud-fields-section">${fieldRow([{id:'guideSides',label:'Sides (3–64)',type:'number',val:state.guideSides??'',flex:1}])}</div>`:'')+infoStrip(['Guide',type,'Action',steps[Math.min(pts.length,steps.length-1)],'Mode','Construction geometry, not pipe'])+actionsBar([...(type==='POLYLINE'?[{label:'Finish',action:'construction-finish',primary:true}]:[]),{label:'Esc',action:'cancel',danger:true}],TOOL_COLOR['planar-guide']);
+}
 const MODIFY_HINTS = { MOVE:['Click','base node','Then','target'], STRETCH:['Click','end node','Drag','new pos.'], ROTATE:['Click','pivot'], BREAK:['Click','segment midpoint'], DELETE:['Click','to select'] };
 
 function modifyToolHtml(state) {
@@ -234,10 +241,12 @@ export function createHudOverlay(container, handlers = {}) {
   const onPointerMove = (ev) => {
     if (!drag) return;
     if (stage && root.parentElement !== stage) stage.appendChild(root);
+    const bounds=stage.getBoundingClientRect(),size=root.getBoundingClientRect();
+    const limit=(v,extent,occupied)=>Math.max(0,Math.min(v,Math.max(0,extent-occupied)));
     Object.assign(root.style, {
       position: 'absolute',
-      left: `${Math.max(8, drag.baseLeft + (ev.clientX - drag.startX))}px`,
-      top: `${Math.max(8, drag.baseTop + (ev.clientY - drag.startY))}px`,
+      left: `${limit(drag.baseLeft + (ev.clientX - drag.startX),bounds.width,size.width)}px`,
+      top: `${limit(drag.baseTop + (ev.clientY - drag.startY),bounds.height,size.height)}px`,
       right: 'auto',
       bottom: 'auto',
     });
@@ -270,6 +279,8 @@ export function createHudOverlay(container, handlers = {}) {
     if (action === 'spline-add')    return handlers.addSplinePoint?.();
     if (action === 'spline-undo')   return handlers.undoSplinePoint?.();
     if (action === 'spline-clear')  return handlers.clearSpline?.();
+    if(action==='construction-mode')return handlers.activateConstruction?.();
+    if(action==='construction-finish')return handlers.finishConstruction?.();
     if (action === 'spline-finish') return handlers.finishSpline?.();
     if (action === 'commit-insert') return handlers.commitInsert?.();
     if (action === 'rise')          return handlers.commitRise?.();
@@ -334,12 +345,13 @@ export function createHudOverlay(container, handlers = {}) {
     const errors = (state.errors || []).length ? `<div class="hud-errors" data-hud-slot="errors">${state.errors.map((m) => `<div>${esc(m)}</div>`).join('')}</div>` : '<div class="hud-errors" data-hud-slot="errors" hidden></div>';
     const buildLegacy = () => {
       let body = legacyHeaderHtml(state);
-      if (mode === 'line-draw') body += lineDraftHtml(state);
+      if (mode === 'line-draw') body += lineDraftHtml(state)+actionsBar([{label:'Construction line',action:'construction-mode'}],TOOL_COLOR[mode]);
       else if (mode === 'insert-component') body += insertDraftHtml(state);
-      else if (mode === 'polyline-draw') body += polylineDraftHtml(state);
+      else if (mode === 'polyline-draw') body += polylineDraftHtml(state)+actionsBar([{label:'Construction polyline',action:'construction-mode'}],TOOL_COLOR[mode]);
       else if (mode === 'spline-draw') body += splineDraftHtml(state);
       else if (mode === 'circle-draw') body += circleDraftHtml(state);
       else if (mode === 'arc-draw') body += arcDraftHtml(state);
+      else if(mode==='planar-guide')body+=planarGuideHtml(state);
       else if (mode === 'modify-tool') body += modifyToolHtml(state);
       else body += `<div class="hud-idle-msg">${esc(state.cadPrompt || 'Left-drag: Window/Crossing · Mid/Right/Space: Pan · Esc: Clear')}</div>`;
       return body + errors;

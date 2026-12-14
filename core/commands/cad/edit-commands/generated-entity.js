@@ -10,15 +10,7 @@ export function addGenerated(document, entity) {
     entity.handle = document.handles.allocate();
   }
   entity.documentId = document.id;
-  if(entity.type==='POLYLINE'&&!entity.attributes.subEntities?.length){
-    entity.attributes.subEntities=entity.geometry.vertices.map(v=>{
-      const handle=document.handles.allocate();v.handle=handle;v.rawTags=[];
-      if(!(entity.attributes.flags&8))v.z=0;
-      const child=new DxfEntity({id:document.id+':committed:'+handle,handle,type:'VERTEX',ownerHandle:entity.handle,layerId:entity.layerId,space:entity.space,layoutId:entity.layoutId,style:entity.style,geometry:{point:{x:v.x,y:v.y,z:v.z??0},bulge:v.bulge??0,startWidth:v.startWidth??0,endWidth:v.endWidth??0},attributes:{flags:v.flags??0},state:{generated:true,modified:true}});
-      child.documentId=document.id;validateNativeEntity(child,document);return child;
-    });
-    entity.source.seqendHandle=document.handles.allocate();
-  }
+  ensureGeneratedCompoundHandles(document,entity);
   validateNativeEntity(entity, document);
   document.addEntity(entity);
 }
@@ -129,5 +121,18 @@ export function detachLayerDefinition(document, layer) {
   const layerTable = document.tables?.layerTable;
   if (layerTable && !layerTable.orderedRecords?.length && !layerTable.source?.headerRawTags?.length) {
     layerTable.handle = null;
+  }
+}
+
+// The child records must have stable handles before first publication, not at save.
+export function ensureGeneratedCompoundHandles(document,entity){
+  if(entity.type==='POLYLINE'&&!entity.attributes.subEntities?.length){
+    entity.attributes.subEntities=entity.geometry.vertices.map(v=>{
+      const handle=document.handles.allocate();v.handle=handle;v.rawTags=[];
+      if(!(entity.attributes.flags&8))v.z=0;
+      const child=new DxfEntity({id:document.id+':committed:'+handle,handle,type:'VERTEX',ownerHandle:entity.handle,layerId:entity.layerId,space:entity.space,layoutId:entity.layoutId,style:entity.style,geometry:{point:{x:v.x,y:v.y,z:v.z??0},bulge:v.bulge??0,startWidth:v.startWidth??0,endWidth:v.endWidth??0},attributes:{flags:v.flags??0},state:{generated:true,modified:true}});
+      child.documentId=document.id;validateNativeEntity(child,document);return child;
+    });
+    entity.source.seqendHandle=document.handles.allocate();
   }
 }

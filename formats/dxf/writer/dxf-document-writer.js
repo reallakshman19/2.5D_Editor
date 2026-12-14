@@ -12,7 +12,7 @@ const baselines=new WeakMap();
 
 /** Native byte-backed writer. Unsupported structural changes fail before output delivery. */
 export class DxfDocumentWriter {
-  static #prepare(doc, options = {}) {
+  static #prepare(doc, options = {}, targetVersion=doc?.source?.acadVersion) {
     if (!doc?.tokenStream) throw new TypeError('Native Save requires a byte-backed DxfDocument');
     if (doc.readOnly) throw new Error('Invalid source document: use explicit recoverOriginalBytes, not ordinary Save');
     if (options.newline && options.newline !== doc.source.newline) {
@@ -26,7 +26,7 @@ export class DxfDocumentWriter {
     if(!baseline){baseline=DxfDocumentParser.parse(original,{documentId:doc.id,fileName:doc.source.fileName});baselines.set(doc.tokenStream,baseline);}
     if (baseline.readOnly) throw new Error('Invalid original source document; ordinary Save is unavailable');
     const patches = [], newline = doc.source.newline === 'mixed' ? '\n' : (doc.source.newline || '\n');
-    const changes=entityOverlays(baseline,doc,newline,patches,validateReferences);
+    const changes=entityOverlays(baseline,doc,newline,patches,validateReferences,targetVersion);
     resourceOverlays(baseline,doc,baseline.tokenStream,newline,patches,changes.created,changes.createdBlocks);
     const untouched=baseline.raw.records.filter(r=>!patches.some(p=>(p.start<r.span.end && p.end>r.span.start) || (p.start===p.end && p.start>r.span.start && p.start<r.span.end)))
       .map(r=>original.subarray(r.span.start,r.span.end));
@@ -35,7 +35,7 @@ export class DxfDocumentWriter {
   }
   static writeBytes(doc,options={}) { return this.#prepare(doc,options).bytes; }
   static writeAsR12(doc,options={}){return exportDxfR12(this.writeBytes(doc),options);}
-  static writeAsVersion(doc,version,options={}){if(version==='AC1009')return this.writeAsR12(doc,options).bytes;return upgradeDxfVersion(this.writeBytes(doc),version,options);}
+  static writeAsVersion(doc,version,options={}){if(version==='AC1009')return this.writeAsR12(doc,options).bytes;const versions=['AC1015','AC1018','AC1021','AC1024','AC1027','AC1032'];if(versions.indexOf(doc.source.acadVersion)<0||versions.indexOf(version)<2||versions.indexOf(version)<versions.indexOf(doc.source.acadVersion))throw Error('Choose a supported forward DXF version');return upgradeDxfVersion(this.#prepare(doc,{},version).bytes,version,options);}
   static writeAsFormat(doc,format){return convertDxfFormat(this.writeBytes(doc),format);}
 
   // String API is for decoded text consumers; file/download integrations must use writeBytes.

@@ -1,3 +1,4 @@
+import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-insert-controller.js
  *
@@ -224,10 +225,9 @@ export class CadInsertController {
 
   _pickWorldPoint(ev) {
     if (!this.renderer || !this.container) return null;
-    const rect = this.container.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    const ndc=cadPointerNdc(ev,this.renderer,this.container);
+    if(!ndc)return null;
+    const {x:ndcX,y:ndcY,rect}=ndc;
     return this.renderer.pickPlane ? this.renderer.pickPlane(ndcX, ndcY, 0) : null;
   }
 
@@ -508,8 +508,9 @@ export class CadInsertController {
 
     const geom = new this.THREE.BufferGeometry();
     geom.setAttribute('position', new this.THREE.Float32BufferAttribute(positions, 3));
+    const light=['DraftLight','DrawLight'].includes(this.renderer?._theme);
     const mat = new this.THREE.LineBasicMaterial({
-      color: 0x00ffff,
+      color: light ? 0x0284c7 : 0x00ffff,
       depthTest: false,
       transparent: true,
       opacity: 0.85,

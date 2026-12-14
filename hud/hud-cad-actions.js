@@ -12,6 +12,7 @@ import {
 } from '../core/commands/cad/index.js';
 import { buildEllipseGeometry, buildRegularPolygonVertices } from '../core/geometry/cad-primitive-generators.js';
 import { formatToolMacroPreview } from './hud-cad-schema.js';
+import {formatDistanceMeasurement} from '../js/renderer/cad-utility-tools-controller.js';
 
 const numOr = (v, fb) => (String(v ?? '').trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : fb);
 export const clonePt = (p) => (p ? { x: Number(p.x) || 0, y: Number(p.y) || 0, z: Number(p.z) || 0 } : null);
@@ -334,6 +335,8 @@ export function executeHudCadAction(action, ctx) {
           const out = tc._executeCopy?.(ids, dx, dy, dz);
           finishHudTransform(tc, out, `COPY ${deltaTok}`, `COPY applied to ${ids.length} entity(s)`);
         } else if (tool === 'STRETCH') {
+          const rawBox=String(inputs.stretchBox??'').trim();
+          if(rawBox&&!tc.crossingBox){setViewerStatus?.('Stretch box requires four finite coordinates. Correct the box or clear it to move all selected vertices.','idle');sync();return;}
           const box = tc.crossingBox;
           const boxTok = box ? ` BOX=${Math.round(box.minX)},${Math.round(box.minY)},${Math.round(box.maxX)},${Math.round(box.maxY)}` : '';
           const out = tc._executeStretch?.(ids, dx, dy, dz);
@@ -407,10 +410,12 @@ export function executeHudCadAction(action, ctx) {
         return;
       }
       if (tool === 'DIST' && uc) {
-        const a = parsePt(inputs.p1) || { x: 0, y: 0, z: 0 };
-        const b = parsePt(inputs.p2, a) || { x: a.x + 1000, y: a.y, z: a.z };
-        const dist = Math.hypot(b.x - a.x, b.y - a.y, (b.z || 0) - (a.z || 0));
-        const summary = `L=${Math.round(dist * 100) / 100} (ΔX=${(b.x - a.x).toFixed(1)}, ΔY=${(b.y - a.y).toFixed(1)})`;
+        const a = parsePt(inputs.p1) || uc.firstPoint;
+        const b = a && parsePt(inputs.p2, a);
+        if(!a||!b){setViewerStatus?.('Specify both distance points, or pick them on the canvas.','idle');sync();return;}
+        const measurement=formatDistanceMeasurement(a,b,coordinator.session?.document);
+        uc.lastMeasurement=measurement;
+        const summary=measurement.summary;
         setLastMeasurement(summary);
         recordMacro(`DIST ${fmtPtTok(a)} ${fmtPtTok(b)}`, summary);
         sync();
@@ -419,7 +424,7 @@ export function executeHudCadAction(action, ctx) {
     }
     if (action === 'cad-mod-add-pt' && tool === 'AREA' && uc) {
       const pt = parsePt(inputs.coordInput, uc.areaPoints?.at(-1) || { x: 0, y: 0, z: 0 });
-      if (pt) { uc.processAction(pt, null); clearField?.('coordInput'); }
+      if (pt) { const result=uc.processAction(null,pt);if(result?.ok)clearField?.('coordInput'); }
       sync();
       return;
     }
@@ -427,7 +432,9 @@ export function executeHudCadAction(action, ctx) {
       if (tool === 'AREA' && uc) {
         const out = uc.finishAreaContour?.();
         if (!out?.ok) throw new Error('AREA requires at least 3 vertices');
-        recordMacro(formatToolMacroPreview(snap), 'Area measured');
+        setLastMeasurement(out.measurement.summary);
+        setViewerStatus?.(out.measurement.summary,'ok');
+        recordMacro(formatToolMacroPreview(snap), out.measurement.summary);
       } else if ((tool === 'BREAK' || tool === 'JOIN') && bc) {
         const brkTarget = bc.targetEntity?.id;
         const brkPt = bc.breakPoint1 ? fmtPtTok(bc.breakPoint1) : '';

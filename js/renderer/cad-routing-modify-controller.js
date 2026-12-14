@@ -1,3 +1,4 @@
+import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-routing-modify-controller.js
  *
@@ -181,19 +182,17 @@ export class CadRoutingModifyController {
 
   _pickWorldPoint(ev, planeZ = 0) {
     if (!this.renderer || !this.container) return null;
-    const rect = this.container.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    const ndc=cadPointerNdc(ev,this.renderer,this.container);
+    if(!ndc)return null;
+    const {x:ndcX,y:ndcY,rect}=ndc;
     return this.renderer.pickPlane ? this.renderer.pickPlane(ndcX, ndcY, planeZ) : null;
   }
 
   _pickEntityAt(ev, fallbackWorldPt = null) {
     if (this.renderer && this.container) {
-      const rect = this.container.getBoundingClientRect();
-      if (rect.width && rect.height) {
-        const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-        const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      const ndc=cadPointerNdc(ev,this.renderer,this.container);
+      if(ndc){
+        const {x:ndcX,y:ndcY}=ndc;
         const hit = this.renderer.pick(ndcX, ndcY);
         if (hit?.comp && this.cadSession?.hasDocument?.()) {
           const id = hit.comp.sourceEntityId || hit.comp.id;
@@ -289,7 +288,8 @@ export class CadRoutingModifyController {
   handlePointerClick(ev) {
     if (!this.activeTool || !this.cadSession?.hasDocument?.()) return;
     if (ev.target?.closest?.('.hud-overlay, .masterdb-popup-portal, .hifi-layer-panel, #hifi-cad-cmdbar')) return;
-    const rawPt = this._pickWorldPoint(ev, 0) || { x: 0, y: 0, z: 0 };
+    const rawPt = this._pickWorldPoint(ev, 0);
+    if(!rawPt){this.onPromptChange('Choose a visible point on the working plane.');return;}
     const snap = this.snapController?.isSnapEnabled?.() ? this.snapController.resolveSnap(rawPt) : null;
     const pt = snap?.point || rawPt;
     let hitEntity = this._pickEntityAt(ev, pt);

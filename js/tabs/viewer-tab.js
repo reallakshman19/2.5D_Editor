@@ -1,4 +1,9 @@
-import {openViewportEndpointEditor} from '../ui/viewport-endpoint-editor.js';
+import {engineeringDraftRevision} from '../../editor/catalogue-source-custody.js';
+import {resolveEngineeringEditOwner} from '../../editor/engineering-edit-owner.js';
+import {chooseNativeDxfVersion} from '../ui/cad/native-dxf-version-editor.js';
+import {createViewerModifyAdapter} from './viewer-palette-adapter.js';
+import {createViewerNativeTransform} from '../ui/cad/viewer-native-transform.js'; import {createSharedEngineeringEditController,appendSharedGeometryActions} from '../ui/shared-engineering-edit-controller.js';
+import {createSharedGeometrySelection} from '../../core/selection/shared-geometry-selection.js';
 import {EngineeringGeometryClient} from '../../runtime/engineering/geometry-client.js';
 import {configureFittingResolution} from '../vendor/buildDraftingScene.js';
 import {createRuntimeSettings} from '../../core/engineering/runtime-settings.js';
@@ -25,7 +30,7 @@ import { createCommand,CommandTypes } from '../../editor/command-types.js';
 import { createHudOrchestrator } from '../../hud/hud-orchestrator.js';
 import { createHudCadBridge } from '../../hud/hud-cad-bridge.js';
 import { createMasterDbStore } from '../../data/masterdb-store.js';
-import {createDesignerCatalogue} from '../ui/designer-catalogue.js';
+import {createDesignerCatalogue} from '../ui/designer-catalogue.js'; import {canStageCatalogueInsertion} from '../ui/three-edit-catalogue-insert.js';
 import {renderDesignerProperties,propertyDetails} from '../ui/designer-properties.js';
 import {installDesignerInteractions} from '../ui/designer-interaction.js';
 import { createCatalogueLibrary, createDesignerCatalogueResolver } from '../../data/catalogue/library.js';
@@ -39,10 +44,9 @@ import { RouteGroupReconciler } from '../renderer/route-group-reconciler.js';
 import { createSceneSnapshotCache, createSceneLoadMetadata } from '../renderer/scene-component-snapshot.js';
 import { EngineeringWorkScheduler } from '../../runtime/engineering/work-scheduler.js';
 import { createViewerCadCoordinator } from './viewer-cad-coordinator.js';
-import { autoBendRouteOp, autoTeeRouteOp, deleteSelectedRouteComponentOp } from './viewer-route-ops.js';
-
+import { autoBendRouteOp, autoTeeRouteOp, deleteSelectedRouteComponentOp, openSjsonModelOp, handleNonCadDeleteKey } from './viewer-route-ops.js';
 let _sceneRenderer = null;
-let _cad = createViewerCadCoordinator();
+let _cad = createViewerCadCoordinator(),_sharedEdit=null,_nativeTransform=null,_viewerActive=true;const sharedSelection=createSharedGeometrySelection(()=>_cad.session);
 let _components = [];
 let _selectedComponentId = null, _selectedComponent = null;
 let _lastLoadMeta = null;
@@ -52,7 +56,6 @@ let _disposeFittingPolicy=null,_engineeringGeometry=null;
 let _viewerUiStore = null, _viewerUiBindings = null, _routeEngine = null, _hudApi = null, _cadHudBridge = null;
 let _designerCatalogue=null,_disposeDesignerInteractions=null,_masterDbStore = null, _masterDbResolver = null, _masterDbPopup = null, _macroTerminalApi = null;
 let _cegGraph = null, _routeRenderSnapshot = new RouteGroupReconciler(), _autoFitEnabled = false;
-
 function _exposeSceneRenderer(renderer) { if (typeof window !== 'undefined') window._sceneRenderer = renderer; }
 function getDomain() { return getActiveDomain(); }
 function getComponents() { return _components; }
@@ -97,7 +100,7 @@ function setViewerMode(mode) {
   if (!_viewerUiStore) return;
   if (mode !== VIEWER_UI_MODES.draft2d && mode !== VIEWER_UI_MODES.stick && mode !== VIEWER_UI_MODES.mode3d) throw new Error(`Unsupported viewer mode: ${mode}`);
   _viewerUiStore.dispatch({ type: VIEWER_UI_ACTIONS.setActiveMode, mode });
-  _sceneRenderer?.applyVisualProfile?.(mode);
+  _sceneRenderer?.applyVisualProfile?.(mode);_sharedEdit?.refresh();_nativeTransform?.refresh();
   if (_sceneRenderer?._activeViewPreset) {
     _viewerUiBindings?.setActiveViewPreset?.(_sceneRenderer._activeViewPreset);
     _cad.viewCube?.setActivePreset?.(_sceneRenderer._activeViewPreset);
@@ -117,22 +120,22 @@ function openComponentPanel(component, mesh = null) {
   };
   renderDesignerProperties(sidePanel,component,engine,{...editOptions,onCatalogue:(type,mode)=>_designerCatalogue?.open(type,mode),prepareCatalogue:c=>_masterDbResolver?.prepare(c),resolveComponent:q=>_masterDbResolver?.resolveComponent(q),onStatus:s=>setViewerStatus(s,'active'),onSelectScene:row=>{const c=getSceneComponents().find(c=>row.routeId?c.attributes?.ROUTE_ID===row.routeId&&(c.attributes?.SEGMENT_ID===row.componentId||c.attributes?.ENGINEERING_ATTACHMENT_ID===row.componentId):c.id===row.componentId);if(!c)return false;selectComponent(c,null,'linked-model-view');return true;},onViewPreset:p=>{_sceneRenderer?.setView?.(p);_viewerUiBindings?.setActiveViewPreset?.(p);_cad.viewCube?.setActivePreset?.(p);}});
   const geometry=propertyDetails('Geometry and source data'),advanced=propertyDetails('Advanced engineering properties'),network=propertyDetails('Connections and component operations');
-  const info=document.createElement('div');renderPanel(domain?.getInfoPanelSections?.(component)||[],info);geometry.append(info);appendEngineeringPropertyEditor(advanced,component,engine,{...editOptions,catalogueResolver:_masterDbResolver});appendEngineeringAttachmentEditor(network,component,engine,editOptions);
+  const info=document.createElement('div');renderPanel(domain?.getInfoPanelSections?.(component)||[],info);geometry.append(info);appendEngineeringPropertyEditor(advanced,component,engine,{...editOptions,catalogueResolver:_masterDbResolver});if(!_sharedEdit?.isAttachmentOpen())appendEngineeringAttachmentEditor(network,component,engine,editOptions);
   for(const d of [geometry,advanced,network])if(d.children.length>1){d.open=opened.has(d.querySelector('summary').textContent);sidePanel.append(d);}
-  for(const d of sidePanel.querySelectorAll('details'))if(opened.has(d.querySelector('summary')?.textContent))d.open=true;
+  for(const d of sidePanel.querySelectorAll('details'))if(opened.has(d.querySelector('summary')?.textContent))d.open=true;appendSharedGeometryActions(sidePanel,component,openCommonGeometryEdit);
 }
-function selectComponent(component, mesh = null, reason = 'select-component') {
-  _selectedComponent = component || null;
-  _selectedComponentId = component?.sourceEntityId || component?.compId || component?.id || null;
+function selectComponent(component, mesh = null, reason = 'select-component', ids = null) {
+  const priorIds=sharedSelection.read();if(_selectedComponent?.id!==component?.id)_sharedEdit?.close();_selectedComponent = component || null;
+  _selectedComponentId = (_cad.hasDocument()?component?.sourceEntityId||component?.compId||component?.id:component?.id||component?.sourceEntityId||component?.compId)||null;const selectedIds=ids||(_selectedComponentId?[_selectedComponentId]:[]);if(!_cad.hasDocument()){const next=sharedSelection.set(selectedIds,_selectedComponentId);if(priorIds.length!==next.length||priorIds.some((id,i)=>id!==next[i]))_sharedEdit?.close();}
   _viewerUiStore?.dispatch({ type: VIEWER_UI_ACTIONS.setSelectedComponentId, componentId: _selectedComponentId });
-  if(!_cad.hasDocument()&&getDomain()?.name==='piping')_sceneRenderer?.highlightEntityIds(_selectedComponentId?[_selectedComponentId]:[]);else _sceneRenderer?.highlight(mesh || null);
-  openComponentPanel(component || null, mesh || null);
-  if(_cad.hasDocument())_cad.syncSelection(_selectedComponentId);
+  if(_cad.hasDocument()){_cad.syncSelectionIds(selectedIds);_nativeTransform?.refresh();}else{if(getDomain()?.name==='piping')_sceneRenderer?.highlightEntityIds(selectedIds);else _sceneRenderer?.highlight(mesh || null);openComponentPanel(component || null, mesh || null);}
   emit('component-selected', { id: _selectedComponentId, comp: _selectedComponent, component: _selectedComponent, mesh: mesh || null, reason, at: Date.now() });
 }
+function openCommonGeometryEdit(component,operation){try{if(!_viewerActive||_cad.hasDocument())throw Error('Select engineering geometry in the active view');_sharedEdit?.open(component,operation);return true;}catch(e){setViewerStatus(e.message,'error');return false;}}
+function applySharedSelection(ids,primary){if(_cad.hasDocument()){const next=sharedSelection.set(ids,primary,id=>Boolean(_cad.getEntity(id)));if(_viewerActive){_cad.syncSelectionIds(next);_nativeTransform?.refresh();}return next;}if(!_viewerActive)return sharedSelection.set(ids,primary);const prior=sharedSelection.read(),byId=new Map(getSceneComponents().map(c=>[c.id,c])),next=sharedSelection.set(ids,primary,id=>byId.has(id));if(prior.length!==next.length||prior.some((id,i)=>id!==next[i]))_sharedEdit?.close();selectComponent(byId.get(next.at(-1))||null,null,'cross-view-selection',next);return next;}
 function showInspector(){_viewerUiStore?.dispatch({type:VIEWER_UI_ACTIONS.setPanelVisibility,panelKey:'inspector',open:true});}
-function canDesignerPick(){const mode=_hudApi?.getState?.()?.mode;return Boolean(_sceneRenderer&&!_cad.hasDocument()&&!_cad.isAnyToolActive()&&!_cad.shouldSuppressCanvasClick?.()&&(!mode||mode==='idle'));}
-function pickDesigner(ev){const rect=byId(VIEWER_UI_IDS.canvas)?.getBoundingClientRect();if(!rect?.width||!rect.height)return null;return _sceneRenderer?.pick(((ev.clientX-rect.left)/rect.width)*2-1,1-((ev.clientY-rect.top)/rect.height)*2);}
+function canDesignerPick(){if(!_viewerActive||_sharedEdit?.isAcquiring())return false;const mode=_hudApi?.getState?.()?.mode;return Boolean(_sceneRenderer&&!_cad.hasDocument()&&!_cad.isAnyToolActive()&&!_cad.shouldSuppressCanvasClick?.()&&(!mode||mode==='idle'));}
+function pickDesigner(ev){const rect=_sceneRenderer?._renderer?.domElement?.getBoundingClientRect();if(!rect?.width||!rect.height)return null;return _sceneRenderer?.pick(((ev.clientX-rect.left)/rect.width)*2-1,1-((ev.clientY-rect.top)/rect.height)*2);}
 async function openTextModel(textOrBytes, sourceName = 'text-model') {
   const domain = getDomain();
   if (!domain) throw new Error('No active domain registered');
@@ -140,6 +143,7 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
   appLogger.info('VIEWER_TAB_OPEN_TEXT_START', { sourceName });
   try {
     const lowerName = String(sourceName || '').toLowerCase();
+    if (lowerName.endsWith('.json') || lowerName.endsWith('.sjson')) return openSjsonModelOp(textOrBytes, sourceName, getViewerShellApi(), getSceneComponents, setViewerStatus, appLogger);
     const isDxf = lowerName.endsWith('.dxf');
     if (isDxf) {
       const { document: cadDoc, renderModel } = _cad.openDxf(textOrBytes, sourceName);
@@ -205,9 +209,9 @@ function ensureCadWorkspace() {
   if (_engineeringWorkspace?.isPiping()) return false;
   const mode = _viewerUiStore?.getState?.()?.activeMode;
   const hasRoutes = (_routeEngine?.getRoutes?.()?.length || 0) > 0;
-  if (mode === VIEWER_UI_MODES.draft2d && !_components.length && !hasRoutes) {
+  if ([VIEWER_UI_MODES.draft2d,VIEWER_UI_MODES.mode3d].includes(mode)&&!_components.length&&!hasRoutes&&!_sceneRenderer?._glbReference?.root) {
     if (typeof window !== 'undefined' && window.__cegGraph) return false;
-    return Boolean(_cad.newBlankDocument('drawing-2d.dxf'));
+    return Boolean(_cad.newBlankDocument('drawing-2d.dxf',{preserveMode:mode===VIEWER_UI_MODES.mode3d}));
   }
   return false;
 }
@@ -219,8 +223,8 @@ function buildViewerUiBindingsConfig() {
     onRedo: () => _cad.hasDocument()?_cad.redo():_routeEngine?.redoAsync().catch(e=>setViewerStatus(e.message,'error')),
     isDirty: () => Boolean(_cad.session?.isDirty?.()),
     onPointerMoveCanvas: (ndcX, ndcY) => {
-      const snapPt = _cad.getSnapController?.()?.lastCandidate?.point;
-      const pt = snapPt || _sceneRenderer?.pickPlane?.(ndcX, ndcY, 0);
+      const snapPt = _cad.isAnyToolActive()?_cad.getSnapController?.()?.lastCandidate?.point:null;
+      const pt = snapPt || (_viewerUiStore?.getState()?.activeMode===VIEWER_UI_MODES.mode3d?_sceneRenderer?.pickViewPlane?.(ndcX,ndcY,null):_sceneRenderer?.pickPlane?.(ndcX,ndcY,0));
       if (pt) _viewerUiBindings?.setCursorPoint?.(pt);
     },
     onOpenTextModel: openTextModel,
@@ -229,7 +233,7 @@ function buildViewerUiBindingsConfig() {
     onToggleLineDiagram: (enabled) => setViewerMode(enabled ? VIEWER_UI_MODES.stick : VIEWER_UI_MODES.draft2d),
     onCameraAction: (action, payload) => {
       if (action === 'fit-all') {
-        _sceneRenderer?.fitAll?.();
+        _sceneRenderer?.fitAll?.({ preserveOrientation: true });
         if (_sceneRenderer?._activeViewPreset) {
           _viewerUiBindings?.setActiveViewPreset?.(_sceneRenderer._activeViewPreset);
           _cad.viewCube?.setActivePreset?.(_sceneRenderer._activeViewPreset);
@@ -255,6 +259,7 @@ function buildViewerUiBindingsConfig() {
       if (res?.ok) setViewerStatus('GLB download requested (scene.glb)'+(res.warnings?.length?' — '+res.warnings.slice(0,3).join('; '):''),res.warnings?.length?'active':'ok');
       else setViewerStatus(`GLB export failed: ${res?.error || 'no 3D geometry'}`, 'error');
     },
+    onDxfVersion:()=>{if(!_cad.hasDocument()){setViewerStatus('Open native DXF to choose a source-compatible version','active');return;}chooseNativeDxfVersion({session:_cad.session,save:(name,options)=>_cad.saveDxf(name,options),status:m=>setViewerStatus(m,'active')});},
     onExportDxf: async () => {
       if (_cad.hasDocument()) {
         _cad.saveDxf();
@@ -278,23 +283,16 @@ function buildViewerUiBindingsConfig() {
     onOpenMasterDb: () => _designerCatalogue?.open(),
     onShowHudLineMode: () => (ensureCadWorkspace() ? _cad.activateDraftTool('line') : _hudApi?.showLineMode?.()),
     onShowHudPolylineMode: () => (ensureCadWorkspace() ? _cad.activateDraftTool('polyline') : _hudApi?.showPolylineMode?.()),
-    onShowHudRectangleMode: () => (ensureCadWorkspace() ? _cad.activateDraftTool('rectangle') : _hudApi?.showPolylineMode?.()),
-    onShowHudPolygonMode: () => (ensureCadWorkspace() ? _cad.activateDraftTool('polygon') : _hudApi?.showPolylineMode?.()),
+    onShowHudRectangleMode: () => (ensureCadWorkspace() ? _cad.activateDraftTool('rectangle') : _hudApi?.showRectangleMode?.()),
+    onShowHudPolygonMode: () => (ensureCadWorkspace() ? _cad.activateDraftTool('polygon') : _hudApi?.showPolygonMode?.()),
     onShowHudSplineMode: () => (ensureCadWorkspace() ? _cad.activateDraftTool('spline') : _hudApi?.showSplineMode?.()),
     onShowHudCircleMode: () => (ensureCadWorkspace() ? _cad.activateDraftTool('circle') : _hudApi?.showCircleMode?.()),
     onShowHudArcMode: () => (ensureCadWorkspace() ? _cad.activateDraftTool('arc') : _hudApi?.showArcMode?.()),
-    onShowHudEllipseMode: () => (ensureCadWorkspace() ? _cad.activateDraftTool('ellipse') : _hudApi?.showCircleMode?.()),
+    onShowHudEllipseMode: () => (ensureCadWorkspace() ? _cad.activateDraftTool('ellipse') : _hudApi?.showEllipseMode?.()),
     onShowHudInsertMode: (component) => (ensureCadWorkspace() ? _cad.activateInsertTool(component) : _hudApi?.showInsertMode?.(component)),
     onShowHudBlockMode: () => (ensureCadWorkspace() ? _cad.activateBlockInsertTool() : setViewerStatus('Open or create a 2D drawing first', 'idle')),
-    onActivateModifyTool: (tool) => {
-      if (_cad.hasDocument() && _cad.activateModifyTool(tool) !== false) return;
-      if (!_cad.hasDocument() && String(tool || '').toUpperCase() === 'DELETE' && deleteSelectedRouteComponent()) return;
-      _hudApi?.activateModifyTool?.(tool);
-    },
-    onActivateAnnotateTool: (tool) => {
-      if (ensureCadWorkspace()) _cad.activateAnnotateTool(tool);
-      else setViewerStatus('Open or create a 2D drawing first', 'idle');
-    },
+    onActivateModifyTool:createViewerModifyAdapter({cad:_cad,hud:()=>_hudApi,model:()=>_routeEngine?.getState().model,selected:getSelectedComponent,open:openCommonGeometryEdit,status:setViewerStatus}),
+    onActivateAnnotateTool: (tool) => ensureCadWorkspace()?_cad.activateAnnotateTool(tool):_sharedEdit?.open(getSelectedComponent(),'annotation-create',{kind:String(tool).toUpperCase()}),
     onToggleSnap: (enabled) => _cad.setSnapEnabled(enabled),
     onToggleOrtho: (enabled) => _cad.setOrthoEnabled(enabled),
     onTogglePolar: (enabled) => _cad.setPolarEnabled(enabled),
@@ -325,26 +323,21 @@ function routeOpCtx() {
 }
 function autoBendRoute(meta={}){return autoBendRouteOp(routeOpCtx(),meta).catch(e=>{setViewerStatus(e.message,'error');return null;});}
 function autoTeeRoute(meta={}){return autoTeeRouteOp(routeOpCtx(),meta).catch(e=>{setViewerStatus(e.message,'error');return null;});}
-function deleteSelectedRouteComponent() { return deleteSelectedRouteComponentOp(routeOpCtx()); }
-function onNonCadKeyDown(ev) {
-  if (_cad.hasDocument() || ev?.defaultPrevented || ev?.ctrlKey || ev?.metaKey || ev?.altKey) return;
-  const tag = String(ev.target?.tagName || (typeof document !== 'undefined' ? document.activeElement?.tagName : '') || '').toUpperCase();
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-  if (ev.key === 'Delete' || ev.key === 'Backspace') {
-    if (deleteSelectedRouteComponent()) { ev.preventDefault?.(); ev.stopPropagation?.(); }
-  }
+function deleteSelectedRouteComponent() {
+  const c=getSelectedComponent(),model=_routeEngine?.getState().model;
+  if(!_cad.hasDocument()&&resolveEngineeringEditOwner(model,c))return openCommonGeometryEdit(c,'delete');
+  return deleteSelectedRouteComponentOp(routeOpCtx());
 }
+function onNonCadKeyDown(ev) { handleNonCadDeleteKey(ev, _cad.hasDocument(), deleteSelectedRouteComponent); }
 function destroyViewerTab() {
   if (typeof window !== 'undefined') window.removeEventListener('keydown', onNonCadKeyDown);
-  const container = byId(VIEWER_UI_IDS.canvas);
-  _disposeDesignerInteractions?.();_disposeDesignerInteractions=null;_designerCatalogue?.destroy();_designerCatalogue=null;
+  const container = byId(VIEWER_UI_IDS.canvas);const topo=container?.querySelector('[aria-label="Open shared TopoFix"]');topo?.dispatchEvent(new Event('geometry-dispose'));topo?.remove();
+  _sharedEdit?.destroy();_sharedEdit=null;_nativeTransform?.destroy();_nativeTransform=null;sharedSelection.clearEngineering();_disposeDesignerInteractions?.();_disposeDesignerInteractions=null;_designerCatalogue?.destroy();_designerCatalogue=null;
   if (_resizeObserver && container) _resizeObserver.unobserve(container);
   if (_resizeObserver) _resizeObserver.disconnect();
-  _resizeObserver = null;
-  _viewerUiBindings?.destroy?.();
+  _resizeObserver = null;  _viewerUiBindings?.destroy?.();
   _viewerUiBindings = null;
-  _viewerUiStore = null;
-  _cadHudBridge?.destroy?.(); _cadHudBridge = null;
+  _viewerUiStore = null; _cadHudBridge?.destroy?.(); _cadHudBridge = null;
   _hudApi?.destroy?.(); _hudApi = null;
   _masterDbPopup?.destroy?.();
   _masterDbPopup = null;
@@ -368,8 +361,11 @@ function destroyViewerTab() {
 export function getViewerShellApi() {
   return {
     get renderer() { return _sceneRenderer; },
-    getCadSession: () => _cad.session,
+    clearActiveToolUi: () => _viewerUiStore?.dispatch({ type: VIEWER_UI_ACTIONS.setActiveTool, tool: null }),
+    getGeometryDraftContext:()=>{const ids=sharedSelection.read(),s=_cad.session;if(s.hasDocument())return {engine:s,model:s.document,revision:s.document.revision,componentId:ids.at(-1),selectionIds:ids};return {engine:_routeEngine,model:_routeEngine?.getState().model,revision:engineeringDraftRevision(_routeEngine,sharedSelection.revision()),componentId:ids.at(-1),selectionIds:ids};},captureGeometryDraft:()=>_cad.hasDocument()?_nativeTransform?.captureDraft():_sharedEdit?.captureDraft(),resumeGeometryDraft:d=>{try{if(d.intent.operation==='native-transform'){_nativeTransform.open(d.intent.kind,d.intent);return;}const c=getSelectedComponent();if(_cad.hasDocument()||c?.id!==d.componentId||(!c&&!['topofix','guide-create','annotation-create'].includes(d.intent.operation)))throw Error('Source selection changed');_sharedEdit.open(c,d.intent.operation,d.intent);}catch(e){setViewerStatus(e.message,'error');}},reportGeometryDraft:m=>setViewerStatus(m,'active'),
+    getCadSession: () => _cad.session,getSharedSelection:()=>sharedSelection.read(),getSharedSelectionRevision:()=>sharedSelection.revision(),setSharedSelection:applySharedSelection,setViewerActive:active=>{if(_viewerActive===Boolean(active))return;_viewerActive=Boolean(active);if(!active){_hudApi?.cancel?.();_sharedEdit?.close();_nativeTransform?.close();_designerCatalogue?.close();}else{const ids=sharedSelection.read();applySharedSelection(ids,ids.at(-1));}_nativeTransform?.refresh();},
     commitThreeEditNative: command=>{const r=_cad.session.executeCommand(command);_sceneRenderer.renderCadModel(r.renderModel,{autoFit:false,incremental:true,affectedSourceIds:r.changeSet?.resources?.length?null:r.changeSet?.affectedIds,deferFrame:true});_sceneRenderer.highlightEntityIds(_cad.session.selectionManager?.getIds()||[]);return r;},
+    chooseNativeDxfVersion:()=>chooseNativeDxfVersion({session:_cad.session,save:(name,options)=>_cad.saveDxf(name,options),status:m=>setViewerStatus(m,'active')}),
     saveThreeEdit:(format='dxf')=>_cad.hasDocument()?_cad.saveDxf():_engineeringWorkspace.export(format,{sourceGraph:_cegGraph,sourceComponents:_components,model:_routeEngine.getState().model}),
     restoreThreeEditProject: async (hydrated,name)=>{const ok=await _engineeringWorkspace.restoreProject({...hydrated,takeFreshUxmlModelOwnership:true,restoreMeta:{sourceName:name,sourceType:'sjson'}});if(ok){_cegGraph=hydrated.project.model.uxmlSource?.graph||null;if(typeof window!=='undefined')window.__cegGraph=_cegGraph;_sceneRenderer.fitAll();}return ok;},
     getCadGripController: () => _cad.gripController,
@@ -407,7 +403,7 @@ export function getViewerShellApi() {
     ...createViewerEngineeringCommands(getRouteEngine),
     autoBendRoute,
     autoTeeRoute,
-    deleteSelectedRouteComponent,
+    deleteSelectedRouteComponent,openEngineeringGeometryEdit:openCommonGeometryEdit,
     createEditorCommand: (type, payload = {}, meta = {}) => createCommand(type, payload, meta),
     fitAll: () => _sceneRenderer?.fitAll?.(),
     setView: (preset) => _sceneRenderer?.setView?.(preset),
@@ -436,7 +432,7 @@ export function initViewerTab() {
   if (!container) { console.warn('[viewer-tab] Missing viewer canvas container'); return; }
   _sceneRenderer = new SceneRenderer(container);
   _cad.init({
-    container,
+    isViewerActive:()=>_viewerActive,isSharedNativeEditActive:()=>Boolean(_nativeTransform?.isOpen()),closeSharedNativeEdit:()=>_nativeTransform?.close(),container,
     sidePanel,
     renderer: _sceneRenderer,
     selectComponent,
@@ -507,7 +503,7 @@ export function initViewerTab() {
   _masterDbStore = createMasterDbStore();
   _masterDbResolver = createDesignerCatalogueResolver(_masterDbStore,createCatalogueLibrary());
   _masterDbPopup = createMasterDbPopup({ store: _masterDbStore, container: document.body });
-  _designerCatalogue=createDesignerCatalogue({library:_masterDbResolver.library,getSelected:getSelectedComponent,...catalogueModelActions({getEngine:()=>_routeEngine,getResolver:()=>_masterDbResolver,getSelected:getSelectedComponent,isCadActive:()=>_cad.hasDocument(),status:setViewerStatus}),openOverrides:()=>_masterDbPopup?.open?.(),onPreviewReplacement:(payload,target)=>_routeEngine.previewFitting(createCommand(CommandTypes.REPLACE_PIPE_FITTING,payload,{source:'catalogue-replacement-preview'})),onReplace:async(payload,target)=>{const engine=_routeEngine,model=engine.getState().model,current=()=>_routeEngine===engine&&engine.getState().model===model&&getSelectedComponent()?.id===target.id&&!_cad.hasDocument();if(!current())return false;const result=await engine.executePrepared([createCommand(CommandTypes.REPLACE_PIPE_FITTING,payload,{source:'catalogue-replacement'})],{isCurrent:current});if(result)setViewerStatus('Catalogue replacement applied; review physical placement and warnings','active');return Boolean(result);},onInsert:record=>{if(_cad.hasDocument())setViewerStatus('Native CAD drawing retained; use Piping 2.5D to insert a piping component','active');else _hudApi?.showInsertMode?.(record.component,record);}});
+  _designerCatalogue=createDesignerCatalogue({library:_masterDbResolver.library,getSelected:getSelectedComponent,getSourceContext:()=>({active:_viewerActive&&!_cad.hasDocument(),engine:_routeEngine,model:_routeEngine?.getState().model,revision:engineeringDraftRevision(_routeEngine,sharedSelection.revision()),selectionIds:sharedSelection.read()}),...catalogueModelActions({getEngine:()=>_routeEngine,getResolver:()=>_masterDbResolver,getSelected:getSelectedComponent,getSelectionIds:()=>sharedSelection.read(),isCadActive:()=>!_viewerActive||_cad.hasDocument(),status:setViewerStatus}),openOverrides:()=>_masterDbPopup?.open?.(),onStageReplacement:(payload,target)=>{if(_viewerActive&&!_cad.hasDocument()&&getSelectedComponent()?.id===target.id)_sharedEdit.open(target,'catalogue-replace',{payload});},onPreviewReplacement:(payload,target)=>_routeEngine.previewFitting(createCommand(CommandTypes.REPLACE_PIPE_FITTING,payload,{source:'catalogue-replacement-preview'})),onReplace:async(payload,target)=>{const engine=_routeEngine,model=engine.getState().model,ids=JSON.stringify(sharedSelection.read()),current=()=>_viewerActive&&_routeEngine===engine&&engine.getState().model===model&&getSelectedComponent()?.id===target.id&&JSON.stringify(sharedSelection.read())===ids&&!_cad.hasDocument();if(!current())return false;const result=await engine.executePrepared([createCommand(CommandTypes.REPLACE_PIPE_FITTING,payload,{source:'catalogue-replacement'})],{isCurrent:current});if(result)setViewerStatus('Catalogue replacement applied; review physical placement and warnings','active');return Boolean(result);},onInsert:record=>{if(_cad.hasDocument())setViewerStatus('Native CAD drawing retained; use Piping 2.5D to insert a piping component','active');else if(canStageCatalogueInsertion(_routeEngine?.getState().model,record,getSelectedComponent()))_sharedEdit.open(getSelectedComponent(),'catalogue-insert',{row:record,station:'',direction:''});else _hudApi?.showInsertMode?.(record.component,record);}});
   _masterDbStore.subscribe((state) => {
     emit('debug:trace', { scope: 'masterdb', event: 'STATE_CHANGE', ok: true, timestamp: Date.now(), details: { rowCount: (state.rows || []).length, open: Boolean(state.open), dirty: Boolean(state.dirty), lastResolution: state.lastResolution || null } });
   });
@@ -515,9 +511,9 @@ export function initViewerTab() {
     const domain = getDomain();
     if (!_sceneRenderer || !domain) {_routeSpatial?.sync(state.model.routes||[]);return;}
     const diff = _routeRenderSnapshot.diff(state.model),snapshot=captureSceneComponents();
-    if (diff.changed) {
+    if (diff.changed) {_sharedEdit?.refresh();
       const result = _sceneRenderer.reconcileComponents?.(diff, domain, { componentSnapshot:snapshot.read, autoFit: _autoFitEnabled });
-      if(!_cad.hasDocument())reconcileEngineeringSelection(diff,_selectedComponent,{update:next=>{_selectedComponent=next;openComponentPanel(next);},remove:()=>selectComponent(null,null,'engineering-record-removed')});
+      if(_viewerActive&&!_cad.hasDocument())reconcileEngineeringSelection(diff,_selectedComponent,{update:next=>{_selectedComponent=next;openComponentPanel(next);},remove:()=>selectComponent(null,null,'engineering-record-removed')});
       if (!result) { _routeSpatial?.sync(state.model.routes||[]);refreshScene('route-engine-reconcile-fallback', { sourceName: 'route-engine', sourceType: 'route' }); return; }
       emit('debug:trace', { scope: 'viewer', event: 'ROUTE_RENDER_RECONCILE', ok: true, timestamp: Date.now(), details: { diff: summarizeRouteRenderDiff(diff), result } });
     }
@@ -528,7 +524,9 @@ export function initViewerTab() {
   _exposeSceneRenderer(_sceneRenderer);
   if (sidePanel) clearPanel(sidePanel);
   setViewerStatus('Viewer ready', 'idle');
-  _disposeDesignerInteractions=installDesignerInteractions(container,{canPick:canDesignerPick,pick:pickDesigner,select:selectComponent,showInspector,getSelected:getSelectedComponent,onCatalogue:type=>_designerCatalogue?.open(type),onInsert:type=>_hudApi?.showInsertMode?.(type),onDelete:deleteSelectedRouteComponent,onFit:()=>_sceneRenderer?.fitAll?.(),onEditEndpoint:comp=>{const engine=_routeEngine;openViewportEndpointEditor(container,comp,engine,{isCurrent:()=>_routeEngine===engine&&getSelectedComponent()?.id===comp.id&&canDesignerPick(),onStatus:m=>setViewerStatus(m,'active'),onChange:()=>showInspector()});}});
+  _nativeTransform=createViewerNativeTransform({stage:container,renderer:_sceneRenderer,getSession:()=>_cad.session,commit:command=>window.__viewerShell.commitThreeEditNative(command),status:m=>setViewerStatus(m,'active'),active:()=>_viewerActive,cancelTools:()=>_cad._deactivateAllTools()});
+  _sharedEdit=createSharedEngineeringEditController({stage:container,renderer:_sceneRenderer,getEngine:getRouteEngine,getSelected:getSelectedComponent,getSourceContext:()=>({active:_viewerActive&&!_cad.hasDocument(),engine:_routeEngine,model:_routeEngine?.getState().model,revision:engineeringDraftRevision(_routeEngine,sharedSelection.revision()),selectionIds:sharedSelection.read()}),active:()=>_viewerActive&&!_cad.hasDocument(),status:(message,kind)=>setViewerStatus(message,kind==='error'?'error':'active'),onChange:showInspector,onAttachmentChange:()=>{if(_viewerActive&&_selectedComponent&&!_cad.hasDocument())openComponentPanel(_selectedComponent);},querySpatial:(p,o)=>_routeSpatial?.query(p,o),getReferenceRoot:()=>_sceneRenderer?._glbReference?.root,getVisibleComponents:getSceneComponents});
+  const topoButton=document.createElement('button');topoButton.type='button';topoButton.className='hifi-btn designer-context-menu';topoButton.dataset.geometryControls='true';topoButton.textContent='TopoFix';topoButton.setAttribute('aria-label','Open shared TopoFix');Object.assign(topoButton.style,{top:'12px',left:'12px'});container.append(topoButton);const syncTopoButton=()=>{topoButton.hidden=_cad.hasDocument();topoButton.style.display=topoButton.hidden?'none':'';};const unsubscribeTopo=_cad.session.subscribe(syncTopoButton);topoButton.addEventListener('geometry-dispose',unsubscribeTopo,{once:true});syncTopoButton();topoButton.onclick=()=>openCommonGeometryEdit(getSelectedComponent(),'topofix');_disposeDesignerInteractions=installDesignerInteractions(container,{getCanvas:()=>_sceneRenderer?._renderer?.domElement,canPick:canDesignerPick,pick:pickDesigner,select:selectComponent,showInspector,getSelected:getSelectedComponent,onCatalogue:(type,mode)=>_designerCatalogue?.open(type,mode),onInsert:type=>_hudApi?.showInsertMode?.(type),onDelete:deleteSelectedRouteComponent,onFit:()=>_sceneRenderer?.fitAll?.(),onEditEndpoint:comp=>openCommonGeometryEdit(comp,'endpoint'),onEditGeometry:openCommonGeometryEdit});
   if (typeof window !== 'undefined') {
     window.removeEventListener('keydown', onNonCadKeyDown);
     window.addEventListener('keydown', onNonCadKeyDown);

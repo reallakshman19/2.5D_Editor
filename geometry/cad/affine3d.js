@@ -90,7 +90,7 @@ export function transformConic(entity,m){
   const q=at(s);
   const start=wrap(Math.atan2(dot3(q,minor)/(minorLength*minorLength),dot3(q,major)/(majorLength*majorLength)));
   const full=b.sweep>=TAU-1e-12;
-  return {type:'ELLIPSE',geometry:{center:c,majorAxis:major,ratio:Math.min(1,minorLength/majorLength),extrusion:normal,startParam:full?0:start,endParam:full?TAU:wrap(start+b.sweep)}};
+  return {type:'ELLIPSE',geometry:{...(entity.type==='ELLIPSE'?entity.geometry:{}),center:c,majorAxis:major,ratio:Math.min(1,minorLength/majorLength),startParam:full?0:start,endParam:full?TAU:wrap(start+b.sweep),extrusion:normal}};
 }
 
 /** General affine inverse, including shear and reflection. */

@@ -25,7 +25,12 @@ import {
   offsetPolylineVertices,cleanupClosedOffset,
 } from '../../../geometry/cad-offset-math.js';
 
+import {sourcePlaneZ} from '../../../geometry/cad-source-plane.js';
 const EPSILON = 1e-6;
+function assertPlanarCorner(a,b){
+ const z=sourcePlaneZ(a),w=sourcePlaneZ(b);
+ if(z==null||w==null||Math.abs(z-w)>1e-8)throw Error('Choose two lines on the same horizontal drawing plane; no corner was created.');
+}
 
 /**
  * Fillet two lines with an arc of specified radius.
@@ -56,6 +61,7 @@ export class FilletCommand extends CadCommand {
 
     if (!line1 || !line2 || line1.id === line2.id) return changeSet;
     if (line1.type !== 'LINE' || line2.type !== 'LINE') return changeSet;
+    assertPlanarCorner(line1,line2);
 
     const p1 = line1.geometry.start;
     const p2 = line1.geometry.end;
@@ -130,6 +136,7 @@ export class FilletCommand extends CadCommand {
 
       // Distance from intersection P to tangent points
       const d = this.radius / Math.tan(angle / 2);
+      if(!Number.isFinite(d)||d<0||d>=Math.min(len1,len2))throw Error('Fillet radius exceeds the available line lengths. Choose a smaller radius.');
 
       const cleanFloat = (n) => Math.round(n * 1e10) / 1e10;
 
@@ -356,6 +363,7 @@ export class ChamferCommand extends CadCommand {
 
     if (!line1 || !line2 || line1.id === line2.id) return changeSet;
     if (line1.type !== 'LINE' || line2.type !== 'LINE') return changeSet;
+    assertPlanarCorner(line1,line2);
 
     const p1 = line1.geometry.start;
     const p2 = line1.geometry.end;
@@ -414,6 +422,7 @@ export class ChamferCommand extends CadCommand {
       changeSet.addModified(line1.id, line1, this.snapshots.get(line1.id), snapshotEntityState(line1));
       changeSet.addModified(line2.id, line2, this.snapshots.get(line2.id), snapshotEntityState(line2));
     } else {
+      if(!Number.isFinite(this.dist1)||!Number.isFinite(this.dist2)||this.dist1>=len1||this.dist2>=len2)throw Error('Chamfer distances exceed available line lengths. Choose smaller distances.');
       const c1 = { x: cleanFloat(P.x + u1.x * this.dist1), y: cleanFloat(P.y + u1.y * this.dist1) };
       const c2 = { x: cleanFloat(P.x + u2.x * this.dist2), y: cleanFloat(P.y + u2.y * this.dist2) };
 

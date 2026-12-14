@@ -1,3 +1,5 @@
+import {resolveBlockDefinition} from '../../formats/dxf/model/block-registry.js';
+import {openCadBlockChooser} from '../ui/cad/cad-block-chooser.js';
 import {APP_NAME} from '../../core/branding.js';
 /**
  * js/tabs/viewer-cad-coordinator.js
@@ -23,7 +25,7 @@ import { CadAnnotateController } from '../renderer/cad-annotate-controller.js';
 import { CadOcrConvertController } from '../renderer/cad-ocr-convert-controller.js';
 import { CadContextMenu } from '../ui/cad/cad-context-menu.js';
 import { CadViewCube } from '../ui/cad/cad-view-cube.js';
-import { installCadTextDblClickEditor, openInlineTextEditForEntity } from '../ui/cad/cad-text-edit-helper.js';
+import { installCadTextDblClickEditor, openInlineBlockCreatePrompt, openInlineTextEditForEntity } from '../ui/cad/cad-text-edit-helper.js';
 import { renderPanel } from '../ui/component-panel.js';
 import { VIEWER_UI_MODES } from '../ui/viewer-ui-state.js';
 import { VIEWER_UI_IDS, byId } from '../ui/viewer-ui-contract.js';
@@ -95,7 +97,7 @@ export class ViewerCadCoordinator {
     this.modifyController = new CadModifyController({
       container, renderer, cadSession: this.session,
       overlay: this.gripOverlay, gripController: this.gripController,
-      standaloneKeyEvents: false,
+      standaloneKeyEvents: false, shouldSuppressClick: () => this.shouldSuppressCanvasClick(),
       onPromptChange, onSelectSimilar: (ent) => this.selectSimilar(ent), emit,
     });
     this.modifyController.shouldAllowShortcut = () => !this.isAnyToolActive();
@@ -133,7 +135,7 @@ export class ViewerCadCoordinator {
     this.viewCube = new CadViewCube({
       container,
       onSelectView: (preset) => { renderer?.setView?.(preset); this._ctx?.setActiveViewPresetUi?.(preset); },
-      onFitAll: () => renderer?.fitAll?.(),
+      onFitAll: () => renderer?.fitAll?.({ preserveOrientation: true }),
       isLocked: () => Boolean(renderer?._viewLocked),
       onToggleState: (open) => byId(VIEWER_UI_IDS.viewCube)?.classList?.toggle?.('active', Boolean(open)),
     });
@@ -323,17 +325,8 @@ export class ViewerCadCoordinator {
     return true;
   }
 
-  syncSelection(selectedId) {
-    if (this.hasDocument() && selectedId) {
-      this.session.selectionManager?.select([selectedId]);
-      this.gripController?.setSelectedEntity(this.getEntity(selectedId));
-      this._ctx?.renderer?.highlightEntityIds?.([selectedId]);
-    } else {
-      this.session.selectionManager?.clear?.();
-      this.gripController?.clearSelection();
-      this._ctx?.renderer?.highlightEntityIds?.([]);
-    }
-  }
+  syncSelection(selectedId) {this.syncSelectionIds(selectedId?[selectedId]:[]);}
+  syncSelectionIds(ids) {const valid=this.hasDocument()?ids.filter(id=>{const e=this.getEntity(id);return Boolean(e&&!e.state?.deleted);}):[];this.session.selectionManager?.set(valid);const entities=valid.map(id=>this.getEntity(id));this.gripController?.setSelectedEntities(entities,this.session.document);this._ctx?.renderer?.highlightEntityIds?.(valid);if(this.hasDocument())this.inspectorController?.renderSelection(entities);}
 
   _syncActiveFileUi() {
     const name = this.hasDocument() ? (this.session?.sourceName || '') : '';
@@ -367,28 +360,31 @@ export class ViewerCadCoordinator {
   }
   toggleEscMode() { return this.setEscMode(this.escChainMode === 'step-first' ? 'exit' : 'step-first'); }
   _deactivateAllTools(except = null) {
+    this._closeBlockChooser?.();
+    this._ctx?.closeSharedNativeEdit?.();
     if (except !== 'draft') { this.draftController?.deactivateTool?.(); this.draftController?.cancel?.(); }
     if (except !== 'insert') { this.insertController?.deactivateTool?.(); this.insertController?.cancel?.(); }
     if (except !== 'annotate') { this.annotateController?.cancelTool?.(); this.annotateController?.cancel?.(); }
     if (except !== 'modify') { this.modifyController?.cancelTool?.(); this.modifyController?.cancel?.(); }
     if (except !== 'ocr') { this.ocrConvertController?.cancelTool?.(); }
+    if(this._snapController)this._snapController.lastCandidate=null;
     if (!except) this._ctx?.clearActiveToolUi?.();
   }
 
-  newBlankDocument(fileName = 'drawing-2d.dxf') {
+  newBlankDocument(fileName = 'drawing-2d.dxf',options={}) {
     const ctx = this._ctx;
     if (!ctx) return null;
     this._deactivateAllTools();
+    const preserve=Boolean(options.preserveMode),preset=ctx.renderer?._activeViewPreset;
     const { document: cadDoc, renderModel } = this.session.createBlankDocument(fileName);
     ctx.resetNonCadModel();
-    ctx.setViewerMode(VIEWER_UI_MODES.draft2d);
-    ctx.renderer?.setView?.('plan');
-    ctx.setActiveViewPresetUi?.('plan');
+    if(!preserve){ctx.setViewerMode(VIEWER_UI_MODES.draft2d);ctx.renderer?.setView?.('plan');ctx.setActiveViewPresetUi?.('plan');}
     ctx.renderer?.renderCadModel(renderModel, { autoFit: false });
+    if(preserve&&preset){ctx.renderer?.setView?.(preset);ctx.setActiveViewPresetUi?.(preset);}
     const THREE = ctx.renderer?.getThree?.() || (typeof window !== 'undefined' && window.THREE) || null;
     if (THREE && typeof ctx.renderer?.fitBox === 'function') {
       const box = new THREE.Box3(new THREE.Vector3(-1000, -1000, 0), new THREE.Vector3(7000, 4000, 0));
-      ctx.renderer.fitBox(box, 0.04);
+      ctx.renderer.fitBox(box, 0.04,{preserveOrientation:preserve});
     } else {
       ctx.renderer?.fitAll?.();
     }
@@ -397,7 +393,7 @@ export class ViewerCadCoordinator {
     this.layerManager?.refresh?.();
     this._syncLayerPill();
     ctx.getMacroTerminal?.()?.updateBadges?.();
-    ctx.setViewerStatus(`New 2D drawing (${fileName})`, 'ok');
+    ctx.setViewerStatus(`New ${preserve?'native CAD':'2D'} drawing (${fileName})`, 'ok');
     ctx.emitModelLoaded('new-blank-dxf', { sourceName: fileName, sourceType: 'dxf' });
     return { document: cadDoc, renderModel };
   }
@@ -422,9 +418,9 @@ export class ViewerCadCoordinator {
     return { document: cadDoc, renderModel };
   }
 
-  saveDxf(fileName = null) {
+  saveDxf(fileName = null,options = {}) {
     if (!this.hasDocument()) return false;
-    const out = this.session.saveDxf(fileName);
+    let out;try{out=this.session.saveDxf(fileName,options);}catch(e){if(options.version||!/Unsupported field for source DXF version: (440|420)|Unsupported TrueColor for source version/.test(e.message))throw e;const name=(fileName||this.session.sourceName||'drawing.dxf').replace(/\.dxf$/i,'')+'-R2010.dxf';out=this.session.saveDxf(name,{version:'AC1024'});this._ctx?.setViewerStatus('Source version cannot encode edited style; exported explicit R2010 copy '+out.fileName+'; source retained',out.delivery==='download-failed'?'error':'active');return out;}
     this._ctx?.setViewerStatus(out.delivery==='download-failed' ? `DXF bytes prepared; download failed: ${out.error}` : `DXF ${out.delivery==='download-initiated'?'download requested':'bytes prepared'} (${out.fileName})`,out.delivery==='download-failed'?'error':'ok');
     return out;
   }
@@ -454,10 +450,8 @@ export class ViewerCadCoordinator {
   _afterHistoryStep(res, message) {
     const changed=res.changeSet,local=Boolean(changed?.affectedIds?.length&&!changed.resources?.length);
     this._ctx?.renderer?.renderCadModel?.(res.renderModel, { autoFit: false,incremental:local,affectedSourceIds:local?changed.affectedIds:null,deferFrame:local });
-    this._ctx?.renderer?.highlightEntityIds?.([]);
-    this.session.selectionManager?.clear?.();
-    this.gripController?.clearSelection?.();
-    this.inspectorController?.renderSelection([]);
+    // The session prunes deleted entities. Surviving source selections remain valid through history.
+    this.syncSelectionIds(this.session.selectionManager?.getIds()||[]);
     this.layerManager?.refreshIfOpen?.();
     this._ctx?.setViewerStatus(message, 'ok');
     this._ctx?.syncCadHud?.('', null);
@@ -510,19 +504,17 @@ export class ViewerCadCoordinator {
   copySelection() { return copySelectionOp(this); }
   cutSelection() { return cutSelectionOp(this); }
   createBlockFromSelection(name, basePoint = null, opts = {}) { return createBlockFromSelectionOp(this, name, basePoint, opts); }
+  promptCreateBlockFromSelection(pos={}) { return openInlineBlockCreatePrompt(this,pos); }
   activateBlockInsertTool(name = null, opts = {}) {
     this._deactivateAllTools('insert');
-    const blocks = this.session?.document?.blocks ? Object.keys(this.session.document.blocks).filter((n) => !String(n).startsWith('*')) : [];
-    const targetName = name || blocks[0] || '';
-    if (!targetName) {
-      this._ctx?.clearActiveToolUi?.();
-      this._ctx?.setViewerStatus('BLOCK: No named blocks in drawing yet (right-click selection -> Create Block)', 'idle');
-      return false;
-    }
-    const res = this.insertController?.activateBlockTool?.(targetName, opts);
-    this._ctx?.setActiveToolUi?.('block');
-    this._ctx?.syncCadHud?.('', 'BLOCK', { reopen: true });
-    return res;
+    this.insertController?.deactivateTool?.();
+    this._ctx?.clearActiveToolUi?.();
+    if(name==null)return openCadBlockChooser(this,opts);
+    const block=resolveBlockDefinition(this.session?.document,name);
+    if(!block){this._ctx?.setViewerStatus?.('BLOCK: Unknown definition '+name,'error');return false;}
+    const res=this.insertController?.activateBlockTool?.(block.name,opts);
+    if(res){this._ctx?.setActiveToolUi?.('block');this._ctx?.syncCadHud?.('', 'BLOCK', { reopen: true });}
+    return Boolean(res);
   }
   isolateSelectedLayers() { return runQuickLayerActionOp(this, 'LAYISO'); }
   turnOffSelectedLayers() { return runQuickLayerActionOp(this, 'LAYOFF'); }
@@ -554,6 +546,7 @@ export class ViewerCadCoordinator {
     return ok;
   }
   destroy() {
+    this._closeBlockChooser?.();
     this._inputRouter?.destroy?.(); this._inputRouter = null; this._detachTextDblClick?.(); this._detachTextDblClick = null;
     const layerPill = byId(VIEWER_UI_IDS.activeLayerPill);
     if (layerPill && this._onLayerPillClick) layerPill.removeEventListener('click', this._onLayerPillClick);

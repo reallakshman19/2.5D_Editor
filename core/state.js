@@ -32,7 +32,7 @@ export const state = {
  * Non-breaking additive exports only.
  */
 export const initialEditorState = {
-  model: { components: [], routes: [] },
+  model: { components: [], routes: [], guides: [] },
   selection: { ids: [] },
   hud: { mode: 'idle', draft: null },
   intelligence: { lastResolution: null },

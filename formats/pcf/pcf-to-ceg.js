@@ -91,6 +91,11 @@ export function pcfComponentsToCeg(components, options) {
         branchBore: component.geometry?.branchBore ?? component.geometry?.bp?.bore ?? null,
         sourceAnchorRolesExplicit: true,
         ...(['ARC','GUIDE'].includes(component.type)?Object.fromEntries(['radius','closed','clockwise','startAngle','endAngle','extrusion'].filter(k=>component.geometry?.[k]!=null).map(k=>[k,component.geometry[k]])):{}),
+        ...(component.type==='GUIDE'&&component.geometry?.conic?{guideConic:structuredClone(component.geometry.conic)}:{}),
+        ...(component.type==='GUIDE'&&component.geometry?.planar?{guidePlanar:structuredClone(component.geometry.planar)}:{}),
+        ...(component.type==='GUIDE'&&component.geometry?.path?{guidePath:structuredClone(component.geometry.path)}:{}),
+        ...(component.type==='GUIDE'&&component.geometry?.annotation?{guideAnnotation:structuredClone(component.geometry.annotation)}:{}),
+        ...(component.type==='GUIDE'&&(component.geometry?.path||component.geometry?.planar||component.geometry?.conic||component.geometry?.annotation)?{guideCoordinateUnit:'MM',guideBasisVersion:1}:{}),
         // Catalog enrichment must not replace authored physical dimensions.
         engineeringGeometry: physicalGeometryFields(component.geometry || {}),
         sourceAnnotations: {

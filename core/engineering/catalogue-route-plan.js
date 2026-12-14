@@ -32,7 +32,7 @@ export function catalogueRouteCommands(row,points,elbows={},template=null){
   if(c.angle>1e-4){
    const valid=takeouts.chosen.has(c.index)&&!takeouts.conflicts.has(c.index);
    const warning=valid?null:takeouts.conflicts.has(c.index)?'Corner '+c.index+': insufficient straight span for source fitting takeout; centreline retained':'Corner '+c.index+': no exact compatible elbow source for '+c.angle.toFixed(3)+' degrees; centreline retained';
-   if(warning)warnings.push(warning);else warnings.push(...catalogueRouteClassWarnings(chosen,template,c.angle));
+   if(warning)warnings.push(warning);else {warnings.push(...catalogueRouteClassWarnings(chosen,template,c.angle));if(chosen.matingOdAdvisory)warnings.push(chosen.matingOdAdvisory);}
    p.bend={catalogue:true,source:valid?chosen:null,angle:c.angle,radiusMm:valid?chosen.centerToEnd/Math.tan(c.angle*Math.PI/360):null,sourceWarning:warning};
   }
   commands.push(createCommand(CommandTypes.ROUTE_SEGMENT_ADD,p,{source:'catalogue-route'}));

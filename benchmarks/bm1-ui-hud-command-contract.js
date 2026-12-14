@@ -1,5 +1,5 @@
 import { BM1_CENTERLINE_FIXTURE } from './bm1-centerline.fixture.js';
-import { loadBm1FixtureIntoRouteEngine } from './bm1-runtime-loader.js';
+import { loadBm1FixtureIntoRouteEngine,clearBm1FixtureFromRouteEngine } from './bm1-runtime-loader.js';
 import { normalizeBenchmark } from './benchmark-normalizer.js';
 
 export const BM1_UI_HUD_CONTRACT_VERSION = 'bm1-ui-hud-command-contract/v1';
@@ -66,7 +66,12 @@ function runService(service, context) {
   if (service === 'benchmark.validate') return normalizeBenchmark(BM1_CENTERLINE_FIXTURE);
   if (service === 'benchmark.diagnostics') return normalizeBenchmark(BM1_CENTERLINE_FIXTURE).diagnostics;
   if (service === 'benchmark.topology') return buildAsciiTopology();
-  if (service === 'benchmark.clear') return context.clearBenchmark?.() ?? { cleared: true };
+  if (service === 'benchmark.clear') {
+    const result=context.clearBenchmark?context.clearBenchmark():clearBm1FixtureFromRouteEngine(context.getRouteEngine?.());
+    if(!result||typeof result.cleared!=='boolean')throw Error('BM1 clear returned no verified result');
+    context.refreshScene?.();
+    return result;
+  }
   throw new Error(`Unsupported BM1 service action: ${service}`);
 }
 

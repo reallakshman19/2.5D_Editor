@@ -4,7 +4,7 @@ import { transformConic, scaleAffine } from '../../../geometry/cad/affine3d.js';
 import {validateRemoval} from './native-reference-validation.js';
 import {validateEditing} from './edit-commands/edit-validation.js';
 /** Validate the entire source operand plan before the first mutation. */
-const supported = new Set(['MOVE','ROTATE','SCALE','COPY','MIRROR','ARRAY','CREATE_BLOCK','DELETE','CHANGE_LAYER','CREATE_LAYER','CHANGE_PROPERTIES','MATCH_PROPERTIES','EDIT_TEXT','EDIT_GEOMETRY','GRIP_EDIT','TRIM','EXTEND','OFFSET','FILLET','CHAMFER','EXPLODE','JOIN','BREAK','AUTO_TEE','AUTO_BEND_POLYLINE','ADD_ENTITY','OCR_CONVERT']);
+const supported = new Set(['MOVE','ROTATE','SCALE','COPY','MIRROR','ARRAY','CREATE_BLOCK','DELETE','CHANGE_LAYER','CREATE_LAYER','SET_LAYER_STATE','CHANGE_PROPERTIES','MATCH_PROPERTIES','EDIT_TEXT','EDIT_GEOMETRY','GRIP_EDIT','TRIM','EXTEND','OFFSET','FILLET','CHAMFER','EXPLODE','JOIN','BREAK','AUTO_TEE','AUTO_BEND_POLYLINE','ADD_ENTITY','OCR_CONVERT']);
 const geometric = new Set(['LINE','RAY','XLINE','POINT','CIRCLE','ARC','ELLIPSE','LWPOLYLINE','POLYLINE','SPLINE','TEXT','MTEXT','ATTRIB','INSERT','DIMENSION','LEADER','HATCH','SOLID','TRACE','3DFACE','MESH']);
 function finite(value,seen=new Set()) {
   if(typeof value === 'number' && !Number.isFinite(value)) throw new Error('Non-finite command operand');
@@ -94,7 +94,7 @@ export function validateCommand(command, document, context = null) {
   }
   if(['TRIM','EXTEND','OFFSET','FILLET','EXPLODE','JOIN','BREAK','AUTO_TEE','AUTO_BEND_POLYLINE'].includes(command.name))validateEditing(command,entities,document);
   if(['DELETE','JOIN','EXPLODE'].includes(command.name))validateRemoval(document,entities);
-  command.validateOperands?.(document,entities);
+  command.validateOperands?.(document,entities,ctx);
 }
 
 export function validateResult(changeSet,document) {for(const id of changeSet.affectedIds){const e=document.entityIndex.get(id);if(e){finite(e.geometry);finite(e.style);}}}

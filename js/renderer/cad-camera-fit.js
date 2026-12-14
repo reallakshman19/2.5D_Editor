@@ -1,3 +1,4 @@
+import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-camera-fit.js
  *
@@ -32,6 +33,15 @@ export function syncOrthoFrustum(renderer, radius) {
   renderer._orthoCamera.bottom = -r;
   renderer._orthoCamera.zoom = 1;
   renderer._orthoCamera.updateProjectionMatrix();
+}
+
+// OrbitControls retains private pan/rotation deltas during damping. Consume
+// them on the OLD pose, before a programmatic camera repositioning.
+export function drainOrbitMotion(renderer) {
+  const controls=renderer?._controls;if(!controls)return;
+  const damping=controls.enableDamping,rotate=controls.autoRotate;
+  controls.enableDamping=false;controls.autoRotate=false;
+  try { controls.update(); } finally {controls.enableDamping=damping;controls.autoRotate=rotate;}
 }
 
 export function settleOrbitControlsAndResetZoom(renderer) {
@@ -79,12 +89,12 @@ export function pickNativeCadPlane(THREE,camera,ndcX,ndcY,planeCoord=0){
   if(Math.abs(raycaster.ray.direction.dot(plane.normal))<1e-4||!raycaster.ray.intersectPlane(plane,hit)||![hit.x,hit.y,hit.z].every(Number.isFinite))return null;
   return {x:hit.x,y:hit.y,z:hit.z};
 }
-export function pickViewPlanePoint(THREE, renderer, ndcX, ndcY, anchorPoint = null) {
+export function pickViewPlanePoint(THREE, renderer, ndcX, ndcY, anchorPoint = null, options={}) {
   const cam = renderer?._camera;
   if (!cam || !THREE?.Raycaster || !THREE?.Plane || !THREE?.Vector3) return null;
   const camDir = new THREE.Vector3();
   cam.getWorldDirection?.(camDir);
-  if (Math.abs(camDir.z) >= 0.7 && typeof renderer.pickPlane === 'function') {
+  if (!options.exactViewPlane && Math.abs(camDir.z) >= 0.7 && typeof renderer.pickPlane === 'function') {
     return renderer.pickPlane(ndcX, ndcY, anchorPoint?.z ?? 0);
   }
   const raycaster = new THREE.Raycaster();
@@ -102,6 +112,20 @@ export function pickViewPlanePoint(THREE, renderer, ndcX, ndcY, anchorPoint = nu
   return { x: hit.x, y: hit.y, z: hit.z };
 }
 
+// Depth offsets are signed toward the camera. Preserve the existing navigation
+// allowance, but never let the projected XY envelope discard actual depth.
+export function fitDepthEnvelope(distance,minDepth,maxDepth,transverseSpan,perspective){
+ const span=Math.max(1,transverseSpan,maxDepth-minDepth);
+ const pad=Math.max(0.01,span*0.04);
+ const nearDepth=distance-maxDepth,farDepth=distance-minDepth;
+ return perspective
+  ?{near:Math.max(0.01,Math.min(distance-span*6,nearDepth-pad)),far:Math.max(1000,distance+span*10,farDepth+pad)}
+  :{near:Math.min(-10000,nearDepth-pad),far:Math.max(100000,farDepth+pad)};
+}
+function applyDepthEnvelope(camera,distance,minDepth,maxDepth,span,perspective){
+ Object.assign(camera,fitDepthEnvelope(distance,minDepth,maxDepth,span,perspective));
+ camera.updateProjectionMatrix();
+}
 export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options = {}) {
   if (!box || box.isEmpty?.()) return;
   const center = new THREE.Vector3();
@@ -126,9 +150,16 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
     right.normalize();
     const camUp = new THREE.Vector3().crossVectors(viewDir, right).normalize();
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    let perspectiveDistance=0,minDepth=Infinity,maxDepth=-Infinity;
+    const perspective=renderer._camera===renderer._perspectiveCamera;
+    const tanV=perspective?Math.tan(THREE.MathUtils.degToRad(renderer._perspectiveCamera.fov)/2):null,tanH=perspective?tanV*aspect:null;
     for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
       const rel = new THREE.Vector3(x - center.x, y - center.y, z - center.z);
-      const px = rel.dot(right), py = rel.dot(camUp);
+      const px = rel.dot(right), py = rel.dot(camUp),depth=rel.dot(viewDir);
+      minDepth=Math.min(minDepth,depth);maxDepth=Math.max(maxDepth,depth);
+      // Depth toward the camera reduces the available projected half-width.
+      // Fit every actual box corner, including the nearer face, at the current FOV.
+      if(perspective)perspectiveDistance=Math.max(perspectiveDistance,depth+(1+marginRatio)*Math.max(Math.abs(px)/tanH,Math.abs(py)/tanV));
       if (px < minX) minX = px; if (px > maxX) maxX = px;
       if (py < minY) minY = py; if (py > maxY) maxY = py;
     }
@@ -139,14 +170,12 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
     const boxH = Math.max(rawH, degenerateFloor);
     const orthoRadius = aspect >= (boxW / boxH) ? (boxH / 2) * (1 + marginRatio) : ((boxW / aspect) / 2) * (1 + marginRatio);
     syncOrthoFrustum(renderer, orthoRadius);
-    const dist = renderer._camera === renderer._perspectiveCamera
-      ? perspectiveFitDistance(THREE, renderer, Math.max(boxW, boxH) / 2)
-      : Math.max(orthoRadius * 2, curDir.length(), 500);
-    if (renderer._camera === renderer._perspectiveCamera) {
-      renderer._perspectiveCamera.near = Math.max(0.01, dist - Math.max(boxW, boxH, 1) * 6);
-      renderer._perspectiveCamera.far = Math.max(1000, dist + Math.max(boxW, boxH, 1) * 10);
-      renderer._perspectiveCamera.updateProjectionMatrix();
-    }
+    const clearance=Math.max(1,(maxDepth-minDepth)*0.04);
+    const dist = perspective
+      ? Math.max(perspectiveDistance,perspectiveFitDistance(THREE,renderer,Math.max(boxW,boxH)/2),maxDepth+clearance)
+      : Math.max(orthoRadius * 2, curDir.length(), 500,maxDepth+clearance);
+    applyDepthEnvelope(renderer._camera,dist,minDepth,maxDepth,Math.max(boxW,boxH),perspective);
+    drainOrbitMotion(renderer);
     renderer._camera.position.copy(center).add(viewDir.multiplyScalar(dist));
     renderer._camera.lookAt(center);
     renderer._controls.target.copy(center);
@@ -164,15 +193,26 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
   const orthoRadius = aspect >= (boxW / boxH) ? (boxH / 2) * (1 + marginRatio) : ((boxW / aspect) / 2) * (1 + marginRatio);
   syncOrthoFrustum(renderer, orthoRadius);
 
-  const dist = renderer._camera === renderer._perspectiveCamera
-    ? perspectiveFitDistance(THREE, renderer, Math.max(boxW, boxH) / 2)
-    : Math.max(orthoRadius * 2, 500);
+  const perspective=renderer._camera===renderer._perspectiveCamera,halfDepth=size.z/2;
+  const dist = perspective
+    ? halfDepth+perspectiveFitDistance(THREE,renderer,Math.max(boxW,boxH)/2)
+    : Math.max(orthoRadius * 2,500,halfDepth+Math.max(1,size.z*0.04));
+  applyDepthEnvelope(renderer._camera,dist,-halfDepth,halfDepth,Math.max(boxW,boxH),perspective);
   if (renderer._isCadMode) { renderer._camera.up.set(0, 1, 0); renderer._activeViewPreset = 'plan'; }
-  else { renderer._activeViewPreset = 'front'; }
+  else { renderer._camera.up.set(0, 1, 0); renderer._activeViewPreset = 'front'; }
+  drainOrbitMotion(renderer);
   renderer._camera.position.set(center.x, center.y, center.z + dist);
   renderer._camera.lookAt(center);
   renderer._controls.target.copy(center);
   settleOrbitControlsAndResetZoom(renderer);
   renderer.updateGrid();
   renderer.renderNow?.();
+}
+
+// Resolve the painted canvas once. View-plane mode is explicit; planar entities keep elevation.
+export function pickEventWorldPoint(renderer,container,ev,anchor,mode='plane') {
+ const ndc=cadPointerNdc(ev,renderer,container);if(!ndc)return null;
+ const point=typeof anchor==='object'&&anchor?anchor:{x:0,y:0,z:Number(anchor)};
+ if(![point.x,point.y,point.z].every(Number.isFinite))return null;
+ return mode==='view'&&renderer?.pickViewPlane?renderer.pickViewPlane(ndc.x,ndc.y,point,{exactViewPlane:true}):renderer?.pickPlane?.(ndc.x,ndc.y,point.z)??null;
 }

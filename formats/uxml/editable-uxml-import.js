@@ -1,3 +1,4 @@
+import {exactGuideFromDerived,hasExactGuideBasis} from '../../geometry/engineering-guide-exchange.js';
 import {createEmptyRoute,createRouteNode,createRouteSegment} from '../../editor/route-contract.js';
 import {classifySegmentOrientation} from '../../editor/route-metrics.js';
 import {engineeringPropertiesFromAttributes} from '../../core/engineering/engineering-properties.js';
@@ -16,12 +17,16 @@ const internal=new Set(['SOURCE','ROUTE_ID','SEGMENT_ID','PREV_SEGMENT_ID','NEXT
 const fittings=new Set(['NOZZLE','ELBOW','BEND','TEE','EQUAL-TEE','REDUCING-TEE','OLET','REDUCER','REDUCER-CONCENTRIC','REDUCER-ECCENTRIC','VALVE','FLANGE','GASKET','COUPLING','UNION','STRAINER','FILTER']);
 // Only explicit source port links become constraints. Coincidence is not a link.
 export function hydrateEditableUxml({ceg,components},name='UXML',{takeOwnership=false}={}){
- const routes=[],inline=[],connections=[],warnings=[...(ceg.uxmlDocument?.issues||[])],projectionIds=[],managedLinks=[],owners=new Map(),ports=new Map(),occurrences=new Map(),hosts=new Map(),sourcePipes=new Map(),used=new Set(Object.keys(ceg.components||{}));
+ const routes=[],inline=[],guides=[],connections=[],warnings=[...(ceg.uxmlDocument?.issues||[])],projectionIds=[],managedLinks=[],owners=new Map(),ports=new Map(),occurrences=new Map(),hosts=new Map(),sourcePipes=new Map(),used=new Set(Object.keys(ceg.components||{}));
  for(const c of components){
   const id=String(c.id),record=ceg.components[id],g=c.geometry||{},a=c.attributes||{};
   if(!record)continue;
   const typed=(record.anchorIds||[]).map(key=>({key,anchor:ceg.anchors[key]})).filter(r=>r.anchor);
   for(const {key,anchor} of typed)owners.set(key,{id,role:role(anchor.role),point:anchor.point});
+  if(c.type==='GUIDE'&&hasExactGuideBasis(record.derived)){
+   try{const basis=exactGuideFromDerived(record.derived);guides.push({id,...basis,attributes:{...a,SOURCE:'guide-layer',guideType:basis.type}});projectionIds.push([id,id]);continue;}
+   catch(e){warnings.push(id+': exact guide basis unresolved; source occurrence retained ('+e.message+')');}
+  }
   const ep1=typed.filter(x=>role(x.anchor.role)==='EP1'),ep2=typed.filter(x=>role(x.anchor.role)==='EP2');
   if(['PIPE','LINE'].includes(c.type)&&ep1.length===1&&ep2.length===1&&finite(ep1[0].anchor.point)&&finite(ep2[0].anchor.point)&&distance(ep1[0].anchor.point,ep2[0].anchor.point)>0){
    let rid='uxml:'+encodeURIComponent(id),n=0;while(used.has('route:'+rid+':seg:source'))rid='uxml:'+encodeURIComponent(id)+':'+ ++n;
@@ -75,5 +80,5 @@ export function hydrateEditableUxml({ceg,components},name='UXML',{takeOwnership=
  }
  restoreEquipmentShellOwnership(inline,warnings);
  bindImportedElbowCenters({ceg,inline,routes,used,warnings});
- return {project:{format:'engineering-2.5d-project',version:1,name,model:{routes,components:inline,guides:[],connections,uxmlSource:{version:1,graph:takeOwnership?ceg:structuredClone(ceg),projectionIds,managedLinks}},selection:{ids:[]}},warnings};
+ return {project:{format:'engineering-2.5d-project',version:1,name,model:{routes,components:inline,guides,connections,uxmlSource:{version:1,graph:takeOwnership?ceg:structuredClone(ceg),projectionIds,managedLinks}},selection:{ids:[]}},warnings};
 }

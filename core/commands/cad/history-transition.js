@@ -13,10 +13,13 @@ export function recordTransition(document,before,changeSet,command,beforeBlocks=
   return {images:changeSet.affectedIds.map(id=>document.entityIndex.get(id)).filter(Boolean).map(e=>[e,snapshotEntityState(e)]),
     added:document.entities.filter(e=>!old.has(e)).map(e=>[e,positions.get(e.id)]),removed:before.filter(e=>!present.has(e)),
     addedBlocks:(document.blockRecords || []).filter(b=>!oldBlocks.has(b)),
-    addedLayers:(document.layerRecords || []).filter(l=>!oldLayers.has(l)),runtime:caches(command)};
+    addedLayers:(document.layerRecords || []).filter(l=>!oldLayers.has(l)),
+    layerStates:[...(document.tables?.layers?.values?.() || document.layerRecords || [])].map(l=>[l,{off:Boolean(l.off),frozen:Boolean(l.frozen),locked:Boolean(l.locked),flags:Number(l.flags)||0,colorIndex:l.colorIndex,trueColor:l.trueColor??null}]),
+    runtime:caches(command)};
 }
 export function replayTransition(document,plan) {
   for(const layer of plan.addedLayers || [])if(!document.getLayer(layer.name))attachLayerDefinition(document,layer);
+  for(const [layer,s] of plan.layerStates || []) Object.assign(layer,s);
   for(const block of plan.addedBlocks || [])if(!document.getBlock(block.name))attachBlockDefinition(document,block);
   if(plan.removed.length)document.removeEntities(plan.removed.map(e=>e.id));
   for(const [entity,image] of plan.images)restoreEntityState(entity,image,plan.localOnly?null:document);

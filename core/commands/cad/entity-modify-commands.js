@@ -15,7 +15,7 @@
 import {insertionAnchor} from '../../geometry/cad-source-plane.js';
 import { CadCommand } from './cad-command.js';
 import { ChangeSet, snapshotEntityState, restoreEntityState } from './change-set.js';
-import { attachBlockDefinition, detachBlockDefinition, attachLayerDefinition, detachLayerDefinition } from './edit-commands/generated-entity.js';
+import { attachBlockDefinition, detachBlockDefinition, attachLayerDefinition, detachLayerDefinition, ensureGeneratedCompoundHandles } from './edit-commands/generated-entity.js';
 
 /**
  * Delete one or more entities from the document.
@@ -407,6 +407,7 @@ export class AddEntityCommand extends CadCommand {
     this.entity.state.generated = true;
     this.entity.state.modified = true;
 
+    ensureGeneratedCompoundHandles(document,this.entity);
     this.addedIndex = document.entities.length;
     document.addEntity(this.entity);
 
@@ -492,3 +493,85 @@ export class CreateLayerCommand extends CadCommand {
     return changeSet;
   }
 }
+
+function applyLayerStateSnapshot(layer, snap) {
+  if (!layer || !snap) return;
+  layer.off = Boolean(snap.off);
+  layer.frozen = Boolean(snap.frozen);
+  layer.locked = Boolean(snap.locked);
+  layer.flags = Number(snap.flags) || 0;
+  layer.colorIndex = snap.colorIndex;
+  layer.trueColor = snap.trueColor ?? null;
+}
+
+/**
+ * Update DXF layer visibility, freeze, lock, or color with atomic Undo/Redo support.
+ */
+export class SetLayerStateCommand extends CadCommand {
+  constructor(changes = [], description = null) {
+    const list = (Array.isArray(changes) ? changes : [changes]).filter((c) => c && c.layerName);
+    const label = description || (list.length === 1 ? `Update layer ${list[0].layerName}` : `Update ${list.length} layers`);
+    super({ name: 'SET_LAYER_STATE', description: label });
+    this.changes = list.map((c) => ({ ...c, layerName: String(c.layerName).trim() }));
+    this.snapshots = [];
+  }
+
+  validateOperands(document, _entities = [], context = null) {
+    if (!this.changes.length) throw new Error('SetLayerStateCommand requires at least one layer update');
+    for (const c of this.changes) {
+      if (!c.layerName || /[\r\n\0]/.test(c.layerName)) throw new Error('SetLayerStateCommand requires a valid layerName');
+      const key = c.layerName.toUpperCase();
+      if (!document.getLayer(c.layerName) && !context?.plannedLayers?.has(key)) throw new Error(`Unknown layer '${c.layerName}'`);
+      if (c.trueColor != null && (!Number.isInteger(c.trueColor) || c.trueColor < 0 || c.trueColor > 0xffffff)) throw new Error('Invalid layer true color');
+      if (c.colorIndex !== undefined) {
+        const col = Number(c.colorIndex);
+        if (!Number.isInteger(col) || col < 1 || col > 255) throw new Error('SetLayerStateCommand requires integer ACI colorIndex in [1..255]');
+      }
+    }
+  }
+
+  execute(document) {
+    this.validate(document);
+    const changeSet = new ChangeSet(this.name);
+    this.snapshots = [];
+    for (const c of this.changes) {
+      const layer = document.getLayer(c.layerName);
+      if (!layer) continue;
+      const before = {
+        layerName: layer.name, off: Boolean(layer.off), frozen: Boolean(layer.frozen),
+        locked: Boolean(layer.locked), flags: Number(layer.flags) || 0,
+        colorIndex: layer.colorIndex, trueColor: layer.trueColor ?? null,
+      };
+      if (c.visible !== undefined) document.setLayerVisibility(layer.name, Boolean(c.visible));
+      if (c.frozen !== undefined) document.setLayerFrozen(layer.name, Boolean(c.frozen));
+      if (c.locked !== undefined) document.setLayerLocked(layer.name, Boolean(c.locked));
+      if (c.colorIndex !== undefined) document.setLayerColor(layer.name, Number(c.colorIndex), c.trueColor ?? null);
+      const changed = before.off !== Boolean(layer.off)
+        || before.frozen !== Boolean(layer.frozen)
+        || before.locked !== Boolean(layer.locked)
+        || before.flags !== (Number(layer.flags) || 0)
+        || before.colorIndex !== layer.colorIndex
+        || (before.trueColor ?? null) !== (layer.trueColor ?? null);
+      if (changed) {
+        this.snapshots.push(before);
+        changeSet.addResource('LAYER', layer.name);
+      }
+    }
+    this.executed = true;
+    return changeSet;
+  }
+
+  undo(document) {
+    const changeSet = new ChangeSet(`UNDO_${this.name}`);
+    for (let i = this.snapshots.length - 1; i >= 0; i--) {
+      const snap = this.snapshots[i];
+      const layer = document.getLayer(snap.layerName);
+      if (!layer) continue;
+      applyLayerStateSnapshot(layer, snap);
+      changeSet.addResource('LAYER', layer.name);
+    }
+    this.executed = false;
+    return changeSet;
+  }
+}
+

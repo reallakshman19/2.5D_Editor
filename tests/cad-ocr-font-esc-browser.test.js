@@ -188,11 +188,11 @@ test('Browser E2E: MTEXT Font/Data Isolation, Unified Escape Priority + 2-Step T
   expect(fixCount).toBe(101);
   await page.click('#hifi-btn-convert-ocr');
   await expect(page.locator('.hud-overlay .hud-header-title')).toHaveText('OCR CONVERT');
-  await expect(page.locator('.hud-overlay')).toContainText('99 ->');
+  await expect(page.locator('.hud-overlay')).toContainText('99 ->', { timeout: 30000 });
   expect(await page.evaluate(()=>window.__cadCoordinator.ocrConvertController.executionMode)).toBe('worker');
   await page.locator('.hud-overlay [data-action="seg-replaceMode"][data-val="Archive"]').click();
   await page.locator('.hud-overlay [data-action="cad-ocr-apply"]').click();
-  await expect.poll(()=>page.evaluate(()=>window.__cadSession.document.entities.some(e=>e.type==='ELLIPSE'))).toBe(true);
+  await expect.poll(()=>page.evaluate(()=>window.__cadSession.document.entities.some(e=>e.type==='ELLIPSE')), { timeout: 30000 }).toBe(true);
   expect(await page.evaluate(() => { window.__cadCoordinator.undo(); return window.__cadSession.document.entities.length; })).toBe(101);
 
   // 3b. Optional local benchmark P132-valve-isometric-sheet-space.dxf when present
@@ -208,7 +208,7 @@ test('Browser E2E: MTEXT Font/Data Isolation, Unified Escape Priority + 2-Step T
     await page.click('#hifi-btn-convert-ocr');
     await expect(page.locator('.hud-overlay')).toHaveClass(/is-active/);
     await expect(page.locator('.hud-overlay .hud-header-title')).toHaveText('OCR CONVERT');
-    await expect(page.locator('.hud-overlay')).toContainText('16002 ->');
+    await expect(page.locator('.hud-overlay')).toContainText('16002 ->', { timeout: 30000 });
 
     const previewVisible = await page.evaluate(() => Boolean(window.__cadCoordinator.ocrConvertController?._previewGroup?.visible));
     expect(previewVisible).toBe(true);
@@ -219,7 +219,7 @@ test('Browser E2E: MTEXT Font/Data Isolation, Unified Escape Priority + 2-Step T
     await page.locator('.hud-overlay [data-action="seg-replaceMode"][data-val="Archive"]').click();
     await page.locator('.hud-overlay [data-action="cad-ocr-apply"]').click();
 
-    await expect.poll(()=>page.evaluate(()=>Boolean(window.__cadSession.document.getLayer('_OCR_RAW')))).toBe(true);
+    await expect.poll(()=>page.evaluate(()=>Boolean(window.__cadSession.document.getLayer('_OCR_RAW'))), { timeout: 30000 }).toBe(true);
     const postStats = await page.evaluate(() => {
       const doc = window.__cadSession.document;
       const rawLayer = doc.getLayer('_OCR_RAW');

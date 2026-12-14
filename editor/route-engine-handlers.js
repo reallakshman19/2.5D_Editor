@@ -1,3 +1,8 @@
+import {ANNOTATION_KINDS,createGuideAnnotation,annotationPoints,transformGuideAnnotation} from '../geometry/engineering-guide-annotation.js';
+import {planGuideEdit} from '../geometry/engineering-guide-transform.js';
+import {createPathGuide,samplePathGuide,translatePathGuide} from '../geometry/engineering-path-guide.js';
+import {createClosedPlanarGuide,sampleClosedPlanarGuide,translateClosedPlanarGuide} from '../geometry/engineering-planar-guide.js';
+import {createPlanarConicGuide,translateConicGuide,sampleConicGuide} from '../geometry/engineering-conic-guide.js';
 import {editInlineComponent} from '../core/engineering/inline-component-edit.js';
 import {rehostInlineSupport,editHostedSupport} from '../core/engineering/explicit-support-rehost.js';
 import {assignSpecification} from '../core/engineering/specification-registry.js';
@@ -90,12 +95,23 @@ export function registerDefaultRouteHandlers() {
     const {index,route}=getRouteOrThrow(state,command.payload.routeId),routes=state.model.routes.slice();
     routes[index]=splitRouteRecord(route,command);return patchStateWithRoute(state,routes,route.id,command.type);
   });
-  registerCommandHandler(CommandTypes.GUIDE_CREATE, (state, command) => ({ model: { ...(state.model || {}), guides: [...(state.model?.guides || []), { id: command.payload.id || uid('guide'), type: command.payload.guideType || 'LINE', points: (command.payload.points || []).map((p) => normalizePoint(p)), attributes: { SOURCE: 'guide-layer' } }] } }));
+  registerCommandHandler(CommandTypes.GUIDE_CREATE, (state, command) => {
+    const {id,guideType,points}=command.payload,type=guideType||'LINE';
+    if(id&&(state.model.guides||[]).some(g=>g.id===id))throw Error('Guide identity already exists');
+    const annotation=ANNOTATION_KINDS.includes(type)?createGuideAnnotation(type,points||[],command.payload.options):null;
+    const conic=['CIRCLE','ARC','ELLIPSE'].includes(type)?createPlanarConicGuide(type,points||[]):null,planar=['RECTANGLE','POLYGON'].includes(type)?createClosedPlanarGuide(type,points||[],command.payload.options):null,path=['LINE','POLYLINE','SPLINE'].includes(type)?createPathGuide(type,points||[]):null;
+    const guide={id:id||uid('guide'),type,points:annotation?annotationPoints(annotation):conic?sampleConicGuide(conic):planar?sampleClosedPlanarGuide(planar):path?samplePathGuide(path):(points||[]).map(p=>normalizePoint(p)),attributes:{SOURCE:'guide-layer',guideType:type},...(conic?{conic}:{}),...(planar?{planar}:{}),...(path?{path}:{}),...(annotation?{annotation}:{})};
+    return {model:{...state.model,guides:[...(state.model?.guides||[]),guide]}};
+  });
   registerCommandHandler(CommandTypes.GUIDE_MOVE, (state, command) => {
     const rows=state.model?.guides||[],i=recordPosition(rows,command.payload.id),delta=normalizeAxisDelta(command.payload);
-    const guides=i<0?rows:replaceFixedRecords(rows,[[i,{...rows[i],points:rows[i].points.map(p=>({x:p.x+delta.dx,y:p.y+delta.dy,z:p.z+delta.dz}))}]]);
+    let guides=rows;
+    if(i>=0){const g=rows[i],annotation=g.annotation?transformGuideAnnotation(g.annotation,p=>({x:p.x+delta.dx,y:p.y+delta.dy,z:p.z+delta.dz})):null,conic=g.conic?translateConicGuide(g.conic,delta):null,planar=g.planar?translateClosedPlanarGuide(g.planar,delta):null,path=g.path?translatePathGuide(g.path,delta):null;
+      guides=replaceFixedRecords(rows,[[i,{...g,...(conic?{conic}:{}),...(planar?{planar}:{}),...(path?{path}:{}),...(annotation?{annotation}:{}),points:annotation?annotationPoints(annotation):conic?sampleConicGuide(conic):planar?sampleClosedPlanarGuide(planar):path?samplePathGuide(path):g.points.map(p=>({x:p.x+delta.dx,y:p.y+delta.dy,z:p.z+delta.dz}))}]]);
+    }
     return {model:{...(state.model||{}),guides}};
   });
+  registerCommandHandler(CommandTypes.GUIDE_TRANSFORM,(state,command)=>({model:{...state.model,guides:planGuideEdit(state.model.guides||[],command.payload)}}));
   registerCommandHandler(CommandTypes.GUIDE_DELETE, (state, command) => {
     const idList = Array.isArray(command.payload.id) ? command.payload.id : [command.payload.id];
     return { model: { ...(state.model || {}), guides: (state.model?.guides || []).filter((g) => !idList.includes(g.id)) } };

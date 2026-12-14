@@ -96,7 +96,7 @@ test('BM1 runtime loader is idempotent and does not delete unrelated routes', ()
 
 test('BM1 runtime loader replaces stale BM1 routes without removing unrelated routes', () => {
   const routeEngine = createRouteEngine();
-  routeEngine.createPolyline([{ x: 0, y: 0, z: 0 }, { x: 999, y: 999, z: 0 }], { size: 'STALE' }, { routeId: 'BM1-MAIN-ROUTE', source: 'test' });
+  routeEngine.createPolyline([{ x: 0, y: 0, z: 0 }, { x: 999, y: 999, z: 0 }], { size: 'STALE',source:'BM1',sourceSpecId:'MAIN' }, { routeId: 'BM1-MAIN-ROUTE', source: 'test' });
   routeEngine.createPolyline([{ x: 5, y: 5, z: 5 }, { x: 6, y: 6, z: 6 }], { size: 'USER' }, { routeId: 'USER-ROUTE', source: 'test' });
 
   const result = loadBm1FixtureIntoRouteEngine(routeEngine, BM1_CENTERLINE_FIXTURE);
