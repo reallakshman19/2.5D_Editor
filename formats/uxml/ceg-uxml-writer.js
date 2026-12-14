@@ -29,6 +29,12 @@ export function prepareNativeUxmlAdapter(ceg) {
       // The current canonical geometry, not that source snapshot, owns edits.
       c.derived={...c.derived,engineeringGeometry:original.derived.engineeringGeometry};
     }
+    if(original?.type==='GUIDE'){
+      c.derived={...c.derived,engineeringOriginalType:'GUIDE'};
+      for(const key of ['guideConic','guidePlanar','guidePath','guideCoordinateUnit','guideBasisVersion'])delete c.derived[key];
+      for(const key of ['guideConic','guidePlanar','guidePath'])if(original.derived?.[key])c.derived[key]=structuredClone(original.derived[key]);
+      if(c.derived.guideConic||c.derived.guidePlanar||c.derived.guidePath)Object.assign(c.derived,{guideCoordinateUnit:'MM',guideBasisVersion:1});
+    }
     if(original?.type==='DERIVED-SOLID')c.derived={...c.derived,engineeringOriginalType:original.type};
     if(c.derived?.engineeringTopologyLinks||linksByOwner.has(c.id)){
       c.derived={...c.derived};delete c.derived.engineeringTopologyLinks;

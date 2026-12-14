@@ -7,7 +7,7 @@ const SUBCLASS = {RAY:'AcDbRay',XLINE:'AcDbXline',MESH:'AcDbSubDMesh',LINE:'AcDb
   TEXT:'AcDbText',MTEXT:'AcDbMText',INSERT:'AcDbBlockReference',LWPOLYLINE:'AcDbPolyline',
   POLYLINE:'AcDb2dPolyline',VERTEX:'AcDb2dVertex',ATTRIB:'AcDbText',ATTDEF:'AcDbText',
   ELLIPSE:'AcDbEllipse',SPLINE:'AcDbSpline',SOLID:'AcDbTrace',TRACE:'AcDbTrace','3DFACE':'AcDbFace',LEADER:'AcDbLeader',DIMENSION:'AcDbDimension',HATCH:'AcDbHatch'};
-const COMMON = new Set([0,5,105,330,8,67,410,62,420,6,370,440]);
+const COMMON = new Set([0,5,105,330,8,67,410,62,420,6,48,370,440]);
 const GEOMETRY_CODES={RAY:[10,20,30,11,21,31],XLINE:[10,20,30,11,21,31],MESH:[71,72,91,92,93,94,95,10,20,30,90,140],LINE:[10,20,30,11,21,31],CIRCLE:[10,20,30,40],ARC:[10,20,30,40,50,51],POINT:[10,20,30],
   ATTRIB:[10,20,30,11,21,31,1,2,7,40,41,50,51,70,71,72,73,74],ATTDEF:[10,20,30,11,21,31,1,2,3,7,40,41,50,51,70,71,72,73,74],
   TEXT:[10,20,30,11,21,31,1,7,40,41,50,51,71,72,73],MTEXT:[10,20,30,1,3,7,40,41,50,71,72],
@@ -47,7 +47,7 @@ export function encodeRecord(entity, doc, newline, preserveFrom = null) {
     const inherited=Boolean(entity.source.affineInheritStyle);
     const relocate=(raw,e,inherit)=>{
       const native=new Set(nativeTags(raw)),skip=new Set([5,105,330,67,410]);
-      if(inherit)for(const code of [8,62,420,6,370,440])skip.add(code);
+      if(inherit)for(const code of [8,62,420,6,48,370,440])skip.add(code);
       const subclass=raw.find(t=>native.has(t)&&t.code===100&&String(t.value).trim()==='AcDbEntity');
       const style=[8,'0',62,0,6,'BYBLOCK',...(modern?[370,-2]:[])];
       for(const t of raw){
@@ -86,6 +86,7 @@ export function encodeRecord(entity, doc, newline, preserveFrom = null) {
     if(s.colorIndex!=null && s.colorIndex!==256)add(62,s.colorIndex);
     if(s.trueColor!=null){if(version<1018)throw new Error('Unsupported TrueColor for source version');add(420,s.trueColor);}
     if(s.lineType && s.lineType!=='BYLAYER')add(6,s.lineType);
+    if(s.lineTypeScale!=null){if(!(Number.isFinite(s.lineTypeScale)&&s.lineTypeScale>0))throw Error('Invalid native line type scale');add(48,s.lineTypeScale);}
     if(s.lineWeight!=null && s.lineWeight!==-1)add(370,s.lineWeight);
     if(s.transparency!=null)add(440,s.transparency);
     if(modern){

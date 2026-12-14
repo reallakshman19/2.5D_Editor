@@ -100,7 +100,7 @@ test('B05 exact construction LINE POLYLINE SPLINE, analytic midpoint and native 
 });
 test('Native Match Properties: absent/explicit scale, transparency, untouched geometry, history and reopen',()=>{
  const session=createCadDocumentSession(),{document:doc}=session.createBlankDocument('match-exact.dxf');
- const add=(y,style)=>{const entity=new DxfEntity({type:'LINE',layerId:'0',style,geometry:{start:p(0,y),end:p(1000,y)},state:{generated:true}});session.executeCommand(new AddEntityCommand(entity));return entity;};
+ const add=(y,style)=>{const entity=new DxfEntity({type:'LINE',layerId:'0',style,geometry:{start:p(0,y),end:p(1000,y),extrusion:p(0,0,1)},state:{generated:true}});session.executeCommand(new AddEntityCommand(entity));return entity;};
  const src=add(0,{}),target=add(500,{lineTypeScale:3,transparency:33554560}),explicit=add(1000,{lineTypeScale:2.5,transparency:33554560}),other=add(1500,{});
  const prior=structuredClone(target.style),geometry=structuredClone(target.geometry),unrelated=structuredClone(other.style);
  session.executeCommand(new MatchPropertiesCommand(src.id,[target.id]));assert.deepEqual(target.style,src.style);assert.ok(!Object.hasOwn(target.style,'lineTypeScale'));assert.deepEqual(target.geometry,geometry);assert.deepEqual(other.style,unrelated);
@@ -108,4 +108,38 @@ test('Native Match Properties: absent/explicit scale, transparency, untouched ge
  session.executeCommand(new MatchPropertiesCommand(explicit.id,[target.id]));assert.deepEqual(target.style,explicit.style);
  const reread=DxfDocumentParser.parse(DxfDocumentWriter.writeBytes(doc),{fileName:'match-exact.dxf'}),round=reread.entities.find(x=>x.geometry?.start?.y===500);
  assert.equal(round.style.lineTypeScale,2.5);assert.equal(round.style.transparency,33554560);assert.deepEqual(round.geometry,geometry);
+});
+
+import {cegToUxmlXml,uxmlToCeg} from '../formats/uxml/ceg-uxml-bridge.js';
+import {hydrateEditableUxml} from '../formats/uxml/editable-uxml-import.js';
+import {exactGuideFromDerived} from '../geometry/engineering-guide-exchange.js';
+test('B05 eight exact guides through UXML XML, editable reopen, move, delete, re-export and undo',async()=>{
+ const e=createRouteEngine(),reopened=createRouteEngine();try{
+ const a=p(741000,30000),b=p(751000,40000),c=p(741000,35000),d=p(744000,35000),q=p(741000,36000);
+ const cases=[['LINE',[a,b],{}],['POLYLINE',[a,b,c,a],{}],['SPLINE',[a,b,c],{}],['RECTANGLE',[a,b],{}],['POLYGON',[c,d],{sides:5}],['ELLIPSE',[c,d,q],{}],['CIRCLE',[c,d],{}],['ARC',[c,d,q],{}]];
+ for(const [type,points,options] of cases)await e.executeAsync(createCommand(CommandTypes.GUIDE_CREATE,{id:'exchange-'+type,guideType:type,points,options}));
+ const m=e.getState().model,xml=cegToUxmlXml(buildEngineeringExportGraph({model:m}));
+ const imported=uxmlToCeg(xml,{skipCatalogueEnrichment:true}),result=hydrateEditableUxml(imported,'B05');
+ assert.equal(result.project.model.guides.length,8);assert.equal(result.project.model.routes.length,0);assert.equal(result.project.model.components.length,0);
+ reopened.replaceProject(result.project);const before=reopened.getState().model;
+ for(const g of m.guides){const actual=before.guides.find(x=>x.id===g.id);assert.ok(actual);assert.equal(actual.type,g.type);for(const k of ['path','planar','conic','points'])assert.deepEqual(actual[k],g[k]);}
+ const bad=structuredClone(imported.ceg.components['exchange-CIRCLE'].derived);bad.guideConic.radius=-1;assert.throws(()=>exactGuideFromDerived(bad));bad.guideCoordinateUnit='IN';assert.throws(()=>exactGuideFromDerived(bad));
+ reopened.moveGuide('exchange-ELLIPSE',{dx:125,dy:250,dz:50});const moved=reopened.getState().model;
+ assert.deepEqual(moved.guides.find(x=>x.id==='exchange-ELLIPSE').conic.center,p(c.x+125,c.y+250,50));
+ await reopened.executeAsync(createCommand(CommandTypes.GUIDE_DELETE,{id:'exchange-POLYGON'}));const edited=reopened.getState().model;
+ const round=hydrateEditableUxml(uxmlToCeg(cegToUxmlXml(buildEngineeringExportGraph({model:edited})),{skipCatalogueEnrichment:true}),'edited').project.model;
+ assert.equal(round.guides.length,7);assert.ok(!round.guides.some(x=>x.id==='exchange-POLYGON'));assert.equal(round.routes.length,0);for(const g of edited.guides){const x=round.guides.find(a=>a.id===g.id);for(const k of ['path','planar','conic','points'])assert.deepEqual(x[k],g[k]);}
+ assert.ok(await reopened.undoAsync());assert.deepEqual(reopened.getState().model,moved);assert.ok(await reopened.undoAsync());assert.deepEqual(reopened.getState().model,before);assert.equal(cegToUxmlXml(buildEngineeringExportGraph({model:m})).includes('exchange-POLYGON'),true);
+ }finally{e.dispose();reopened.dispose();}
+});
+test('Native imported record overlay: optional scale and transparency insert, update, remove; save without mutating geometry',()=>{
+ const s=createCadDocumentSession(),{document:doc}=s.createBlankDocument('style-overlay.dxf');
+ const add=(y,style)=>{const e=new DxfEntity({type:'LINE',layerId:'0',style,geometry:{start:p(0,y),end:p(1000,y),extrusion:p(0,0,1)},state:{generated:true}});s.executeCommand(new AddEntityCommand(e));};
+ add(0,{});add(500,{lineTypeScale:2.5,transparency:33554560});add(1000,{lineTypeScale:3,transparency:33554600});
+ const original=DxfDocumentWriter.writeBytes(doc),session=createCadDocumentSession(),native=session.loadDxf(original,'style-overlay.dxf').document;
+ const [plain,styled,target]=native.entities.filter(e=>e.type==='LINE'),old=structuredClone(target.geometry);
+ const reparse=()=>DxfDocumentParser.parse(DxfDocumentWriter.writeBytes(native),{fileName:'style-reopen.dxf'}).entities.filter(e=>e.type==='LINE');
+ session.executeCommand(new MatchPropertiesCommand(plain.id,[target.id]));let rows=reparse();assert.equal(rows[2].style.lineTypeScale,undefined);assert.equal(rows[2].style.transparency,null);assert.deepEqual(rows[2].geometry,old);
+ session.executeCommand(new MatchPropertiesCommand(styled.id,[plain.id,target.id]));rows=reparse();for(const i of [0,2]){assert.equal(rows[i].style.lineTypeScale,2.5);assert.equal(rows[i].style.transparency,33554560);}
+ assert.deepEqual(rows[1].geometry,styled.geometry);assert.deepEqual(rows[2].geometry,old);session.undo();rows=reparse();assert.equal(rows[2].style.lineTypeScale,undefined);session.undo();assert.deepEqual(DxfDocumentWriter.writeBytes(native),original);
 });
