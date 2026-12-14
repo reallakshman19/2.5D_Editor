@@ -203,3 +203,21 @@ test('R03 older DXF source remains unchanged, explicit forward export retains gr
  const s=createCadDocumentSession(),{document:doc}=s.createBlankDocument('legacy.dxf',{acadVersion:'AC1015'}),e=new DxfEntity({type:'LINE',layerId:'0',style:{transparency:33554560,lineTypeScale:2.5},geometry:{start:p(0,0),end:p(1000,0),extrusion:p(0,0,1)},state:{generated:true}});s.executeCommand(new AddEntityCommand(e));
  assert.throws(()=>DxfDocumentWriter.writeBytes(doc),/440/);const bytes=DxfDocumentWriter.writeAsVersion(doc,'AC1024'),r=DxfDocumentParser.parse(bytes,{fileName:'upgraded.dxf'});assert.equal(r.source.acadVersion,'AC1024');assert.equal(r.entities[0].style.transparency,33554560);assert.equal(r.entities[0].style.lineTypeScale,2.5);assert.equal(doc.source.acadVersion,'AC1015');assert.deepEqual(r.entities[0].geometry,e.geometry);
 });
+
+import {createGuideAnnotation} from '../geometry/engineering-guide-annotation.js';
+test('R03 actual guide style and six drafting annotation families preserve exact exchange and source identity',async()=>{
+ const e=createRouteEngine();try{const a=p(731000,30000),b=p(734000,34000),c=p(731000,36000),d=p(734000,30000),f=p(734000,36000);
+ const create=(id,guideType,points,options={})=>e.executeAsync(createCommand(CommandTypes.GUIDE_CREATE,{id,guideType,points,options}));
+ await create('g1','LINE',[a,b]);await create('g2','LINE',[c,f]);const edit=(id,transform)=>e.executeAsync(createCommand(CommandTypes.GUIDE_TRANSFORM,{id,transform}));
+ const style={guideColor:0x13579b,guideLineType:'R03_DASHED',guideLineTypeScale:2.5,guideLineWeight:35};await edit('g1',{kind:'style',style});await edit('g2',{kind:'matchprop',otherId:'g1'});
+ const specs=[['DIM_LINEAR',[a,b,c],{height:100}],['DIM_ALIGNED',[a,b,c],{height:100}],['DIM_RADIUS',[a,d],{height:100}],['MTEXT',[a],{height:100,text:'Source note'}],['LEADER',[a,b,c],{height:100,text:'Leader text'}],['HATCH',[a,d,f,c],{}]];
+ for(const [k,points,options] of specs)await create(k,k,points,options);
+ const m=e.getState().model,by=id=>m.guides.find(g=>g.id===id);near(by('DIM_LINEAR').annotation.value,3000);near(by('DIM_ALIGNED').annotation.value,5000);near(by('DIM_RADIUS').annotation.value,3000);near(by('HATCH').annotation.value,18000000);
+ assert.equal(by('MTEXT').annotation.text,'Source note');assert.equal(by('LEADER').annotation.segments.length,2);assert.deepEqual(by('g1').attributes,by('g2').attributes);assert.equal(m.routes.length,0);assert.equal(m.components.length,0);
+ assert.throws(()=>createGuideAnnotation('HATCH',[a,f,d,c]));assert.throws(()=>createGuideAnnotation('DIM_RADIUS',[a,a],{height:100}));
+ const graph=buildEngineeringExportGraph({model:m}),round=hydrateEditableUxml(uxmlToCeg(cegToUxmlXml(graph),{skipCatalogueEnrichment:true}),'R03 annotation').project.model;
+ assert.equal(round.guides.length,8);for(const g of m.guides){const got=round.guides.find(x=>x.id===g.id);assert.deepEqual(got.annotation,g.annotation);if(g.id==='g1'||g.id==='g2')for(const k of Object.keys(style))assert.equal(got.attributes[k],style[k]);}
+ const warnings=[],doc=createCadDocumentSession().loadDxf(cegToDxf(graph,{warnings}),'annotations.dxf').document;assert.ok(doc.entities.some(x=>x.type==='HATCH'));assert.ok(doc.entities.some(x=>x.type==='MTEXT'));const styled=doc.entities.filter(x=>x.type==='LINE'&&x.style?.trueColor===style.guideColor);assert.equal(styled.length,2);for(const x of styled){assert.equal(x.style.lineType,'R03_DASHED');near(x.style.lineTypeScale,2.5);assert.equal(x.style.lineWeight,35);}assert.ok(warnings.some(x=>x.includes('Non-associative')));
+ assert.ok(await e.undoAsync());assert.equal(e.getState().model.guides.length,7);assert.ok(await e.redoAsync());assert.deepEqual(e.getState().model,m);
+ }finally{e.dispose();}
+});

@@ -24,6 +24,8 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
   policy=normalizeRuntimeSettings(policy);
   const lines = [],blocks=[];
   lines.push('0','SECTION','2','HEADER','9','$ACADVER','1','AC1027','9','$INSUNITS','70','4','0','ENDSEC');
+  const hasDashed=Object.values(graph.components).some(c=>c.type==='GUIDE'&&c.attributes?.guideLineType==='R03_DASHED');
+  if(hasDashed)lines.push('0','SECTION','2','TABLES','0','TABLE','2','LTYPE','70','2','0','LTYPE','2','CONTINUOUS','70','0','3','Solid line','72','65','73','0','40','0','0','LTYPE','2','R03_DASHED','70','0','3','Guide dash 100 gap 50 mm','72','65','73','2','40','150','49','100','74','0','49','-50','74','0','0','ENDTAB','0','ENDSEC');
   lines.push('0', 'SECTION', '2', 'ENTITIES');
   const entityStart=lines.length;
 
@@ -65,7 +67,7 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
         break;
       }
       case 'GUIDE': {
-        if(appendExactEngineeringGuide(lines,comp,layer))break;
+        if(appendExactEngineeringGuide(lines,comp,layer,warn))break;
         const pts=(comp.anchorIds||[]).map(id=>anchors[id]?.point).filter(finitePoint);
         if(!appendNativeGuide(lines,pts,layer,comp.derived?.closed===true)){warn('Guide has insufficient valid points');if(metrics)metrics.omitted=(metrics.omitted||0)+1;}
         else if(!['LINE','POLYLINE','3DPOLYLINE'].includes(String(comp.attributes?.guideType||'').toUpperCase()))warn('Guide exported as 3D control/fit polygon, not an exact spline');

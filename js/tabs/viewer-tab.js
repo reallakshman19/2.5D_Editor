@@ -288,10 +288,7 @@ function buildViewerUiBindingsConfig() {
     onShowHudInsertMode: (component) => (ensureCadWorkspace() ? _cad.activateInsertTool(component) : _hudApi?.showInsertMode?.(component)),
     onShowHudBlockMode: () => (ensureCadWorkspace() ? _cad.activateBlockInsertTool() : setViewerStatus('Open or create a 2D drawing first', 'idle')),
     onActivateModifyTool:createViewerModifyAdapter({cad:_cad,hud:()=>_hudApi,model:()=>_routeEngine?.getState().model,selected:getSelectedComponent,open:openCommonGeometryEdit,status:setViewerStatus}),
-    onActivateAnnotateTool: (tool) => {
-      if (ensureCadWorkspace()) _cad.activateAnnotateTool(tool);
-      else setViewerStatus('Open or create a 2D drawing first', 'idle');
-    },
+    onActivateAnnotateTool: (tool) => ensureCadWorkspace()?_cad.activateAnnotateTool(tool):_sharedEdit?.open(getSelectedComponent(),'annotation-create',{kind:String(tool).toUpperCase()}),
     onToggleSnap: (enabled) => _cad.setSnapEnabled(enabled),
     onToggleOrtho: (enabled) => _cad.setOrthoEnabled(enabled),
     onTogglePolar: (enabled) => _cad.setPolarEnabled(enabled),
@@ -361,7 +358,7 @@ export function getViewerShellApi() {
   return {
     get renderer() { return _sceneRenderer; },
     clearActiveToolUi: () => _viewerUiStore?.dispatch({ type: VIEWER_UI_ACTIONS.setActiveTool, tool: null }),
-    getGeometryDraftContext:()=>{const ids=sharedSelection.read(),s=_cad.session;if(s.hasDocument())return {engine:s,model:s.document,revision:s.document.revision,componentId:ids.at(-1),selectionIds:ids};return {engine:_routeEngine,model:_routeEngine?.getState().model,componentId:ids.at(-1),selectionIds:ids};},captureGeometryDraft:()=>_cad.hasDocument()?_nativeTransform?.captureDraft():_sharedEdit?.captureDraft(),resumeGeometryDraft:d=>{try{if(d.intent.operation==='native-transform'){_nativeTransform.open(d.intent.kind,d.intent);return;}const c=getSelectedComponent();if(_cad.hasDocument()||c?.id!==d.componentId||(!c&&!['topofix','guide-create'].includes(d.intent.operation)))throw Error('Source selection changed');_sharedEdit.open(c,d.intent.operation,d.intent);}catch(e){setViewerStatus(e.message,'error');}},reportGeometryDraft:m=>setViewerStatus(m,'active'),
+    getGeometryDraftContext:()=>{const ids=sharedSelection.read(),s=_cad.session;if(s.hasDocument())return {engine:s,model:s.document,revision:s.document.revision,componentId:ids.at(-1),selectionIds:ids};return {engine:_routeEngine,model:_routeEngine?.getState().model,componentId:ids.at(-1),selectionIds:ids};},captureGeometryDraft:()=>_cad.hasDocument()?_nativeTransform?.captureDraft():_sharedEdit?.captureDraft(),resumeGeometryDraft:d=>{try{if(d.intent.operation==='native-transform'){_nativeTransform.open(d.intent.kind,d.intent);return;}const c=getSelectedComponent();if(_cad.hasDocument()||c?.id!==d.componentId||(!c&&!['topofix','guide-create','annotation-create'].includes(d.intent.operation)))throw Error('Source selection changed');_sharedEdit.open(c,d.intent.operation,d.intent);}catch(e){setViewerStatus(e.message,'error');}},reportGeometryDraft:m=>setViewerStatus(m,'active'),
     getCadSession: () => _cad.session,getSharedSelection:()=>sharedSelection.read(),setSharedSelection:applySharedSelection,setViewerActive:active=>{if(_viewerActive===Boolean(active))return;_viewerActive=Boolean(active);if(!active){_hudApi?.cancel?.();_sharedEdit?.close();_nativeTransform?.close();_designerCatalogue?.close();}else{const ids=sharedSelection.read();applySharedSelection(ids,ids.at(-1));}_nativeTransform?.refresh();},
     commitThreeEditNative: command=>{const r=_cad.session.executeCommand(command);_sceneRenderer.renderCadModel(r.renderModel,{autoFit:false,incremental:true,affectedSourceIds:r.changeSet?.resources?.length?null:r.changeSet?.affectedIds,deferFrame:true});_sceneRenderer.highlightEntityIds(_cad.session.selectionManager?.getIds()||[]);return r;},
     saveThreeEdit:(format='dxf')=>_cad.hasDocument()?_cad.saveDxf():_engineeringWorkspace.export(format,{sourceGraph:_cegGraph,sourceComponents:_components,model:_routeEngine.getState().model}),

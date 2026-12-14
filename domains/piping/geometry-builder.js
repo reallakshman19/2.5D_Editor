@@ -1,3 +1,5 @@
+import {buildGuidePresentation} from './guide-renderer.js';
+import {createDxfTextLabel} from '../../geometry/labels.js';
 import {buildSourcePortSpan} from './source-port-span.js';
 import {componentOutsideDiameter,pipeInnerRatio} from '../../core/engineering/physical-dimensions.js';
 import {buildDerivedSolid} from '../../geometry/derived-solid-mesh.js';
@@ -214,20 +216,7 @@ function decorateAsDraft2d(mesh, comp, theme) {
   return root;
 }
 
-function buildGuideMesh(comp, theme) {
-  const pts = comp.geometry?.points || [];
-  if (pts.length < 2) return null;
-  const toV = (p) => toThree(p);
-  const vecs = pts.map(toV);
-  const guideType = String(comp.attributes?.guideType || comp.label || '').toUpperCase().includes('SPLINE') ? 'SPLINE' : 'LINE';
-  const color = 0x3b82f6; // blue
-  if (guideType === 'SPLINE') {
-    const curve = new THREE.CatmullRomCurve3(vecs);
-    const curvePts = curve.getPoints(Math.max(60, vecs.length * 12));
-    return _lineSeg(curvePts, color, comp);
-  }
-  return _lineSeg(vecs, color, comp);
-}
+function buildGuideMesh(comp,theme){return buildGuidePresentation(comp,ldColor(theme,'pipe'));}
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -344,6 +333,7 @@ export function buildMesh(comp, theme, options = {}) {
     solid3d: options.solid3d,
   });
 
+  if(comp.type==='GUIDE')return isDraft2dProfile(visualProfile)?buildProfessionalDraft2dMesh(comp,theme):buildGuideMesh(comp,theme);
   if (isLineDiagramProfile(visualProfile)) {
     return buildSchematicLineDiagramMesh(comp, theme);
   }
@@ -364,6 +354,7 @@ export function buildMesh(comp, theme, options = {}) {
 }
 
 export function buildLabel(comp) {
+  if(comp.type==='GUIDE'&&comp.geometry?.annotation?.labelPoint){const a=comp.geometry.annotation;return createDxfTextLabel(a.text,a.labelPoint,{color:comp.attributes?.guideColor,textHeight:a.height});}
   switch (comp.type) {
     case 'MESSAGE-CIRCLE':
       return comp.metadata.circleText

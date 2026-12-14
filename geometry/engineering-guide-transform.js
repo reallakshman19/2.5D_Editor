@@ -1,3 +1,4 @@
+import {annotationPoints,transformGuideAnnotation} from './engineering-guide-annotation.js';
 import {LINE_GUIDE_EDITS,planLineGuideEdit} from './engineering-guide-line-edit.js';
 // Exact similarity transforms of construction geometry. Never scale pressure stock.
 import {sampleConicGuide} from './engineering-conic-guide.js';
@@ -22,7 +23,8 @@ function similarity(op){
 }
 export function transformConstructionGuide(guide,op){
  const {map,linear,scale,reflection}=similarity(op),out={...guide};
- if(guide.conic){const g=guide.conic,center=point(g.center,map),angle=a=>{const d=linear({x:Math.cos(a),y:Math.sin(a),z:0});return norm(Math.atan2(d.y,d.x));};
+ if(guide.annotation){if(!['move','copy','array'].includes(op.kind))throw Error('Annotation transforms currently support translation and copy; edit definition for orientation or scale');out.annotation=transformGuideAnnotation(guide.annotation,map);out.points=annotationPoints(out.annotation);}
+ else if(guide.conic){const g=guide.conic,center=point(g.center,map),angle=a=>{const d=linear({x:Math.cos(a),y:Math.sin(a),z:0});return norm(Math.atan2(d.y,d.x));};
   out.conic=g.kind==='ELLIPSE'?{...g,center,majorAxis:linear(g.majorAxis),startAngle:reflection?norm(-g.startAngle-g.sweep):g.startAngle}:{...g,center,radius:g.radius*scale,startAngle:angle(reflection?g.startAngle+g.sweep:g.startAngle)};
   out.points=sampleConicGuide(out.conic);
  }else if(guide.planar){const g=guide.planar;out.planar={...g,definition:g.definition.map(map),vertices:g.vertices.map(map),...(op.kind==='rotate'||op.kind==='mirror'||g.oriented?{oriented:true}:{})};out.points=sampleClosedPlanarGuide(out.planar);

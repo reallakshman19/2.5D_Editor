@@ -1,3 +1,4 @@
+import {buildGuidePresentation} from './guide-renderer.js';
 import {componentOutsideDiameter} from '../../core/engineering/physical-dimensions.js';
 import * as THREE from 'three';
 import { toThree, SCALE } from '../../geometry/pipe-geometry.js';
@@ -349,30 +350,7 @@ export function buildDraft2dSupport(comp, theme) {
   ], pal.support, comp));
   return root;
 }
-export function buildDraft2dGuide(comp, theme) {
-  const pal = draftPipePalette(theme);
-  const pts = Array.isArray(comp.geometry?.points)
-    ? comp.geometry.points.map(v)
-    : [];
-  if (pts.length < 2) return null;
-  const root = makeGroup(comp);
-  const guideType = String(comp.attributes?.guideType || comp.label || '').toUpperCase();
-  if (guideType.includes('SPLINE') && pts.length >= 3) {
-    const curve = new THREE.CatmullRomCurve3(pts);
-    root.add(makeLine(curve.getPoints(Math.max(60, pts.length * 12)), pal.guide, comp, {
-      dashed: true,
-      dashSize: 0.10,
-      gapSize: 0.05,
-    }));
-    return root;
-  }
-  root.add(makeLine(pts, pal.guide, comp, {
-    dashed: true,
-    dashSize: 0.10,
-    gapSize: 0.05,
-  }));
-  return root;
-}
+export function buildDraft2dGuide(comp,theme){return buildGuidePresentation(comp,draftPipePalette(theme).guide,{legacyDashed:true});}
 export function buildDraft2dGeneric(comp, theme) {
   const pal = draftPipePalette(theme);
   const { ep1, ep2 } = endpoints(comp.geometry || {});

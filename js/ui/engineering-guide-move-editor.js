@@ -1,3 +1,4 @@
+import {openGuideStyleEditor} from './engineering-guide-style-editor.js';
 import {openLineGuideEditor} from './engineering-guide-line-editor.js';
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
 import {uid} from '../../editor/route-engine-utils.js';
@@ -5,6 +6,7 @@ import {transformConstructionGuide} from '../../geometry/engineering-guide-trans
 const xyz=['x','y','z'],make=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
 export function openGuideMoveEditor(host,component,engine,{isCurrent,onChange,onResult,initialIntent,operation='guide-move'}){
  const base=engine.getState().model,guide=base.guides.find(g=>g.id===component.id);if(!guide)throw Error('Select an editable construction guide');
+ if(operation==='guide-style')return openGuideStyleEditor(host,component,engine,{isCurrent,onChange,onResult,initialIntent});
  if(!['guide-move','guide-copy','guide-array','guide-rotate','guide-scale','guide-mirror'].includes(operation))return openLineGuideEditor(host,component,engine,{operation,isCurrent,onChange,onResult,initialIntent});
  const kind=operation.slice(6),delta=['move','copy','array'].includes(kind),root=make('section');root.setAttribute('aria-label',kind==='move'?'Move construction guide':kind+' construction guide');root.append(make('h3',kind+' construction guide'));
  let generation=0,busy=false,ids=null;

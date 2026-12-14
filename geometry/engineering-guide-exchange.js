@@ -1,3 +1,4 @@
+import {annotationPoints,createGuideAnnotation} from './engineering-guide-annotation.js';
 import {validateOrientedPlanar} from './engineering-guide-transform.js';
 // Versioned exact construction geometry in canonical millimetres.
 // Do not infer pressure topology from a display polyline or unknown extension.
@@ -8,10 +9,11 @@ const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const TAU=2*Math.PI;
 export function exactGuideFromDerived(d){
  if(d?.guideCoordinateUnit!=='MM'||d?.guideBasisVersion!==1)throw Error('Unknown guide basis or coordinate unit');
- const entries=[['conic',d.guideConic],['planar',d.guidePlanar],['path',d.guidePath]].filter(([,v])=>v!=null);
+ const entries=[['conic',d.guideConic],['planar',d.guidePlanar],['path',d.guidePath],['annotation',d.guideAnnotation]].filter(([,v])=>v!=null);
  if(entries.length!==1)throw Error('Expected one exact guide basis');
  const [key,b]=entries[0],type=b.kind;
  let points;
+ if(key==='annotation'){const a=createGuideAnnotation(type,b.definition,{height:b.height,text:b.text});return {type,annotation:a,points:annotationPoints(a)};}
  if(key==='conic'){
   if(!['CIRCLE','ARC','ELLIPSE'].includes(type)||!finite(b.center)||!finite(b.normal)||b.normal.x!==0||b.normal.y!==0||b.normal.z!==1||!Number.isFinite(b.startAngle)||!(b.sweep>0&&b.sweep<=TAU))throw Error('Invalid XY conic basis');
   if(type!=='ARC'&&b.sweep!==TAU)throw Error('Expected closed conic');
@@ -34,4 +36,4 @@ export function exactGuideFromDerived(d){
  if(points.length<2||!points.every(finite))throw Error('Invalid guide geometry');
  return {type,[key]:structuredClone(b),points};
 }
-export function hasExactGuideBasis(d){return !!(d?.guideConic||d?.guidePlanar||d?.guidePath||d?.guideBasisVersion);}
+export function hasExactGuideBasis(d){return !!(d?.guideConic||d?.guidePlanar||d?.guidePath||d?.guideAnnotation||d?.guideBasisVersion);}
