@@ -1,3 +1,4 @@
+import {canPresentScene} from './scene-presentation-lifecycle.js';
 import {publishNativeCadScene,nativeCadSceneBounds} from './native-cad-scene-publication.js';
 import {buildInsulationExport} from './engineering-insulation-solid.js';
 import {EngineeringLabelPublication} from './engineering-label-publication.js';
@@ -37,7 +38,7 @@ const resolvePreset = (p) => PRESET_ALIASES[String(p || '').trim().toLowerCase()
 
 export class SceneRenderer {
   constructor(container,{independent=false,presentationActive=true}={}) {
-    this._independentViewport=independent;this._presentationActive=Boolean(presentationActive);
+    this._independentViewport=independent;this._presentationActive=Boolean(presentationActive);this._disposed=false;this._presentationDocument=container.ownerDocument;
     this._container = container;
     this._renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this._renderer.setClearColor(0x0f172a);
@@ -99,6 +100,8 @@ export class SceneRenderer {
       onLost: () => { this._contextLost = true; if (this._animId) { cancelAnimationFrame(this._animId); this._animId = null; } },
       onRestored: () => { this._renderDirty=true;this._contextLost = false; this._cadTextAtlas?.invalidateGpuTextures?.(); if (this._isCadMode && this._lastCadModel) this.renderCadModel(this._lastCadModel, { autoFit: false }); this._animate(); },
     });
+    this._visibilityChanged=()=>{this._renderDirty=true;if(!this._canPresent()){this._stopPresentationFrame();return;}this._animate();};
+    this._presentationDocument?.addEventListener('visibilitychange',this._visibilityChanged);
     this._applyControlsForProfile('draft2d');
     this.onResize();
     this._animate();
@@ -232,7 +235,7 @@ export class SceneRenderer {
   }
 
   renderNow() {
-    if (this._contextLost || !this._presentationActive) {this._renderDirty=true;return;}
+    if (!this._canPresent()) {this._renderDirty=true;return;}
     const activation=this._activationFrame,first=activation&&activation.firstFrameMs===null,started=first?performance.now():0;publishSceneFrame(this);if(first){activation.submissionMs=performance.now()-started;activation.firstFrameMs=performance.now()-activation.started;}
   }
 
@@ -509,8 +512,8 @@ export class SceneRenderer {
   }
 
   dispose() {
+    this._disposed=true;this._presentationDocument?.removeEventListener('visibilitychange',this._visibilityChanged);this._stopPresentationFrame();
     this._liveFittings?.dispose();
-    if (this._animId) cancelAnimationFrame(this._animId);
     this._detachContextRecovery?.(); this._cadTextAtlas?.dispose?.();
     this._controls.dispose(); this._renderer.dispose();
     this._renderer.domElement.parentNode?.removeChild(this._renderer.domElement);
@@ -545,11 +548,14 @@ export class SceneRenderer {
     if (preview) this._previewGroup.add(preview);
   }
 
-  setPresentationActive(active,{resize=true}={}){const next=Boolean(active);if(next===this._presentationActive)return;this._presentationActive=next;this._renderDirty=true;if(!next){if(this._animId)cancelAnimationFrame(this._animId);this._animId=null;this._activationFrame=null;return;}this._activationFrame={started:performance.now(),firstFrameMs:null,submissionMs:null};if(resize)this.onResize();if(this._independentViewport&&this._isCadMode){this._animId=requestAnimationFrame(()=>this._animate());}else this._animate();}
+  _canPresent(){return canPresentScene({active:this._presentationActive,contextLost:this._contextLost,disposed:this._disposed,visibilityState:this._presentationDocument?.visibilityState});}
+  _stopPresentationFrame(){if(this._animId!==null)cancelAnimationFrame(this._animId);this._animId=null;}
+  _queuePresentationFrame(){if(this._canPresent()&&this._animId===null)this._animId=requestAnimationFrame(()=>{this._animId=null;this._animate();});}
+  setPresentationActive(active,{resize=true}={}){const next=Boolean(active);if(this._disposed||next===this._presentationActive)return;this._presentationActive=next;this._renderDirty=true;if(!next){this._stopPresentationFrame();this._activationFrame=null;return;}this._activationFrame={started:performance.now(),firstFrameMs:null,submissionMs:null};if(resize)this.onResize();if(this._independentViewport&&this._isCadMode)this._queuePresentationFrame();else this._animate();}
   getActivationFrameStats(){const a=this._activationFrame;return a?{firstFrameMs:a.firstFrameMs,submissionMs:a.submissionMs}:null;}
   _animate() {
-    if (this._contextLost||!this._presentationActive) return;
-    this._animId = requestAnimationFrame(() => this._animate());
+    if (!this._canPresent()||this._animId!==null) return;
+    this._queuePresentationFrame();
     this._controls.update();const cameraChanged=this._cameraRevision.changed(this._camera);
     const hudState = !this._independentViewport&&typeof window !== 'undefined' ? window.__hudApi?.getState?.() : null;
     if (this._previewOwner !== 'cad-draft' && !(this._isCadMode && hudState?.mode === 'cad-tool') && hudState && ((hudState.visible && hudState.mode && hudState.mode !== 'idle') || this._previewGroup.children.length > 0)) {
