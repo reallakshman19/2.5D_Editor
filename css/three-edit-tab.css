@@ -72,7 +72,10 @@
 @media(max-width:700px){.three-edit-model-summary{display:none}}
 
 /* Keep the command entry point reachable while the full strip scrolls. */
-.three-edit-toolbar .three-edit-command-trigger{position:sticky;left:0;z-index:8;flex:none;background:var(--bg-3,#252a3a);margin-right:4px;box-shadow:6px 0 10px var(--bg-1,#141720), -8px 0 0 var(--bg-1,#141720)}
+.three-edit-toolbar .three-edit-command-trigger{position:static;flex:none;background:var(--bg-3,#252a3a);margin-right:4px}
+.three-edit-toolbar,.three-edit-toolbar.command-compact{flex-wrap:nowrap;overflow:visible;min-width:0;align-items:flex-start}
+.three-edit-command-strip{display:flex;align-items:center;flex:1 1 0;min-width:0;gap:5px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.three-edit-toolbar.command-compact .three-edit-command-strip{flex-wrap:wrap;overflow:visible;align-items:flex-start}
 .three-edit-command-palette>div{max-height:55vh;overflow:auto;overscroll-behavior:contain}
 @media(max-width:700px){.three-edit-toolbar.command-compact .three-edit-command-trigger{position:static}.three-edit-command-palette>div{max-height:48vh}.three-edit-command-palette button{min-height:38px}}
 

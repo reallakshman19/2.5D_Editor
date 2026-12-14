@@ -396,12 +396,13 @@ export function initViewerUiBindings(config) {
 
   toolMap.forEach(([id, tool, handler]) => {
     bindClick(id, () => {
+      config.onBeforePaletteIntent?.(tool);
       store.dispatch({ type: VIEWER_UI_ACTIONS.setActiveTool, tool });
       const result=handler?.();if(result===false)store.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool:null});
     }, unsubs);
   });
 
-  for(const d of COMMON_PALETTE.filter(d=>d.conversion))bindClick(d.elementId,()=>dispatchPaletteIntent(d.id,config),unsubs);
+  for(const d of COMMON_PALETTE.filter(d=>d.conversion))bindClick(d.elementId,()=>{config.onBeforePaletteIntent?.(d.id);return dispatchPaletteIntent(d.id,config);},unsubs);
 
   bindClick(VIEWER_UI_IDS.macroToggle, () => {
     const current = store.getState();

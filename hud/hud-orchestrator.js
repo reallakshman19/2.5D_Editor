@@ -1,3 +1,4 @@
+import {pointOnConstructionPlane} from '../geometry/construction-plane.js';
 import {engineeringModifyIntent} from '../js/ui/shared-palette-intents.js';
 import {cadPointerNdc} from '../js/renderer/cad-entity-pick.js';
 import {createPlacementPreview} from './catalogue-placement-preview.js';
@@ -62,6 +63,10 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     const ndc=cadPointerNdc(ev,shellApi.renderer,container);
     return ndc?shellApi.renderer?.pickPlane?.(ndc.x,ndc.y,z):null;
   };
+  const isPlanarMode=s=>['circle-draw','arc-draw','planar-guide'].includes(s.mode)&&!['LINE','POLYLINE'].includes(s.guideType);
+  const guidePlaneFields=()=>({guidePlane:shellApi.renderer?.constructionPlaneForView?.()||'XY',guidePlaneOffset:'0'});
+  const pickForState=(ev,state,z)=>{if(!isPlanarMode(state))return pickPlane(ev,z);const ndc=cadPointerNdc(ev,shellApi.renderer,container),offset=String(state.guidePlaneOffset??'').trim();return ndc&&offset?shellApi.renderer?.pickConstructionPlane?.(ndc.x,ndc.y,state.guidePlane,Number(offset)):null;};
+  const snappedForState=(raw,snap,state)=>isPlanarMode(state)?(pointOnConstructionPlane(snap?.point,state.guidePlane,Number(state.guidePlaneOffset))?snap.point:raw):(snap?.point||raw);
   const pickHit = (ev) => {
     const ndc=cadPointerNdc(ev,shellApi.renderer,container);
     return ndc?shellApi.renderer?.pick?.(ndc.x,ndc.y):null;
@@ -71,10 +76,10 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   const commitConic=async(state,type,points)=>{
     const engine=shellApi.getRouteEngine?.();
     if(!engine)throw Error('Open an engineering project to create a guide');
-    const current=()=>store.getState().mode===state.mode&&store.getState().draftPoints===state.draftPoints&&store.getState().guideSides===state.guideSides&&shellApi.getRouteEngine?.()===engine&&!_isCadActive?.();
+    const current=()=>store.getState().mode===state.mode&&store.getState().draftPoints===state.draftPoints&&store.getState().guideSides===state.guideSides&&store.getState().guidePlane===state.guidePlane&&store.getState().guidePlaneOffset===state.guidePlaneOffset&&shellApi.getRouteEngine?.()===engine&&!_isCadActive?.();
     if(guideCommit===state.draftPoints)return false;
     const ticket=state.draftPoints;guideCommit=ticket;
-    const command=createCommand(CommandTypes.GUIDE_CREATE,{id:uid('guide'),guideType:type,points,options:{sides:state.guideSides}},{source:'hud-'+type.toLowerCase()});
+    const command=createCommand(CommandTypes.GUIDE_CREATE,{id:uid('guide'),guideType:type,points,options:{sides:state.guideSides,...(isPlanarMode(state)?{plane:state.guidePlane}:{})}},{source:'hud-'+type.toLowerCase()});
     try{if(engine.executeAsync){if(!await engine.executeAsync(command,{isCurrent:current}))return false;}
       else {if(!current())return false;engine.execute(command);}
       if(current())store.patch({draftPoints:[],currentPreviewPoint:null,errors:[]});
@@ -109,15 +114,15 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   };
   const activateCircle = () => {
     autoCollapseBm1();
-    store.patch({ visible: true, mode: 'circle-draw', draft:null,draftPoints: [],currentPreviewPoint:null, errors: [] });
+    store.patch({ visible: true, mode: 'circle-draw', guideType:'CIRCLE',...guidePlaneFields(),draft:null,draftPoints: [],currentPreviewPoint:null, errors: [] });
     emitHudTrace('CIRCLE_MODE_OPEN');
   };
   const activateArc = () => {
     autoCollapseBm1();
-    store.patch({ visible: true, mode: 'arc-draw', draft:null,draftPoints: [],currentPreviewPoint:null, errors: [] });
+    store.patch({ visible: true, mode: 'arc-draw', guideType:'ARC',...guidePlaneFields(),draft:null,draftPoints: [],currentPreviewPoint:null, errors: [] });
     emitHudTrace('ARC_MODE_OPEN');
   };
-  const activatePlanarGuide=type=>{autoCollapseBm1();store.patch({visible:true,mode:'planar-guide',guideType:type,guideSides:'',draft:null,draftPoints:[],currentPreviewPoint:null,errors:[]});};
+  const activatePlanarGuide=type=>{autoCollapseBm1();store.patch({visible:true,mode:'planar-guide',guideType:type,...guidePlaneFields(),guideSides:'',draft:null,draftPoints:[],currentPreviewPoint:null,errors:[]});};
   let catalogueEpoch=0;
   const activateInsert = (component,record=null) => {
     const ticket=++catalogueEpoch;
@@ -204,6 +209,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
         _cadBridge.updateField(field, value);
         return;
       }
+      if(isPlanarMode(state)&&['guidePlane','guidePlaneOffset'].includes(field)){store.patch({[field]:value,draftPoints:[],currentPreviewPoint:null,errors:[]});return;}
       if (state.mode === 'line-draw') {
         const draft = updateLineDraftField(state.draft || {}, field, value);
         if(['riseMm','lateralMm','runMm','offsetAngle','offsetMode','targetX','targetY','targetZ'].includes(field)){const e=shellApi.getRouteEngine?.(),route=e?.getRoutes().find(r=>r.id===(draft.routeId||e.getActiveRoute()?.id));draft.offsetSummary=describeOffsetDraft(route,draft);}
@@ -344,9 +350,10 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     const state = store.getState();
     if (!state.visible || state.mode === 'cad-tool' || _isCadActive?.()) return;
     const basePt = state.draft?.anchorPoint || (state.draftPoints?.length ? state.draftPoints[state.draftPoints.length - 1] : null);
-    const rawPt = pickPlane(ev, basePt?.z ?? (Number(state.draft?.startElevationMm)||0));
+    const rawPt = pickForState(ev,state,basePt?.z ?? (Number(state.draft?.startElevationMm)||0));
     const snapResult = snapController.resolveSnap(rawPt, basePt);
-    const worldPt = snapResult?.point || rawPt;
+    const worldPt = snappedForState(rawPt,snapResult,state);
+    if(isPlanarMode(state)&&!worldPt){store.patch({errors:['No intersection with selected construction plane; choose another plane/view or use exact XYZ guide creation.']});return;}
     shellApi.renderer?.clearSnapGlyph?.();
     if (state.mode === 'line-draw') {
       if (!worldPt) return;
@@ -438,9 +445,9 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     const state = store.getState();
     if (!state.visible || state.mode === 'cad-tool' || _isCadActive?.()) return;
     const basePt = state.draft?.anchorPoint || (state.draftPoints?.length ? state.draftPoints[state.draftPoints.length - 1] : null);
-    const rawHit = pickPlane(ev, basePt?.z ?? (Number(state.draft?.startElevationMm)||0));
+    const rawHit = pickForState(ev,state,basePt?.z ?? (Number(state.draft?.startElevationMm)||0));
     const snapResult = snapController.resolveSnap(rawHit, basePt);
-    const hit = snapResult?.point || rawHit;
+    const hit = snappedForState(rawHit,snapResult,state);
     if (snapResult?.isObjectSnap) shellApi.renderer?.setSnapGlyph?.(snapResult);
     else shellApi.renderer?.clearSnapGlyph?.();
     snapController.updateSnapbarUI(snapResult);

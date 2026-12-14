@@ -135,7 +135,14 @@ function validateBlockResourceExtension(before, doc, createdBlocks, newline, pat
   }
   const stripEntities = ({ entities, ...rest }) => semantic(rest);
   for (let i = 0; i < before.blockRecords.length; i++) {
-    if (!same(stripEntities(before.blockRecords[i]), stripEntities(doc.blockRecords[i]))) {
+    const prior=before.blockRecords[i],next=doc.blockRecords[i],expected=stripEntities(prior);
+    // Only an actual committed, newly appended ATTDEF permits the corresponding
+    // attribute-present flag extension. All other block metadata remains native.
+    const added=next?.entities?.filter(e=>e.type==='ATTDEF'&&!e.state.deleted&&e.state.generated&&!e.source.span&&e.handle&&doc.handles.has(e.handle))||[];
+    if(added.length&&next.flags===(prior.flags|2)&&next.hasAttributes===true){
+      expected.flags=prior.flags|2;expected.hasAttributes=true;
+    }
+    if (!same(expected, stripEntities(next))) {
       throw new Error('Unsupported resource topology/reference edit needs an explicit resource plan');
     }
   }

@@ -7,8 +7,8 @@ test('BM1 dashboard panel emits visibility changes for show hide and collapse', 
   const panelSource = readFileSync('js/ui/bm1-dashboard-panel.js', 'utf8');
   assert.match(panelSource, /onVisibilityChange/);
   assert.match(panelSource, /const notifyVisibility = \(\) => onVisibilityChange\?\.\(/);
-  assert.match(panelSource, /show = \(\) => \{ panel\.classList\.remove\('hidden'\).*notifyVisibility\(\)/s);
-  assert.match(panelSource, /hide = \(\) => \{ panel\.classList\.add\('hidden'\).*notifyVisibility\(\)/s);
+  assert.match(panelSource, /show = \(\) => \{[^}]*panel\.classList\.remove\('hidden'\)[^}]*setCollapsed\(false\)[^}]*notifyVisibility\(\)/s);
+  assert.match(panelSource, /hide = \(\) => \{[^}]*panel\.classList\.add\('hidden'\)[^}]*notifyVisibility\(\)/s);
   assert.match(panelSource, /setCollapsed = \(collapsed\) => \{[\s\S]*notifyVisibility\(\)/);
 });
 
