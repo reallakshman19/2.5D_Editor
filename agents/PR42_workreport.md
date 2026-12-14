@@ -1,0 +1,59 @@
+# PR42 — Support lifecycle and valve fidelity
+
+## 0. PR Mission Control
+| Field | Value |
+|---|---|
+| Mission | Residual PR39 remediation after merged PR41 |
+| Source | PR39 three-level audit; owner requested implementation |
+| PR | 42 — draft; not merged |
+| Branch | fix/support-lifecycle-valve-port-fidelity |
+| Base | 9a73487178566e554b3235e0b703cf2883344dde |
+| Candidate checkpoint | 430936908f3b131a8f61a01257393eca58a7b747 (follow-up: report rename and browser witness; exact HEAD on PR) |
+| Current stage | Stage 2 — production implementation and validation |
+| Last completed stage | Stage 1 — initialize report and source reconciliation |
+| Engineering status | IMPLEMENTED; runtime validation pending |
+| Exact next action | Read exact-head Linux and Chromium raw logs, fix and rerun actual failures |
+
+### Handover in 60 seconds
+Support association now records exact segment, original source and fraction; a common transaction reconciles association and retains physical geometry when unresolved. Copy maps segment identity, explicit fixed/locked advisory supports remain stationary. Scoped and live authority workers now preserve support updates; schematic valve uses observed port span. Highest risk: existing worker/browser and source-exchange parity. No merge authorized. PR39 remains untouched.
+
+## 1. Mission and Engineering Intent
+Do not replace merged PR41 or build separate topology authority. A geometric candidate is not an authoritative connection, support type or restraint. Preserve source geometry, owner identity, and undo/redo. Existing warning policy remains advisory. For valves, retain catalogue properties but render schematic to port separation; coincident ports show a source-position marker. Physical profile generation retains its existing explicit dimensional validation.
+
+## 2. Mission Status
+| Work item | Priority | Status | Stage | Evidence |
+|---|---|---|---|---|
+| Association source/segment/station | P0 | IMPLEMENTED | 2 | SJSON importer and common resolver |
+| Split/join/delete/trim/network edit | P0 | IMPLEMENTED | 2 | transaction reconciliation |
+| Copy and fixed/locked behavior | P0 | IMPLEMENTED | 2 | copy remap and explicit fixed geometry policy |
+| Route worker transport | P0 | IMPLEMENTED | 2 | worker delta + client reconstruction + authority fast-path |
+| Valve geometry | P1 | IMPLEMENTED | 2 | schematic port span + conflict warning |
+| 5 critical / 2 general falsifiers | P0 | IMPLEMENTED | 2 | staged-sjson-envelope tests, raw results pending |
+| Actual browser geometry and source edit replay | P0 | IN_PROGRESS | 2 | 18 vertex projection witnesses and worker lifecycle, existing Chromium CI |
+| Full ASIM-1835 and SJSON replay/export | P0 | NOT_STARTED | 2 | actual benchmark evidence needed |
+| Merge | — | NOT_STARTED | 2 | owner approval required |
+
+## 3. Engineering Item Register
+| ID | Type | Severity | Status | Summary | Current PR? |
+|---|---|---|---|---|---|
+| ISS-001 | Defect | P0 | IMPLEMENTED | Split/join host remapping | Yes |
+| ISS-002 | Defect | P0 | IMPLEMENTED | Deleted/stale host invalidation | Yes |
+| ISS-003 | Defect | P0 | DONE | Strict copy ownership already corrected by PR41 | Retain |
+| ISS-004 | Defect | P1 | IMPLEMENTED | Valve actual vs catalogue face-to-face conflict | Yes |
+| RISK-005 | Risk | P1 | IMPLEMENTED | Explicit fixed/locked retention; inferred restraint remains prohibited | Yes |
+| ISS-006 | Defect | P0 | IMPLEMENTED | Scoped worker delta dropped support changes; live fast path bypass | Yes |
+| RISK-007 | Risk | P1 | INVESTIGATING | UXML interchange advisory metadata retention; do not promote inferred host to topology | Yes |
+| DEC-001 | Decision | P0 | ACCEPTED | Central transaction not per-tool patches | Yes |
+| DEC-002 | Decision | P1 | ACCEPTED | Exact source evidence; unresolved instead of nearby rehost | Yes |
+
+## 4. Falsifiers
+F-C01 actual split/join; F-C02 delete + subsequent rigid move; F-C03 legacy + fixed support; F-C04 nonrigid station changes/substitution; F-C05 18 valve axis/dimension cases; F-G01 native project compact reopen; F-G02 actual engine delete preview/apply/undo/redo. Chromium: 18 mesh world projection measurements, existing cross-tab/green/amber replay and actual scoped-worker split. Assertions authored, not claimed passed. Existing CI only; no new qualification gate.
+
+## 5. Next five tasks
+1. Inspect seven core falsifiers on exact current HEAD (7/7 target).
+2. Inspect eighteen actual browser mesh projections (18/18).
+3. Actual ASIM-1835 and SJSON import/geometry/undo/reopen across both views (2 sources, 2 views).
+4. Examine ENG25D and UXML exported evidence (2 formats), fix any unsafe loss of source/geometry; advisory association may remain editor-only if interchange cannot represent it without fabricating topology.
+5. Update same work report; one focused corrective PR, no merge until explicit Approved.
+
+Source audit: https://docs.google.com/document/d/1lvTHgSrrHDlwREWrqHSr_rx97eA1Mv8V/edit

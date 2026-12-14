@@ -339,6 +339,27 @@ test('F-AUD-07: Managed-stage SJSON envelope, warnings sync, sticky tree header,
   });
   const distMoved = Math.hypot(symCenterAfter[0] - symCenterBefore[0], symCenterAfter[1] - symCenterBefore[1], symCenterAfter[2] - symCenterBefore[2]);
   expect(Math.abs(distMoved - 0.5)).toBeLessThan(0.02);
+
+  // Exercise real route-worker compact result and publication, not a mocked transport.
+  const lifecycle=await page.evaluate(async()=>{
+    const engine=window.__viewerShell.getRouteEngine();
+    const {createCommand,CommandTypes}=await import('/editor/command-types.js');
+    const get=()=>engine.getState().model.components.find(c=>c.type==='SUPPORT');
+    const before=structuredClone(get()),route=engine.getState().model.routes.find(r=>r.id===before.metadata.advisoryHostRouteId);
+    const segment=route.segments.find(s=>s.id===before.metadata.advisoryHostSegmentId);
+    const a=route.nodes.find(n=>n.id===segment.from),b=route.nodes.find(n=>n.id===segment.to);
+    // Split away from the support. Exact segment provenance must either
+    // survive or become explicitly unresolved, never a stale host.
+    const point={x:a.x+(b.x-a.x)*.75,y:a.y+(b.y-a.y)*.75,z:a.z+(b.z-a.z)*.75};
+    const command=createCommand(CommandTypes.ROUTE_SPLIT_SEGMENT,{routeId:route.id,segmentId:segment.id,point});
+    await engine.executePrepared([command]);
+    const after=structuredClone(get()),live=engine.getState().model.routes;
+    const {resolveAdvisoryHost}=await import('/core/engineering/advisory-support-association.js');
+    const valid=after.metadata.advisoryHostRouteId?Boolean(resolveAdvisoryHost(after,live)):after.metadata.advisoryHostStatus==='UNRESOLVED';
+    const undo=await engine.undoAsync(),restored=structuredClone(get());
+    return {valid,undo,geometry:JSON.stringify(after.geometry)===JSON.stringify(before.geometry),restored:JSON.stringify(restored.metadata)===JSON.stringify(before.metadata)};
+  });
+  expect(lifecycle).toEqual({valid:true,undo:true,geometry:true,restored:true});
 });
 
 test('F-A39 valve schematic world vertex projection meets source ports across 18 conflicts',async({page})=>{
