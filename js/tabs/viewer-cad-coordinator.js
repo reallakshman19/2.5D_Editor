@@ -419,7 +419,7 @@ export class ViewerCadCoordinator {
 
   saveDxf(fileName = null) {
     if (!this.hasDocument()) return false;
-    const out = this.session.saveDxf(fileName);
+    let out;try{out=this.session.saveDxf(fileName);}catch(e){if(!/Unsupported field for source DXF version: (440|420)|Unsupported TrueColor for source version/.test(e.message))throw e;const name=(fileName||this.session.sourceName||'drawing.dxf').replace(/\.dxf$/i,'')+'-R2010.dxf';out=this.session.saveDxf(name,{version:'AC1024'});this._ctx?.setViewerStatus('Source version cannot encode edited style; exported explicit R2010 copy '+out.fileName+'; source retained',out.delivery==='download-failed'?'error':'active');return out;}
     this._ctx?.setViewerStatus(out.delivery==='download-failed' ? `DXF bytes prepared; download failed: ${out.error}` : `DXF ${out.delivery==='download-initiated'?'download requested':'bytes prepared'} (${out.fileName})`,out.delivery==='download-failed'?'error':'ok');
     return out;
   }

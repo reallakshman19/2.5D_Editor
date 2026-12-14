@@ -1,9 +1,11 @@
+import {solveGuideCorner} from './engineering-guide-corner.js';
+import {sampleConicGuide} from './engineering-conic-guide.js';
 // Source-specific construction edits; no proximity-based pressure topology.
 import {createPathGuide,samplePathGuide} from './engineering-path-guide.js';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z}),dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z,add=(a,b)=>({x:a.x+b.x,y:a.y+b.y,z:a.z+b.z}),mul=(a,k)=>({x:a.x*k,y:a.y*k,z:a.z*k}),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const EPS=1e-6; // numerical coordinate comparison in mm, not physical gap healing
-export const LINE_GUIDE_EDITS=['stretch','trim','extend','break','offset','join','explode'];
+export const LINE_GUIDE_EDITS=['stretch','trim','extend','break','offset','join','explode','fillet','chamfer','matchprop'];
 const line=g=>{if(g?.path?.kind!=='LINE'||g.path.definition.length!==2)throw Error('Select an exact construction LINE');return g.path.definition;};
 function make(g,type,points,id=g.id){const path=createPathGuide(type,points),{conic,planar,...rest}=g;return {...rest,id,type,path,points:samplePathGuide(path),attributes:{...g.attributes,guideType:type}};}
 function copyAttrs(g,id){const {attributes,...rest}=g;const a={...attributes};for(const k of ['SOURCE-ID','CREF','ROUTE_ID','SEGMENT_ID'])delete a[k];return {...rest,id,attributes:{...a,SOURCE:'guide-layer'}};}
@@ -11,11 +13,17 @@ function uniqueIds(rows,ids,n){if(!Array.isArray(ids)||ids.length!==n||new Set(i
 function station(a,b,p){if(!finite(p))throw Error('Enter finite XYZ');const d=sub(b,a),t=dot(sub(p,a),d)/dot(d,d),q=add(a,mul(d,t));if(dist(p,q)>EPS)throw Error('Selected point is not on the exact line');return {t,q};}
 export function planLineGuideEdit(rows,g,payload){
  const op=payload.transform,kind=op.kind,replace=(next,removed=null,extra=[])=>[...rows.filter(x=>x.id!==removed).map(x=>x===g?next:x),...extra];
+ if(kind==='matchprop'){const other=rows.find(x=>x.id===op.otherId);if(!other||other===g)throw Error('Choose distinct source guide');const attributes={...g.attributes};for(const k of ['guideColor','guideLineWeight','guideLineType']){if(Object.hasOwn(other.attributes||{},k))attributes[k]=other.attributes[k];else delete attributes[k];}return replace({...g,attributes});}
  if(kind==='explode'){
   const pts=g.planar?[...g.planar.vertices,g.planar.vertices[0]]:g.path?.kind==='POLYLINE'?g.path.definition:null;if(!pts||pts.length<3)throw Error('Select a polyline, rectangle or polygon to explode');
   uniqueIds(rows,payload.copyIds,pts.length-2);const parts=pts.slice(1).map((p,i)=>make(i?copyAttrs(g,payload.copyIds[i-1]):g,'LINE',[pts[i],p]));return replace(parts[0],null,parts.slice(1));
  }
  const [a,b]=line(g),len=dist(a,b);
+ if(kind==='fillet'||kind==='chamfer'){
+  const other=rows.find(x=>x.id===op.otherId);if(!other||other===g)throw Error('Choose a distinct construction line');uniqueIds(rows,payload.copyIds,1);const result=solveGuideCorner([a,b],line(other),op),seed=copyAttrs(g,payload.copyIds[0]);let corner;
+  if(result.conic){const {path,planar,...rest}=seed;corner={...rest,type:'ARC',conic:result.conic,points:sampleConicGuide(result.conic),attributes:{...seed.attributes,guideType:'ARC'}};}else corner=make(seed,'LINE',result.tangents);
+  return [...rows.map(x=>x===g?make(g,'LINE',result.first):x===other?make(other,'LINE',result.second):x),corner];
+ }
  if(kind==='offset'){if(!Number.isFinite(op.distance)||!op.distance)throw Error('Enter signed offset in mm');if(Math.abs(a.z-b.z)>EPS)throw Error('Offset requires an XY construction line');const d=sub(b,a),n={x:-d.y/len*op.distance,y:d.x/len*op.distance,z:0};return replace(make(g,'LINE',[add(a,n),add(b,n)]));}
  if(kind==='join'){
   const other=rows.find(x=>x.id===op.otherId);if(!other||other===g)throw Error('Choose distinct exact line owner');const [c,d]=line(other);const matches=[[a,b,c,d],[a,b,d,c],[b,a,c,d],[b,a,d,c]].filter(([,p,q])=>dist(p,q)<=EPS);if(matches.length!==1)throw Error('Lines must share one unambiguous endpoint; no gap closure');const [start,p,,end]=matches[0];if(dist(start,end)<=EPS)throw Error('Join would collapse into overlapping geometry');return replace(make(g,'POLYLINE',[start,p,end]),other.id);

@@ -68,7 +68,7 @@ export function encodeValue(value, encoding) {
 const COMMON_CODES = new Set([8, 62, 420, 6, 48, 370, 440, 67, 410]);
 
 /** Patch only changed, uniquely selected native fields. Opaque control groups/XDATA never participate. */
-export function fieldOverlays(before, after, tags, stream, newline, patches) {
+export function fieldOverlays(before, after, tags, stream, newline, patches,targetVersion=stream.acadVersion) {
   const fields = FIELDS[before.type];
   if (!fields || before.type !== after.type) throw new Error('Unsupported modified entity type: ' + after.type);
   const expected = semantic(before), actual = semantic(after);
@@ -97,7 +97,7 @@ export function fieldOverlays(before, after, tags, stream, newline, patches) {
   const normalChanged=normalFields.some(([path])=>get(before,path)!==get(after,path));
   const insertNormal=normalChanged&&normalTags.length===0;
   if(insertNormal){
-    const vector=normalFields.map(([path,code])=>{const value=get(after,path);validateField(code,value,stream.acadVersion);return code+newline+String(value)+newline;}).join('');
+    const vector=normalFields.map(([path,code])=>{const value=get(after,path);validateField(code,value,targetVersion);return code+newline+String(value)+newline;}).join('');
     // ARC stores extrusion in AcDbCircle, before its AcDbArc subclass.
     const arcSubclass=before.type==='ARC'?native.find(t=>t.code===100&&String(t.value).trim()==='AcDbArc'):null;
     if(arcSubclass)patches.push({start:arcSubclass.start,end:arcSubclass.start,bytes:encodeNativeTagBlock(vector,stream)});
@@ -154,7 +154,7 @@ export function fieldOverlays(before, after, tags, stream, newline, patches) {
       const hits=source.filter(t=>t.code===code), token=hits[['SOLID','TRACE','3DFACE'].includes(before.type)?0:i];
       if(!token&&face){if(i===3&&!native.some(t=>t.code===13)&&!explicitFourth)continue;change(code,value);continue;}
       if(!token) throw new Error('Unsupported missing repeated native field');
-      validateField(code,value,stream.acadVersion);
+      validateField(code,value,targetVersion);
       patches.push({start:token.valueStart,end:token.valueEnd,bytes:encodeNativeValue(code,value,stream)});
     }
     set(expected,path,values);
@@ -175,7 +175,7 @@ export function fieldOverlays(before, after, tags, stream, newline, patches) {
     patches.push({ start: at, end: at, bytes: encodeNativeTagBlock((xdata ? '' : suffix) + extra.join(''), stream) });
   }
   function change(code, value, scoped = native) {
-    validateField(code, value, stream.acadVersion);
+    validateField(code, value, targetVersion);
     const hits = scoped.filter(t => t.code === code);
     if (hits.length > 1) throw new Error('Unsupported ambiguous native field selector: ' + code);
     encodeValue(value,stream.encoding);
@@ -201,7 +201,7 @@ export function fieldOverlays(before, after, tags, stream, newline, patches) {
         if (hits.length) change(code, vertices[i][key], groups[i]);
         else {
           const at = groups[i].at(-1).end;
-          validateField(code, vertices[i][key], stream.acadVersion);
+          validateField(code, vertices[i][key], targetVersion);
           encodeValue(vertices[i][key], stream.encoding);
           patches.push({ start: at, end: at, bytes: encodeNativeTagBlock(code + newline + String(vertices[i][key]) + newline, stream) });
         }

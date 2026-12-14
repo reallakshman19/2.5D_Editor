@@ -39,11 +39,11 @@ function checkFinite(v) {
 }
 
 /** Typed new records are emitted with already committed identity/sequence resources. */
-export function encodeRecord(entity, doc, newline, preserveFrom = null) {
+export function encodeRecord(entity, doc, newline, preserveFrom = null,targetVersion=doc.source.acadVersion) {
   validateNativeEntity(entity,doc);
   if(entity.source?.affineNativePayload?.length){
     const raw=entity.source.affineNativePayload,stream=doc.tokenStream,chunks=[];
-    const modern=Number(String(doc.source.acadVersion).replace('AC',''))>=1012;
+    const modern=Number(String(targetVersion).replace('AC',''))>=1012;
     const inherited=Boolean(entity.source.affineInheritStyle);
     const relocate=(raw,e,inherit)=>{
       const native=new Set(nativeTags(raw)),skip=new Set([5,105,330,67,410]);
@@ -64,7 +64,7 @@ export function encodeRecord(entity, doc, newline, preserveFrom = null) {
       if(e.source?.affineTextOverride!==undefined&&!raw.some(t=>native.has(t)&&t.code===1))chunks.push(encodeNativeTagBlock([1,e.source.affineTextOverride].join(newline)+newline,stream));
     };
     relocate(raw,entity,inherited);
-    for(const child of entity.attributes.attribs||entity.attributes.subEntities||[])chunks.push(encodeRecord(child,doc,newline));
+    for(const child of entity.attributes.attribs||entity.attributes.subEntities||[])chunks.push(encodeRecord(child,doc,newline,null,targetVersion));
     if(entity.source.seqendHandle){
       if(entity.source.affineSequencePayload?.length)relocate(entity.source.affineSequencePayload,{handle:entity.source.seqendHandle,ownerHandle:entity.handle},false);
       else chunks.push(encodeNativeTagBlock([0,'SEQEND',5,entity.source.seqendHandle,...(modern?[330,entity.handle,100,'AcDbEntity']:[]),8,entity.layerId||'0'].join(newline)+newline,stream));
@@ -88,7 +88,7 @@ export function encodeRecord(entity, doc, newline, preserveFrom = null) {
     if(s.lineType && s.lineType!=='BYLAYER')add(6,s.lineType);
     if(s.lineTypeScale!=null){if(!(Number.isFinite(s.lineTypeScale)&&s.lineTypeScale>0))throw Error('Invalid native line type scale');add(48,s.lineTypeScale);}
     if(s.lineWeight!=null && s.lineWeight!==-1)add(370,s.lineWeight);
-    if(s.transparency!=null)add(440,s.transparency);
+    if(s.transparency!=null){if(version<1024)throw Error('Unsupported field for source DXF version: 440');add(440,s.transparency);}
     if(modern){
       const flags=e.attributes?.flags??0;
       if(e.type==='POLYLINE')add(100,flags&64?'AcDbPolyFaceMesh':flags&16?'AcDbPolygonMesh':flags&8?'AcDb3dPolyline':'AcDb2dPolyline');
@@ -142,7 +142,7 @@ export function encodeRecord(entity, doc, newline, preserveFrom = null) {
     }
     if(entity.type==='INSERT' && entity.attributes.attribs?.length) {
       add(66,1);
-      for(const child of entity.attributes.attribs)rows.push(encodeRecord({...child,ownerHandle:entity.handle},doc,newline));
+      for(const child of entity.attributes.attribs)rows.push(encodeRecord({...child,ownerHandle:entity.handle},doc,newline,null,targetVersion));
       seqend();
     }
     if(modern && entity.type==='ARC') {

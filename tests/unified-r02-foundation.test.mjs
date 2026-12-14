@@ -184,3 +184,22 @@ test('R03 line editing: hand geometry versus actual authority, source selection,
  for(let i=0;i<7;i++)assert.ok(await e.undoAsync());assert.deepEqual(e.getState().model,initial);for(let i=0;i<7;i++)assert.ok(await e.redoAsync());assert.deepEqual(e.getState().model,final);
  }finally{e.dispose();}
 });
+
+import {solveGuideCorner} from '../geometry/engineering-guide-corner.js';
+test('R03 exact corner fillet and chamfer, source coordinates, atomic history and native reopen',async()=>{
+ const e=createRouteEngine();try{
+ const origin=p(731000,30000),a=p(741000,30000),b=p(731000,40000);
+ for(const [id,end] of [['corner-a',a],['corner-b',b]])await e.executeAsync(createCommand(CommandTypes.GUIDE_CREATE,{id,guideType:'LINE',points:[origin,end]}));
+ const initial=e.getState().model,edit=(kind,params)=>e.executeAsync(createCommand(CommandTypes.GUIDE_TRANSFORM,{id:'corner-a',transform:{kind,otherId:'corner-b',...params},copyIds:['new-corner']}));
+ await edit('fillet',{radius:1000});const m=e.getState().model,arc=m.guides.find(g=>g.id==='new-corner');assert.equal(arc.type,'ARC');near(arc.conic.center.x,732000);near(arc.conic.center.y,31000);near(arc.conic.sweep,Math.PI/2);near(conicGuideLength(arc.conic),Math.PI*500);near(guideMeasurement(m.guides[0],'dist').value,9000);near(guideMeasurement(m.guides[1],'dist').value,9000);
+ assert.equal(m.routes.length,0);assert.equal(m.components.length,0);assert.ok(await e.undoAsync());assert.deepEqual(e.getState().model,initial);
+ await edit('chamfer',{distance1:3000,distance2:4000});const final=e.getState().model;near(guideMeasurement(final.guides[2],'dist').value,5000);
+ assert.throws(()=>solveGuideCorner([origin,a],[origin,b],{kind:'fillet',radius:20000}));assert.throws(()=>solveGuideCorner([origin,a],[p(731003.2,30000),b],{kind:'fillet',radius:1000}));assert.throws(()=>solveGuideCorner([origin,a],[origin,p(731000,40000,1)],{kind:'fillet',radius:1000}));
+ const doc=createCadDocumentSession().loadDxf(cegToDxf(buildEngineeringExportGraph({model:final})),'corner.dxf').document;assert.equal(doc.entities.filter(x=>x.type==='LINE').length,3);
+ assert.ok(await e.undoAsync());assert.deepEqual(e.getState().model,initial);assert.ok(await e.redoAsync());assert.deepEqual(e.getState().model,final);
+ }finally{e.dispose();}
+});
+test('R03 older DXF source remains unchanged, explicit forward export retains group 440',()=>{
+ const s=createCadDocumentSession(),{document:doc}=s.createBlankDocument('legacy.dxf',{acadVersion:'AC1015'}),e=new DxfEntity({type:'LINE',layerId:'0',style:{transparency:33554560,lineTypeScale:2.5},geometry:{start:p(0,0),end:p(1000,0),extrusion:p(0,0,1)},state:{generated:true}});s.executeCommand(new AddEntityCommand(e));
+ assert.throws(()=>DxfDocumentWriter.writeBytes(doc),/440/);const bytes=DxfDocumentWriter.writeAsVersion(doc,'AC1024'),r=DxfDocumentParser.parse(bytes,{fileName:'upgraded.dxf'});assert.equal(r.source.acadVersion,'AC1024');assert.equal(r.entities[0].style.transparency,33554560);assert.equal(r.entities[0].style.lineTypeScale,2.5);assert.equal(doc.source.acadVersion,'AC1015');assert.deepEqual(r.entities[0].geometry,e.geometry);
+});
