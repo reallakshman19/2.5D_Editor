@@ -12,7 +12,7 @@ const baselines=new WeakMap();
 
 /** Native byte-backed writer. Unsupported structural changes fail before output delivery. */
 export class DxfDocumentWriter {
-  static #prepare(doc, options = {}, targetVersion=doc.source.acadVersion) {
+  static #prepare(doc, options = {}, targetVersion=doc?.source?.acadVersion) {
     if (!doc?.tokenStream) throw new TypeError('Native Save requires a byte-backed DxfDocument');
     if (doc.readOnly) throw new Error('Invalid source document: use explicit recoverOriginalBytes, not ordinary Save');
     if (options.newline && options.newline !== doc.source.newline) {

@@ -71,7 +71,7 @@ export function encodeRecord(entity, doc, newline, preserveFrom = null,targetVer
     }
     const out=new Uint8Array(chunks.reduce((n,b)=>n+b.length,0));let off=0;for(const b of chunks){out.set(b,off);off+=b.length;}return out;
   }
-  const version=Number(String(doc.source.acadVersion).replace('AC',''));
+  const version=Number(String(targetVersion).replace('AC',''));
   const modern=Number.isFinite(version) && version >= 1012;
   const rows=[];
   const add=(code,value)=>{
