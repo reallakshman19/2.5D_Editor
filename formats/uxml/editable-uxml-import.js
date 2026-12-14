@@ -1,3 +1,4 @@
+import {ADVISORY_SUPPORT_HOST,restoreAdvisorySupport} from './advisory-support-exchange.js';
 import {exactGuideFromDerived,hasExactGuideBasis} from '../../geometry/engineering-guide-exchange.js';
 import {createEmptyRoute,createRouteNode,createRouteSegment} from '../../editor/route-contract.js';
 import {classifySegmentOrientation} from '../../editor/route-metrics.js';
@@ -13,7 +14,7 @@ import {ownStagedInlinePorts} from './staged-inline-port-ownership.js';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const role=r=>({RUN_IN:'EP1',RUN_OUT:'EP2',BP:'BRANCH_OUT'}[r]||r);
-const internal=new Set(['SOURCE','ROUTE_ID','SEGMENT_ID','PREV_SEGMENT_ID','NEXT_SEGMENT_ID','ENGINEERING_ATTACHMENT_ID','ENGINEERING-PORTS','ENGINEERING-PORT-REFS','ENGINEERING-ATTACHMENT','ENGINEERING-RESTRAINTS','ENGINEERING-PLACEMENT-STATUS']);
+const internal=new Set([ADVISORY_SUPPORT_HOST,'SOURCE','ROUTE_ID','SEGMENT_ID','PREV_SEGMENT_ID','NEXT_SEGMENT_ID','ENGINEERING_ATTACHMENT_ID','ENGINEERING-PORTS','ENGINEERING-PORT-REFS','ENGINEERING-ATTACHMENT','ENGINEERING-RESTRAINTS','ENGINEERING-PLACEMENT-STATUS']);
 const fittings=new Set(['NOZZLE','ELBOW','BEND','TEE','EQUAL-TEE','REDUCING-TEE','OLET','REDUCER','REDUCER-CONCENTRIC','REDUCER-ECCENTRIC','VALVE','FLANGE','GASKET','COUPLING','UNION','STRAINER','FILTER']);
 // Only explicit source port links become constraints. Coincidence is not a link.
 export function hydrateEditableUxml({ceg,components},name='UXML',{takeOwnership=false}={}){
@@ -77,6 +78,14 @@ export function hydrateEditableUxml({ceg,components},name='UXML',{takeOwnership=
   if(targets.some(t=>!t.c||!t.role||!fittings.has(t.c.type)||t.c.metadata.portRefs?.[t.role])){warnings.push('Unsupported source relation '+i+' retained');continue;}
   for(const k of ps.slice(1)){const b=ports.get(k),key=JSON.stringify([JSON.stringify(root),JSON.stringify(b)].sort());if(root.routeId===b.routeId||pairs.has(key))continue;pairs.add(key);connections.push({id:'uxml-link:'+i+':'+connections.length,a:{...root},b:{...b},gapAtLink:0});}
   for(const {c,role:r} of targets)(c.metadata.portRefs||={})[r]={...root};managedLinks.push(i);
+ }
+ // Restore only after physical ownership has been resolved. An advisory
+ // declaration cannot replace a promoted attachment or bind a physical port.
+ for(let i=0;i<inline.length;i++){
+  const c=inline[i],raw=ceg.components[c.id]?.attributes?.[ADVISORY_SUPPORT_HOST];
+  if(c.type!=='SUPPORT'||raw==null||Object.keys(c.metadata?.portRefs||{}).length)continue;
+  const restored=restoreAdvisorySupport(c,raw,hosts);inline[i]=restored.component;
+  if(restored.warning)warnings.push(restored.warning);
  }
  restoreEquipmentShellOwnership(inline,warnings);
  bindImportedElbowCenters({ceg,inline,routes,used,warnings});

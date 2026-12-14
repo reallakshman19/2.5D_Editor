@@ -193,6 +193,7 @@ jobs:
           path: .aa3-upstream
           sparse-checkout: |
             benchmarks/1885Sjson
+            benchmarks/Sjson.json
             benchmarks/ATTRIBUTE-AML_ASIM-1835_managed_stage_enriched_stage.json
           persist-credentials: false
       - name: Advisory 20-element progressive 2D to 2.5D to 3D actual modelling
@@ -218,12 +219,16 @@ jobs:
         run: node --test tests/unified-r02-foundation.test.mjs tests/three-edit-asim1835.test.mjs
       - name: ASIM 1885 source identity, topology and geometry observations
         continue-on-error: true
-        run: node --test tests/three-edit-asim1885.test.mjs tests/three-edit-native-publication.test.mjs
+        run: node --test tests/three-edit-asim1885.test.mjs tests/three-edit-native-publication.test.mjs tests/pr42-raw-sjson-exchange.test.mjs
       - name: Advisory ASIM-1835 actual fitting owner Apply across views
         continue-on-error: true
         timeout-minutes: 15
         shell: pwsh
         run: node tests/engineering-browser-r09.mjs --asim1835-owners
+      - name: Advisory raw Sjson source support exchange across both workspaces
+        continue-on-error: true
+        timeout-minutes: 8
+        run: node tests/engineering-browser-r09.mjs --pr42-raw-sjson
       - name: Independent 3D Edit ASIM 1885 actual browser journey
         continue-on-error: true
         timeout-minutes: 10

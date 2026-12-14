@@ -25,3 +25,10 @@ export function readAsim1835Fixture({path=process.env.ASIM_1835_PATH,checkout=pr
  const receipt={benchmark:'B01',representation,bytes:bytes.length,sha256,roots:roots.length,children:count};
  console.log('ASIM1835_SOURCE '+JSON.stringify(receipt));return {bytes,parsed,receipt};
 }
+
+// Unenriched original raw source, independent of the 1885 enriched fixture.
+export function readRawSjsonFixture(checkout=process.env.AA3_CHECKOUT||'.aa3-upstream'){
+ const blob='f3400dc9cbffa079d89ad850f0acc7a3709a21d9',bytes=execFileSync('git',['-C',checkout,'cat-file','blob',blob],{maxBuffer:2*1024*1024});
+ assert.equal(bytes.length,733806);assert.equal(createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'),blob);
+ return {bytes,parsed:JSON.parse(bytes),receipt:{blob,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')}};
+}
