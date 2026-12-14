@@ -5,7 +5,7 @@ import {DxfEntity} from '../../formats/dxf/model/dxf-entity.js';
 import {AddEntityCommand} from '../../core/commands/cad/index.js';
 import {GripManager} from '../../core/grips/grip-manager.js';
 import {eligibleSnapEntity} from '../../core/geometry/cad-snap-candidates.js';
-import {captureGripDrag,isCurrentGripDrag,resolveGripDragTarget} from '../../js/renderer/cad-grip-drag.js';
+import {captureGripDrag,isCurrentGripDrag,resolveGripDragTarget,groupCoincidentVertexGrips} from '../../js/renderer/cad-grip-drag.js';
 import {entitiesToCsvString} from '../../js/ui/cad/cad-property-exporter.js';
 const session=()=>{const s=new CadDocumentSession();s.createBlankDocument('sr.dxf');return s;};
 const p=(x,y,z)=>({x,y,z});
@@ -18,3 +18,5 @@ test('SR-04 stale revision, different document and pointer cannot commit capture
 test('SR-05 invalid ray or unsupported tilted source has no fabricated grip',()=>{const s=session(),e=line(s),ev={clientX:10,clientY:20,pointerId:1};assert.equal(captureGripDrag(s.document,ev,e.geometry.end,null),null);const tilted=new DxfEntity({type:'CIRCLE',layerId:'0',geometry:{center:p(0,0,0),radius:10,extrusion:p(1,0,0)}});assert.deepEqual(new GripManager().extractEntityGrips(tilted),[]);});
 test('SR-G1 CSV retains signed coordinates and quotes embedded carriage return',()=>{const s=session(),e=line(s),t=add(s,'MTEXT',{position:p(0,0,0)},{text:'first\rsecond'}),csv=entitiesToCsvString([e,t],s.document);assert.ok(csv.includes(',-25.000,10.000,20.000,'));assert.ok(csv.includes('"first\rsecond"'));});
 test('SR-G2 whitespace-prefixed expressions are escaped without changing source text',()=>{const s=session(),t=add(s,'MTEXT',{position:p(0,0,0)},{text:'  =1+1'}),csv=entitiesToCsvString([t],s.document);assert.ok(csv.includes("'  =1+1"));assert.equal(s.getEntity(t.id).attributes.text,'  =1+1');});
+
+test('SR-06 actual selected distinct endpoint grips group only exact XYZ; no rounded or midpoint collision',()=>{const s=session(),a=line(s),b=add(s,'LINE',{start:p(50,20,90),end:p(90,80,100)}),c=add(s,'LINE',{start:p(50.004,20,90),end:p(120,0,10)}),d=add(s,'LINE',{start:p(0,20,90),end:p(100,20,90)}),m=new GripManager(),grips=m.updateGripsForEntities([a,b,c,d],s.document),groups=groupCoincidentVertexGrips(grips),target=grips.find(g=>g.entityId===a.id&&g.role==='END');assert.deepEqual(groups.get(target.id).map(g=>g.entityId).sort(),[a.id,b.id].sort());assert.equal(groups.has(grips.find(g=>g.entityId===c.id&&g.role==='START').id),false);assert.equal(groups.has(grips.find(g=>g.entityId===d.id&&g.role==='MID').id),false);});

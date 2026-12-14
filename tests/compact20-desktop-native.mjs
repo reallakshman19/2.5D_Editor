@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {auditNativeAppliedTransforms,findNativeLinePick} from './compact20-desktop-native-transforms.mjs';
 import {auditNativePrecisionTools} from './compact20-desktop-native-precision.mjs';
 import {auditNativeRemainingTools} from './compact20-desktop-native-remaining.mjs';
+import {auditNativeGripGestures} from './compact20-desktop-grips.mjs';
 const source='test/benchmark-piping-rack.dxf';
 const draftCases=[['line','LINE',2],['polyline','LWPOLYLINE',3],['rectangle','LWPOLYLINE',2],['polygon','LWPOLYLINE',2],['spline','SPLINE',3],['circle','CIRCLE',2],['arc','ARC',3],['ellipse','ELLIPSE',3]];
 export async function auditDesktopNativeTools(c){
@@ -21,5 +22,6 @@ export async function auditDesktopNativeTools(c){
  await auditNativeAppliedTransforms({page,run,frames,capture,read,esc,nativeLoad});
  await auditNativePrecisionTools({page,run,frames,capture,esc,nativeLoad});
  await auditNativeRemainingTools({page,run,frames,capture,esc,nativeLoad});
+ await auditNativeGripGestures({page,run,frames,capture,read,esc,nativeLoad});
  await load();
 }

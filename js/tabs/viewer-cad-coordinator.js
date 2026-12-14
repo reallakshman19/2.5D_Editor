@@ -326,7 +326,7 @@ export class ViewerCadCoordinator {
   }
 
   syncSelection(selectedId) {this.syncSelectionIds(selectedId?[selectedId]:[]);}
-  syncSelectionIds(ids) {const valid=this.hasDocument()?ids.filter(id=>{const e=this.getEntity(id);return Boolean(e&&!e.state?.deleted);}):[];this.session.selectionManager?.set(valid);const entities=valid.map(id=>this.getEntity(id));if(entities.length===1)this.gripController?.setSelectedEntity(entities[0]);else this.gripController?.clearSelection();this._ctx?.renderer?.highlightEntityIds?.(valid);if(this.hasDocument())this.inspectorController?.renderSelection(entities);}
+  syncSelectionIds(ids) {const valid=this.hasDocument()?ids.filter(id=>{const e=this.getEntity(id);return Boolean(e&&!e.state?.deleted);}):[];this.session.selectionManager?.set(valid);const entities=valid.map(id=>this.getEntity(id));this.gripController?.setSelectedEntities(entities,this.session.document);this._ctx?.renderer?.highlightEntityIds?.(valid);if(this.hasDocument())this.inspectorController?.renderSelection(entities);}
 
   _syncActiveFileUi() {
     const name = this.hasDocument() ? (this.session?.sourceName || '') : '';

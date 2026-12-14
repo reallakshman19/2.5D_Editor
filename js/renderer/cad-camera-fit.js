@@ -89,12 +89,12 @@ export function pickNativeCadPlane(THREE,camera,ndcX,ndcY,planeCoord=0){
   if(Math.abs(raycaster.ray.direction.dot(plane.normal))<1e-4||!raycaster.ray.intersectPlane(plane,hit)||![hit.x,hit.y,hit.z].every(Number.isFinite))return null;
   return {x:hit.x,y:hit.y,z:hit.z};
 }
-export function pickViewPlanePoint(THREE, renderer, ndcX, ndcY, anchorPoint = null) {
+export function pickViewPlanePoint(THREE, renderer, ndcX, ndcY, anchorPoint = null, options={}) {
   const cam = renderer?._camera;
   if (!cam || !THREE?.Raycaster || !THREE?.Plane || !THREE?.Vector3) return null;
   const camDir = new THREE.Vector3();
   cam.getWorldDirection?.(camDir);
-  if (Math.abs(camDir.z) >= 0.7 && typeof renderer.pickPlane === 'function') {
+  if (!options.exactViewPlane && Math.abs(camDir.z) >= 0.7 && typeof renderer.pickPlane === 'function') {
     return renderer.pickPlane(ndcX, ndcY, anchorPoint?.z ?? 0);
   }
   const raycaster = new THREE.Raycaster();
@@ -200,5 +200,5 @@ export function pickEventWorldPoint(renderer,container,ev,anchor,mode='plane') {
  const ndc=cadPointerNdc(ev,renderer,container);if(!ndc)return null;
  const point=typeof anchor==='object'&&anchor?anchor:{x:0,y:0,z:Number(anchor)};
  if(![point.x,point.y,point.z].every(Number.isFinite))return null;
- return mode==='view'&&renderer?.pickViewPlane?renderer.pickViewPlane(ndc.x,ndc.y,point):renderer?.pickPlane?.(ndc.x,ndc.y,point.z)??null;
+ return mode==='view'&&renderer?.pickViewPlane?renderer.pickViewPlane(ndc.x,ndc.y,point,{exactViewPlane:true}):renderer?.pickPlane?.(ndc.x,ndc.y,point.z)??null;
 }

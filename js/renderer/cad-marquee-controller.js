@@ -188,7 +188,7 @@ export class CadMarqueeController {
     if (this.modifyController?.isToolActive?.() && (!this.modifyController.transformController?.activeTool || this.modifyController.transformController.step > 0)) return;
 
     // Yield precedence to unmodified grip interactions (Shift/Alt always toggle/subtract selection)
-    if (this.gripController?.isInteractionActive?.() || (!this.modifyController?.isToolActive?.() && !(ev.shiftKey || ev.altKey) && this.gripController?.hoveredGrip)) return;
+    if (this.gripController?.isInteractionActive?.() || (!this.modifyController?.isToolActive?.() && !(ev.shiftKey || ev.altKey) && this.gripController?.pickScreenGrip?.(ev))) return;
 
     const ndc = this._getNdc(ev);
     if (!ndc) return;

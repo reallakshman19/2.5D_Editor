@@ -1,5 +1,5 @@
 import {isSpatialGripEntity} from '../../core/geometry/cad-source-plane.js';
-import {captureGripDrag,resolveGripDragTarget,isCurrentGripDrag} from './cad-grip-drag.js';
+import {captureGripDrag,resolveGripDragTarget,isCurrentGripDrag,groupCoincidentVertexGrips} from './cad-grip-drag.js';
 import {cadPointerNdc} from './cad-entity-pick.js';
 import {pickEventWorldPoint} from './cad-camera-fit.js';
 /**
@@ -133,20 +133,7 @@ export class CadGripController {
     const doc = document || this.cadSession?.document || null;
     this.activeGrips = this.gripManager.updateGripsForEntities(list, doc);
 
-    // Cluster co-located grips for shared vertex awareness
-    const buckets = new Map();
-    for (const grip of this.activeGrips) {
-      const key = `${Math.round(grip.point.x * 100)}:${Math.round(grip.point.y * 100)}:${Math.round((grip.point.z || 0) * 100)}`;
-      if (!buckets.has(key)) buckets.set(key, []);
-      buckets.get(key).push(grip);
-    }
-    for (const group of buckets.values()) {
-      if (group.length > 1) {
-        for (const grip of group) {
-          this.sharedGripGroups.set(grip.id, group);
-        }
-      }
-    }
+    this.sharedGripGroups=groupCoincidentVertexGrips(this.activeGrips);
 
     this._syncOverlay();
   }
@@ -203,9 +190,11 @@ export class CadGripController {
     return best;
   }
 
+  pickScreenGrip(ev){return this._pickScreenGrip(ev);}
+
   handlePointerDown(ev) {
     if (this.isDragging||ev.button !== 0 || ev.shiftKey || ev.altKey || !this.selectedEntities.length || this.activeGrips.length === 0) return;
-    if (ev.target?.closest?.('.hud-overlay, .masterdb-popup-portal, [data-geometry-controls]')) return;
+    if (ev.target?.closest?.('.hud-overlay, .masterdb-popup-portal, .hifi-layer-panel, .cad-layer-panel, #hifi-cad-cmdbar, .cad-context-menu, .cad-inline-text-prompt, .cad-view-cube, [data-geometry-controls]')) return;
 
     if (this.shouldAllowDeselect && !this.shouldAllowDeselect()) return;
     const hitGrip = this._pickScreenGrip(ev);

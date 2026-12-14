@@ -389,7 +389,7 @@ export class SceneRenderer {
   setView(preset) { this._fitCameraToSphere(this._sceneBoundsSphere() || new THREE.Sphere(new THREE.Vector3(0, 0, 0), 500), preset); }
   _sceneBoundsBox() { return (this._isCadMode&&this._cadLinePages?nativeCadSceneBounds(this):null)??computeSceneBoundsBox(THREE, this._meshGroup, this._symbolGroup); }
   fitBox(box, marginRatio = 0.04, options = {}) { fitCameraToBox(THREE, this, box, marginRatio, options); }
-  pickViewPlane(ndcX, ndcY, anchor = null) { return pickViewPlanePoint(THREE, this, ndcX, ndcY, anchor); }
+  pickViewPlane(ndcX, ndcY, anchor = null, options={}) { return pickViewPlanePoint(THREE, this, ndcX, ndcY, anchor,options); }
   fitAll({ preserveOrientation = false } = {}) {
     this._pipeBatches.flushBounds();
     if (preserveOrientation && this._camera && this._controls?.target) {

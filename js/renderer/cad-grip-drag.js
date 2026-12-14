@@ -10,3 +10,12 @@ export function resolveGripDragTarget(drag,event,point){
  if(event.clientX===drag.screen.x&&event.clientY===drag.screen.y)return {...drag.anchor};
  return {x:drag.anchor.x+point.x-drag.initial.x,y:drag.anchor.y+point.y-drag.initial.y,z:drag.anchor.z+point.z-drag.initial.z};
 }
+
+// Explicitly selected distinct native source vertices, not rounded neighbours,
+// centres, midpoints or self-coincident vertices of one entity.
+export function groupCoincidentVertexGrips(grips){
+ const groups=new Map(),buckets=new Map();
+ for(const g of grips){if(!['START','END','VERTEX'].includes(g.role)||!finite(g.point))continue;const key=JSON.stringify([g.point.x,g.point.y,g.point.z]);const bucket=buckets.get(key)||[];bucket.push(g);buckets.set(key,bucket);}
+ for(const bucket of buckets.values()){if(bucket.length<2||new Set(bucket.map(g=>g.entityId)).size!==bucket.length)continue;for(const g of bucket)groups.set(g.id,bucket);}
+ return groups;
+}
