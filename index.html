@@ -32,6 +32,14 @@
   }
   </script>
 
+  <!-- Start fetching shared static entry points while parsing the shell.
+       Module URLs and import map are identical to the actual application imports. -->
+  <link rel="modulepreload" href="core/app.js">
+  <link rel="modulepreload" href="js/tabs/viewer-tab.js">
+  <link rel="modulepreload" href="js/tabs/three-edit-tab.js">
+  <link rel="modulepreload" href="editor/route-engine.js">
+  <link rel="modulepreload" href="js/renderer/scene-renderer.js">
+  <link rel="modulepreload" href="domains/piping/index.js">
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/cad-mobile-hud.css">
   <link rel="stylesheet" href="css/engineering-workspace.css">

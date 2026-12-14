@@ -1,4 +1,5 @@
 import {engineeringDraftRevision} from '../../editor/catalogue-source-custody.js';
+import {resolveEngineeringEditOwner} from '../../editor/engineering-edit-owner.js';
 import {chooseNativeDxfVersion} from '../ui/cad/native-dxf-version-editor.js';
 import {createViewerModifyAdapter} from './viewer-palette-adapter.js';
 import {createViewerNativeTransform} from '../ui/cad/viewer-native-transform.js'; import {createSharedEngineeringEditController,appendSharedGeometryActions} from '../ui/shared-engineering-edit-controller.js';
@@ -324,7 +325,7 @@ function autoBendRoute(meta={}){return autoBendRouteOp(routeOpCtx(),meta).catch(
 function autoTeeRoute(meta={}){return autoTeeRouteOp(routeOpCtx(),meta).catch(e=>{setViewerStatus(e.message,'error');return null;});}
 function deleteSelectedRouteComponent() {
   const c=getSelectedComponent(),model=_routeEngine?.getState().model;
-  if(!_cad.hasDocument()&&c&&(model?.components?.some(x=>x.id===c.id)||model?.guides?.some(g=>g.id===c.id)||model?.routes?.some(r=>r.id===c.attributes?.ROUTE_ID&&r.segments?.some(s=>s.id===c.attributes?.SEGMENT_ID)))){openCommonGeometryEdit(c,'delete');return true;}
+  if(!_cad.hasDocument()&&resolveEngineeringEditOwner(model,c))return openCommonGeometryEdit(c,'delete');
   return deleteSelectedRouteComponentOp(routeOpCtx());
 }
 function onNonCadKeyDown(ev) { handleNonCadDeleteKey(ev, _cad.hasDocument(), deleteSelectedRouteComponent); }
