@@ -28,6 +28,7 @@ export function initBm1DashboardPanel({ host: stageHost, shellApi, setStatus, on
 
   const context = {
     getRouteEngine: () => shellApi?.getRouteEngine?.(),
+    refreshScene:()=>shellApi?.refreshScene?.('bm1-dashboard-service',{sourceName:'bm1-dashboard',sourceType:'benchmark'}),
     executeMacro: (line) => {
       const result = executeMacro(line, { getRouteEngine: () => shellApi?.getRouteEngine?.() });
       shellApi?.refreshScene?.('bm1-dashboard-macro', { sourceName: 'bm1-dashboard', sourceType: 'macro' });
@@ -79,7 +80,9 @@ export function initBm1DashboardPanel({ host: stageHost, shellApi, setStatus, on
     try {
       const result = executeBm1UiHudAction(actionId, context);
       writeOutput(panel, actionId, result);
-      setStatus?.('ok', `BM1 ${actionId} executed`);
+      const warnings=result?.warnings||[];
+      const incomplete=result?.cleared===false||result?.runtimeLoaded===false||warnings.length>0;
+      setStatus?.(incomplete?'warning':'ok',incomplete?'BM1 '+actionId+' · '+(warnings.join('; ')||'No completed benchmark mutation'):`BM1 ${actionId} executed`);
     } catch (err) {
       writeOutput(panel, actionId, { error: String(err?.message || err) });
       setStatus?.('error', `BM1 ${actionId} failed`);
