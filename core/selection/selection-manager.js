@@ -31,7 +31,10 @@ export class SelectionManager {
     this._ids = new Set(options.initialIds || []);
     this._primaryId = options.initialIds?.length ? Array.from(options.initialIds)[0] : null;
     this._listeners = new Set();
+    this._revision=0;
   }
+
+  get revision(){return this._revision;}
 
   get count() {
     return this._ids.size;
@@ -108,6 +111,7 @@ export class SelectionManager {
       ? [inputIds]
       : [];
 
+    const previous=[...this._ids],previousPrimary=this._primaryId;
     const idsToApply = rawList.filter(Boolean).map(String);
     const added = [];
     const removed = [];
@@ -179,8 +183,9 @@ export class SelectionManager {
         throw new Error(`Unsupported selection mode: ${resolvedMode}`);
     }
 
-    const changed = added.length > 0 || removed.length > 0;
+    const next=[...this._ids],changed=added.length>0||removed.length>0||previousPrimary!==this._primaryId||previous.length!==next.length||previous.some((id,i)=>id!==next[i]);
     if (changed) {
+      this._revision++;
       this._notify(added, removed);
     }
     return changed;

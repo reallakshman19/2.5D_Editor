@@ -8,3 +8,7 @@ export function captureGeometrySource(read){
  return {isCurrent,draft(intent){return intent&&isCurrent()?{engine,model,revision,componentId,selectionIds:[...ids],intent:structuredClone(intent)}:null;}};
 }
 export function captureCatalogueSource(read){return captureGeometrySource(read)?.isCurrent??(()=>false);}
+
+// A monotonic revision pairs source model publication with shared selection order.
+// A→B→A and edit→undo are distinct events even when coordinates are identical.
+export function engineeringDraftRevision(engine,selectionRevision){return engine?.getModelRevision?String(engine.getModelRevision())+':'+String(selectionRevision):undefined;}

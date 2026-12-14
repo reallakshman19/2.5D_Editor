@@ -219,6 +219,11 @@ jobs:
       - name: ASIM 1885 source identity, topology and geometry observations
         continue-on-error: true
         run: node --test tests/three-edit-asim1885.test.mjs tests/three-edit-native-publication.test.mjs
+      - name: Advisory ASIM-1835 actual fitting owner Apply across views
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: pwsh
+        run: node tests/engineering-browser-r09.mjs --asim1835-owners
       - name: Independent 3D Edit ASIM 1885 actual browser journey
         continue-on-error: true
         timeout-minutes: 10

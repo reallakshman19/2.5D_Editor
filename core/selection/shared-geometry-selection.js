@@ -8,7 +8,7 @@ export function orderedSelection(ids,primary,exists=()=>true){
 export function createSharedGeometrySelection(getNativeSession){
  const engineering=new SelectionManager();
  const manager=()=>{const s=getNativeSession();return s?.hasDocument()?s.selectionManager:engineering;};
- return {read(){const m=manager();return m?orderedSelection(m.getIds(),m.primaryId):[];},
+ return {revision(){return manager()?.revision;},read(){const m=manager();return m?orderedSelection(m.getIds(),m.primaryId):[];},
  set(ids,primary,exists){const m=manager(),next=orderedSelection(ids,primary,exists);m?.set(next);return next;},
  clearEngineering(){engineering.clear();}};
 }

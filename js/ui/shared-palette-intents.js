@@ -1,3 +1,4 @@
+import {resolveEngineeringEditOwner} from '../../editor/engineering-edit-owner.js';
 import {VIEWER_UI_IDS} from './viewer-ui-contract.js';
 // One logical command ID for every common palette control, independent of viewport.
 const rows=[
@@ -55,13 +56,12 @@ export function engineeringModifyIntent(tool,model,component){
  const t=String(tool).toUpperCase();
  if(!['MOVE','STRETCH','ROTATE','COPY','DELETE','BREAK','SCALE','MIRROR','ARRAY','TRIM','EXTEND','OFFSET','JOIN','EXPLODE','DIST','AREA','FILLET','CHAMFER','MATCHPROP'].includes(t))return {kind:'unimplemented',tool:t};
  if(!component)return {kind:'pick',tool:t};
- const guide=model?.guides?.find(g=>g.id===component.id),inline=model?.components?.find(c=>c.id===component.id);
- const a=component.attributes||{},route=model?.routes?.find(r=>r.id===a.ROUTE_ID),span=route?.segments?.find(s=>s.id===a.SEGMENT_ID),attachment=route?.engineering?.find(e=>e.id===a.ENGINEERING_ATTACHMENT_ID);
+ const owner=resolveEngineeringEditOwner(model,component),guide=owner?.guide,inline=owner?.inline,route=owner?.route,span=owner?.segment,attachment=owner?.attachment;
  if(t==='DELETE'&&(guide||inline||span||attachment))return {kind:'shared',operation:'delete'};
  if(guide&&['MOVE','ROTATE','COPY','SCALE','MIRROR','ARRAY','DIST','AREA','MATCHPROP'].includes(t))return {kind:'shared',operation:'guide-'+t.toLowerCase()};
  if(guide?.path?.kind==='LINE'&&['STRETCH','TRIM','EXTEND','BREAK','OFFSET','JOIN','FILLET','CHAMFER'].includes(t)||guide&&(guide.planar||guide.path?.kind==='POLYLINE')&&t==='EXPLODE')return {kind:'shared',operation:'guide-'+t.toLowerCase()};
- if(t==='MOVE'&&(component.type==='SUPPORT'||span))return {kind:'shared',operation:'move'};
- if(span&&!attachment&&['STRETCH','ROTATE','COPY'].includes(t))return {kind:'shared',operation:{STRETCH:'endpoint',ROTATE:'rotate',COPY:'copy'}[t]};
- if(t==='BREAK'&&span&&!attachment)return {kind:'break',routeId:route.id,segmentId:span.id};
+ if(t==='MOVE'&&((component.type==='SUPPORT'&&(inline||attachment))||span))return {kind:'shared',operation:'move'};
+ if(owner?.kind==='span'&&['STRETCH','ROTATE','COPY'].includes(t))return {kind:'shared',operation:{STRETCH:'endpoint',ROTATE:'rotate',COPY:'copy'}[t]};
+ if(t==='BREAK'&&owner?.kind==='span')return {kind:'break',routeId:route.id,segmentId:span.id};
  return {kind:'unsupported-source',tool:t};
 }

@@ -1,13 +1,12 @@
 import {createPreviewIntent} from '../../editor/shared-preview-intent.js';
-import {resolveViewportEndpoints} from '../../editor/viewport-endpoint-intent.js';
+import {resolveEngineeringEditOwner} from '../../editor/engineering-edit-owner.js';
 import {uid} from '../../editor/route-engine-utils.js';
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 export function openThreeEditScopeEditor(host,component,engine,operation,{isCurrent,onPreview,onClear,onChange,onResult,onCancel,initialIntent=null}){
  const model=engine.getState().model,a=component.attributes||{};
- const route=model.routes.find(r=>r.id===a.ROUTE_ID),attachment=route?.engineering?.find(e=>e.id===a.ENGINEERING_ATTACHMENT_ID);
- const inline=(model.components||[]).find(c=>c.id===component.id),guide=(model.guides||[]).find(g=>g.id===component.id);
- const context=operation==='delete'&&(inline||attachment||guide)?null:resolveViewportEndpoints(model,component);
+ const owner=resolveEngineeringEditOwner(model,component),{route,attachment,inline,guide}=owner||{};
+ const context=owner?.kind==='span'?owner:null;
  if(operation==='copy'&&!context)throw Error('Select a source-backed pipe span to copy its connected network.');
  if(operation==='delete'&&!context&&!attachment&&!inline&&!guide)throw Error('Selected geometry has no editable deletion owner.');
  const root=el('section'),status=el('p'),scope=el('p');root.className='panel-section';root.setAttribute('role','region');root.setAttribute('aria-label',operation==='copy'?'Copy connected network':'Delete engineering scope');status.setAttribute('role','status');

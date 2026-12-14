@@ -49,7 +49,9 @@ export function createRouteEngine(options = {}) {
     options.onTrace?.(trace);
     return trace;
   };
+  let modelRevision=0,lastRevisionModel=getState().model;
   store.subscribe((nextState, command) => {
+    if(nextState.model!==lastRevisionModel){lastRevisionModel=nextState.model;modelRevision++;}
     const start=performance.now();nextState.diagnostics = nextState.diagnostics || { traces: [], metrics: {} };
     nextState.diagnostics.metrics = {
       ...(nextState.diagnostics.metrics || {}),
@@ -213,11 +215,12 @@ export function createRouteEngine(options = {}) {
   return {
     version: ROUTE_ENGINE_VERSION,
     store,
+    getModelRevision:()=>modelRevision,
     execute,
     executePrepared,executeNetwork,executeNetworkSync,executeAsync,
     async previewNetwork(command){
-      const state=getState(),capture=captureNetworkTransaction(state,command),prepared=await preparation.prepare(capture);
-      if(getState().model!==state.model)throw Error('Model changed; preview current geometry again');
+      const state=getState(),revision=modelRevision,capture=captureNetworkTransaction(state,command),prepared=await preparation.prepare(capture);
+      if(getState().model!==state.model||modelRevision!==revision)throw Error('Model changed; preview current geometry again');
       return prepared;
     },
     async previewSpanReplacement(command){

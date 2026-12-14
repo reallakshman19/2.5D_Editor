@@ -67,3 +67,27 @@ test('R03 actual ASIM-1835 palette routes seven physical owners to scope delete,
  assert.equal(engineeringModifyIntent('BREAK',m,pipe).kind,'break');assert.equal(e.getState().model,m);
  }finally{e.dispose();}
 });
+
+import {SelectionManager} from '../core/selection/selection-manager.js';
+import {captureGeometrySource,engineeringDraftRevision} from '../editor/catalogue-source-custody.js';
+import {createEditTransfer} from '../editor/shared-edit-transfer.js';
+import {createCommand,CommandTypes} from '../editor/command-types.js';
+import {resolveEngineeringEditOwner} from '../editor/engineering-edit-owner.js';
+test('R03 actual ASIM-1835 five revision/owner falsifiers, queued cancellation and history',async()=>{
+ const {parsed}=readAsim1835Fixture(),e=createRouteEngine(),s=new SelectionManager();try{
+  e.replaceProject(readStagedSjson(parsed,'ASIM-1835').project,{takeUxmlSourceOwnership:true});
+  const initial=e.getState().model,visible=e.getDerivedComponents(),pipe=visible.find(c=>c.type==='PIPE'&&c.attributes.ROUTE_ID&&c.attributes.SEGMENT_ID),other=visible.find(c=>c.type==='PIPE'&&c.id!==pipe.id);assert.ok(pipe&&other);
+  const ctx=()=>({active:true,engine:e,model:e.getState().model,revision:engineeringDraftRevision(e,s.revision),componentId:s.primaryId,selectionIds:s.getIds()});
+  s.set([pipe.id,other.id]);const reorder=captureGeometrySource(ctx);s.set([other.id,pipe.id]);assert.equal(reorder.isCurrent(),false);assert.equal(s.primaryId,pipe.id);
+  s.set([pipe.id]);const aba=captureGeometrySource(ctx);s.set([other.id]);s.set([pipe.id]);assert.equal(aba.isCurrent(),false,'A-B-A must invalidate source intent');
+  const conflicting={...pipe,metadata:{...pipe.metadata,source:{...pipe.metadata.source,routeId:other.attributes.ROUTE_ID===pipe.attributes.ROUTE_ID?'conflicting-route':other.attributes.ROUTE_ID}}};assert.equal(resolveEngineeringEditOwner(initial,conflicting),null);assert.equal(engineeringModifyIntent('DELETE',initial,conflicting).kind,'unsupported-source');
+  const before=captureGeometrySource(ctx),rev=e.getModelRevision(),cmd=createCommand(CommandTypes.GUIDE_CREATE,{id:'revision-witness',guideType:'LINE',points:[{x:731000,y:30000,z:0},{x:732000,y:30000,z:0}]});
+  await e.executeAsync(cmd);assert.ok(e.getModelRevision()>rev);await e.undoAsync();assert.deepEqual(e.getState().model,initial);assert.equal(before.isCurrent(),false,'edit-undo cannot resurrect old draft');
+  const transfer=createEditTransfer(),live=captureGeometrySource(ctx),d=live.draft({operation:'delete'});transfer.capture('2D',d,ctx());const accepted=transfer.take('3D',e,ctx().model,ctx().componentId,ctx().revision,ctx().selectionIds);assert.equal(accepted.kind,'resume');assert.equal(transfer.take('2D',e,ctx().model,ctx().componentId,ctx().revision,ctx().selectionIds).kind,'empty');
+  const stale=captureGeometrySource(ctx);transfer.capture('2D',stale.draft({operation:'delete'}),ctx());s.set([other.id]);s.set([pipe.id]);assert.equal(transfer.take('3D',e,ctx().model,ctx().componentId,ctx().revision,ctx().selectionIds).kind,'stale');
+  const owner=initial.components.find(c=>c.type==='GASKET'&&Object.values(c.metadata?.portRefs||{}).some(Boolean));assert.ok(owner);s.set([owner.id]);const custody=captureGeometrySource(ctx),deleteCmd={type:'deleteInlineOwner',ownerId:owner.id,disposition:'retain-open-ends'},preview=await e.previewNetwork(deleteCmd);assert.deepEqual(preview.removedComponentIds,[owner.id]);assert.deepEqual(e.getState().model,initial);
+  const pending=e.executeNetwork(deleteCmd,{isCurrent:custody.isCurrent});s.set([pipe.id]);await pending;assert.deepEqual(e.getState().model,initial,'cancelled queued commit cannot mutate source');
+  s.set([owner.id]);const final=captureGeometrySource(ctx),result=await e.executeNetwork(deleteCmd,{isCurrent:final.isCurrent});assert.ok(result);assert.equal(e.getState().model.components.length,initial.components.length-1);assert.equal(final.isCurrent(),false);assert.ok(await e.undoAsync());assert.deepEqual(e.getState().model,initial);
+  console.log('R03_SOURCE_CUSTODY '+JSON.stringify({orderedSelection:true,selectionABA:true,conflictingSource:true,editUndoABA:true,oneShotTransfer:true,queuedCancel:true,actualGasketApply:true,undo:true}));
+ }finally{e.dispose();}
+});
