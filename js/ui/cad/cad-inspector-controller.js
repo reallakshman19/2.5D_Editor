@@ -1,3 +1,4 @@
+import {appendNativeAttributeEditor} from './native-attribute-editor.js';
 import {inspectorPointPatch} from './inspector-point3.js';
 /**
  * js/ui/cad/cad-inspector-controller.js
@@ -97,6 +98,7 @@ export class CadInspectorController {
     } else if (list.length === 1) {
       this._renderSingleEntitySheet(list[0]);
       appendNativePipingEditor(this.container,list[0],this.cadSession,cmd=>this._commitInspectorCommand(cmd,[list[0].id]),this.onConvertNative);
+      appendNativeAttributeEditor(this.container,list[0],this.cadSession,cmd=>this._commitInspectorCommand(cmd,[list[0].id]));
     } else {
       this._renderMultiEntitySheet(list);
     }

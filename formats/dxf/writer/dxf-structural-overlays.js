@@ -12,7 +12,8 @@ export function entityOverlays(before, doc, newline, patches, validateReferences
   for(let i=0;i<before.blockRecords.length;i++) {
     const block=doc.blockRecords[i];
     if(!block || block.id!==before.blockRecords[i].id)throw new Error('Unsupported BLOCK topology edit');
-    const end=before.blockRecords[i].source.endBlkRawTags[0]?.start;
+    const original=before.blockRecords[i],header=nativeTags(original.source.headerRawTags),end=original.source.endBlkRawTags[0]?.start;
+    if(block.flags!==original.flags){const flag=header.find(t=>t.code===70);if(flag)patches.push({start:flag.valueStart,end:flag.valueEnd,bytes:encodeNativeValue(70,block.flags,before.tokenStream)});else{const at=header.at(-1)?.end;if(!Number.isInteger(at))throw Error('Missing native block header boundary');patches.push({start:at,end:at,bytes:encodeNativeTagBlock([70,block.flags].join(newline)+newline,before.tokenStream)});}}
     editList(before.blockRecords[i].entities,block.entities,end);
   }
   const newBlockChunks=[];
