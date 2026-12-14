@@ -1,0 +1,87 @@
+// Inferred host is an editing hint, never topology or restraint authority.
+// Use the same numerical coincidence tolerance as staged source stations.
+// No nearest-pipe search across unrelated source occurrences.
+import {transformLegacyFitting,fittingRefs} from './legacy-fitting-ports.js';
+const EPS=1e-6;
+const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+const delta=(a,b)=>({x:b.x-a.x,y:b.y-a.y,z:b.z-a.z});
+const add=(a,b)=>({...a,x:a.x+b.x,y:a.y+b.y,z:a.z+b.z});
+export function advisoryOnly(c){
+ return c?.type==='SUPPORT'&&Boolean(c.metadata?.advisoryHostRouteId)&&!c.attributes?.ROUTE_ID&&!c.metadata?.source?.routeId&&!fittingRefs(c).length;
+}
+function station(route,segment,p){
+ if(!finite(p)||!['PIPE','LINE'].includes(segment.kind||'PIPE'))return null;
+ const a=route.nodes.find(n=>n.id===segment.from),b=route.nodes.find(n=>n.id===segment.to);
+ if(!finite(a)||!finite(b))return null;
+ const d=delta(a,b),l2=d.x*d.x+d.y*d.y+d.z*d.z;
+ if(!(l2>EPS*EPS))return null;
+ const v=delta(a,p),t=(d.x*v.x+d.y*v.y+d.z*v.z)/l2;
+ if(t < -EPS/Math.sqrt(l2)||t > 1+EPS/Math.sqrt(l2))return null;
+ const f=Math.max(0,Math.min(1,t)),q=add(a,{x:d.x*f,y:d.y*f,z:d.z*f});
+ return distance(q,p)<=EPS?{route,segment,fraction:f,a,b}:null;
+}
+function candidates(routes,p,match){
+ const out=[];
+ for(const r of routes)for(const s of r.segments||[])if(match(r,s)){
+  const hit=station(r,s,p);if(hit)out.push(hit);
+ }
+ return out.length===1?out[0]:null;
+}
+export function resolveAdvisoryHost(c,routes){
+ if(!advisoryOnly(c))return null;
+ const m=c.metadata;
+ return candidates(routes,c.geometry?.origin,(r,s)=>r.id===m.advisoryHostRouteId&&(!m.advisoryHostSegmentId||s.id===m.advisoryHostSegmentId)&&(!m.advisoryHostSourceId||s.uxmlSourceId===m.advisoryHostSourceId));
+}
+export function withAdvisoryHost(c,host){
+ const m={...c.metadata};
+ if(host){
+  m.advisoryHostRouteId=host.route.id;m.advisoryHostSegmentId=host.segment.id;
+  if(host.segment.uxmlSourceId)m.advisoryHostSourceId=host.segment.uxmlSourceId;else delete m.advisoryHostSourceId;
+  m.advisoryHostFraction=host.fraction;m.advisoryHostStatus='UNIQUE_GEOMETRIC_CANDIDATE';
+ }else{
+  delete m.advisoryHostRouteId;delete m.advisoryHostSegmentId;delete m.advisoryHostFraction;
+  m.advisoryHostStatus='UNRESOLVED';
+ }
+ const before=c.metadata||{};
+ return Object.keys(m).length===Object.keys(before).length&&Object.entries(m).every(([k,v])=>Object.is(v,before[k]))?c:{...c,metadata:m};
+}
+function nextHost(before,routes,p){
+ const source=before.segment.uxmlSourceId,id=before.segment.id;
+ return candidates(routes,p,(r,s)=>source?s.uxmlSourceId===source:s.id===id);
+}
+function sameSegmentMotion(before,routes){
+ const next=routes.find(r=>r.id===before.route.id),s=next?.segments.find(x=>x.id===before.segment.id);
+ if(!s||s.from!==before.segment.from||s.to!==before.segment.to)return null;
+ const a=next.nodes.find(n=>n.id===s.from),b=next.nodes.find(n=>n.id===s.to);
+ if(!finite(a)||!finite(b))return null;
+ const da=delta(before.a,a),db=delta(before.b,b);
+ return distance(da,db)<=EPS?da:null;
+}
+// Called inside the existing atomic route/network transaction, after geometry
+// preparation but before publication. Failure to prove custody never stops an edit.
+export function reconcileAdvisorySupports(capture,result){
+ if(capture.command.type==='copyNetwork'||(!result.routes?.length&&!result.removedRouteIds?.length))return result;
+ const removed=new Set(result.removedRouteIds||[]),changed=new Map((result.routes||[]).map(r=>[r.id,r]));
+ const after=[...capture.originals.filter(r=>!removed.has(r.id)).map(r=>changed.get(r.id)||r),...(result.routes||[]).filter(r=>!capture.originals.some(o=>o.id===r.id))];
+ const updates=new Map((result.components||[]).map(c=>[c.id,c])),warnings=[...(result.warnings||[])],deleted=new Set(result.removedComponentIds||[]);
+ for(const c of capture.components||[]){
+  if(!advisoryOnly(c)||deleted.has(c.id)||(!changed.has(c.metadata.advisoryHostRouteId)&&!removed.has(c.metadata.advisoryHostRouteId)))continue;
+  const old=resolveAdvisoryHost(c,capture.originals),fixed=c.fixed===true||c.locked===true||c.metadata?.fixed===true||c.metadata?.locked===true;
+  let next=updates.get(c.id)||c;
+  if(!old||fixed)next=c;
+  else if(capture.command.type==='moveBranch'&&next===c){
+   const d=sameSegmentMotion(old,after);
+   if(d&&Math.hypot(d.x,d.y,d.z)>EPS){
+    next=transformLegacyFitting(c,p=>finite(p)?add(p,d):p);
+    const i=warnings.indexOf('Unbound inline component '+c.id+' retained; exact branch ownership unavailable');if(i>=0)warnings.splice(i,1);
+   }
+  }
+  const host=old&&nextHost(old,after,next.geometry?.origin);
+  const out=withAdvisoryHost(next,host);
+  if(!host)warnings.push('Support '+c.id+': advisory host unresolved; physical position retained. Rehost explicitly.');
+  else if(fixed&&updates.has(c.id))warnings.push('Support '+c.id+': explicit fixed/locked position retained.');
+  if(out!==c)updates.set(c.id,out);else updates.delete(c.id);
+ }
+ return {...result,components:[...updates.values()],warnings:[...new Set(warnings)]};
+}

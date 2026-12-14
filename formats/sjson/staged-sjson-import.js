@@ -1,6 +1,7 @@
 import {pcfComponentsToCeg} from '../pcf/pcf-to-ceg.js';
 import {deriveStagedBranchPorts,addStagedBranchLinks,stagedSupportStations} from './staged-source-topology.js';
 import {hydrateEditableUxml} from '../uxml/editable-uxml-import.js';
+import {withAdvisoryHost} from '../../core/engineering/advisory-support-association.js';
 import {auditStagedGasketConnectivity} from './staged-gasket-audit.js';
 const types={ELBO:'ELBOW',FLAN:'FLANGE',GASK:'GASKET',VALV:'VALVE',REDU:'REDUCER',INST:'INSTRUMENT'};
 const pt=p=>p&&['x','y','z'].every(k=>typeof p[k]==='number'&&Number.isFinite(p[k]))?{x:p.x,y:p.y,z:p.z}:null;
@@ -59,13 +60,16 @@ export function readStagedSjson(input,name='Staged SJSON'){
  const hydrated=hydrateEditableUxml({ceg:graph,components},name,{takeOwnership:true});
  // Retain unique-station SJSON pipe route association for rigid network transforms without altering custody/portRefs.
  const pipeRouteBySource=new Map();
- for(const r of hydrated.project.model.routes||[])for(const s of r.segments||[])if(s.uxmlSourceId)pipeRouteBySource.set(s.uxmlSourceId,r.id);
- const uniqueSupportHost=new Map();
- for(const obs of graph.document.sjsonInventory.supportStations.observations||[])if(obs.status==='unique-geometric-candidate'&&obs.candidates?.length===1)uniqueSupportHost.set(obs.id,obs.candidates[0].componentId);
- for(const c of hydrated.project.model.components||[]){
-  if(c.type!=='SUPPORT')continue;
-  const hostRouteId=pipeRouteBySource.get(uniqueSupportHost.get(c.id));
-  if(hostRouteId){c.metadata ||= {};c.metadata.advisoryHostRouteId=hostRouteId;}
+ for(const r of hydrated.project.model.routes||[])for(const segment of r.segments||[])if(segment.uxmlSourceId){
+  const rows=pipeRouteBySource.get(segment.uxmlSourceId)||[];rows.push({route:r,segment});pipeRouteBySource.set(segment.uxmlSourceId,rows);
  }
+ const uniqueSupportHost=new Map();
+ for(const obs of graph.document.sjsonInventory.supportStations.observations||[])if(obs.status==='unique-geometric-candidate'&&obs.candidates?.length===1)uniqueSupportHost.set(obs.id,obs.candidates[0]);
+ const model=hydrated.project.model;
+ model.components=(model.components||[]).map(c=>{
+  if(c.type!=='SUPPORT')return c;
+  const evidence=uniqueSupportHost.get(c.id),hosts=pipeRouteBySource.get(evidence?.componentId);
+  return hosts?.length===1?withAdvisoryHost(c,{...hosts[0],fraction:evidence.fraction}):c;
+ });
  return {...hydrated,warnings:[...warnings,...hydrated.warnings],inventory:{count:rows.length,counts,branches:branches.length,diagnostics,sourceLinks:graph.topologyLinks.length}};
 }

@@ -1,3 +1,4 @@
+import {reconcileAdvisorySupports} from './advisory-support-association.js';
 import {prepareInlineOwnerDeletion} from './delete-inline-owner.js';
 import {prepareTopoFix} from './topofix-repair.js';
 import {preparePipeScopeDeletion} from './delete-pipe-scope.js';
@@ -101,7 +102,7 @@ function moveLegacyComponent(c,d){
  return next;
 }
 export function prepareNetworkTransaction(capture){
- const result=prepareNetworkOperation(capture);
+ const result=reconcileAdvisorySupports(capture,prepareNetworkOperation(capture));
  if(['deletePipeScope','deleteInlineOwner'].includes(capture.command.type))return result; // physical coordinates retained
  // A bound, fixed nozzle is not moved by a piping-network edit. Compare its
  // authored face and outward axis to the proposed physical pipe, not a label.
@@ -217,7 +218,7 @@ export function mergeNetworkTransaction(state,capture,result){
   const ids=new Set(capture.originals.map(r=>r.id)),scoped=componentRecords(componentRows).scoped.collect(ids);
   if(scoped.some(c=>!capture.components.includes(c)))throw Error('Port ownership changed; repeat deletion');
   const removed=new Set(result.removedRouteIds||[]),deleted=new Set(result.removedComponentIds||[]),rows=removed.size?model.routes.filter(r=>!removed.has(r.id)):model.routes;
-  return {model:{...model,routes:result.routes.length?replaceRecordsById(rows,result.routes):rows,components:componentRows.filter(c=>!deleted.has(c.id)),connections:result.connections,...(result.uxmlSource?{uxmlSource:result.uxmlSource}:{})},selection:{...state.selection,ids:[],activeRouteId:null},diagnostics:{...state.diagnostics,networkWarnings:result.warnings}};
+  return {model:{...model,routes:result.routes.length?replaceRecordsById(rows,result.routes):rows,components:replaceRecordsById(componentRows.filter(c=>!deleted.has(c.id)),result.components.filter(c=>!deleted.has(c.id))),connections:result.connections,...(result.uxmlSource?{uxmlSource:result.uxmlSource}:{})},selection:{...state.selection,ids:[],activeRouteId:null},diagnostics:{...state.diagnostics,networkWarnings:result.warnings}};
  }
  if(capture.command.type==='deletePipeScope'){
   if(model.uxmlSource!==capture.uxmlSource)throw Error('Source provenance changed; repeat deletion');

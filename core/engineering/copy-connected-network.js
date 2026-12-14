@@ -1,3 +1,4 @@
+import {advisoryOnly,resolveAdvisoryHost,withAdvisoryHost} from './advisory-support-association.js';
 import {transformLegacyFitting,fittingRefs} from './legacy-fitting-ports.js';
 const randomId=prefix=>prefix+'-'+(globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random());
 const pointKeys=['origin','point','ep1','ep2','cp','bp','supportCoord','center'];
@@ -35,13 +36,13 @@ export function copyConnectedNetwork(capture){
   }
   return r;
  });
- const copiedComponents=components.map(c=>{
+ const copiedComponents=components.filter(c=>{if(!advisoryOnly(c)||resolveAdvisoryHost(c,originals))return true;warnings.push('Support '+c.id+': unresolved advisory host; not included in connected copy.');return false;}).map(c=>{
   const strictRouteId=c.attributes?.ROUTE_ID||c.metadata?.source?.routeId||fittingRefs(c)[0]?.routeId,advisoryId=c.type==='SUPPORT'?c.metadata?.advisoryHostRouteId:null,advisoryOnly=Boolean(advisoryId&&!strictRouteId),routeId=strictRouteId||advisoryId,m=maps.get(routeId),out=transformLegacyFitting(c,point);
   const auto=/^route:.*:auto-(bend|tee):([^:]+)$/.exec(c.id);
   out.id=auto&&m?'route:'+m.id+':auto-'+auto[1]+':'+node(m,auto[2]):uid('component');
   out.label=String(out.label||out.type).replace(c.id,out.id);
   if(m&&out.attributes){if(!advisoryOnly)out.attributes.ROUTE_ID=m.id;if(out.attributes.BRANCH_ROUTE_ID)out.attributes.BRANCH_ROUTE_ID=maps.get(out.attributes.BRANCH_ROUTE_ID)?.id||'';}
-  if(advisoryId&&out.metadata){const mapped=maps.get(advisoryId);if(mapped)out.metadata.advisoryHostRouteId=mapped.id;else delete out.metadata.advisoryHostRouteId;}
+  if(advisoryId&&out.metadata){const mapped=maps.get(advisoryId),host=resolveAdvisoryHost(c,originals);if(mapped){out.metadata.advisoryHostRouteId=mapped.id;if(host){out.metadata.advisoryHostSegmentId=segment(mapped,host.segment.id);out.metadata.advisoryHostFraction=host.fraction;}}else delete out.metadata.advisoryHostRouteId;}
   if(out.metadata?.source&&typeof out.metadata.source==='object'&&m){
    // Geometry was shifted by transformLegacyFitting; remap identities only.
    const source=out.metadata.source;source.id=out.id;if(!advisoryOnly)source.routeId=m.id;
@@ -53,7 +54,7 @@ export function copyConnectedNetwork(capture){
    const refs={};for(const [role,r] of Object.entries(out.metadata.portRefs)){const mapped=ref(r);if(mapped)refs[role]=mapped;else warnings.push('Unresolved external fitting port not linked to original: '+c.id+' '+role);}
    out.metadata.portRefs=refs;
   }
-  return out;
+  return advisoryOnly(out)?withAdvisoryHost(out,resolveAdvisoryHost(out,routes)):out;
  });
  const addedLinks=[];
  for(const l of connections){if(!maps.has(l.a?.routeId)&&!maps.has(l.b?.routeId))continue;const a=ref(l.a),b=ref(l.b);if(!a||!b){warnings.push('Unresolved external connection not copied: '+l.id);continue;}addedLinks.push({...structuredClone(l),id:uid('connection'),a,b});}
