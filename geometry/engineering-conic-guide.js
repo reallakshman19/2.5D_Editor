@@ -1,11 +1,13 @@
+import {localDefinition,framePoint,frameVector} from './construction-plane.js';
 import {affineVector,ocsAffine,inverseOcsPoint,cross3,dot3} from './cad/affine3d.js';
 // Exact authored XY guide parameters, independent of renderer tessellation.
 const TAU=2*Math.PI;
 const finitePoint=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const xyAngle=(c,p)=>Math.atan2(p.y-c.y,p.x-c.x);
 const positive=a=>((a%TAU)+TAU)%TAU;
-export function createPlanarConicGuide(type,points){
+export function createPlanarConicGuide(type,points,options={}){
  if(!['CIRCLE','ARC','ELLIPSE'].includes(type)||points.length!==(type==='CIRCLE'?2:3)||!points.every(finitePoint))throw Error('Select finite conic definition points');
+ if(options.plane&&options.plane!=='XY'){const {frame,local}=localDefinition(points,options.plane),g=createPlanarConicGuide(type,local);const center=framePoint(frame,g.center),normal=frame.n;if(type==='ELLIPSE')return {...g,center,normal,majorAxis:frameVector(frame,g.majorAxis)};const start=frameVector(frame,{x:Math.cos(g.startAngle),y:Math.sin(g.startAngle),z:0}),ocs=inverseOcsPoint(start,ocsAffine(normal));return {...g,center,normal,startAngle:positive(Math.atan2(ocs.y,ocs.x))};}
  const [center,start,end]=points;
  if(points.some(p=>p.z!==center.z))throw Error('Conic guide points must share the active XY plane');
  const radius=Math.hypot(start.x-center.x,start.y-center.y);

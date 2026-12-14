@@ -164,7 +164,9 @@ function directTee(args, ctx) {
 }
 function pointComponent(type, usage, args, ctx, build) {
   requireArgs(args, 1, usage);
-  return build(parseXYZ(args[0], ctx), parseKV(args.slice(1)));
+  const named=/^AT=/i.test(args[0]),token=named?String(args[0]).slice(3):args[0],opts=parseKV(args.slice(1));
+  if(Object.hasOwn(opts,'AT'))throw Error('Specify one position, either x,y,z or AT=x,y,z');
+  return build(parseXYZ(token, ctx), opts);
 }
 function routeEdit(name, usage, args, ctx, apply, data = () => ({})) {
   requireArgs(args, name === 'ROTATE' ? 3 : 1, usage);
@@ -415,7 +417,7 @@ export function registerBuiltinCommands() {
   for (const cadKey of ['LINE', 'POLYLINE', 'SPLINE_GUIDE', 'SPLINE', 'FLANGE', 'VALVE', 'TEE', 'SUPPORT', 'LABEL', 'CIRCLE', 'ARC', 'MIRROR', 'MOVE', 'STRETCH', 'DELETE', 'LIST', 'DIST', 'INSPECT']) {
     const legacy = _commands.get(cadKey);
     if (legacy) {
-      _commands.set(cadKey, (args, ctx) => (isCadMacroMode(ctx) ? executeCadMacroCommand(cadKey, args, ctx) : legacy(args, ctx)));
+      _commands.set(cadKey, (args, ctx) => {const normalized=['VALVE','SUPPORT'].includes(cadKey)&&/^AT=/i.test(args[0]||'')?[String(args[0]).slice(3),...args.slice(1)]:args;return isCadMacroMode(ctx)?executeCadMacroCommand(cadKey,normalized,ctx):legacy(normalized,ctx);});
     }
   }
 }

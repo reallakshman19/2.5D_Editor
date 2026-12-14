@@ -1,3 +1,4 @@
+import {appendOwnerDetails} from './engineering-owner-details.js';
 import {readSupportPlacement} from './support-placement-intent.js';
 import {prepareSupportPlacementPreview} from './support-placement-preview.js';
 import {segmentFrame} from '../../core/engineering/pipe-attachments.js';
@@ -14,7 +15,7 @@ export function appendEngineeringAttachmentEditor(container,component,engine,{on
  const routeId=component?.attributes?.ROUTE_ID,id=component?.attributes?.ENGINEERING_ATTACHMENT_ID;
  if(!engine?.executePrepared)return;
  const inline=!id&&component?.type==='SUPPORT',record=inline?engine.getInlineComponents().find(c=>c.id===component.id):engine.getRoutes().find(r=>r.id===routeId)?.engineering?.find(e=>e.id===id);
- if(!record){if(!network)return;const dispose=()=>network();dispose.captureIntent=()=>{const draft=network.captureIntent();return draft?{operation:'attachment',network:draft}:null;};return dispose;}
+ if(!record){const details=appendOwnerDetails(container,component,engine,{isCurrent,onChange,onResult,initialIntent});if(!network&&!details)return;const dispose=()=>{network?.();details?.();};dispose.captureIntent=()=>{const draft=network?.captureIntent?.(),owner=details?.captureIntent?.();return draft||owner?{operation:'attachment',network:draft,...owner}:null;};return dispose;}
  const root=el('div');root.className='panel-section';const openedModel=engine.getState().model;let capturePlacement=null,captureRestraints=null,captureReplacement=null,captureBranch=null;const status=el('div');status.setAttribute('aria-live','polite');const publish=(kind,message)=>{status.textContent=message;onResult({kind,message});};
  const button=(title,fn)=>{const b=el('button',title);b.type='button';b.addEventListener('click',fn);return b;};
  async function run(type,payload){

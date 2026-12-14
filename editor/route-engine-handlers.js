@@ -101,7 +101,7 @@ export function registerDefaultRouteHandlers() {
     const {id,guideType,points}=command.payload,type=guideType||'LINE';
     if(id&&(state.model.guides||[]).some(g=>g.id===id))throw Error('Guide identity already exists');
     const annotation=ANNOTATION_KINDS.includes(type)?createGuideAnnotation(type,points||[],command.payload.options):null;
-    const conic=['CIRCLE','ARC','ELLIPSE'].includes(type)?createPlanarConicGuide(type,points||[]):null,planar=['RECTANGLE','POLYGON'].includes(type)?createClosedPlanarGuide(type,points||[],command.payload.options):null,path=['LINE','POLYLINE','SPLINE'].includes(type)?createPathGuide(type,points||[]):null;
+    const conic=['CIRCLE','ARC','ELLIPSE'].includes(type)?createPlanarConicGuide(type,points||[],command.payload.options):null,planar=['RECTANGLE','POLYGON'].includes(type)?createClosedPlanarGuide(type,points||[],command.payload.options):null,path=['LINE','POLYLINE','SPLINE'].includes(type)?createPathGuide(type,points||[]):null;
     const guide={id:id||uid('guide'),type,points:annotation?annotationPoints(annotation):conic?sampleConicGuide(conic):planar?sampleClosedPlanarGuide(planar):path?samplePathGuide(path):(points||[]).map(p=>normalizePoint(p)),attributes:{SOURCE:'guide-layer',guideType:type},...(conic?{conic}:{}),...(planar?{planar}:{}),...(path?{path}:{}),...(annotation?{annotation}:{})};
     return {model:{...state.model,guides:[...(state.model?.guides||[]),guide]}};
   });

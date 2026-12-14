@@ -1,14 +1,13 @@
-import {VALVE_BODY_FIELDS,SUPPORT_BODY_FIELDS} from '../../core/engineering/catalogue-body-authoring.js';
+import {engineeringEditCapabilities} from '../../editor/engineering-edit-capabilities.js';
+import {appendOwnerDetails} from './engineering-owner-details.js';
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
 import {supportPlateProfile} from '../../core/engineering/support-plate.js';
 import {valveBodyProfile} from '../../geometry/annular-wall-kernel.js';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
 export function appendThreeEditProfileEditor(host,component,engine,{isCurrent,onChange,onCancel,status,onPreview,onClear,initialIntent=null}){
  const routeId=component.attributes?.ROUTE_ID,id=component.attributes?.ENGINEERING_ATTACHMENT_ID,model=engine.getState().model;
- const record=engine.getRoutes().find(r=>r.id===routeId)?.engineering?.find(e=>e.id===id),defs=component.type==='VALVE'?VALVE_BODY_FIELDS:component.type==='SUPPORT'?SUPPORT_BODY_FIELDS:null;
- if(!record||!defs)return false;
- const fields=Object.entries(defs).filter(([k])=>Object.hasOwn(record.payload?.catalogueOverrides||{},k)&&!Object.hasOwn(record.payload?.catalogueFieldSources||{},k));
- if(!fields.length)return false;
+ const cap=engineeringEditCapabilities(model,component),record=cap.owner?.attachment,fields=cap.profileFields;
+ if(!fields.length){const dispose=appendOwnerDetails(host,component,engine,{isCurrent,onChange,onResult:r=>status?.(r.message,r.kind),initialIntent});if(!dispose)return false;const close=()=>dispose();close.captureIntent=()=>{const intent=dispose.captureIntent();return intent?{operation:'profile',...intent}:null;};return close;}
  const form=el('form'),note=el('p'),inputs=new Map();form.className='viewport-endpoint-editor';form.setAttribute('aria-label','Edit authored physical profile');form.append(el('strong','Edit designer-authored physical profile'),el('p','Pinned source dimensions and installed ports remain unchanged.'));
  for(const [k,label] of fields){const wrap=el('label',label+' (mm)'),input=el('input');input.type='number';input.step='any';input.value=String(component.geometry[k]??record.payload.catalogueOverrides[k]);input.setAttribute('aria-label','Edit authored '+label+' mm');wrap.append(input);form.append(wrap);inputs.set(k,input);}
  note.setAttribute('role','status');const apply=el('button','Apply physical profile'),preview=el('button','Preview physical profile'),cancel=el('button','Cancel profile edit');apply.type='submit';preview.type=cancel.type='button';form.append(note,preview,apply,cancel);host.append(form);

@@ -1,0 +1,2 @@
+# Walkout R01 / PR43
+[Original concept R01](https://docs.google.com/document/d/1M4YwRYJnYPvpBf8FbItwpe2Kd2l6xTa-dkXfPw6bbhM/edit) — all F1–F15. Stack on PR42 exact 18d1fe813240831f29708c534800661e809c4c60. Batch I W01+W02 implemented asset preparation, XYZ/OCS, explicit principal workplanes, owner-aware profile/placement and macro AT. Real validation pending. W03/W04 command lifecycle/chrome, W05 exchange/OCR/ATTRIB. No merge without Approved.

@@ -1,3 +1,4 @@
+import {constructionPlaneForView,intersectConstructionPlane} from '../../geometry/construction-plane.js';
 import {canPresentScene} from './scene-presentation-lifecycle.js';
 import {publishNativeCadScene,nativeCadSceneBounds} from './native-cad-scene-publication.js';
 import {buildInsulationExport} from './engineering-insulation-solid.js';
@@ -412,6 +413,12 @@ export class SceneRenderer {
 
   pick(ndcX, ndcY,options) {return pickSceneComponent(this,ndcX,ndcY,options);}
 
+  constructionPlaneForView(){return constructionPlaneForView(this._activeViewPreset);}
+  pickConstructionPlane(ndcX,ndcY,plane,offset){
+    const raycaster=new THREE.Raycaster();raycaster.setFromCamera({x:ndcX,y:ndcY},this._camera);
+    const w=p=>({x:p.z/SCENE_SCALE,y:p.x/SCENE_SCALE,z:p.y/SCENE_SCALE});
+    return intersectConstructionPlane(w(raycaster.ray.origin),w(raycaster.ray.direction),plane,offset);
+  }
   pickPlane(ndcX, ndcY, planeCoord = 0) {
     if(this._isCadMode)return pickNativeCadPlane(THREE,this._camera,ndcX,ndcY,Number(planeCoord));
     const raycaster = new THREE.Raycaster();
