@@ -6,7 +6,10 @@ import {DxfDocumentWriter as W} from '../formats/dxf/writer/dxf-document-writer.
 import {EditInsertAttributesCommand,CommandHistory} from '../core/commands/cad/index.js';
 import {createCadDocumentSession} from '../js/ui/cad/cad-document-session.js';
 import {CadOcrConvertController} from '../js/renderer/cad-ocr-convert-controller.js';
-import {exportModelToUXML} from '../formats/uxml/ceg-uxml-bridge.js';
+import {prepareModelUXML} from '../formats/uxml/ceg-uxml-bridge.js';
+import {cegToUxmlXml} from '../formats/uxml/ceg-uxml-writer.js';
+import {DxfEntity} from '../formats/dxf/model/dxf-entity.js';
+import {AddEntityCommand} from '../core/commands/cad/index.js';
 import {placedAttributeSpec} from '../core/commands/cad/edit-commands/instantiate-owned-attribute.js';
 import {affinePoint,ocsAffine} from '../geometry/cad/affine3d.js';
 const rack='test/benchmark-piping-rack.dxf';
@@ -44,6 +47,7 @@ test('F14 reflected INSERT keeps placed text orientation in independent WCS basi
  const doc=P.parse(dxf()),root=doc.entities[0],block=doc.getBlock('B'),def=block.entities[0];root.geometry.scale.x=-2;
  const spec=placedAttributeSpec(root,def,block,'A'),basis=ocsAffine(spec.geometry.extrusion);near(affinePoint(spec.geometry.insertionPoint,basis),{x:91,y:196,z:0});near(spec.geometry.extrusion,{x:0,y:0,z:-1});assert.equal(spec.attributes.height,6);
 });
-test('F15 real native rack UXML warning offers supported formats without overriding current source',()=>{
- const doc=P.parse(new Uint8Array(readFileSync(rack))),before=W.writeBytes(doc);const r=exportModelToUXML({cadDoc:doc,sourceName:rack});assert.equal(r.ok,false);assert.equal(r.kind,'warning');assert.deepEqual(r.alternatives,['DXF','GLB']);assert.deepEqual(W.writeBytes(doc),before);
+test('F15 actual rack recognized piping export and geometry-only native drawing preserve separate semantics',()=>{
+ const doc=P.parse(new Uint8Array(readFileSync(rack))),before=W.writeBytes(doc);const rackResult=prepareModelUXML({cadDoc:doc,sourceName:rack});assert.equal(rackResult.ok,true);assert.ok(rackResult.projectedCount>0);assert.ok(cegToUxmlXml(rackResult.graph).length>100);assert.deepEqual(W.writeBytes(doc),before);
+ const session=createCadDocumentSession();try{session.createBlankDocument('geometry-only.dxf');session.executeCommand(new AddEntityCommand(new DxfEntity({type:'LINE',layerId:'0',geometry:{start:{x:0,y:0,z:0},end:{x:1000,y:250,z:100}}})));const d=session.document,source=W.writeBytes(d),r=prepareModelUXML({cadDoc:d,cegGraph:rackResult.graph,sourceName:'geometry-only'});assert.equal(r.ok,false);assert.equal(r.kind,'warning');assert.deepEqual(r.alternatives,['DXF','GLB']);assert.deepEqual(W.writeBytes(d),source);}finally{session.clear();}
 });

@@ -260,7 +260,7 @@ function buildViewerUiBindingsConfig() {
         sourceName: _cad.session?.sourceName || 'DXF Export',
         sceneComponents: getSceneComponents(),
       });
-      setViewerStatus(res.ok ? 'UXML download requested (scene.uxml)' : res.message, res.ok ? 'ok' : res.kind==='warning'?'active':'error');
+      setViewerStatus(res.ok ? 'UXML download requested (scene.uxml)'+(res.message?' — '+res.message:'') : res.message,res.kind==='warning'?'active':res.ok?'ok':'error');
     },
     onOpenMasterDb: () => _designerCatalogue?.open(),
     onBeforePaletteIntent:()=>{_sharedEdit?.close();_nativeTransform?.close();_hudApi?.cancel?.();setViewerStatus('Ready for new command','idle');},

@@ -1,7 +1,8 @@
 import {hatchAssociationReferenceTags} from '../hatch-boundary-tags.js';
 import { fieldOverlays, same } from './dxf-field-overlays.js';
 import { encodeRecord } from './dxf-record-writer.js';
-import {encodeNativeTagBlock} from './dxf-native-encoding.js';
+import {encodeNativeTagBlock,encodeNativeValue} from './dxf-native-encoding.js';
+import {nativeTags} from '../parser/dxf-source-index.js';
 
 /** Record edits use preserved source identity, not moving array indexes. */
 export function entityOverlays(before, doc, newline, patches, validateReferences,targetVersion=doc.source.acadVersion) {
@@ -69,6 +70,20 @@ export function entityOverlays(before, doc, newline, patches, validateReferences
       }
       if(start<last || retained.has(start))throw new Error('Unsupported native record reorder/duplicate');
       last=start;retained.add(start);
+      // The first owned ATTRIB sequence has no existing SEQEND boundary.
+      // Preserve the original INSERT bytes and insert only the native flag,
+      // committed child records and SEQEND at its actual record end.
+      if(old.type==='INSERT'&&after.type==='INSERT'&&!old.attributes.attribs?.length&&after.attributes.attribs?.length&&!old.source.seqendRawTags?.length){
+        validateReferences(old,after,doc);fieldOverlays(old,after,old.source.rawTags,before.tokenStream,newline,patches,targetVersion);
+        const flag=nativeTags(old.source.rawTags).find(t=>t.code===66),at=old.source.span.end,parts=[];
+        if(flag){if(String(flag.value).trim()!=='1')patches.push({start:flag.valueStart,end:flag.valueEnd,bytes:encodeNativeValue(66,1,before.tokenStream)});}
+        else parts.push(encodeNativeTagBlock([66,1].join(newline)+newline,before.tokenStream));
+        for(const child of after.attributes.attribs){for(const h of collectHandles(child)){if(!h||used.has(h)||!doc.handles.has(h))throw Error('Duplicate or missing committed attribute handle');used.add(h);}parts.push(encodeRecord(child,doc,newline,null,targetVersion));created.push(child);}
+        const seq=after.source.seqendHandle;if(!seq||used.has(seq)||!doc.handles.has(seq))throw Error('Missing committed attribute sequence handle');used.add(seq);
+        const modern=Number(String(targetVersion).replace('AC',''))>=1012;
+        parts.push(encodeNativeTagBlock([0,'SEQEND',5,seq,...(modern?[330,after.handle,100,'AcDbEntity']:[]),8,after.layerId||'0'].join(newline)+newline,before.tokenStream));
+        patches.push({start:at,end:at,bytes:concatBytes(parts)});continue;
+      }
       const topology=['LWPOLYLINE','POLYLINE'].includes(after.type) && old.geometry.vertices?.length!==after.geometry.vertices?.length;
       const splineTopology=after.type==='SPLINE' && (['controlPoints','fitPoints','knots','weights'].some(k=>old.geometry[k]?.length!==after.geometry[k]?.length)||old.geometry.knots?.[0]!==after.geometry.knots?.[0]||old.geometry.knots?.at(-1)!==after.geometry.knots?.at(-1));
       const leaderTopology=after.type==='LEADER' && old.geometry.vertices?.length!==after.geometry.vertices?.length;

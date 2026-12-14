@@ -1,3 +1,4 @@
+import {submitCommandBarMacro} from './cad-command-macro-dispatch.js';
 import {BooleanRegionCommand,EditInsertAttributesCommand} from '../../../core/commands/cad/index.js';
 /**
  * js/ui/cad/cad-command-bar.js
@@ -200,13 +201,7 @@ export class CadCommandBar {
     this.submit(raw);
   }
 
-  _submitMacro(raw) {
-    const macro=this.getMacroTerminal?.();
-    // Live UI owns the ordered asynchronous engineering transaction.
-    if(macro?.executeInputLineAsync)return macro.executeInputLineAsync(raw);
-    if(macro?.executeInputLine)return macro.executeInputLine(raw);
-    this.setViewerStatus('Macro terminal unavailable','error');return {ok:false};
-  }
+  _submitMacro(raw){return submitCommandBarMacro(this.getMacroTerminal?.(),raw,this.setViewerStatus);}
 
   submit(rawInput) {
     const raw = String(rawInput || '').trim();

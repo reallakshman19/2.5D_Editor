@@ -132,7 +132,7 @@ export function pcfToUxmlCeg(components, name = 'PCF Import') {
   return components?.length ? pcfComponentsToCeg(components, { name }).graph : null;
 }
 
-export function exportModelToUXML({ cegGraph = null, cadDoc = null, sourceName = 'Export', sceneComponents = [] } = {}) {
+export function prepareModelUXML({ cegGraph = null, cadDoc = null, sourceName = 'Export', sceneComponents = [] } = {}) {
   // A native document owns its current source; a prior reference graph
   // must never override the live DXF or invent piping semantics.
   if (cadDoc) {
@@ -144,13 +144,13 @@ export function exportModelToUXML({ cegGraph = null, cadDoc = null, sourceName =
       geometry: { ep1: c.properties?.start, ep2: c.properties?.end, origin: c.properties?.point || c.properties?.center },
     }));
     if (!generic.length) return {ok:false,kind:'warning',source:'native-dxf',alternatives:['DXF','GLB'],message:'No piping semantics recognized in native DXF. Original geometry retained; use Export DXF for editable geometry or Export GLB for visual geometry.'};
-    exportCegToUXML(pcfComponentsToCeg(generic, { name: sourceName }).graph, 'scene.uxml');
-    return { ok: true };
+    return {ok:true,kind:'warning',source:'native-dxf',projectedCount:generic.length,graph:pcfComponentsToCeg(generic,{name:sourceName}).graph,message:'UXML contains '+generic.length+' recognized piping components; native drafting geometry is retained in DXF.'};
   }
-  if (cegGraph) { exportCegToUXML(cegGraph, 'scene.uxml'); return { ok: true }; }
+  if (cegGraph) return {ok:true,graph:cegGraph};
   if (sceneComponents?.length) {
-    exportCegToUXML(pcfComponentsToCeg(sceneComponents, { name: 'Scene Export' }).graph, 'scene.uxml');
-    return { ok: true };
+    return {ok:true,graph:pcfComponentsToCeg(sceneComponents,{name:'Scene Export'}).graph};
   }
   return { ok: false, message: 'Export UXML needs a CEG, PCF, or piping DXF model first' };
 }
+
+export function exportModelToUXML(options){const {graph,...receipt}=prepareModelUXML(options);if(receipt.ok)exportCegToUXML(graph,'scene.uxml');return receipt;}

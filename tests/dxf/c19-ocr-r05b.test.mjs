@@ -63,8 +63,8 @@ test('R05B2 CF02 selection change, revision change and no-op Apply cannot reuse 
  try{s.selectionManager.select(s.document.entities.slice(0,4).map(e=>e.id));c.activate({scope:'selection',options:{textMode:'ocr-labels'}});await c.pendingAnalysis;
   c.setOption('textTranscription','LV');await c.analyzePreview();assert.equal(c.plan.stats.textLabels,1);
   s.selectionManager.select(s.document.entities.slice(4).map(e=>e.id));c.onSelectionChanged();assert.equal(c.options.textTranscription,'');
-  const r=await c.applyConversion();assert.equal(r.noChange,true);assert.equal(s.document.entities.length,8);assert.equal(c.isToolActive(),true);
-  c.setOption('textTranscription','00');s.executeCommand(new AddEntityCommand(new DxfEntity(l('new',50,0,51,0))));assert.equal(c.options.textTranscription,'');
+  const r=await c.applyConversion();assert.equal(r.noChange,true);assert.equal(s.document.entities.length,8);assert.equal(c.isToolActive(),false);assert.equal(c.options.textTranscription,'');
+  c.activate({scope:'selection',options:{textMode:'ocr-labels'}});await c.pendingAnalysis;c.setOption('textTranscription','00');s.executeCommand(new AddEntityCommand(new DxfEntity(l('new',50,0,51,0))));assert.equal(c.options.textTranscription,'');
   c.cancelTool();assert.equal(c.isToolActive(),false);
  }finally{c.destroy();}
 });
