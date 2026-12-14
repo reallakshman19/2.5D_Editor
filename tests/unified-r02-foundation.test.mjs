@@ -231,3 +231,12 @@ test('R03 native coordinate authority creates exact 8 families and reopens, with
  const line=doc.entities[0],before=structuredClone(line.geometry);s.executeCommand(nativeCoordinateModify('SCALE',[line.id],{point:a,factor:2},doc));const scaled=doc.getEntity(line.id);near(Math.hypot(scaled.geometry.end.x-scaled.geometry.start.x,scaled.geometry.end.y-scaled.geometry.start.y),10000);
  s.undo();assert.deepEqual(doc.getEntity(line.id).geometry,before);s.redo();assert.equal(doc.source.acadVersion,'AC1024');assert.deepEqual(forwardDxfOptions('AC1024').map(x=>x[0]),['AC1024','AC1027','AC1032']);
 });
+
+test('R03 committed 3D POLYLINE compound identities survive save, undo and redo',()=>{
+ const s=createCadDocumentSession(),{document:doc}=s.createBlankDocument('compound.dxf',{acadVersion:'AC1024'}),a=p(731000,30000,300),b=p(734000,34000,600),c=p(731000,36000,900);
+ const command=nativeCoordinateCreate('POLYLINE',[a,b,c],{},'0');s.executeCommand(command);const e=doc.entities[0],children=e.attributes.subEntities,handles=[e.handle,...children.map(x=>x.handle),e.source.seqendHandle];
+ assert.equal(handles.length,5);assert.equal(new Set(handles).size,5);assert.ok(handles.every(h=>doc.handles.has(h)));
+ assert.deepEqual(e.geometry.vertices.map(v=>v.handle),children.map(v=>v.handle));assert.ok(children.every(v=>v.ownerHandle===e.handle));assert.deepEqual(e.geometry.vertices.map(({x,y,z})=>({x,y,z})),[a,b,c]);
+ const bytes=DxfDocumentWriter.writeBytes(doc),parsed=DxfDocumentParser.parse(bytes,{fileName:'compound-reopen.dxf'}),out=parsed.entities[0];assert.deepEqual(out.geometry.vertices.map(v=>v.handle),children.map(v=>v.handle));assert.deepEqual(out.geometry.vertices.map(({x,y,z})=>({x,y,z})),[a,b,c]);assert.equal(out.type,'POLYLINE');assert.equal(out.handle,e.handle);
+ s.undo();assert.equal(doc.entities.length,0);s.redo();assert.deepEqual([doc.entities[0].handle,...doc.entities[0].attributes.subEntities.map(x=>x.handle),doc.entities[0].source.seqendHandle],handles);assert.deepEqual(DxfDocumentWriter.writeBytes(doc),bytes);
+});

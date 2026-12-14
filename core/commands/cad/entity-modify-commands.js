@@ -15,7 +15,7 @@
 import {insertionAnchor} from '../../geometry/cad-source-plane.js';
 import { CadCommand } from './cad-command.js';
 import { ChangeSet, snapshotEntityState, restoreEntityState } from './change-set.js';
-import { attachBlockDefinition, detachBlockDefinition, attachLayerDefinition, detachLayerDefinition } from './edit-commands/generated-entity.js';
+import { attachBlockDefinition, detachBlockDefinition, attachLayerDefinition, detachLayerDefinition, ensureGeneratedCompoundHandles } from './edit-commands/generated-entity.js';
 
 /**
  * Delete one or more entities from the document.
@@ -407,6 +407,7 @@ export class AddEntityCommand extends CadCommand {
     this.entity.state.generated = true;
     this.entity.state.modified = true;
 
+    ensureGeneratedCompoundHandles(document,this.entity);
     this.addedIndex = document.entities.length;
     document.addEntity(this.entity);
 
