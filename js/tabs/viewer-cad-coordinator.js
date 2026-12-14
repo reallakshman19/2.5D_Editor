@@ -25,7 +25,7 @@ import { CadAnnotateController } from '../renderer/cad-annotate-controller.js';
 import { CadOcrConvertController } from '../renderer/cad-ocr-convert-controller.js';
 import { CadContextMenu } from '../ui/cad/cad-context-menu.js';
 import { CadViewCube } from '../ui/cad/cad-view-cube.js';
-import { installCadTextDblClickEditor, openInlineTextEditForEntity } from '../ui/cad/cad-text-edit-helper.js';
+import { installCadTextDblClickEditor, openInlineBlockCreatePrompt, openInlineTextEditForEntity } from '../ui/cad/cad-text-edit-helper.js';
 import { renderPanel } from '../ui/component-panel.js';
 import { VIEWER_UI_MODES } from '../ui/viewer-ui-state.js';
 import { VIEWER_UI_IDS, byId } from '../ui/viewer-ui-contract.js';
@@ -97,7 +97,7 @@ export class ViewerCadCoordinator {
     this.modifyController = new CadModifyController({
       container, renderer, cadSession: this.session,
       overlay: this.gripOverlay, gripController: this.gripController,
-      standaloneKeyEvents: false,
+      standaloneKeyEvents: false, shouldSuppressClick: () => this.shouldSuppressCanvasClick(),
       onPromptChange, onSelectSimilar: (ent) => this.selectSimilar(ent), emit,
     });
     this.modifyController.shouldAllowShortcut = () => !this.isAnyToolActive();
@@ -367,6 +367,7 @@ export class ViewerCadCoordinator {
     if (except !== 'annotate') { this.annotateController?.cancelTool?.(); this.annotateController?.cancel?.(); }
     if (except !== 'modify') { this.modifyController?.cancelTool?.(); this.modifyController?.cancel?.(); }
     if (except !== 'ocr') { this.ocrConvertController?.cancelTool?.(); }
+    if(this._snapController)this._snapController.lastCandidate=null;
     if (!except) this._ctx?.clearActiveToolUi?.();
   }
 
@@ -503,6 +504,7 @@ export class ViewerCadCoordinator {
   copySelection() { return copySelectionOp(this); }
   cutSelection() { return cutSelectionOp(this); }
   createBlockFromSelection(name, basePoint = null, opts = {}) { return createBlockFromSelectionOp(this, name, basePoint, opts); }
+  promptCreateBlockFromSelection(pos={}) { return openInlineBlockCreatePrompt(this,pos); }
   activateBlockInsertTool(name = null, opts = {}) {
     this._deactivateAllTools('insert');
     this.insertController?.deactivateTool?.();

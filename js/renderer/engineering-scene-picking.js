@@ -14,7 +14,7 @@ export function pickSceneComponent(renderer,ndcX,ndcY,options={}) {
     const screenMode=!renderer._isCadMode&&Number.isFinite(options.pixelTolerance)&&options.pixelTolerance>0;
     const rect=renderer._renderer.domElement.getBoundingClientRect(),camera=renderer._camera;
     const targetDepth=renderer._controls?.target?.distanceTo(camera.position),screenScale=worldPerCssPixel(camera,rect.height,pickBroadPhaseDepth(camera,targetDepth));
-    const threshold=screenMode&&screenScale!==null?screenScale*options.pixelTolerance:Math.max(0.05,Math.abs(pixelSize)*8);
+    const threshold=screenScale!==null?Math.max(0.05,screenScale*(screenMode?options.pixelTolerance:8)):Math.max(0.05,Math.abs(pixelSize)*8);
     raycaster.params.Line.threshold = threshold;
     raycaster.params.Points.threshold = threshold;
     renderer._camera.updateMatrixWorld();if(renderer._isCadMode)setPreciseCadRay(THREE,raycaster,renderer._camera,ndcX,ndcY);else raycaster.setFromCamera({x:ndcX,y:ndcY},renderer._camera);

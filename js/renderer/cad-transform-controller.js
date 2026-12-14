@@ -129,7 +129,7 @@ export class CadTransformController {
     this.crossingBox = options.crossingBox || null;this.scaleReferenceLength=null;
 
     const currentSelected = this.cadSession?.selectionManager?.getIds() || [];
-    if (currentSelected.length > 0) {
+    if (currentSelected.length > 0 && (toolName!==CadTransformTool.STRETCH||this.crossingBox)) {
       this.targetEntityIds = [...currentSelected];
       this.step = 1; // Direct jump to specify base point
     } else {
@@ -258,6 +258,7 @@ export class CadTransformController {
 
     // Step 0: Object selection phase
     if (this.step === 0) {
+      if(this.activeTool===CadTransformTool.STRETCH&&!this.crossingBox){this._updatePrompt('STRETCH: select a crossing window; use MOVE for whole entities.');return null;}
       if (hitEntity) {
         if (!this.targetEntityIds.includes(hitEntity.id)) {
           this.targetEntityIds.push(hitEntity.id);
@@ -474,7 +475,7 @@ export class CadTransformController {
     if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4 && Math.abs(dz) < 1e-4) return null;
     const doc = this.cadSession.document;
     const box = this.crossingBox;
-
+    if(!box){this._updatePrompt('STRETCH requires a crossing window; use MOVE for whole entities.');return null;}
     const commands = [];
     const fullyEnclosedIds = [];
 

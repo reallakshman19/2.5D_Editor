@@ -1,3 +1,4 @@
+import {listNamedBlockDefinitions} from '../formats/dxf/model/block-registry.js';
 import {resolveOcrArchiveName} from '../core/geometry/ocr-reconstruct/archive-layer-resource.js';
 /**
  * hud/hud-cad-bridge.js
@@ -111,7 +112,7 @@ export function createHudCadBridge({
     }
 
     if (family === 'insert' && controller) {
-      const blockNames = doc?.blocks ? Object.keys(doc.blocks).filter((n) => !String(n).startsWith('*')) : [];
+      const blockNames = listNamedBlockDefinitions(doc).map(b=>b.name);
       if (tool === 'BLOCK') {
         inputs.blockName = controller.activeBlockName || (blockNames.includes(inputs.blockName) ? inputs.blockName : (blockNames[0] || inputs.blockName));
       }

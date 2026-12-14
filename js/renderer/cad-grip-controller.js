@@ -1,3 +1,5 @@
+import {cadPointerNdc} from './cad-entity-pick.js';
+import {pickEventWorldPoint} from './cad-camera-fit.js';
 /**
  * js/renderer/cad-grip-controller.js
  *
@@ -178,36 +180,29 @@ export class CadGripController {
     this.overlay.setGrips(this.activeGrips, camera, height, isCadMode);
   }
 
-  _getNdc(ev) {
-    if (!this.container) return null;
-    const rect = this.container.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    return {
-      x: ((ev.clientX - rect.left) / rect.width) * 2 - 1,
-      y: -((ev.clientY - rect.top) / rect.height) * 2 + 1,
-      rect,
-    };
+  _getNdc(ev) { return cadPointerNdc(ev,this.renderer,this.container); }
+  _isSpatialGrip(grip) {
+    const e=this.cadSession?.getEntity(grip?.entityId);
+    return e?.type==='LINE'||e?.type==='POINT'||(e?.type==='POLYLINE'&&Boolean(e.attributes?.flags&8));
   }
-
-  _pickWorldPoint(ev, planeZ = 0) {
-    const ndc = this._getNdc(ev);
-    if (!ndc || !this.renderer?.pickPlane) return null;
-    return this.renderer.pickPlane(ndc.x, ndc.y, planeZ);
+  _pickWorldPoint(ev, planeZ=0) {
+    const anchor=this.dragStartPoint||this.hotGrip?.point||this.activeGrips[0]?.point||{x:0,y:0,z:planeZ};
+    const spatial=this.hotGrips.length>0&&this.hotGrips.every(g=>this._isSpatialGrip(g));
+    return pickEventWorldPoint(this.renderer,this.container,ev,anchor,spatial?'view':'plane');
+  }
+  _pickScreenGrip(ev) {
+    const ndc=this._getNdc(ev);if(!ndc)return null;
+    let best=null,distance=Infinity,depth=Infinity;
+    for(const g of this.activeGrips){const p=this.renderer?.projectWorldToNdc?.(g.point.x,g.point.y,g.point.z);if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Number.isFinite(p.z)&&(p.z< -1||p.z>1))continue;const d=Math.hypot((p.x-ndc.x)*ndc.rect.width/2,(p.y-ndc.y)*ndc.rect.height/2);const z=Number.isFinite(p.z)?p.z:0;if(d<=this.tolerancePx&&(d<distance||(d===distance&&z<depth))){best=g;distance=d;depth=z;}}
+    return best;
   }
 
   handlePointerDown(ev) {
     if (ev.button !== 0 || ev.shiftKey || ev.altKey || !this.selectedEntities.length || this.activeGrips.length === 0) return;
     if (ev.target?.closest?.('.hud-overlay, .masterdb-popup-portal, [data-geometry-controls]')) return;
 
-    const zPlane = this.activeGrips[0]?.point?.z || 0;
-    const rawPt = this._pickWorldPoint(ev, zPlane);
-    if (!rawPt) return;
-
-    const camera = this.renderer?._camera;
-    const height = this.container?.clientHeight || 800;
-    const tolerance = this.calculateWorldTolerance(camera, height);
-
-    const hitGrip = this.gripManager.findGripAt(rawPt, tolerance);
+    if (this.shouldAllowDeselect && !this.shouldAllowDeselect()) return;
+    const hitGrip = this._pickScreenGrip(ev);
     if (!hitGrip) return;
 
     // Activate hot grip and any co-located shared grips
@@ -244,10 +239,10 @@ export class CadGripController {
     if (!this.selectedEntities.length || this.activeGrips.length === 0) return;
 
     const zPlane = this.hotGrip?.point?.z || this.activeGrips[0]?.point?.z || 0;
-    const rawPt = this._pickWorldPoint(ev, zPlane);
-    if (!rawPt) return;
-
+    if (!this.isDragging && this.shouldAllowDeselect && !this.shouldAllowDeselect()) return;
     if (this.isDragging && this.hotGrip) {
+      const rawPt = this._pickWorldPoint(ev, zPlane);
+      if (!rawPt) return;
       // 1. Resolve O-Snap candidate if snapping enabled
       let targetPt = rawPt;
       let snapCandidate = null;
@@ -260,7 +255,7 @@ export class CadGripController {
           targetPt = {
             x: snapCandidate.point.x,
             y: snapCandidate.point.y,
-            z: zPlane,
+            z: this.hotGrips.every(g=>this._isSpatialGrip(g))&&Number.isFinite(snapCandidate.point.z)?snapCandidate.point.z:this.dragStartPoint.z,
           };
           if (snapCandidate.isObjectSnap || snapCandidate.isConstrained) {
             this.renderer?.setSnapGlyph?.(snapCandidate);
@@ -286,11 +281,7 @@ export class CadGripController {
     }
 
     // Hover hit-testing when not dragging
-    const camera = this.renderer?._camera;
-    const height = this.container?.clientHeight || 800;
-    const tolerance = this.calculateWorldTolerance(camera, height);
-
-    const hitGrip = this.gripManager.findGripAt(rawPt, tolerance);
+    const hitGrip = this._pickScreenGrip(ev);
     if (hitGrip !== this.hoveredGrip) {
       if (this.hoveredGrip && this.hoveredGrip.state === GripState.WARM) {
         this.hoveredGrip.state = GripState.COLD;
@@ -327,7 +318,7 @@ export class CadGripController {
     if (shouldResolve) {
       const snapCandidate = this.snapController.resolveSnap(rawPt, this.dragStartPoint, { shiftKey });
       if (snapCandidate?.point) {
-        targetPt = { x: snapCandidate.point.x, y: snapCandidate.point.y, z: zPlane };
+        targetPt = { x: snapCandidate.point.x, y: snapCandidate.point.y, z: this.hotGrips.every(g=>this._isSpatialGrip(g))&&Number.isFinite(snapCandidate.point.z)?snapCandidate.point.z:this.dragStartPoint.z };
       }
     }
 

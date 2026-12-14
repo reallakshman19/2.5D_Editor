@@ -1,3 +1,4 @@
+import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-camera-fit.js
  *
@@ -192,4 +193,12 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
   settleOrbitControlsAndResetZoom(renderer);
   renderer.updateGrid();
   renderer.renderNow?.();
+}
+
+// Resolve the painted canvas once. View-plane mode is explicit; planar entities keep elevation.
+export function pickEventWorldPoint(renderer,container,ev,anchor,mode='plane') {
+ const ndc=cadPointerNdc(ev,renderer,container);if(!ndc)return null;
+ const point=typeof anchor==='object'&&anchor?anchor:{x:0,y:0,z:Number(anchor)};
+ if(![point.x,point.y,point.z].every(Number.isFinite))return null;
+ return mode==='view'&&renderer?.pickViewPlane?renderer.pickViewPlane(ndc.x,ndc.y,point):renderer?.pickPlane?.(ndc.x,ndc.y,point.z)??null;
 }

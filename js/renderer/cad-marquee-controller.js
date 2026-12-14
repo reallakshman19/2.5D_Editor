@@ -298,6 +298,7 @@ export class CadMarqueeController {
     const distPx = Math.hypot(currX - startScreen.x, currY - startScreen.y);
 
     if (distPx < 4) {
+      if(this.modifyController?.transformController?.activeTool)return;
       const hitEntity = pickCadEntityAtEvent({
         ev,
         container: this.container,
@@ -366,13 +367,15 @@ export class CadMarqueeController {
 
       const selectedIds = selManager.getIds();
       const selectedEntities = selectedIds.map((id) => this.cadSession.getEntity(id)).filter(Boolean);
-      this.gripController?.setSelectedEntities(selectedEntities, this.cadSession.document);
-      this.onSelectionChange(selectedIds, selectedEntities);
       const tc = this.modifyController?.transformController;
-      if (tc?.activeTool === 'STRETCH' && tc.step === 0 && !this.isWindowMode && selectedIds.length > 0) {
-        tc.targetEntityIds = [...selectedIds];
-        tc.crossingBox = box;
+      if(tc?.activeTool&&tc.step===0&&selectedIds.length){
+        tc.targetEntityIds=[...selectedIds];
+        if(tc.activeTool==='STRETCH'){tc.crossingBox=!this.isWindowMode?box:null;if(tc.crossingBox)tc.step=1;}
+        else tc.step=1;
       }
+      this.gripController?.setSelectedEntities(selectedEntities,this.cadSession.document);
+      this.onSelectionChange(selectedIds,selectedEntities);
+      if(tc?.activeTool)tc._updatePrompt?.();
 
       this.emit('debug:trace', {
         scope: 'cad-marquee',
