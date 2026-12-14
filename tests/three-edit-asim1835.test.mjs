@@ -91,3 +91,31 @@ test('R03 actual ASIM-1835 five revision/owner falsifiers, queued cancellation a
   console.log('R03_SOURCE_CUSTODY '+JSON.stringify({orderedSelection:true,selectionABA:true,conflictingSource:true,editUndoABA:true,oneShotTransfer:true,queuedCancel:true,actualGasketApply:true,undo:true}));
  }finally{e.dispose();}
 });
+
+test('A42 B01 actual imported advisory supports: exact source station, native roundtrip and delete/undo',async()=>{
+ const {resolveAdvisoryHost}=await import('../core/engineering/advisory-support-association.js');
+ const {createProject,serializeProject,parseProject}=await import('../core/engineering/project-format.js');
+ const {buildEngineeringExportGraph}=await import('../formats/engineering/export-graph.js');
+ const {parsed}=readAsim1835Fixture(),e=createRouteEngine();
+ try{
+  e.replaceProject(readStagedSjson(parsed,'ASIM-1835').project,{takeFreshUxmlModelOwnership:true});
+  const initial=e.getState(),model=initial.model,byRoute=new Map(model.routes.map(r=>[r.id,r])),advisory=model.components.filter(c=>c.type==='SUPPORT'&&c.metadata?.advisoryHostRouteId);
+  assert.ok(advisory.length>0,'Real source must contain uniquely hosted support');
+  for(const c of advisory){
+   const r=byRoute.get(c.metadata.advisoryHostRouteId),host=resolveAdvisoryHost(c,r?[r]:[]);
+   assert.ok(host,'Unresolved original station '+c.id);
+   assert.equal(c.attributes?.ROUTE_ID,undefined);assert.equal(c.metadata?.source?.routeId,undefined);
+   assert.equal(host.segment.uxmlSourceId,c.metadata.advisoryHostSourceId);
+   assert.ok(Math.abs(host.fraction-c.metadata.advisoryHostFraction)<1e-8);
+  }
+  const native=parseProject(serializeProject(createProject(initial),{compact:true})).project.model,byId=new Map(native.components.map(c=>[c.id,c]));
+  for(const c of advisory)assert.deepEqual(byId.get(c.id),c);
+  const graph=buildEngineeringExportGraph({model});for(const c of advisory){const g=graph.components[c.id];assert.ok(g,'Missing source support '+c.id);assert.equal(g.attributes?.ROUTE_ID,undefined);assert.equal(g.attributes?.['ENGINEERING-ATTACHMENT'],undefined);assert.ok(g.anchorIds.some(id=>{const p=graph.anchors[id].point,o=c.geometry.origin;return Math.hypot(p.x-o.x,p.y-o.y,p.z-o.z)<1e-6;}));}
+  const c=advisory.find(c=>byRoute.get(c.metadata.advisoryHostRouteId)?.segments.some(s=>s.id===c.metadata.advisoryHostSegmentId));assert.ok(c);
+  const command={type:'deletePipeScope',routeId:c.metadata.advisoryHostRouteId,segmentId:c.metadata.advisoryHostSegmentId},preview=await e.previewNetwork(command);
+  assert.equal(preview.components.find(v=>v.id===c.id).metadata.advisoryHostStatus,'UNRESOLVED');assert.equal(e.getState().model,model);
+  await e.executeNetwork(command);const next=e.getState().model.components.find(v=>v.id===c.id);assert.deepEqual(next.geometry.origin,c.geometry.origin);assert.equal(next.metadata.advisoryHostRouteId,undefined);
+  assert.equal(await e.undoAsync(),true);assert.deepEqual(e.getState().model,model);
+  console.log('A42_ASIM1835_SUPPORT '+JSON.stringify({checked:advisory.length,nativeReopened:advisory.length,exchangeGraphChecked:advisory.length,deletedHost:c.metadata.advisoryHostSourceId}));
+ }finally{e.dispose();}
+});

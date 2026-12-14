@@ -237,3 +237,43 @@ test('E01 selection reconciliation reads only changed records and distinguishes 
  assert.equal(reconcileEngineeringSelection({updated:[moved]},moved,actions),true);
  assert.equal(reconcileEngineeringSelection({removedIds:['selected']},moved,actions),true);assert.deepEqual(calls,[moved,null]);
 });
+
+import {makeHistoryDelta,applyHistoryDelta} from '../editor/route-history-delta.js';
+import {createCommand,CommandTypes} from '../editor/command-types.js';
+test('A42 H01 optional collection presence survives 3 fields x 2 directions and JSON',()=>{
+ for(const key of ['routes','components','guides'])for(const rows of [[],[{id:'record'}]]){
+  const before={model:{other:'retained'},selection:{ids:[]}},after={...before,model:{...before.model,[key]:rows}};
+  const d=JSON.parse(JSON.stringify(makeHistoryDelta(before,after)));
+  assert.deepEqual(applyHistoryDelta(before,d,'after').model,after.model);
+  assert.deepEqual(applyHistoryDelta(after,d,'before').model,before.model);
+  for(const [a,b] of [[before,after],[after,before]]){
+   const receipt=JSON.parse(JSON.stringify(publishedModelDelta(a,b)));
+   assert.deepEqual(applyPublishedModelDelta(a,receipt).model,b.model);
+  }
+ }
+});
+test('A42 H02 first actual guide creation on a legacy ENG25D, rotate, undo/redo, saved history and exact absent collection',async()=>{
+ const engine=createRouteEngine(),restored=createRouteEngine();
+ try{
+  const original={routes:[],components:[],connections:[]};
+  engine.replaceProject(createProject({model:original,selection:{ids:[]}}));
+  const points=[{x:10,y:20,z:30},{x:50,y:40,z:30}];
+  await engine.executeAsync(createCommand(CommandTypes.GUIDE_CREATE,{id:'legacy-first',guideType:'RECTANGLE',points}));
+  const created=structuredClone(engine.getState().model);assert.equal(created.guides.length,1);
+  await engine.executeAsync(createCommand(CommandTypes.GUIDE_TRANSFORM,{id:'legacy-first',transform:{kind:'rotate',pivot:{x:10,y:20,z:30},axis:{x:1,y:0,z:0},angle:90}}));
+  const rotated=structuredClone(engine.getState().model);
+  for(const [i,p] of created.guides[0].points.entries()){const q=rotated.guides[0].points[i];assert.ok(Math.hypot(q.x-p.x,q.y-20+(p.z-30),q.z-30-(p.y-20))<=1e-6);}
+  restored.replaceProject(parseProject(serializePortableProject(createProject(engine.getState()),{compact:true})).project);
+  for(const e of [engine,restored]){
+   assert.equal(await e.undoAsync(),true);assert.deepEqual(e.getState().model,created);
+   assert.equal(await e.undoAsync(),true);assert.deepEqual(e.getState().model,original);
+   assert.equal(await e.redoAsync(),true);assert.deepEqual(e.getState().model,created);
+   assert.equal(await e.redoAsync(),true);assert.deepEqual(e.getState().model,rotated);
+  }
+ }finally{engine.dispose();restored.dispose();}
+});
+test('A42 H03 legacy history without collection presence still replays original v1 semantics',()=>{
+ const before={model:{guides:[]},selection:{ids:[]}},after={model:{guides:[{id:'g'}]},selection:{ids:[]}};
+ const d=makeHistoryDelta(before,after);assert.equal(d.collectionPresence,undefined);
+ assert.deepEqual(applyHistoryDelta(after,JSON.parse(JSON.stringify(d)),'before').model,before.model);
+});

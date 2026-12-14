@@ -1,3 +1,4 @@
+import {schematicValveSpan} from '../../geometry/valve-schematic-span.js';
 import {bendBuffers,flangePlateBuffers,reducerBuffers,valveBuffers,teeBuffers,gasketBuffers} from '../../geometry/annular-wall-kernel.js';
 import {radialEquipmentWallBuffers} from '../../geometry/radial-equipment-wall.js';
 import {wallGeometry} from '../../geometry/annular-fitting-geometry.js';
@@ -222,7 +223,7 @@ export function buildValveDraft(comp, theme) {
    if(geo){geo.userData.geometryBasis||='explicit axisymmetric through-bore valve body profile; internal trim and actuator not modeled';const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:themeColor(theme,'valve')}));setUserData(mesh,comp);return mesh;}
   }
   let origin;
-  const hasPorts = Boolean(comp.geometry.ep1 && comp.geometry.ep2);
+  const hasPorts = [g.ep1,g.ep2].every(p=>p&&[p.x,p.y,p.z].every(Number.isFinite));
   let ep1V = null;
   let ep2V = null;
   let spanScene = 0;
@@ -236,12 +237,14 @@ export function buildValveDraft(comp, theme) {
   }
 
   const radius = mmToScene(minBore(comp.geometry.bore) / 2);
-  // Prefer the real face-to-face length when PipeData enrichment resolved it,
-  // or the exact port span when both endpoints exist.
-  const realF2f = Number(comp.geometry.faceToFaceMm);
-  const length = Number.isFinite(realF2f) && realF2f > 0
-    ? mmToScene(realF2f) / 2
-    : (spanScene > 1e-6 ? spanScene / 2 : radius * 3);
+  const span=schematicValveSpan(g);
+  // Degenerate port pairs cannot justify an axial envelope; retain the
+  // source-position schematic symbol instead of inventing body length.
+  if(hasPorts&&span.lengthMm===null){
+    const marker=new THREE.Mesh(new THREE.SphereGeometry(radius,12,8),new THREE.MeshStandardMaterial({color:themeColor(theme,'valve')}));
+    marker.position.copy(origin);setUserData(marker,comp);marker.userData.geometryWarning=span.warning;return marker;
+  }
+  const length = span.lengthMm!==null ? mmToScene(span.lengthMm)/2 : radius*3;
 
   // Align cones along +/-Y so orientCylinder(+Y -> ep2V - ep1V) keeps the valve coaxial.
   const geo1 = new THREE.ConeGeometry(radius * 1.5, length, 12);
@@ -258,13 +261,13 @@ export function buildValveDraft(comp, theme) {
   group.add(mesh1, mesh2);
   group.position.copy(origin);
 
-  if (hasPorts && spanScene > 1e-6) {
+  if (hasPorts && span.lengthMm!==null && spanScene > 0) {
     orientCylinder(group, ep1V, ep2V);
     group.position.copy(origin); // reset position after rotation
   }
 
   setUserData(group, comp);
-  group.userData.geometryWarning='VALVE schematic body — explicit physical section profile unavailable';
+  group.userData.geometryWarning=['VALVE schematic body — explicit physical section profile unavailable',span.warning].filter(Boolean).join('; ');
   return group;
 }
 

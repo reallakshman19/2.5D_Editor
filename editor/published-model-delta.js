@@ -13,11 +13,11 @@ export function publishedModelDelta(before,after,h=makeHistoryDelta(before,after
  }
  const fields={},unset=[];
  for(const key of Object.keys(h.values)){if(Object.hasOwn(after.model,key))fields[key]=after.model[key];else unset.push(key);}
+ for(const key of ['routes','components','guides']){const presence=h.collectionPresence?.[key];if(presence?.after===false)unset.push(key);else if(presence?.after===true&&!Object.hasOwn(collections,key))fields[key]=after.model[key];}
  return {collections,fields,unset,selection:after.selection,diagnostics:{networkWarnings:after.diagnostics?.networkWarnings,legacyFittingRecovery:after.diagnostics?.legacyFittingRecovery,metrics:{lastRouteId:after.diagnostics?.metrics?.lastRouteId,lastCommandType:after.diagnostics?.metrics?.lastCommandType}}};
 }
 export function applyPublishedModelDelta(state,receipt){
  const model={...state.model,...receipt.fields};
- for(const key of receipt.unset)delete model[key];
  for(const [key,changes] of Object.entries(receipt.collections)){
   const previous=model[key]||[];
   if(changes.every(c=>Number.isInteger(c.position)&&previous[c.position]?.id===c.id)){
@@ -32,5 +32,8 @@ export function applyPublishedModelDelta(state,receipt){
   }
   model[key]=next;
  }
+ // A removal receipt may also contain the individual record removals. Apply
+ // field absence last so an empty publication array cannot resurrect it.
+ for(const key of receipt.unset)delete model[key];
  return {model,selection:receipt.selection,diagnostics:{...state.diagnostics,...receipt.diagnostics,metrics:{...state.diagnostics?.metrics,...receipt.diagnostics?.metrics}}};
 }

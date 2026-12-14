@@ -1,3 +1,5 @@
+import {reconcileAdvisorySupports,advisoryOnly} from '../core/engineering/advisory-support-association.js';
+import {replaceRecordsById} from './fixed-collection-change.js';
 import {applyRouteDefaults} from '../core/engineering/project-defaults.js';
 import {recordPosition,replaceFixedRecords} from './fixed-collection-change.js';
 import {uid} from './route-engine-utils.js';
@@ -24,12 +26,13 @@ export function captureRouteCommand(state,commands,{getRoute}={}){
   const prepared=structuredClone(commands.map(c=>applyRouteDefaults({...c,payload:{...c.payload,routeId:id}},state.model.projectDefaults)));
   for(const c of prepared)protectFittingCommand(state,c,id);
 
-  return {id,original,commands:prepared,...(selectedClass?{selectedClass}: {})};
+  const advisoryComponents=(componentRecords(state.model.components).scoped.get(id)||[]).filter(advisoryOnly);
+  return {id,original,commands:prepared,advisoryComponents,...(selectedClass?{selectedClass}: {})};
 }
 
 // Same production handlers are used in worker and fallback. No model mutation
 // happens here; only one route is cloned, and unrelated routes are never sent.
-export function prepareRouteCommand({id,original,commands}){
+export function prepareRouteCommand({id,original,commands,advisoryComponents=[]}){
   registerDefaultRouteHandlers();
   let state={model:{routes:original?[original]:[],components:[],guides:[]},selection:{activeRouteId:id,ids:[id]},diagnostics:{metrics:{},deferMetrics:true}};
   for(const command of commands){
@@ -38,7 +41,9 @@ export function prepareRouteCommand({id,original,commands}){
   }
   const route=state.model.routes.find(r=>r.id===id);
   if(!route)throw Error('Prepared route missing');
-  return {id,route,warnings:state.diagnostics?.networkWarnings};
+  if(!advisoryComponents.length)return {id,route,warnings:state.diagnostics?.networkWarnings};
+  const result=reconcileAdvisorySupports({command:{type:'scopedRoute'},originals:original?[original]:[],components:advisoryComponents},{routes:[route],components:[],warnings:state.diagnostics?.networkWarnings||[]});
+  return {id,route,warnings:result.warnings,components:result.components};
 }
 
 export function mergePreparedRoute(state,capture,prepared,{getPosition}={}){
@@ -47,7 +52,10 @@ export function mergePreparedRoute(state,capture,prepared,{getPosition}={}){
   const routes=state.model.routes,idx=getPosition?getPosition(capture.id):recordPosition(routes,capture.id);
   if((idx<0?null:routes[idx])!==capture.original)throw Error('Pipe changed during preparation; repeat the requested edit');
   const next=idx<0?[...routes,prepared.route]:replaceFixedRecords(routes,[[idx,prepared.route]]);
-  return {model:{...state.model,routes:next},selection:{...state.selection,activeRouteId:capture.id,ids:[capture.id]},
+  const current=(componentRecords(state.model.components).scoped.get(capture.id)||[]).filter(advisoryOnly);
+  const captured=capture.advisoryComponents||[];
+  if(current.length!==captured.length||captured.some(c=>!current.includes(c)))throw Error('Support association changed during preparation; repeat edit');
+  return {model:{...state.model,routes:next,...(prepared.components?.length?{components:replaceRecordsById(state.model.components,prepared.components)}:{})},selection:{...state.selection,activeRouteId:capture.id,ids:[capture.id]},
     diagnostics:{...state.diagnostics,...(prepared.warnings?{networkWarnings:prepared.warnings}:{}),metrics:{...state.diagnostics?.metrics,lastRouteId:capture.id,lastCommandType:capture.commands.at(-1).type}}};
 }
 

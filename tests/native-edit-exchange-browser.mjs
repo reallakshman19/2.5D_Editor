@@ -5,7 +5,9 @@ import {makeNativeLineFixture,nativeEditCases,expectedNativeLines,readNativeLine
 export async function runNativeEditExchanges(context,address){
  const results=[];let page=null,evidence=null;
  const start=async()=>{page=await context.newPage();page.on('dialog',d=>d.accept());evidence=await attachThreeEditEvidence(page,'native-edit-exchange');await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell?.getCadSession?.());};
- const tab=async view=>{await page.locator(view==='3D'?'#hifi-tab-three-edit':'#hifi-tab-viewer').click();};
+ // Do not re-click an already active workspace: a same-tab click can
+ // restart its initialization without representing a cross-view transfer.
+ const tab=async view=>{const id=view==='3D'?'#hifi-tab-three-edit':'#hifi-tab-viewer',button=page.locator(id);await button.waitFor({state:'visible'});if(!await button.evaluate(b=>b.classList.contains('active')))await button.click();await page.waitForFunction(id=>document.querySelector(id)?.classList.contains('active'),id);};
  const panel=view=>page.locator(view==='3D'?'#hifi-panel-three-edit':'#hifi-panel-viewer');
  const controls=view=>panel(view).locator('fieldset.common-native-wcs');
  const load=async(bytes,name)=>{await page.locator('#hifi-input-pcf').setInputFiles({name,mimeType:'application/dxf',buffer:Buffer.from(bytes)});await page.waitForFunction(name=>window.__viewerShell.getCadSession().sourceName===name&&window.__viewerShell.getCadSession().hasDocument(),name);};

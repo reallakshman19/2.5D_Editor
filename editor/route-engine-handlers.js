@@ -17,7 +17,9 @@ import {normalizeHostedInsertion,isUnhostedPhysicalComponent} from './hosted-ins
 import {transformDerivedSolid} from '../core/engineering/derived-solid-transform.js';
 import {editSupportRestraints} from '../core/engineering/support-restraints.js';
 import {attachNodeSupport} from './node-support-command.js';
-import {recordPosition,replaceFixedRecords} from './fixed-collection-change.js';
+import {reconcileAdvisorySupports,reconcileMovedSupport,advisoryOnly} from '../core/engineering/advisory-support-association.js';
+import {componentRecords} from '../core/engineering/network-record-index.js';
+import {recordPosition,replaceFixedRecords,replaceRecordsById} from './fixed-collection-change.js';
 import {appendRouteRecord} from './route-append-record.js';
 import {protectFittingCommand} from './scoped-route-command.js';
 import {splitRouteRecord,editTopologyRecord,deleteRouteRecords} from './local-topology-command.js';
@@ -122,12 +124,19 @@ export function registerDefaultRouteHandlers() {
   });
   registerCommandHandler(CommandTypes.ROUTE_DELETE, (state, command) => {
     const { routeId, segmentId, nodeId } = command.payload;
+    const original=(state.model.routes||[]).find(r=>r.id===routeId),rows=state.model.components||[];
+    let patch,next;
     if (segmentId || nodeId) {
-      const { index, route } = getRouteOrThrow(state, routeId), nextRoutes = [...(state.model.routes || [])], nextRoute=deleteRouteRecords(route,{segmentId,nodeId});
-      nextRoutes[index] = nextRoute;
-      return patchStateWithRoute(state, nextRoutes, nextRoute.id, command.type);
-    }
-    return patchStateWithRoute(state, (state.model?.routes || []).filter((route) => route.id !== command.payload.routeId), null, command.type);
+      const { index, route } = getRouteOrThrow(state, routeId), nextRoutes = [...(state.model.routes || [])];
+      next=deleteRouteRecords(route,{segmentId,nodeId});nextRoutes[index]=next;
+      patch=patchStateWithRoute(state,nextRoutes,next.id,command.type);
+    }else patch=patchStateWithRoute(state,(state.model.routes||[]).filter(r=>r.id!==routeId),null,command.type);
+    if(!original)return patch;
+    const components=(componentRecords(rows).scoped.get(routeId)||[]).filter(advisoryOnly);
+    const result=reconcileAdvisorySupports({command:{type:'scopedRoute'},originals:[original],components},{routes:next?[next]:[],removedRouteIds:next?[]:[routeId],components:[],warnings:[]});
+    if(result.components.length)patch.model.components=replaceRecordsById(rows,result.components);
+    if(result.warnings.length)patch.diagnostics.networkWarnings=result.warnings;
+    return patch;
   });
   registerCommandHandler(CommandTypes.ROUTE_REPLACE_SPAN,(state,command)=>{
     const {index,route}=getRouteOrThrow(state,command.payload.routeId),routes=state.model.routes.slice(),result=editTopologyRecord(route,protectFittingCommand(state,{...command,payload:{...command.payload}}));routes[index]=result.route;const patch=patchStateWithRoute(state,routes,route.id,command.type);patch.diagnostics.networkWarnings=result.warnings;return patch;
@@ -172,7 +181,7 @@ export function registerDefaultRouteHandlers() {
     if(value===null&&entity?.payload){const keys=[key,pressureBasisFor(key)].filter(Boolean);for(const k of keys){delete entity.payload[k];if(entity.payload.custom)delete entity.payload.custom[k];}}
     return patchStateWithRoute(state,replaceFixedRecords(state.model.routes,[[index,next]]),route.id,command.type);
   });
-  registerCommandHandler(CommandTypes.EDIT_INLINE_COMPONENT,(state,command)=>{if(['moveHostedSupport','detachSupport'].includes(command.payload.operation)){const route=state.model.routes.find(r=>r.id===command.payload.routeId),record=route?.engineering?.find(e=>e.id===command.payload.id);const r=editHostedSupport(state.model,command.payload,record?routeAttachmentToComponent(route,record):null);return modelPatch(state,r.routes,r.components,command.payload.targetRouteId||command.payload.routeId,command.type);}if(command.payload.operation==='attachSupport'){const r=rehostInlineSupport(state.model,command.payload);return modelPatch(state,r.routes,r.components,command.payload.routeId,command.type);}const rows=state.model.components||[],i=recordPosition(rows,command.payload.id);if(i<0)throw Error('Component no longer exists');const next=['bindPort','releasePort'].includes(command.payload.operation)?editInlinePort(state.model,rows[i],command.payload):editInlineComponent(rows[i],command.payload);return {model:{...state.model,components:replaceFixedRecords(rows,[[i,next]])},diagnostics:buildDiagnostics(state,state.selection?.activeRouteId,command.type)};});
+  registerCommandHandler(CommandTypes.EDIT_INLINE_COMPONENT,(state,command)=>{if(['moveHostedSupport','detachSupport'].includes(command.payload.operation)){const route=state.model.routes.find(r=>r.id===command.payload.routeId),record=route?.engineering?.find(e=>e.id===command.payload.id);const r=editHostedSupport(state.model,command.payload,record?routeAttachmentToComponent(route,record):null);return modelPatch(state,r.routes,r.components,command.payload.targetRouteId||command.payload.routeId,command.type);}if(command.payload.operation==='attachSupport'){const r=rehostInlineSupport(state.model,command.payload);return modelPatch(state,r.routes,r.components,command.payload.routeId,command.type);}const rows=state.model.components||[],i=recordPosition(rows,command.payload.id);if(i<0)throw Error('Component no longer exists');const next=['bindPort','releasePort'].includes(command.payload.operation)?editInlinePort(state.model,rows[i],command.payload):editInlineComponent(rows[i],command.payload);const result=reconcileMovedSupport(rows[i],next,state.model.routes||[]),diagnostics=buildDiagnostics(state,state.selection?.activeRouteId,command.type);if(result.warnings.length)diagnostics.networkWarnings=result.warnings;return {model:{...state.model,components:replaceFixedRecords(rows,[[i,result.component]])},diagnostics};});
   registerCommandHandler(CommandTypes.EDIT_AUTHORED_EQUIPMENT,(state,command)=>{const result=editEquipmentRecords(state.model.components||[],command.payload),scope=equipmentEditScope(result.components,command.payload),warnings=[...new Set([...result.warnings,...equipmentConnectionWarnings(scope,state.model.routes||[])])];return {model:{...state.model,components:result.components},diagnostics:{...state.diagnostics,networkWarnings:warnings}};});
   registerCommandHandler(CommandTypes.ADD_NATIVE_PIPING,(state,command)=>{const {route,component,bindPorts,id}=command.payload,model=state.model;if(bindPorts!==undefined){const rows=model.components||[],i=rows.findIndex(c=>c.id===id);if(i<0)throw Error('Native fitting copy no longer exists');const next=bindNativeCopyPorts(model,rows[i],bindPorts);return {model:{...model,components:replaceFixedRecords(rows,[[i,next]])},diagnostics:buildDiagnostics(state,state.selection?.activeRouteId,command.type)};}if(Boolean(route)===Boolean(component))throw Error('Exactly one native conversion record required');const key=route?'routes':'components',record=route||component,rows=model[key]||[];const i=rows.findIndex(c=>c.id===record.id);if(command.payload.refresh){if(i<0)throw Error('No existing engineering copy to refresh');const updated=route?refreshNativePipingRoute(rows[i],route,model):refreshNativePipingComponent(rows[i],component);return {model:{...model,[key]:replaceFixedRecords(rows,[[i,updated]])},diagnostics:buildDiagnostics(state,route?.id??state.selection?.activeRouteId,command.type)};}if(!record.id||i>=0)throw Error('Native source already converted; existing engineering copy retained');return {model:{...model,[key]:[...rows,record]},diagnostics:buildDiagnostics(state,route?.id??state.selection?.activeRouteId,command.type)};});
   registerCommandHandler(CommandTypes.ADD_AUTHORED_COMPONENTS,(state,command)=>{
