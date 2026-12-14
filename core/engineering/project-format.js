@@ -1,3 +1,5 @@
+import {advisoryOnly,resolveAdvisoryHost} from './advisory-support-association.js';
+import {routeRecords} from './network-record-index.js';
 import {recoveryCollectionOrder,visitRecoveryCollectionChanges} from './project-collection-delta.js';
 import {uxmlSourceChanges,restoreUxmlSource} from './uxml-recovery-records.js';
 import {nativeCopyConnectionStatus} from './native-copy-port-binding.js';
@@ -48,6 +50,8 @@ export function validateProject(project){
   }
  }
  for(const c of model.components||[]){if(!c.metadata?.nativeSource?.copyOnly||!['VALVE','FLANGE'].includes(c.type)||!Object.keys(c.metadata?.portRefs||{}).length)continue;for(const port of nativeCopyConnectionStatus(model,c))if(port.status==='UNRESOLVED')warnings.push('Native fitting copy '+c.id+' / '+port.role+' connection unresolved; source and authored geometry retained');}
+ const routeIndex=routeRecords(model.routes||[]);
+ for(const c of model.components||[])if(advisoryOnly(c)){const host=routeIndex.get(c.metadata.advisoryHostRouteId);if(!host||!resolveAdvisoryHost(c,[host]))warnings.push('Support '+c.id+': saved advisory host unresolved; geometry retained. Rehost explicitly.');}
  warnings.push(...equipmentConnectionWarnings((model.components||[]).filter(c=>c.metadata?.nozzleDefinition==='face-axis-v1'),model.routes||[]));
  if(project.history!==undefined){
   const h=project.history;

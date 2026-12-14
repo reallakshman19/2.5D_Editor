@@ -67,7 +67,7 @@ export function createRouteEngine(options = {}) {
     authority?.beforeCompatibilityMutation();const network=networkEdit([command]);
     let applied;
     if(network){const capture=captureNetworkTransaction(getState(),network),result=prepareNetworkTransaction(capture);applied=store.applyPatch(mergeNetworkTransaction(getState(),capture,result),command);}
-    else if([CommandTypes.ROUTE_REPLACE_SPAN,CommandTypes.ROUTE_BREAK,CommandTypes.ROUTE_SPLIT_SEGMENT,CommandTypes.ROUTE_NODE_MOVE,CommandTypes.ROUTE_STRETCH,CommandTypes.ROUTE_SEGMENT_EDIT].includes(command.type)&& (componentRecords(getState().model.components).scoped.get(command.payload?.routeId||getState().selection?.activeRouteId)||[]).some(advisoryOnly)){
+    else if([CommandTypes.ROUTE_REPLACE_SPAN,CommandTypes.ROUTE_BREAK,CommandTypes.ROUTE_SPLIT_SEGMENT,CommandTypes.ROUTE_NODE_MOVE,CommandTypes.ROUTE_STRETCH,CommandTypes.ROUTE_SEGMENT_EDIT,CommandTypes.ROUTE_SEGMENT_ADD,CommandTypes.INSERT_PIPE_ATTACHMENT,CommandTypes.REPLACE_PIPE_FITTING,CommandTypes.DELETE_PIPE_ATTACHMENT,CommandTypes.EXTEND_TEE_BRANCH].includes(command.type)&& (componentRecords(getState().model.components).scoped.get(command.payload?.routeId||getState().selection?.activeRouteId)||[]).some(advisoryOnly)){
       const capture=captureRouteCommand(getState(),[command]);applied=mergePreparedRoute(getState(),capture,prepareRouteCommand(capture));store.applyPatch(applied,command);
     }else applied = executeEditorCommand(store, command);
     notifyTrace('COMMAND_EXECUTED', { commandType: command.type, routeId: command.payload?.routeId || getState().selection?.activeRouteId || null }, true);

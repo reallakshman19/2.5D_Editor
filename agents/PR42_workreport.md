@@ -8,10 +8,10 @@
 | PR | 42 — draft; not merged |
 | Branch | fix/support-lifecycle-valve-port-fidelity |
 | Base | 9a73487178566e554b3235e0b703cf2883344dde |
-| Candidate checkpoint | 430936908f3b131a8f61a01257393eca58a7b747 (follow-up: report rename and browser witness; exact HEAD on PR) |
+| Candidate checkpoint | abed14f235bee34038f79bd21b07a96afb0f6f60 (R02 consolidated corrections follow; exact HEAD on PR) |
 | Current stage | Stage 2 — production implementation and validation |
 | Last completed stage | Stage 1 — initialize report and source reconciliation |
-| Engineering status | IMPLEMENTED; runtime validation pending |
+| Engineering status | prior 398/400, seven new falsifiers passed; R02 fixes implemented, replay pending |
 | Exact next action | Read exact-head Linux and Chromium raw logs, fix and rerun actual failures |
 
 ### Handover in 60 seconds
@@ -57,3 +57,6 @@ F-C01 actual split/join; F-C02 delete + subsequent rigid move; F-C03 legacy + fi
 5. Update same work report; one focused corrective PR, no merge until explicit Approved.
 
 Source audit: https://docs.google.com/document/d/1lvTHgSrrHDlwREWrqHSr_rx97eA1Mv8V/edit
+
+## Stage 2 R02 — raw failure correction and lifecycle closure
+Raw Linux job 151779787067 at 43093690: 398/400, both failures TypeError advisoryOnly is not a function (copy-connected-network lexical Boolean shadowing imported predicate). Seven new falsifiers passed individually, 18 pure span cases passed. CAD/deploy/phase at abed14f passed; compact actual browser still running at intake. ISS-007 copy shadowing corrected via import alias. ISS-008 ordinary ROUTE_DELETE direct/auxiliary scope skipped advisory host: use existing reconciliation and atomic component delta. ISS-009 independent inline support translation/rotation had stale station: resolve only existing exact host, preserve user displacement and warn. ISS-010 rotateNodes missed inferred support even when both endpoints prove rigid rotation: follow only verified rigid transform, retain fixed/partial cases. IMP-001 use immutable route indices and source-segment cache, avoid quadratic after-route assembly; no unrelated nearest search. RISK-007 stale saved advisory warning on parse; native physical topology not invented. Four added tests (six delete combinations, two inline movement paths, rigid/partial/fixed rotation, stale reopen). Actual B01 ASIM-1835 all advisory support IDs/stations/native save/exchange graph and real host delete/undo witness added to existing suite; not yet executed. Next: raw exact-head results, Chromium 18 measurements and source benchmark, fix any remaining discrepancies; no merge.

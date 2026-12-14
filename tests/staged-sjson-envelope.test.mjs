@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readStagedSjson } from '../formats/sjson/staged-sjson-import.js';
 import { createRouteEngine } from '../editor/route-engine.js';
+import {createCommand,CommandTypes} from '../editor/command-types.js';
 import {captureNetworkTransaction,prepareNetworkTransaction,mergeNetworkTransaction} from '../core/engineering/network-transaction.js';
 import {reconcileAdvisorySupports,resolveAdvisoryHost} from '../core/engineering/advisory-support-association.js';
 import {createProject,serializeProject,parseProject} from '../core/engineering/project-format.js';
@@ -291,4 +292,48 @@ test('F-G02 real engine delete preview/apply/undo/redo publishes support change 
   assert.equal(await engine.redoAsync(),true);
   assert.equal(findComp(engine,c.id).metadata.advisoryHostStatus,'UNRESOLVED');
  }finally{engine.dispose();}
+});
+
+test('F-C06 direct and prepared route deletion invalidate host atomically without losing support',async()=>{
+ for(const mode of ['sync','async'])for(const scope of ['segment','node','route']){
+  const engine=createRouteEngine();
+  try{
+   engine.replaceProject(createProject(lifecycleModel()));
+   const payload={routeId:'rA',...(scope==='segment'?{segmentId:'s1'}:scope==='node'?{nodeId:'n2'}:{})};
+   const cmd=createCommand(CommandTypes.ROUTE_DELETE,payload);
+   if(mode==='sync')engine.execute(cmd);else await engine.executeAsync(cmd);
+   const after=findComp(engine,'support');
+   assert.equal(after.metadata.advisoryHostStatus,'UNRESOLVED');assert.equal(after.metadata.advisoryHostRouteId,undefined);assert.deepEqual(after.geometry.origin,point(1500));
+   assert.ok(engine.getState().diagnostics.networkWarnings.some(w=>w.includes('advisory host unresolved')));
+   assert.equal(await engine.undoAsync(),true);assert.equal(findComp(engine,'support').metadata.advisoryHostSegmentId,'s1');
+   assert.equal(await engine.redoAsync(),true);assert.equal(findComp(engine,'support').metadata.advisoryHostStatus,'UNRESOLVED');
+  }finally{engine.dispose();}
+ }
+});
+test('F-C07 independent support move updates its station or invalidates host, both command paths',async()=>{
+ for(const mode of ['sync','async']){
+  const engine=createRouteEngine();try{
+   engine.replaceProject(createProject(lifecycleModel()));
+   const run=delta=>{const cmd=createCommand(CommandTypes.EDIT_INLINE_COMPONENT,{id:'support',operation:'translate',delta});return mode==='sync'?engine.execute(cmd):engine.executeAsync(cmd);};
+   await run(point(250));assert.equal(findComp(engine,'support').metadata.advisoryHostFraction,.75);
+   await run(point(0,100));const c=findComp(engine,'support');assert.deepEqual(c.geometry.origin,point(1750,100));assert.equal(c.metadata.advisoryHostRouteId,undefined);assert.equal(c.metadata.advisoryHostStatus,'UNRESOLVED');
+   assert.ok(engine.getState().diagnostics.networkWarnings.some(w=>w.includes('independent movement')));
+   await engine.undoAsync();assert.equal(findComp(engine,'support').metadata.advisoryHostFraction,.75);
+  }finally{engine.dispose();}
+ }
+});
+test('F-C08 partial-node rotation follows only proven rigid host, preserves unrelated and fixed positions',()=>{
+ const start=lifecycleModel(),command={type:'rotateNodes',routeId:'rA',pivot:point(1000),axis:'Z',angle:90,nodeIds:['n1','n2']};
+ const rotated=apply(start,command),c=rotated.state.model.components[0];
+ assert.ok(Math.hypot(c.geometry.origin.x-1000,c.geometry.origin.y-500,c.geometry.origin.z)<1e-6);
+ assert.ok(resolveAdvisoryHost(c,rotated.state.model.routes));
+ const fixed=lifecycleModel();fixed.model.components[0].fixed=true;
+ const held=apply(fixed,command).state.model.components[0];assert.deepEqual(held.geometry.origin,point(1500));assert.equal(held.metadata.advisoryHostStatus,'UNRESOLVED');
+ const partial=apply(start,{...command,pivot:point(0),nodeIds:['n2']}).state.model.components[0];assert.deepEqual(partial.geometry.origin,point(1500));assert.equal(partial.metadata.advisoryHostStatus,'UNRESOLVED');
+});
+test('F-G03 stale saved advisory hint warns on load, never becomes authoritative topology',()=>{
+ const stale=lifecycleModel();stale.model.components[0].metadata.advisoryHostSegmentId='missing';
+ const read=parseProject(serializeProject(createProject(stale)));
+ assert.ok(read.warnings.some(w=>w.includes('saved advisory host unresolved')));
+ const c=read.project.model.components[0];assert.equal(c.attributes.ROUTE_ID,undefined);assert.deepEqual(c.geometry.origin,point(1500));
 });

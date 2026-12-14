@@ -1,4 +1,4 @@
-import {advisoryOnly,resolveAdvisoryHost,withAdvisoryHost} from './advisory-support-association.js';
+import {advisoryOnly as isAdvisorySupport,resolveAdvisoryHost,withAdvisoryHost} from './advisory-support-association.js';
 import {transformLegacyFitting,fittingRefs} from './legacy-fitting-ports.js';
 const randomId=prefix=>prefix+'-'+(globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random());
 const pointKeys=['origin','point','ep1','ep2','cp','bp','supportCoord','center'];
@@ -36,7 +36,7 @@ export function copyConnectedNetwork(capture){
   }
   return r;
  });
- const copiedComponents=components.filter(c=>{if(!advisoryOnly(c)||resolveAdvisoryHost(c,originals))return true;warnings.push('Support '+c.id+': unresolved advisory host; not included in connected copy.');return false;}).map(c=>{
+ const copiedComponents=components.filter(c=>{if(!isAdvisorySupport(c)||resolveAdvisoryHost(c,originals))return true;warnings.push('Support '+c.id+': unresolved advisory host; not included in connected copy.');return false;}).map(c=>{
   const strictRouteId=c.attributes?.ROUTE_ID||c.metadata?.source?.routeId||fittingRefs(c)[0]?.routeId,advisoryId=c.type==='SUPPORT'?c.metadata?.advisoryHostRouteId:null,advisoryOnly=Boolean(advisoryId&&!strictRouteId),routeId=strictRouteId||advisoryId,m=maps.get(routeId),out=transformLegacyFitting(c,point);
   const auto=/^route:.*:auto-(bend|tee):([^:]+)$/.exec(c.id);
   out.id=auto&&m?'route:'+m.id+':auto-'+auto[1]+':'+node(m,auto[2]):uid('component');
@@ -54,7 +54,7 @@ export function copyConnectedNetwork(capture){
    const refs={};for(const [role,r] of Object.entries(out.metadata.portRefs)){const mapped=ref(r);if(mapped)refs[role]=mapped;else warnings.push('Unresolved external fitting port not linked to original: '+c.id+' '+role);}
    out.metadata.portRefs=refs;
   }
-  return advisoryOnly(out)?withAdvisoryHost(out,resolveAdvisoryHost(out,routes)):out;
+  return isAdvisorySupport(out)?withAdvisoryHost(out,resolveAdvisoryHost(out,routes)):out;
  });
  const addedLinks=[];
  for(const l of connections){if(!maps.has(l.a?.routeId)&&!maps.has(l.b?.routeId))continue;const a=ref(l.a),b=ref(l.b);if(!a||!b){warnings.push('Unresolved external connection not copied: '+l.id);continue;}addedLinks.push({...structuredClone(l),id:uid('connection'),a,b});}
