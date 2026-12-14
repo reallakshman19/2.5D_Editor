@@ -9,3 +9,9 @@
 
 .designer-catalogue { box-sizing: border-box; max-width: calc(100vw - 16px); max-height: calc(100dvh - 24px); overscroll-behavior: contain; color-scheme: dark; }
 [data-theme="light"] .designer-catalogue, [data-theme="DraftLight"] .designer-catalogue { color-scheme: light; }
+
+/* Keep filters intact instead of compressing controls into unreadable labels. */
+.designer-catalogue-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));align-items:start}
+.designer-catalogue-controls label{display:grid;gap:3px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.designer-catalogue-controls input,.designer-catalogue-controls select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.designer-catalogue label{overflow-wrap:anywhere;min-width:0}

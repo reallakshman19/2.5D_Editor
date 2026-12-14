@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import {readFile,mkdir,writeFile} from 'node:fs/promises';
+import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
+import {findNativeLinePick} from './compact20-desktop-native-transforms.mjs';
+const overlap=(a,b)=>Math.max(0,Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y));
+export async function runWalkoutBatchTwo(context,address){
+ const page=await context.newPage(),rows=[],errors=[],dir='artifacts/three-edit';
+ await mkdir(dir,{recursive:true});const evidence=await attachThreeEditEvidence(page,'walkout-batch2');
+ page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ const frames=()=>page.evaluate(async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);});
+ const read=()=>page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model);
+ const persist=()=>writeFile(dir+'/W03-W04-browser.json',JSON.stringify({rows,errors},null,2));
+ const run=async(name,fn)=>{try{const prior=errors.length;const observed=await fn();assert.equal(errors.length,prior);rows.push({name,status:'PASS',observed});}catch(e){rows.push({name,status:'FAIL',error:e.message,stack:e.stack});await evidence.capture('W03-W04-FAIL-'+name.replace(/[^a-z0-9_-]/gi,'-')).catch(()=>{});}finally{console.log('WALKOUT_BATCH2 '+JSON.stringify(rows.at(-1)));await persist();}};
+ const click=selector=>page.locator(selector).click(),panel=page.locator('#hifi-panel-three-edit'),btn=label=>panel.getByRole('button',{name:label,exact:true});
+ const viewer=()=>click('#hifi-tab-viewer'),three=()=>click('#hifi-tab-three-edit'),visible=async loc=>{const b=await loc.boundingBox();assert.ok(b&&b.width>0&&b.height>0);return b;};
+ const hit=async loc=>{assert.ok(await loc.evaluate(e=>{const r=e.getBoundingClientRect(),n=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return n===e||e.contains(n);}),'Control is not hit-testable');};
+ try{
+ await page.setViewportSize({width:1440,height:900});await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell&&!!window.__threeEdit&&!!window.__hudApi);
+ await click('#hifi-btn-piping');await click('#hifi-btn-mode-draft2d');await frames();
+ await run('F8 command-bar PLINE source transaction',async()=>{
+  const before=await read(),cmd=page.locator('#hifi-cad-cmd-input');await cmd.fill('PLINE 0,0,0 1000,0,250 1000,2000,500 OD=100');await cmd.press('Enter');
+  await page.waitForFunction(n=>window.__viewerShell.getRouteEngine().getState().model.routes.length===n,before.routes.length+1,{timeout:10000});const after=await read(),route=after.routes.find(r=>!before.routes.some(x=>x.id===r.id));assert.deepEqual(route.nodes.map(({x,y,z})=>({x,y,z})),[{x:0,y:0,z:0},{x:1000,y:0,z:250},{x:1000,y:2000,z:500}]);assert.equal(route.segments.length,2);return {route:route.id,nodes:3,segments:2};
+ });
+ await run('F7 actual 3D guide area and distance receipts; Escape in form',async()=>{
+  await three();const before=await read();await btn('Create guide').click();const create=panel.getByLabel('Create construction guide',{exact:true});await create.getByLabel('Guide type').selectOption('RECTANGLE');await create.getByLabel('Guide XYZ points in mm').fill('100,200,300\n3100,1200,300');await create.getByRole('button',{name:'Apply construction guide',exact:true}).click();
+  await page.waitForFunction(n=>(window.__viewerShell.getRouteEngine().getState().model.guides||[]).length===n,(before.guides||[]).length+1);const source=await read(),g=source.guides.at(-1);await page.waitForFunction(id=>window.__threeEdit.getComponents().some(c=>c.id===id),g.id);await page.evaluate(id=>window.__threeEdit.select(id),g.id);
+  await btn('Guide area').click();const status=panel.locator('.three-edit-operation-status');await status.getByText(/3000000/).count();const area=await status.textContent();assert.ok(Math.abs(parseFloat(area)-3000000)<1e-6,area);
+  await btn('Guide dist').click();const dist=await status.textContent();assert.ok(Math.abs(parseFloat(dist)-8000)<1e-6,dist);
+  await btn('Rotate').click();const rotate=panel.getByLabel('rotate construction guide',{exact:true});await rotate.waitFor();const field=rotate.getByLabel('Guide rotation axis');await field.focus();await page.keyboard.press('Escape');await rotate.waitFor({state:'detached'});assert.deepEqual(await read(),source);await evidence.capture('W03-measurement-and-escape');return {area,distance:dist,pure:true};
+ });
+ for(const [width,height] of [[1440,900],[1920,1080],[1100,800]]){
+  await page.setViewportSize({width,height});await frames();
+  await run('F10 scroll strip '+width,async()=>{await three();const strip=panel.locator('.three-edit-command-strip'),launcher=btn('Commands'),results=[];for(const fraction of [0,.5,1]){await strip.evaluate((e,f)=>{e.scrollLeft=(e.scrollWidth-e.clientWidth)*f;},fraction);await frames();const a=await visible(launcher),b=await visible(strip);assert.equal(overlap(a,b),0);await hit(launcher);results.push({fraction,scroll:await strip.evaluate(e=>e.scrollLeft)});}await evidence.capture('W04-command-strip-'+width);return results;});
+  await run('F12 active tool and TopoFix '+width,async()=>{await viewer();await page.keyboard.press('Escape');const topo=page.getByRole('button',{name:'Open shared TopoFix',exact:true}),pill=page.locator('#hifi-canvas-active-pill');const results=[];for(const selector of ['#hifi-tool-rectangle','#hifi-tool-circle','#hifi-tool-line']){await click(selector);await frames();assert.equal(overlap(await visible(topo),await visible(pill)),0);await hit(topo);results.push(await pill.textContent());await page.keyboard.press('Escape');}await evidence.capture('W04-topofix-'+width);return results;});
+  await run('F4 BM1 explicit reopen '+width,async()=>{const bm1=page.getByRole('button',{name:'BM1',exact:true});const dash=page.locator('.hifi-bm1-dashboard-panel');if(!await dash.isVisible()||await dash.evaluate(e=>e.classList.contains('collapsed')))await bm1.click();await dash.waitFor({state:'visible'});await click('#hifi-tool-rectangle');await page.keyboard.press('Escape');assert.ok(await dash.evaluate(e=>e.classList.contains('collapsed')));await bm1.click();assert.equal(await dash.evaluate(e=>e.classList.contains('collapsed')),false);const action=dash.locator('[data-bm1-action]').first();await action.waitFor({state:'visible'});await hit(action);await bm1.click();return {expanded:true};});
+ }
+ await run('F11 and F13 actual rack WCS slots and XYZ fields',async()=>{
+  await viewer();const name='benchmark-piping-rack.dxf',bytes=await readFile('test/'+name);await page.locator('#hifi-input-pcf').setInputFiles({name,mimeType:'application/dxf',buffer:bytes});await page.waitForFunction(n=>window.__viewerShell.getCadSession().hasDocument()&&window.__viewerShell.getCadSession().sourceName===n,name);await click('#hifi-btn-mode-draft2d');await click('[data-view="plan"]');await frames();
+  const picked=await findNativeLinePick(page);assert.ok(picked);await page.mouse.click(picked.x,picked.y);await frames();assert.deepEqual(await page.evaluate(()=>window.__viewerShell.getCadSession().selectionManager.getIds()),[picked.id]);
+  if(await page.locator('#hifi-inspector-shell').evaluate(e=>e.classList.contains('collapsed')))await click('#hifi-inspector-toggle');
+  const badge=page.locator('#hifi-canvas-view-badge'),cube=page.locator('#hifi-view-cube-overlay'),host=page.locator('.workspace-docked-transform'),results=[];
+  for(const [width,height] of [[1440,900],[1920,1080],[1100,800]]){await page.setViewportSize({width,height});await frames();for(const show of [false,true]){if(await cube.isVisible()!==show)await click('#hifi-btn-view-cube');await frames();assert.equal(overlap(await visible(badge),await visible(host)),0);if(show)assert.equal(overlap(await visible(cube),await visible(host)),0);for(const name of ['WCS Move','WCS Rotate','WCS Delete'])await hit(host.getByRole('button',{name,exact:true}));results.push({width,cube:show});}for(const key of ['start.x','start.y','start.z','end.x','end.y','end.z']){const loc=page.locator('[data-cad-field="'+key+'"]');const b=await visible(loc);assert.ok(b.width>=45,key+' width '+b.width);}await evidence.capture('W04-rack-'+width);}
+  return {layouts:results,fields:18};
+ });
+ }finally{await persist();await page.close();}
+ return {rows,errors,passed:rows.filter(r=>r.status==='PASS').length,failed:rows.filter(r=>r.status==='FAIL').length};
+}

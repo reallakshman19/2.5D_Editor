@@ -200,6 +200,14 @@ export class CadCommandBar {
     this.submit(raw);
   }
 
+  _submitMacro(raw) {
+    const macro=this.getMacroTerminal?.();
+    // Live UI owns the ordered asynchronous engineering transaction.
+    if(macro?.executeInputLineAsync)return macro.executeInputLineAsync(raw);
+    if(macro?.executeInputLine)return macro.executeInputLine(raw);
+    this.setViewerStatus('Macro terminal unavailable','error');return {ok:false};
+  }
+
   submit(rawInput) {
     const raw = String(rawInput || '').trim();
     const coord = this.coordinator;
@@ -245,7 +253,7 @@ export class CadCommandBar {
       } catch (err) {
         if (/^(?:LINE|POLYLINE|PLINE|RECTANGLE|RECT|RECTANG|POLYGON|CIRCLE|ARC|ELLIPSE|SPLINE|RAY|XLINE|MTEXT|TEXT|VALVE|FLANGE|TEE|SUPPORT|PIPE|ELBOW|REDUCER|UNDO|REDO|FIT|ZE|ORTHO|POLAR|SNAP|OSNAP|LAYERS|LA)\b/i.test(raw)) {
           coord?._deactivateAllTools?.();
-          return this._tryIdleCadCommand(raw) || this.getMacroTerminal?.()?.executeInputLine?.(raw);
+          return this._tryIdleCadCommand(raw) || this._submitMacro(raw);
         }
         this.setViewerStatus(`Invalid coordinate: ${err.message}`, 'error');
         return { ok: false, error: err.message };
@@ -420,12 +428,7 @@ export class CadCommandBar {
     if (idleRes) return idleRes;
 
     // 7. Idle or explicit Macro Command -> delegate straight to MacroTerminal!
-    const macro = this.getMacroTerminal?.();
-    if (macro?.executeInputLine) {
-      return macro.executeInputLine(raw);
-    }
-    this.setViewerStatus('Macro terminal unavailable', 'error');
-    return { ok: false };
+    return this._submitMacro(raw);
   }
 
   _tryIdleCadCommand(raw) {

@@ -1,7 +1,7 @@
 import {createNativeEditControls} from './three-edit-native-controls.js';
 // Same WCS transform UI and kernels as 3D Edit; only the viewport adapter differs.
 export function createViewerNativeTransform({stage,renderer,getSession,commit,status,active,cancelTools}){
- const host=document.createElement('div');host.className='shared-native-transform';host.dataset.geometryControls='true';Object.assign(host.style,{position:'absolute',top:'12px',right:'12px',zIndex:'8',maxWidth:'min(320px, 90%)',maxHeight:'calc(100% - 24px)',overflow:'auto'});stage.append(host);for(const event of ['pointerdown','pointerup','click','dblclick','contextmenu'])host.addEventListener(event,e=>e.stopPropagation());
+ const host=document.createElement('div');host.className='shared-native-transform';host.dataset.geometryControls='true';const dock=stage.parentElement?.querySelector('#hifi-stage-top-right');host.classList.add('workspace-docked-transform');(dock||stage).append(host);for(const event of ['pointerdown','pointerup','click','dblclick','contextmenu'])host.addEventListener(event,e=>e.stopPropagation());
  const launcher=document.createElement('div');launcher.className='designer-context-menu';launcher.setAttribute('aria-label','Shared native commands');Object.assign(launcher.style,{position:'static'});host.append(launcher);
  const panel=document.createElement('div');panel.className='designer-context-menu';Object.assign(panel.style,{position:'static'});host.append(panel);panel.hidden=true;panel.style.display='none';
  let controls=null,opened=false,observedSelection=null,unsubscribeSelection=null;

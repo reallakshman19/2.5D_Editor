@@ -281,6 +281,7 @@ function buildViewerUiBindingsConfig() {
       setViewerStatus(res.ok ? 'UXML download requested (scene.uxml)' : res.message, res.ok ? 'ok' : 'error');
     },
     onOpenMasterDb: () => _designerCatalogue?.open(),
+    onBeforePaletteIntent:()=>{_sharedEdit?.close();_nativeTransform?.close();_hudApi?.cancel?.();setViewerStatus('Ready for new command','idle');},
     onShowHudLineMode: () => (ensureCadWorkspace() ? _cad.activateDraftTool('line') : _hudApi?.showLineMode?.()),
     onShowHudPolylineMode: () => (ensureCadWorkspace() ? _cad.activateDraftTool('polyline') : _hudApi?.showPolylineMode?.()),
     onShowHudRectangleMode: () => (ensureCadWorkspace() ? _cad.activateDraftTool('rectangle') : _hudApi?.showRectangleMode?.()),
@@ -328,10 +329,14 @@ function deleteSelectedRouteComponent() {
   if(!_cad.hasDocument()&&resolveEngineeringEditOwner(model,c))return openCommonGeometryEdit(c,'delete');
   return deleteSelectedRouteComponentOp(routeOpCtx());
 }
-function onNonCadKeyDown(ev) { handleNonCadDeleteKey(ev, _cad.hasDocument(), deleteSelectedRouteComponent); }
+function onNonCadKeyDown(ev) {
+ if(!_viewerActive||ev.defaultPrevented)return;
+ if(ev.key==='Escape'&&(_sharedEdit?.isOpen?.()||_nativeTransform?.isOpen?.())){ev.preventDefault();_sharedEdit?.close();_nativeTransform?.close();_hudApi?.cancel?.();setViewerStatus('Geometry edit cancelled; source retained','idle');return;}
+ handleNonCadDeleteKey(ev, _cad.hasDocument(), deleteSelectedRouteComponent);
+}
 function destroyViewerTab() {
   if (typeof window !== 'undefined') window.removeEventListener('keydown', onNonCadKeyDown);
-  const container = byId(VIEWER_UI_IDS.canvas);const topo=container?.querySelector('[aria-label="Open shared TopoFix"]');topo?.dispatchEvent(new Event('geometry-dispose'));topo?.remove();
+  const container = byId(VIEWER_UI_IDS.canvas);const topo=container?.parentElement?.querySelector('[aria-label="Open shared TopoFix"]');topo?.dispatchEvent(new Event('geometry-dispose'));topo?.remove();
   _sharedEdit?.destroy();_sharedEdit=null;_nativeTransform?.destroy();_nativeTransform=null;sharedSelection.clearEngineering();_disposeDesignerInteractions?.();_disposeDesignerInteractions=null;_designerCatalogue?.destroy();_designerCatalogue=null;
   if (_resizeObserver && container) _resizeObserver.unobserve(container);
   if (_resizeObserver) _resizeObserver.disconnect();
@@ -526,7 +531,7 @@ export function initViewerTab() {
   setViewerStatus('Viewer ready', 'idle');
   _nativeTransform=createViewerNativeTransform({stage:container,renderer:_sceneRenderer,getSession:()=>_cad.session,commit:command=>window.__viewerShell.commitThreeEditNative(command),status:m=>setViewerStatus(m,'active'),active:()=>_viewerActive,cancelTools:()=>_cad._deactivateAllTools()});
   _sharedEdit=createSharedEngineeringEditController({stage:container,renderer:_sceneRenderer,getEngine:getRouteEngine,getSelected:getSelectedComponent,getSourceContext:()=>({active:_viewerActive&&!_cad.hasDocument(),engine:_routeEngine,model:_routeEngine?.getState().model,revision:engineeringDraftRevision(_routeEngine,sharedSelection.revision()),selectionIds:sharedSelection.read()}),active:()=>_viewerActive&&!_cad.hasDocument(),status:(message,kind)=>setViewerStatus(message,kind==='error'?'error':'active'),onChange:showInspector,onAttachmentChange:()=>{if(_viewerActive&&_selectedComponent&&!_cad.hasDocument())openComponentPanel(_selectedComponent);},querySpatial:(p,o)=>_routeSpatial?.query(p,o),getReferenceRoot:()=>_sceneRenderer?._glbReference?.root,getVisibleComponents:getSceneComponents});
-  const topoButton=document.createElement('button');topoButton.type='button';topoButton.className='hifi-btn designer-context-menu';topoButton.dataset.geometryControls='true';topoButton.textContent='TopoFix';topoButton.setAttribute('aria-label','Open shared TopoFix');Object.assign(topoButton.style,{top:'12px',left:'12px'});container.append(topoButton);const syncTopoButton=()=>{topoButton.hidden=_cad.hasDocument();topoButton.style.display=topoButton.hidden?'none':'';};const unsubscribeTopo=_cad.session.subscribe(syncTopoButton);topoButton.addEventListener('geometry-dispose',unsubscribeTopo,{once:true});syncTopoButton();topoButton.onclick=()=>openCommonGeometryEdit(getSelectedComponent(),'topofix');_disposeDesignerInteractions=installDesignerInteractions(container,{getCanvas:()=>_sceneRenderer?._renderer?.domElement,canPick:canDesignerPick,pick:pickDesigner,select:selectComponent,showInspector,getSelected:getSelectedComponent,onCatalogue:(type,mode)=>_designerCatalogue?.open(type,mode),onInsert:type=>_hudApi?.showInsertMode?.(type),onDelete:deleteSelectedRouteComponent,onFit:()=>_sceneRenderer?.fitAll?.(),onEditEndpoint:comp=>openCommonGeometryEdit(comp,'endpoint'),onEditGeometry:openCommonGeometryEdit});
+  const topoButton=document.createElement('button');topoButton.type='button';topoButton.className='hifi-btn designer-context-menu';topoButton.dataset.geometryControls='true';topoButton.textContent='TopoFix';topoButton.setAttribute('aria-label','Open shared TopoFix');topoButton.classList.add('workspace-docked-action');(container.parentElement?.querySelector('#hifi-stage-top-left')||container).append(topoButton);const syncTopoButton=()=>{topoButton.hidden=_cad.hasDocument();topoButton.style.display=topoButton.hidden?'none':'';};const unsubscribeTopo=_cad.session.subscribe(syncTopoButton);topoButton.addEventListener('geometry-dispose',unsubscribeTopo,{once:true});syncTopoButton();topoButton.onclick=()=>openCommonGeometryEdit(getSelectedComponent(),'topofix');_disposeDesignerInteractions=installDesignerInteractions(container,{getCanvas:()=>_sceneRenderer?._renderer?.domElement,canPick:canDesignerPick,pick:pickDesigner,select:selectComponent,showInspector,getSelected:getSelectedComponent,onCatalogue:(type,mode)=>_designerCatalogue?.open(type,mode),onInsert:type=>_hudApi?.showInsertMode?.(type),onDelete:deleteSelectedRouteComponent,onFit:()=>_sceneRenderer?.fitAll?.(),onEditEndpoint:comp=>openCommonGeometryEdit(comp,'endpoint'),onEditGeometry:openCommonGeometryEdit});
   if (typeof window !== 'undefined') {
     window.removeEventListener('keydown', onNonCadKeyDown);
     window.addEventListener('keydown', onNonCadKeyDown);

@@ -13,6 +13,7 @@ import {appendThreeEditProfileEditor} from './three-edit-profile-editor.js';
 // selected source owner; all commits use the existing ordered route engine.
 export function createSharedEngineeringEditController({stage,renderer,getEngine,getSelected,getSourceContext,active,status,onChange,onAttachmentChange,querySpatial,getReferenceRoot,getVisibleComponents}){
  let endpoint=null,dispose=null,box=null,current=null,scopeSession=null,attachmentOpen=false;
+ const isOpen=()=>Boolean(current||scopeSession||box||dispose);
  const close=()=>{const wasAttachment=attachmentOpen;attachmentOpen=false;scopeSession=null;current=null;dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();if(wasAttachment)onAttachmentChange?.();};
  const refresh=()=>{if(current&&!current()){close();return;}endpoint?.refresh();};
  function open(component,operation='endpoint',initialIntent=null){
@@ -39,7 +40,7 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
    else throw Error('Unknown geometry edit '+operation);
   }catch(err){close();throw err;}
  }
- return {open,close,refresh,isAttachmentOpen:()=>attachmentOpen,isAcquiring:()=>Boolean(endpoint?.isAcquiring()),captureDraft:()=>{if(scopeSession){const intent=dispose?.captureIntent?.();return intent?scopeSession.modelWide?captureGeometrySource(getSourceContext)?.draft(intent)||null:scopeSession.basis?.draft(intent)||null:null;}return endpoint?.captureDraft()||null;},destroy(){close();endpoint?.destroy();endpoint=null;}};
+ return {open,close,refresh,isOpen,isAttachmentOpen:()=>attachmentOpen,isAcquiring:()=>Boolean(endpoint?.isAcquiring()),captureDraft:()=>{if(scopeSession){const intent=dispose?.captureIntent?.();return intent?scopeSession.modelWide?captureGeometrySource(getSourceContext)?.draft(intent)||null:scopeSession.basis?.draft(intent)||null:null;}return endpoint?.captureDraft()||null;},destroy(){close();endpoint?.destroy();endpoint=null;}};
 }
 export function appendSharedGeometryActions(host,component,open){
  const bar=document.createElement('div');bar.className='shared-geometry-actions';bar.setAttribute('aria-label','Common geometry commands');

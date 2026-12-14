@@ -420,4 +420,6 @@ export function registerBuiltinCommands() {
       _commands.set(cadKey, (args, ctx) => {const normalized=['VALVE','SUPPORT'].includes(cadKey)&&/^AT=/i.test(args[0]||'')?[String(args[0]).slice(3),...args.slice(1)]:args;return isCadMacroMode(ctx)?executeCadMacroCommand(cadKey,normalized,ctx):legacy(normalized,ctx);});
     }
   }
+  // Canonical alias after the native/engineering dispatch wrapper.
+  register('PLINE', (args,ctx)=>_commands.get('POLYLINE')(args,ctx));
 }
