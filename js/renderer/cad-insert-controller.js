@@ -508,8 +508,9 @@ export class CadInsertController {
 
     const geom = new this.THREE.BufferGeometry();
     geom.setAttribute('position', new this.THREE.Float32BufferAttribute(positions, 3));
+    const light=['DraftLight','DrawLight'].includes(this.renderer?._theme);
     const mat = new this.THREE.LineBasicMaterial({
-      color: 0x00ffff,
+      color: light ? 0x0284c7 : 0x00ffff,
       depthTest: false,
       transparent: true,
       opacity: 0.85,

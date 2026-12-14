@@ -144,28 +144,33 @@ function updateCanvasOverlays(state) {
   if (snapMode) {
     snapMode.textContent = `SNAP: ${state.snapEnabled ? 'Grid' : 'Off'}`;
     snapMode.classList?.toggle?.('active', Boolean(state.snapEnabled));
+    snapMode.setAttribute?.('aria-pressed',String(Boolean(state.snapEnabled)));
   }
 
   if (orthoMode) {
     orthoMode.textContent = `ORTHO: ${state.orthoEnabled ? 'On' : 'Off'}`;
     orthoMode.classList?.toggle?.('active', Boolean(state.orthoEnabled));
+    orthoMode.setAttribute?.('aria-pressed',String(Boolean(state.orthoEnabled)));
   }
 
   if (polarMode) {
     polarMode.textContent = `POLAR: ${state.polarEnabled ? `${state.polarIncrementDeg || 45}°` : 'Off'}`;
     polarMode.classList?.toggle?.('active', Boolean(state.polarEnabled));
+    polarMode.setAttribute?.('aria-pressed',String(Boolean(state.polarEnabled)));
   }
 
   if (escMode) {
     const stepFirst = state.escChainMode === 'step-first';
     escMode.textContent = `ESC: ${stepFirst ? '2-Step' : 'Exit'}`;
     escMode.classList?.toggle?.('active', stepFirst);
+    escMode.setAttribute?.('aria-pressed',String(stepFirst));
   }
 
   if (activeProfile) {
     activeProfile.textContent = `PROFILE: ${label}`;
   }
 
+  if(state.theme)byId('hifi-viewer-stage')?.setAttribute?.('data-canvas-theme',String(state.theme));
   byId(VIEWER_UI_IDS.snapToggle)?.classList.toggle('active', Boolean(state.snapEnabled));
   byId(VIEWER_UI_IDS.layerToggle)?.classList.toggle('active', Boolean(state.layersOpen));
   byId(VIEWER_UI_IDS.lockView)?.classList.toggle('active', Boolean(state.viewLocked));

@@ -401,16 +401,19 @@ export class CadSnapController {
         snapModeEl.textContent = 'SNAP: Grid';
       }
       snapModeEl.classList?.toggle?.('active', Boolean(this.snapEnabled));
+      snapModeEl.setAttribute?.('aria-pressed',String(Boolean(this.snapEnabled)));
     }
 
     if (orthoModeEl) {
       orthoModeEl.textContent = `ORTHO: ${this.orthoEnabled ? 'On' : 'Off'}`;
       orthoModeEl.classList?.toggle?.('active', Boolean(this.orthoEnabled));
+      orthoModeEl.setAttribute?.('aria-pressed',String(Boolean(this.orthoEnabled)));
     }
 
     if (polarModeEl) {
       polarModeEl.textContent = `POLAR: ${this.polarEnabled ? `${this.polarIncrementDeg}°` : 'Off'}`;
       polarModeEl.classList?.toggle?.('active', Boolean(this.polarEnabled));
+      polarModeEl.setAttribute?.('aria-pressed',String(Boolean(this.polarEnabled)));
     }
   }
 }
