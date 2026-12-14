@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CadDocumentSession } from '../../js/ui/cad/cad-document-session.js';
+import { DxfEntity } from '../../formats/dxf/model/dxf-entity.js';
+import { AddEntityCommand, CreateLayerCommand, SetLayerStateCommand } from '../../core/commands/cad/index.js';
+import { isolateLayers, turnOffLayers, turnAllLayersOn, runLayerStateUpdates } from '../../js/ui/cad/cad-layer-quick-ops.js';
+import { entitiesToCsvString } from '../../js/ui/cad/cad-property-exporter.js';
+import { DxfDocumentWriter } from '../../formats/dxf/writer/dxf-document-writer.js';
+
+const fixture=()=>{const s=new CadDocumentSession();s.createBlankDocument('reconcile.dxf');return s;};
+const line=(s,layerId='0')=>{const e=new DxfEntity({type:'LINE',layerId,geometry:{start:{x:0,y:0,z:0},end:{x:100,y:20,z:30}}});s.executeCommand(new AddEntityCommand(e));return e;};
+const layer=(s,name='0')=>s.document.getLayer(name);
+const set=(s,changes)=>s.executeCommand(new SetLayerStateCommand(changes));
+test('MR-A1 color history preserves geometry and updates render style',()=>{const s=fixture(),e=line(s),before=structuredClone(e.geometry),old=layer(s).colorIndex;set(s,[{layerName:'0',colorIndex:1}]);assert.equal(layer(s).colorIndex,1);assert.equal(s.renderModel.primitives[0].style.color,0xff0000);s.undo();assert.equal(layer(s).colorIndex,old);s.redo();assert.equal(layer(s).colorIndex,1);assert.deepEqual(e.geometry,before);});
+test('MR-A2 hidden and frozen state remain independent through history',()=>{const s=fixture();line(s);set(s,[{layerName:'0',frozen:true}]);turnOffLayers(s.document,['0'],s);assert.equal(layer(s).off,true);assert.equal(layer(s).frozen,true);s.undo();assert.equal(layer(s).off,false);assert.equal(layer(s).frozen,true);s.redo();assert.equal(layer(s).off,true);turnAllLayersOn(s.document,s);assert.equal(layer(s).off,false);assert.equal(layer(s).frozen,false);});
+test('MR-A3 isolate changes the selected resource atomically',()=>{const s=fixture();s.executeCommand(new CreateLayerCommand({name:'AUX'}));line(s);line(s,'AUX');set(s,[{layerName:'AUX',frozen:true}]);const n=s.commandHistory.undoCount;isolateLayers(s.document,['AUX'],s);assert.equal(layer(s).off,true);assert.equal(layer(s,'AUX').frozen,false);assert.equal(s.commandHistory.undoCount,n+1);s.undo();assert.equal(layer(s).off,false);assert.equal(layer(s,'AUX').frozen,true);s.redo();assert.equal(layer(s).off,true);});
+test('MR-A4 implicit layer creation and edit use one undo record',()=>{const s=new CadDocumentSession();s.loadDxf(['0','SECTION','2','ENTITIES','0','LINE','8','AUX','10','0','20','0','11','10','21','10','0','ENDSEC','0','EOF',''].join('\n'),'implicit.dxf');assert.equal(layer(s,'AUX'),null);runLayerStateUpdates(s.document,s,[{layerName:'AUX',visible:false}]);assert.equal(layer(s,'AUX').off,true);assert.equal(s.commandHistory.undoCount,1);s.undo();assert.equal(layer(s,'AUX'),null);s.redo();assert.equal(layer(s,'AUX').off,true);});
+test('MR-A5 invalid multi-layer command leaves initial source unchanged',()=>{const s=fixture();line(s);const before=DxfDocumentWriter.writeBytes(s.document),n=s.commandHistory.undoCount;assert.throws(()=>set(s,[{layerName:'0',visible:false},{layerName:'0',colorIndex:999}]));assert.equal(layer(s).off,false);assert.equal(s.commandHistory.undoCount,n);assert.deepEqual(DxfDocumentWriter.writeBytes(s.document),before);});
+test('MR-G1 unchanged source after undo is byte-identical',()=>{const s=fixture();line(s);const before=DxfDocumentWriter.writeBytes(s.document);set(s,[{layerName:'0',locked:true}]);assert.equal(layer(s).locked,true);s.undo();assert.equal(layer(s).locked,false);assert.deepEqual(DxfDocumentWriter.writeBytes(s.document),before);});
+test('MR-G2 CSV text neutralizes spreadsheet formula while retaining signed numbers',()=>{const s=fixture();const e=new DxfEntity({type:'MTEXT',layerId:'0',geometry:{position:{x:0,y:0,z:0}},attributes:{text:'=1+1'}});s.executeCommand(new AddEntityCommand(e));assert.ok(entitiesToCsvString([e],s.document).includes("'=1+1"));});

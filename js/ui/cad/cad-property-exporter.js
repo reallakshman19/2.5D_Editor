@@ -13,9 +13,17 @@ import { computeEntityAreaAndPerimeter } from '../../../core/geometry/cad-area-m
 
 import { computeEntityLength, computeEntityArea } from './cad-inspector-adapter.js';
 
-function escCsv(val) {
+function sanitizeSpreadsheetCell(val) {
   if (val == null) return '';
   const str = String(val);
+  if (/^[=@\t\r]/.test(str)) return `'${str}`;
+  if (/^[+-]/.test(str) && !Number.isFinite(Number(str))) return `'${str}`;
+  return str;
+}
+
+function escCsv(val) {
+  if (val == null) return '';
+  const str = sanitizeSpreadsheetCell(val);
   if (str.includes(',') || str.includes('"') || str.includes('\n')) {
     return `"${str.replaceAll('"', '""')}"`;
   }
@@ -250,7 +258,9 @@ export async function copyTableToClipboard(entities, cadDoc = null) {
   const rows = [headers.join('\t')];
 
   for (const {record:rec} of entries) {
-    rows.push([rec.handle,rec.type,rec.layer,rec.length,rec.radius,rec.area,rec.text,rec.unit,rec.rootHandle,rec.occurrenceId,rec.rowRole,rec.worldType].join('\t'));
+    const cells = [rec.handle,rec.type,rec.layer,rec.length,rec.radius,rec.area,rec.text,rec.unit,rec.rootHandle,rec.occurrenceId,rec.rowRole,rec.worldType]
+      .map((v) => String(sanitizeSpreadsheetCell(v)).replace(/[\t\r\n]+/g, ' '));
+    rows.push(cells.join('\t'));
   }
 
   const tsv = rows.join('\n');

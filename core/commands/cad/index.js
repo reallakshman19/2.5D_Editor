@@ -34,6 +34,7 @@ export {
   GripEditCommand,
   AddEntityCommand,
   CreateLayerCommand,
+  SetLayerStateCommand,
 } from './entity-modify-commands.js';
 
 export {
