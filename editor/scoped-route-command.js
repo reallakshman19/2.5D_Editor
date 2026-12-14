@@ -41,6 +41,7 @@ export function prepareRouteCommand({id,original,commands,advisoryComponents=[]}
   }
   const route=state.model.routes.find(r=>r.id===id);
   if(!route)throw Error('Prepared route missing');
+  if(!advisoryComponents.length)return {id,route,warnings:state.diagnostics?.networkWarnings};
   const result=reconcileAdvisorySupports({command:{type:'scopedRoute'},originals:original?[original]:[],components:advisoryComponents},{routes:[route],components:[],warnings:state.diagnostics?.networkWarnings||[]});
   return {id,route,warnings:result.warnings,components:result.components};
 }

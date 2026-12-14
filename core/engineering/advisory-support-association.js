@@ -46,9 +46,13 @@ export function withAdvisoryHost(c,host){
  const before=c.metadata||{};
  return Object.keys(m).length===Object.keys(before).length&&Object.entries(m).every(([k,v])=>Object.is(v,before[k]))?c:{...c,metadata:m};
 }
-function nextHost(before,routes,p){
+function nextHost(before,routes,p,command){
  const source=before.segment.uxmlSourceId,id=before.segment.id;
- return candidates(routes,p,(r,s)=>source?s.uxmlSourceId===source:s.id===id);
+ // Unchanged route and stable segment take precedence over copied source IDs.
+ const exact=candidates(routes,p,(r,s)=>r.id===before.route.id&&s.id===id&&(!source||s.uxmlSourceId===source));
+ if(exact)return exact;
+ const relevant=r=>r.id===before.route.id||command.type==='splitRoute'&&r.id===command.newRouteId||command.type==='joinRoutes'&&r.id===command.a?.routeId;
+ return candidates(routes,p,(r,s)=>relevant(r)&&(source?s.uxmlSourceId===source:s.id===id));
 }
 function sameSegmentMotion(before,routes){
  const next=routes.find(r=>r.id===before.route.id),s=next?.segments.find(x=>x.id===before.segment.id);
@@ -77,7 +81,8 @@ export function reconcileAdvisorySupports(capture,result){
     const i=warnings.indexOf('Unbound inline component '+c.id+' retained; exact branch ownership unavailable');if(i>=0)warnings.splice(i,1);
    }
   }
-  const host=old&&nextHost(old,after,next.geometry?.origin);
+  const command=capture.command.type==='splitRoute'?{...capture.command,newRouteId:result.activeRouteId}:capture.command;
+  const host=old&&nextHost(old,after,next.geometry?.origin,command);
   const out=withAdvisoryHost(next,host);
   if(!host)warnings.push('Support '+c.id+': advisory host unresolved; physical position retained. Rehost explicitly.');
   else if(fixed&&updates.has(c.id))warnings.push('Support '+c.id+': explicit fixed/locked position retained.');

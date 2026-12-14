@@ -340,3 +340,24 @@ test('F-AUD-07: Managed-stage SJSON envelope, warnings sync, sticky tree header,
   const distMoved = Math.hypot(symCenterAfter[0] - symCenterBefore[0], symCenterAfter[1] - symCenterBefore[1], symCenterAfter[2] - symCenterBefore[2]);
   expect(Math.abs(distMoved - 0.5)).toBeLessThan(0.02);
 });
+
+test('F-A39 valve schematic world vertex projection meets source ports across 18 conflicts',async({page})=>{
+ await openFreshApp(page);
+ const measurements=await page.evaluate(async()=>{
+  const {buildValveDraft}=await import('/js/vendor/buildDraftingScene.js');
+  const {toThree}=await import('/geometry/pipe-geometry.js');
+  const THREE=window.__viewerShell.renderer.getThree(),rows=[];
+  for(const axis of ['x','y','z'])for(const sign of [-1,1])for(const faceToFaceMm of [400,500,600]){
+   const ep1={x:100,y:200,z:300},ep2={...ep1};ep2[axis]+=500*sign;
+   const c={id:'valve',type:'VALVE',geometry:{bore:100,ep1,ep2,faceToFaceMm},attributes:{}};
+   const group=buildValveDraft(c,'NavisDark');group.updateMatrixWorld(true);
+   const a=toThree(ep1),b=toThree(ep2),dir=b.clone().sub(a).normalize(),p=new THREE.Vector3();let min=Infinity,max=-Infinity;
+   group.traverse(mesh=>{const pos=mesh.geometry?.attributes?.position;if(!pos)return;for(let i=0;i<pos.count;i++){p.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld).sub(a);const x=p.dot(dir);min=Math.min(min,x);max=Math.max(max,x);}});
+   rows.push({axis,sign,faceToFaceMm,min,max,expected:a.distanceTo(b),warning:group.userData.geometryWarning,unchanged:c.geometry.faceToFaceMm===faceToFaceMm});
+   group.traverse(n=>{n.geometry?.dispose();n.material?.dispose?.();});
+  }
+  return rows;
+ });
+ expect(measurements.length).toBe(18);
+ for(const r of measurements){expect(Math.abs(r.min)).toBeLessThan(1e-6);expect(Math.abs(r.max-r.expected)).toBeLessThan(1e-6);expect(r.warning.includes('differs from port span')).toBe(r.faceToFaceMm!==500);expect(r.unchanged).toBe(true);}
+});
