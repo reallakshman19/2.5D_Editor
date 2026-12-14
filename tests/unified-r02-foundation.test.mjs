@@ -221,3 +221,13 @@ test('R03 actual guide style and six drafting annotation families preserve exact
  assert.ok(await e.undoAsync());assert.equal(e.getState().model.guides.length,7);assert.ok(await e.redoAsync());assert.deepEqual(e.getState().model,m);
  }finally{e.dispose();}
 });
+
+import {nativeCoordinateCreate,nativeCoordinateModify} from '../js/ui/cad/native-coordinate-commands.js';
+import {forwardDxfOptions} from '../js/ui/cad/native-dxf-version-editor.js';
+test('R03 native coordinate authority creates exact 8 families and reopens, with explicit version options',()=>{
+ const s=createCadDocumentSession(),{document:doc}=s.createBlankDocument('coordinate.dxf',{acadVersion:'AC1024'}),a=p(731000,30000),b=p(734000,34000),c=p(731000,36000),d=p(734000,30000);
+ for(const [kind,points,options] of [['LINE',[a,b],{}],['POLYLINE',[a,b,c],{}],['SPLINE',[a,b,c],{}],['RECTANGLE',[a,b],{}],['POLYGON',[a,d],{sides:5}],['ELLIPSE',[a,d,c],{}],['CIRCLE',[a,d],{}],['ARC',[a,d,c],{}]])s.executeCommand(nativeCoordinateCreate(kind,points,options,'0'));
+ const types=doc.entities.map(e=>e.type);assert.equal(types.length,8);assert.equal(types.filter(t=>t==='POLYLINE').length,3);const round=DxfDocumentParser.parse(DxfDocumentWriter.writeBytes(doc),{fileName:'native-coordinate.dxf'});assert.deepEqual(round.entities.map(e=>e.type),types);
+ const line=doc.entities[0],before=structuredClone(line.geometry);s.executeCommand(nativeCoordinateModify('SCALE',[line.id],{point:a,factor:2},doc));const scaled=doc.getEntity(line.id);near(Math.hypot(scaled.geometry.end.x-scaled.geometry.start.x,scaled.geometry.end.y-scaled.geometry.start.y),10000);
+ s.undo();assert.deepEqual(doc.getEntity(line.id).geometry,before);s.redo();assert.equal(doc.source.acadVersion,'AC1024');assert.deepEqual(forwardDxfOptions('AC1024').map(x=>x[0]),['AC1024','AC1027','AC1032']);
+});

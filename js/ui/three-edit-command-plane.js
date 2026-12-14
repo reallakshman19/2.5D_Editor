@@ -3,10 +3,10 @@ export function createThreeEditCommandPlane(publish,context=()=> ''){
  const entries=new Map(),pending=new Set(),latest=new Map();let sequence=0;
  const emit=r=>{const receipt={...r,sequence:++sequence};latest.set(r.id,receipt);publish(receipt);return receipt;};
  const result=(id,kind,message)=>({id,kind,message});
- const describe=id=>{const entry=entries.get(id);return {id,label:entry?.element?.textContent||id,advisory:entry?context(id)||'':'Unknown command',running:pending.has(id)};};
+ const describe=id=>{const entry=entries.get(id);return {id,label:entry?.element?.textContent||entry?.label||id,advisory:entry?context(id)||'':'Unknown command',running:pending.has(id)};};
  const refresh=()=>{for(const [id,e] of entries){if(!e.element)continue;const d=describe(id);e.element.title=d.advisory||d.label;e.element.setAttribute('aria-busy',String(d.running));if(d.advisory)e.element.setAttribute('aria-description',d.advisory);else e.element.removeAttribute('aria-description');}};
  return {
-  register(id,handler,element=null){if(entries.has(id))throw Error('Duplicate command '+id);entries.set(id,{handler,element});},
+  register(id,handler,element=null,label=null){if(entries.has(id))throw Error('Duplicate command '+id);entries.set(id,{handler,element,label});},
   replace(id,handler){if(!entries.has(id))throw Error('Unknown command '+id);entries.get(id).handler=handler;},
   describe,refresh,lastResult:id=>latest.has(id)?{...latest.get(id)}:null,list:()=>[...entries.keys()].map(describe),
   async dispatch(id){

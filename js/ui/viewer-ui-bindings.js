@@ -186,6 +186,7 @@ export function initViewerUiBindings(config) {
     onLabelsVisibleChange,
     onExportGlb,
     onExportDxf,
+    onDxfVersion,
     onExportUxml,
     onOpenMasterDb,
     onShowHudLineMode,
@@ -334,6 +335,7 @@ export function initViewerUiBindings(config) {
 
   bindClick(VIEWER_UI_IDS.exportGlb, () => onExportGlb?.(), unsubs);
   bindClick(VIEWER_UI_IDS.exportDxf, () => onExportDxf?.(), unsubs);
+  const exportDxf=byId(VIEWER_UI_IDS.exportDxf);if(exportDxf&&onDxfVersion){const b=document.createElement('button');b.type='button';b.className=exportDxf.className;b.textContent='DXF version';b.title='Export forward-version native DXF copy';b.addEventListener('click',onDxfVersion);exportDxf.after(b);unsubs.push(()=>{b.removeEventListener('click',onDxfVersion);b.remove();});}
   bindClick(VIEWER_UI_IDS.exportUxml, () => onExportUxml?.(), unsubs);
   bindClick(VIEWER_UI_IDS.openMasterDb, () => onOpenMasterDb?.(), unsubs);
 
