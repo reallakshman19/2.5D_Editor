@@ -196,7 +196,11 @@ export class CadOcrConvertController {
     if(!this.activeTool||p!==this.plan||!this._valid(this.planContext))return {ok:false,cancelled:true,error:'Analysis superseded by document or selection change'};
     if (!p || !p.sourceEntityIds.length || !p.createdSpecs.length) {
       const message=p?.warnings?.join(' · ')||'No replacement proposed; original geometry retained';
-      this.onPromptChange(message);
+      // A completed no-op is a result, not a pending editing session.
+      // Preserve source, selection and history; retire only preview resources.
+      this.activeTool=null;this.invalidateAnalysis();this.analysisClient?.dispose();
+      this.clearTranscription();this.onPromptChange(message);
+      this.emit('debug:trace',{scope:'cad-ocr',event:'OCR_NO_CHANGE',ok:true,stats:p?.stats});
       return {ok:true,noChange:true,stats:p?.stats,message};
     }
     // Keep the acknowledged plan on the caller side, but retire the idle

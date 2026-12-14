@@ -1,3 +1,4 @@
+import {resolveAttributeTarget,placedAttributeSpec,instantiateOwnedAttribute} from './instantiate-owned-attribute.js';
 import {CadCommand} from '../cad-command.js';
 import {ChangeSet,snapshotEntityState,restoreEntityState} from '../change-set.js';
 /** Follow only a private affine wrapper with one native INSERT child.
@@ -18,21 +19,23 @@ export function resolveOwnedAttributeInsert(root,doc){
  return e;
 }
 export class EditInsertAttributesCommand extends CadCommand{
- constructor(entityId,updates){super({name:'EDIT_INSERT_ATTRIBUTES',description:'Edit owned INSERT attributes'});this.entityId=entityId;this.updates={...updates};this.beforeSnapshot=null;}
+ constructor(entityId,updates){super({name:'EDIT_INSERT_ATTRIBUTES',description:'Edit owned INSERT attributes'});this.entityId=entityId;this.updates={...updates};this.beforeSnapshot=null;this.createdHandles={};this.sequenceHandle=null;}
  transactionEntityIds(doc){const root=doc.getEntity(this.entityId),owner=resolveOwnedAttributeInsert(root,doc);return owner&&owner!==root?[owner.id]:[];}
  validateOperands(doc){
   const root=doc.getEntity(this.entityId);if(root?.type!=='INSERT')throw Error('INSERT root required');
-  const e=resolveOwnedAttributeInsert(root,doc),attrs=e.attributes.attribs||[];
+  const e=resolveOwnedAttributeInsert(root,doc);
   for(const [tag,text] of Object.entries(this.updates)){
    if(typeof text!=='string'||/[\r\n\0]/.test(text))throw Error('Single-line attribute text required');
-   if(attrs.filter(a=>String(a.attributes.tag).toUpperCase()===tag.toUpperCase()).length!==1)throw Error('Attribute tag is missing or ambiguous: '+tag);
+   const target=resolveAttributeTarget(e,doc,tag);if(target.definition)placedAttributeSpec(e,target.definition,target.block,text);
   }
  }
  execute(doc){
   this.validate(doc);const root=doc.getEntity(this.entityId),e=resolveOwnedAttributeInsert(root,doc),cs=new ChangeSet(this.name);
   this.beforeSnapshot=snapshotEntityState(e);let changed=false;
   for(const [tag,text] of Object.entries(this.updates)){
-   const a=e.attributes.attribs.find(a=>String(a.attributes.tag).toUpperCase()===tag.toUpperCase());
+   const target=resolveAttributeTarget(e,doc,tag);let a=target.entity;
+   if(!a){const key=tag.trim().toUpperCase();a=instantiateOwnedAttribute(e,target.definition,target.block,text,doc,{handle:this.createdHandles[key]});this.createdHandles[key]=a.handle;
+    (e.attributes.attribs??=[]).push(a);if(!e.source.seqendHandle&&!e.source.seqendRawTags?.length){this.sequenceHandle??=doc.handles.allocate();e.source.seqendHandle=this.sequenceHandle;}doc.adoptEntity(a,e.definitionId);changed=true;continue;}
    if(a.attributes.text===text)continue;
    a.attributes.text=text;if(a.source.affineNativePayload?.length)a.source.affineTextOverride=text;a.markModified();changed=true;
   }

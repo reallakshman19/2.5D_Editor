@@ -9,8 +9,7 @@ import {configureFittingResolution} from '../vendor/buildDraftingScene.js';
 import {createRuntimeSettings} from '../../core/engineering/runtime-settings.js';
 import {createViewerEngineeringCommands} from './viewer-engineering-commands.js';
 import {captureSolidContactSnapshot,captureSolidPairCandidates} from '../renderer/engineering-solid-snapshot.js';
-import {captureGlbReference} from '../../core/engineering/glb-reference.js';
-import {restoreEngineeringGLB} from '../glb/restoreEngineeringGLB.js';
+import {createViewerGlbImport} from '../glb/viewer-glb-import.js';
 import { SceneRenderer } from '../renderer/scene-renderer.js';
 import {reconcileEngineeringSelection} from '../renderer/engineering-selection-reconcile.js';
 import { attachEngineeringWorkspace } from '../ui/engineering-workspace.js';
@@ -137,6 +136,7 @@ function showInspector(){_viewerUiStore?.dispatch({type:VIEWER_UI_ACTIONS.setPan
 function canDesignerPick(){if(!_viewerActive||_sharedEdit?.isAcquiring())return false;const mode=_hudApi?.getState?.()?.mode;return Boolean(_sceneRenderer&&!_cad.hasDocument()&&!_cad.isAnyToolActive()&&!_cad.shouldSuppressCanvasClick?.()&&(!mode||mode==='idle'));}
 function pickDesigner(ev){const rect=_sceneRenderer?._renderer?.domElement?.getBoundingClientRect();if(!rect?.width||!rect.height)return null;return _sceneRenderer?.pick(((ev.clientX-rect.left)/rect.width)*2-1,1-((ev.clientY-rect.top)/rect.height)*2);}
 async function openTextModel(textOrBytes, sourceName = 'text-model') {
+  glbImport.invalidate();
   const domain = getDomain();
   if (!domain) throw new Error('No active domain registered');
   setViewerStatus(`Loading ${sourceName}...`, 'active');
@@ -178,31 +178,13 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
     throw err;
   }
 }
-async function openGLBFile(file) {
-  if (!_sceneRenderer) throw new Error('SceneRenderer not initialized');
-  if (!file) throw new Error('No GLB file provided');
-  const url = URL.createObjectURL(file);
-  setViewerStatus(`Loading ${file.name}...`, 'active');
-  appLogger.info('VIEWER_TAB_OPEN_GLB_START', { sourceName: file.name });
-  try {
-    if(await restoreEngineeringGLB(file,_engineeringWorkspace))return;
-    const reference=await captureGlbReference(file);await _sceneRenderer.loadReferenceGLB(reference);
-    _cad.session?.clear?.();
-    _cegGraph = null;
-    if (typeof window !== 'undefined') window.__cegGraph = null;
-    setComponents([]);await _routeEngine?.setReferenceAsync(reference);setViewerMode(VIEWER_UI_MODES.mode3d);refreshScene('glb-reference',{sourceName:file.name,sourceType:'glb'});
-    selectComponent(null, null, 'glb-import');
-    _lastLoadMeta = buildLoadMeta('glb-import', { sourceName: file.name, sourceType: 'glb' });
-    emit('model-loaded', _lastLoadMeta);
-    setViewerStatus(`GLB loaded: ${file.name}`, 'ok');
-    appLogger.info('VIEWER_TAB_OPEN_GLB_DONE', { sourceName: file.name });
-  } catch (err) {
-    setViewerStatus(`GLB load failed: ${file.name}`, 'error');
-    appLogger.error('VIEWER_TAB_OPEN_GLB_FAIL', { sourceName: file.name, message: String(err?.message || err) });
-    throw err;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+const glbImport=createViewerGlbImport();
+function openGLBFile(file){
+ const renderer=_sceneRenderer,engine=_routeEngine;if(!renderer)return Promise.reject(Error('SceneRenderer not initialized'));
+ return glbImport.open(file,{renderer,workspace:_engineeringWorkspace,isCurrent:()=>renderer===_sceneRenderer&&engine===_routeEngine,status:setViewerStatus,
+  commitReference:async(reference,name)=>{_cad.session?.clear?.();_cegGraph=null;if(typeof window!=='undefined')window.__cegGraph=null;setComponents([]);await engine?.setReferenceAsync(reference);setViewerMode(VIEWER_UI_MODES.mode3d);refreshScene('glb-reference',{sourceName:name,sourceType:'glb'});selectComponent(null,null,'glb-import');},
+  complete:receipt=>{_lastLoadMeta=buildLoadMeta('glb-import',receipt);emit('model-loaded',_lastLoadMeta);const prior=byId(VIEWER_UI_IDS.statusInline)?.textContent;setViewerStatus('GLB loaded: '+receipt.sourceName+(receipt.editable?' — editable project restored'+(prior&&prior!=='Engineering project restored'?' · '+prior:''):''),receipt.editable&&prior!=='Engineering project restored'?'active':'ok');appLogger.info('VIEWER_TAB_OPEN_GLB_DONE',receipt);}
+ });
 }
 function ensureCadWorkspace() {
   if (_cad.hasDocument()) return true;
@@ -278,7 +260,7 @@ function buildViewerUiBindingsConfig() {
         sourceName: _cad.session?.sourceName || 'DXF Export',
         sceneComponents: getSceneComponents(),
       });
-      setViewerStatus(res.ok ? 'UXML download requested (scene.uxml)' : res.message, res.ok ? 'ok' : 'error');
+      setViewerStatus(res.ok ? 'UXML download requested (scene.uxml)' : res.message, res.ok ? 'ok' : res.kind==='warning'?'active':'error');
     },
     onOpenMasterDb: () => _designerCatalogue?.open(),
     onBeforePaletteIntent:()=>{_sharedEdit?.close();_nativeTransform?.close();_hudApi?.cancel?.();setViewerStatus('Ready for new command','idle');},
@@ -335,6 +317,7 @@ function onNonCadKeyDown(ev) {
  handleNonCadDeleteKey(ev, _cad.hasDocument(), deleteSelectedRouteComponent);
 }
 function destroyViewerTab() {
+  glbImport.invalidate();
   if (typeof window !== 'undefined') window.removeEventListener('keydown', onNonCadKeyDown);
   const container = byId(VIEWER_UI_IDS.canvas);const topo=container?.parentElement?.querySelector('[aria-label="Open shared TopoFix"]');topo?.dispatchEvent(new Event('geometry-dispose'));topo?.remove();
   _sharedEdit?.destroy();_sharedEdit=null;_nativeTransform?.destroy();_nativeTransform=null;sharedSelection.clearEngineering();_disposeDesignerInteractions?.();_disposeDesignerInteractions=null;_designerCatalogue?.destroy();_designerCatalogue=null;

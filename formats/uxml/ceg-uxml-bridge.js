@@ -133,7 +133,8 @@ export function pcfToUxmlCeg(components, name = 'PCF Import') {
 }
 
 export function exportModelToUXML({ cegGraph = null, cadDoc = null, sourceName = 'Export', sceneComponents = [] } = {}) {
-  if (cegGraph) { exportCegToUXML(cegGraph, 'scene.uxml'); return { ok: true }; }
+  // A native document owns its current source; a prior reference graph
+  // must never override the live DXF or invent piping semantics.
   if (cadDoc) {
     const proj = derivePipingCegFromDxfDocument(cadDoc);
     const generic = (proj.components || []).map((c) => ({
@@ -142,10 +143,11 @@ export function exportModelToUXML({ cegGraph = null, cadDoc = null, sourceName =
       attributes: { ...(c.properties || {}) },
       geometry: { ep1: c.properties?.start, ep2: c.properties?.end, origin: c.properties?.point || c.properties?.center },
     }));
-    if (!generic.length) return { ok: false, message: 'Export UXML: no piping semantics recognized in DXF' };
+    if (!generic.length) return {ok:false,kind:'warning',source:'native-dxf',alternatives:['DXF','GLB'],message:'No piping semantics recognized in native DXF. Original geometry retained; use Export DXF for editable geometry or Export GLB for visual geometry.'};
     exportCegToUXML(pcfComponentsToCeg(generic, { name: sourceName }).graph, 'scene.uxml');
     return { ok: true };
   }
+  if (cegGraph) { exportCegToUXML(cegGraph, 'scene.uxml'); return { ok: true }; }
   if (sceneComponents?.length) {
     exportCegToUXML(pcfComponentsToCeg(sceneComponents, { name: 'Scene Export' }).graph, 'scene.uxml');
     return { ok: true };
