@@ -18,7 +18,7 @@ export function openThreeEditScopeEditor(host,component,engine,operation,{isCurr
  const button=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;root.append(b);return b;};
  const invalidate=()=>{generation++;preparation.invalidate();onClear();};
  const report=(kind,message)=>{status.textContent=message;onResult?.({kind,message});};
- const run=async(fn,apply=false)=>{if(busy){report('notice','Operation already running');return;}if(!live()){report('error','Selection or model changed; reopen command');return;}busy=true;if(apply)preparation.beginApply();try{await fn();}catch(e){if(live())report('error',e.message);}finally{if(apply)preparation.finishApply();busy=false;}};
+ const run=async(fn,apply=false)=>{if(busy){report('notice','Operation already running');return;}if(!live()){report('error','Selection or model changed; reopen command');return;}busy=true;if(apply)preparation.beginApply();try{await fn();}catch(e){if(live())report('error',e.message);}finally{if(apply)preparation.finishApply(engine.getState().model!==model);busy=false;}};
  if(operation==='copy'){
   root.append(el('p','Copies the connected network with new engineering identities and internal connections. Enter explicit displacement in mm.'));
   const fields=Object.fromEntries(['x','y','z'].map(k=>{const l=el('label','Δ'+k.toUpperCase()+' (mm) '),i=el('input');i.type='number';i.step='any';i.setAttribute('aria-label','Copy delta '+k.toUpperCase()+' mm');l.append(i);root.append(l);i.oninput=()=>{copyIdentity=null;invalidate();};return [k,i];}));

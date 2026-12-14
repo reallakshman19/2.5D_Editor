@@ -28,3 +28,5 @@ assert.equal(p.complete(d),false);
 assert.equal(p.complete(e),true);
 assert.equal(p.read().id,'physical-2');
 console.log('26 preview intent checks passed');
+
+const oneShot=createPreviewIntent(),ticket=oneShot.begin({type:'delete',id:'one'});assert.equal(oneShot.complete(ticket),true);assert.equal(oneShot.beginApply(),true);oneShot.finishApply(true);assert.equal(oneShot.read(),null);assert.equal(oneShot.capture().previewed,false);assert.equal(oneShot.complete(ticket),false);

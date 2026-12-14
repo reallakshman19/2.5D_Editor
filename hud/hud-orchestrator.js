@@ -1,3 +1,4 @@
+import {engineeringModifyIntent} from '../js/ui/shared-palette-intents.js';
 import {cadPointerNdc} from '../js/renderer/cad-entity-pick.js';
 import {createPlacementPreview} from './catalogue-placement-preview.js';
 import {segmentFrame} from '../core/engineering/pipe-attachments.js';
@@ -108,12 +109,12 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   };
   const activateCircle = () => {
     autoCollapseBm1();
-    store.patch({ visible: true, mode: 'circle-draw', draftPoints: [], errors: [] });
+    store.patch({ visible: true, mode: 'circle-draw', draft:null,draftPoints: [],currentPreviewPoint:null, errors: [] });
     emitHudTrace('CIRCLE_MODE_OPEN');
   };
   const activateArc = () => {
     autoCollapseBm1();
-    store.patch({ visible: true, mode: 'arc-draw', draftPoints: [], errors: [] });
+    store.patch({ visible: true, mode: 'arc-draw', draft:null,draftPoints: [],currentPreviewPoint:null, errors: [] });
     emitHudTrace('ARC_MODE_OPEN');
   };
   const activatePlanarGuide=type=>{autoCollapseBm1();store.patch({visible:true,mode:'planar-guide',guideType:type,guideSides:'',draft:null,draftPoints:[],currentPreviewPoint:null,errors:[]});};
@@ -411,50 +412,21 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     if (state.mode !== 'modify-tool' || !state.activeTool) return;
     const hit = pickHit(ev); if (!hit?.comp) return;
     const engine = shellApi.getRouteEngine?.(); if (!engine) return;
-    const routeAttrs = hit.comp.attributes || {}, routeId = routeAttrs.ROUTE_ID, segmentId = routeAttrs.SEGMENT_ID, nodeId = hit.comp.metadata?.source?.nodeId;
-    if(state.activeTool==='DELETE'&&shellApi.openEngineeringGeometryEdit){
-      const model=engine.getState().model,owner=model.components?.find(c=>c.id===hit.comp.id),guide=model.guides?.find(g=>g.id===hit.comp.id);
-      if(guide||owner&&Object.values(owner.metadata?.portRefs||{}).some(Boolean)){shellApi.selectComponent?.(hit.comp,null,'hud-delete-owner');store.patch({activeTool:null,mode:'idle',modifyDraft:null});shellApi.openEngineeringGeometryEdit(hit.comp,'delete');return;}
+    const base=engine.getState().model,intent=engineeringModifyIntent(state.activeTool,base,hit.comp);
+    const current=()=>clickEpoch===breakEpoch&&store.getState().mode===state.mode&&store.getState().activeTool===state.activeTool&&shellApi.getRouteEngine?.()===engine&&engine.getState().model===base&&!_isCadActive?.();
+    if(intent.kind==='shared'){
+      shellApi.selectComponent?.(hit.comp,null,'hud-source-owner');store.patch({activeTool:null,mode:'idle',modifyDraft:null});
+      shellApi.openEngineeringGeometryEdit?.(hit.comp,intent.operation);return;
     }
-    if (!routeId) return;
-    try {
-      if ((state.activeTool === 'MOVE' || state.activeTool === 'STRETCH') && nodeId) {
-        if (!state.modifyDraft) { store.patch({ modifyDraft: { baseNodeId: nodeId, baseRouteId: routeId, baseHit: hit.comp.geometry.origin } }); emitHudTrace(state.activeTool === 'MOVE' ? 'MODIFY_BASE_PICKED' : 'STRETCH_BASE_PICKED', { nodeId }); return; }
-        const p = state.currentPreviewPoint || state.modifyDraft.baseHit;
-        const delta = { dx: p.x - state.modifyDraft.baseHit.x, dy: p.y - state.modifyDraft.baseHit.y, dz: p.z - state.modifyDraft.baseHit.z };
-        const baseRouteId=state.modifyDraft.baseRouteId,type=state.activeTool==='MOVE'?CommandTypes.ROUTE_NODE_MOVE:CommandTypes.ROUTE_STRETCH;
-        if(engine.executePrepared){
-          const current=()=>clickEpoch===breakEpoch&&store.getState().modifyDraft===state.modifyDraft&&shellApi.getRouteEngine?.()===engine&&!_isCadActive?.();
-          if(!await engine.executePrepared([createCommand(type,{routeId:baseRouteId,nodeId:state.modifyDraft.baseNodeId,...delta},{source:'hud-node-edit'})],{isCurrent:current}))return;
-        }else if(state.activeTool==='MOVE')engine.moveNode(baseRouteId,state.modifyDraft.baseNodeId,delta,{source:'hud-move'});
-        else engine.stretchNode(baseRouteId,state.modifyDraft.baseNodeId,delta,{source:'hud-stretch'});
-        store.patch({ modifyDraft: null, activeTool: null, mode: 'idle' });
-      } else if (state.activeTool === 'ROTATE') {
-        if (!state.modifyDraft) { store.patch({ modifyDraft: { baseRouteId: routeId, pivot: hit.comp.geometry.origin } }); emitHudTrace('ROTATE_PIVOT_PICKED', { pivot: hit.comp.geometry.origin }); return; }
-        const p = state.currentPreviewPoint || state.modifyDraft.pivot;
-        const angle=Math.atan2(p.y-state.modifyDraft.pivot.y,p.x-state.modifyDraft.pivot.x)*180/Math.PI;
-        if(engine.executeAsync){if(!await engine.executeAsync(createCommand(CommandTypes.ROUTE_ROTATE,{routeId,pivot:state.modifyDraft.pivot,angle,axis:'Z',nodeIds:null},{source:'hud-rotate'}),{isCurrent:()=>store.getState().mode===state.mode&&store.getState().activeTool===state.activeTool&&shellApi.getRouteEngine?.()===engine&&!_isCadActive?.()}))return;}
-        else engine.rotateNodes(routeId,state.modifyDraft.pivot,angle,'Z',null,{source:'hud-rotate'});
-        store.patch({ modifyDraft: null, activeTool: null, mode: 'idle' });
-      } else if (state.activeTool === 'BREAK' && segmentId) {
-        const point=pickPlane(ev, hit.comp.geometry.origin.z) || hit.comp.geometry.origin;
-        const placement=await resolveRouteBreakPlacement({shellApi,engine,routeId,segmentId,point});
-        if(clickEpoch!==breakEpoch||store.getState().mode!==state.mode||store.getState().activeTool!==state.activeTool||shellApi.getRouteEngine?.()!==engine||_isCadActive?.())return;
-        if(!placement){store.patch({errors:['Pipe changed; select the segment again.']});return;}
-        if(placement.endpoint){store.patch({errors:['Selected point is already a pipe endpoint.']});return;}
-        if(engine.executePrepared){
-          const current=()=>clickEpoch===breakEpoch&&store.getState().mode===state.mode&&store.getState().activeTool===state.activeTool&&shellApi.getRouteEngine?.()===engine&&!_isCadActive?.();
-          if(!await commitPreparedBreak(engine,routeId,segmentId,placement.point,current))return;
-        }else engine.breakSegment(routeId, segmentId, placement.point, { source: 'hud-break' });
-        store.patch({ activeTool: null, mode: 'idle' });
-      } else if (state.activeTool === 'DELETE') {
-        const attachmentId=hit.comp.attributes?.ENGINEERING_ATTACHMENT_ID;
-        const command=createCommand(attachmentId?CommandTypes.DELETE_PIPE_ATTACHMENT:CommandTypes.ROUTE_DELETE,attachmentId?{routeId,id:attachmentId}:segmentId?{routeId,segmentId}:nodeId?{routeId,nodeId}:{routeId},{source:'hud-delete'});
-        if(engine.executeAsync){if(!await engine.executeAsync(command,{isCurrent:()=>store.getState().mode===state.mode&&store.getState().activeTool===state.activeTool&&shellApi.getRouteEngine?.()===engine&&!_isCadActive?.()}))return;}else engine.execute(command);
-        store.patch({ activeTool: null, mode: 'idle' });
-      }
-      emitHudTrace('MODIFY_TOOL_APPLIED', { tool: state.activeTool, compId: hit.comp.id });
-    } catch (err) { store.patch({ errors: [errMsg(err)] }); }
+    if(intent.kind!=='break'){store.patch({errors:[intent.kind==='unimplemented'?state.activeTool+' is not implemented for engineering geometry': 'Select the appropriate editable source for '+state.activeTool]});return;}
+    try{
+      const {routeId,segmentId}=intent,point=pickPlane(ev,hit.comp.geometry.origin.z)||hit.comp.geometry.origin;
+      const placement=await resolveRouteBreakPlacement({shellApi,engine,routeId,segmentId,point});
+      if(!current())return;
+      if(!placement||placement.endpoint){store.patch({errors:[placement?'Selected point is already a pipe endpoint.':'Pipe changed; select the segment again.']});return;}
+      if(engine.executePrepared){if(!await commitPreparedBreak(engine,routeId,segmentId,placement.point,current))return;}else engine.breakSegment(routeId,segmentId,placement.point,{source:'hud-break'});
+      store.patch({activeTool:null,mode:'idle'});emitHudTrace('MODIFY_TOOL_APPLIED',{tool:state.activeTool,compId:hit.comp.id});
+    }catch(err){if(current())store.patch({errors:[errMsg(err)]});}
   };
   const onDoubleClick = () => {
     const state = store.getState();

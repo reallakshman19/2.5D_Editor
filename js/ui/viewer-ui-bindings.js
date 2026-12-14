@@ -1,3 +1,4 @@
+import {COMMON_PALETTE,dispatchPaletteIntent} from './shared-palette-intents.js';
 import {
   VIEWER_UI_IDS,
   byId,
@@ -384,57 +385,16 @@ export function initViewerUiBindings(config) {
     unsubs.push(() => button.removeEventListener('click', onClick));
   });
 
-  const toolMap = [
-    [VIEWER_UI_IDS.toolLine, 'line', () => onShowHudLineMode?.()],
-    [VIEWER_UI_IDS.toolPolyline, 'polyline', () => onShowHudPolylineMode?.()],
-    [VIEWER_UI_IDS.toolRectangle, 'rectangle', () => onShowHudRectangleMode?.()],
-    [VIEWER_UI_IDS.toolPolygon, 'polygon', () => onShowHudPolygonMode?.()],
-    [VIEWER_UI_IDS.toolSpline, 'spline', () => onShowHudSplineMode?.()],
-    [VIEWER_UI_IDS.toolCircle, 'circle', () => onShowHudCircleMode?.()],
-    [VIEWER_UI_IDS.toolArc,    'arc',    () => onShowHudArcMode?.()],
-    [VIEWER_UI_IDS.toolEllipse, 'ellipse', () => onShowHudEllipseMode?.()],
-    [VIEWER_UI_IDS.toolValve,  'valve',  () => onShowHudInsertMode?.('VALVE')],
-    [VIEWER_UI_IDS.toolFlange, 'flange', () => onShowHudInsertMode?.('FLANGE')],
-    [VIEWER_UI_IDS.toolTee, 'tee', () => onShowHudInsertMode?.('TEE')],
-    [VIEWER_UI_IDS.toolSupport, 'support', () => onShowHudInsertMode?.('SUPPORT')],
-    [VIEWER_UI_IDS.toolBlock, 'block', () => onShowHudBlockMode?.()],
-    [VIEWER_UI_IDS.toolMove, 'move', () => onActivateModifyTool?.('MOVE')],
-    [VIEWER_UI_IDS.toolCopy, 'copy', () => onActivateModifyTool?.('COPY')],
-    [VIEWER_UI_IDS.toolArray, 'array', () => onActivateModifyTool?.('ARRAY')],
-    [VIEWER_UI_IDS.toolStretch, 'stretch', () => onActivateModifyTool?.('STRETCH')],
-    [VIEWER_UI_IDS.toolRotate, 'rotate', () => onActivateModifyTool?.('ROTATE')],
-    [VIEWER_UI_IDS.toolScale, 'scale', () => onActivateModifyTool?.('SCALE')],
-    [VIEWER_UI_IDS.toolMirror, 'mirror', () => onActivateModifyTool?.('MIRROR')],
-    [VIEWER_UI_IDS.toolBreak, 'break', () => onActivateModifyTool?.('BREAK')],
-    [VIEWER_UI_IDS.toolJoin, 'join', () => onActivateModifyTool?.('JOIN')],
-    [VIEWER_UI_IDS.toolExplode, 'explode', () => onActivateModifyTool?.('EXPLODE')],
-    [VIEWER_UI_IDS.toolMatchProp, 'matchprop', () => onActivateModifyTool?.('MATCHPROP')],
-    [VIEWER_UI_IDS.toolTrim, 'trim', () => onActivateModifyTool?.('TRIM')],
-    [VIEWER_UI_IDS.toolExtend, 'extend', () => onActivateModifyTool?.('EXTEND')],
-    [VIEWER_UI_IDS.toolOffset, 'offset', () => onActivateModifyTool?.('OFFSET')],
-    [VIEWER_UI_IDS.toolFillet, 'fillet', () => onActivateModifyTool?.('FILLET')],
-    [VIEWER_UI_IDS.toolChamfer, 'chamfer', () => onActivateModifyTool?.('CHAMFER')],
-    [VIEWER_UI_IDS.toolDelete, 'delete', () => onActivateModifyTool?.('DELETE')],
-    [VIEWER_UI_IDS.toolDimLinear, 'dim-linear', () => onActivateAnnotateTool?.('dim_linear')],
-    [VIEWER_UI_IDS.toolDimAligned, 'dim-aligned', () => onActivateAnnotateTool?.('dim_aligned')],
-    [VIEWER_UI_IDS.toolDimRadius, 'dim-radius', () => onActivateAnnotateTool?.('dim_radius')],
-    [VIEWER_UI_IDS.toolMText, 'mtext', () => onActivateAnnotateTool?.('mtext')],
-    [VIEWER_UI_IDS.toolLeader, 'leader', () => onActivateAnnotateTool?.('leader')],
-    [VIEWER_UI_IDS.toolHatch, 'hatch', () => onActivateAnnotateTool?.('hatch')],
-    [VIEWER_UI_IDS.toolDist, 'dist', () => onActivateModifyTool?.('DIST')],
-    [VIEWER_UI_IDS.toolArea, 'area', () => onActivateModifyTool?.('AREA')],
-  ];
+  const toolMap=COMMON_PALETTE.filter(d=>!d.conversion).map(d=>[d.elementId,d.id,()=>dispatchPaletteIntent(d.id,config)]);
 
   toolMap.forEach(([id, tool, handler]) => {
     bindClick(id, () => {
       store.dispatch({ type: VIEWER_UI_ACTIONS.setActiveTool, tool });
-      handler?.();
+      const result=handler?.();if(result===false)store.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool:null});
     }, unsubs);
   });
 
-  bindClick(VIEWER_UI_IDS.convertBend, () => onAutoBend?.(), unsubs);
-  bindClick(VIEWER_UI_IDS.convertTee, () => onAutoTee?.(), unsubs);
-  bindClick(VIEWER_UI_IDS.convertOcr, () => onOcrConvert?.(), unsubs);
+  for(const d of COMMON_PALETTE.filter(d=>d.conversion))bindClick(d.elementId,()=>dispatchPaletteIntent(d.id,config),unsubs);
 
   bindClick(VIEWER_UI_IDS.macroToggle, () => {
     const current = store.getState();

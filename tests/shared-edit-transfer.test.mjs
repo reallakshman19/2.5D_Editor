@@ -35,3 +35,6 @@ b.capture('threeEdit',{engine:session,model:doc,revision:3,componentId:'b',selec
 b.capture('viewer',engineeringDraft,ctx);b.capture('viewer',null,ctx);assert.equal(b.take('threeEdit',engine,model,'b',undefined,selected).kind,'empty');
 b.capture('viewer',engineeringDraft,ctx);const resume=b.take('threeEdit',engine,model,'b',undefined,selected);assert.deepEqual(resume.intent,engineeringDraft.intent);assert.equal(b.take('viewer',engine,model,'b',undefined,selected).kind,'empty');
 console.log('12 additional ordered-selection custody assertions passed');
+
+import {captureGeometrySource} from '../editor/catalogue-source-custody.js';
+let revision=1;const state=()=>({active:true,engine,model,revision,selectionIds:['b']});const source=captureGeometrySource(state),value={operation:'copy',delta:{x:1}};const draft=source.draft(value);value.delta.x=999;assert.equal(draft.intent.delta.x,1);assert.equal(draft.revision,1);revision=2;assert.equal(source.isCurrent(),false);assert.equal(source.draft(value),null);

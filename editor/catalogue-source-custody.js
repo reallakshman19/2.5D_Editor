@@ -3,8 +3,8 @@ import {sameOrderedSourceIds} from './shared-edit-transfer.js';
 export function captureGeometrySource(read){
  const initial=read();
  if(!initial?.active||!initial.engine||!initial.model||!Array.isArray(initial.selectionIds))return null;
- const {engine,model}=initial,ids=[...initial.selectionIds],componentId=ids.at(-1);
- const isCurrent=()=>{const next=read();return Boolean(next?.active&&next.engine===engine&&next.model===model&&sameOrderedSourceIds(ids,next.selectionIds));};
- return {isCurrent,draft(intent){return intent&&isCurrent()?{engine,model,componentId,selectionIds:[...ids],intent}:null;}};
+ const {engine,model,revision}=initial,ids=[...initial.selectionIds],componentId=ids.at(-1);
+ const isCurrent=()=>{const next=read();return Boolean(next?.active&&next.engine===engine&&next.model===model&&next.revision===revision&&sameOrderedSourceIds(ids,next.selectionIds));};
+ return {isCurrent,draft(intent){return intent&&isCurrent()?{engine,model,revision,componentId,selectionIds:[...ids],intent:structuredClone(intent)}:null;}};
 }
 export function captureCatalogueSource(read){return captureGeometrySource(read)?.isCurrent??(()=>false);}

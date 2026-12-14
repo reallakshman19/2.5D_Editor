@@ -10,7 +10,7 @@ export function createPreviewIntent(){
  read(){const command=prepared??pending?.command;return command?structuredClone(command):null;},
  capture(){return committing?null:{previewed:Boolean(prepared||pending),command:prepared||pending?structuredClone(prepared??pending.command):null};},
  beginApply(){if(committing)return false;committing=true;generation++;pending=null;return true;},
- finishApply(){committing=false;},
+ finishApply(applied=false){if(applied)invalidate();committing=false;},
  get committing(){return committing;}
  };
 }
