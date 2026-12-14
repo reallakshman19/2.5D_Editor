@@ -46,6 +46,7 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/engineering-render-deps" --no-save --ignore-scripts --no-audit --no-fund three@0.160.0
           mkdir -p node_modules
+          rm -rf node_modules/three
           ln -s "$RUNNER_TEMP/engineering-render-deps/node_modules/three" node_modules/three
       - name: 3D Edit connected endpoint observations
         continue-on-error: true
@@ -190,8 +191,20 @@ jobs:
           $env:PLAYWRIGHT_BROWSERS_PATH = $browserPath
           "PLAYWRIGHT_BROWSERS_PATH=$browserPath" >> $env:GITHUB_ENV
           node (Join-Path $deps "node_modules/playwright/cli.js") install chromium
-      - name: Build browser-safe UXML worker from public API
-        run: npm run build:uxml-worker
+      - name: Walkout Batch I actual desktop controls and geometry
+        continue-on-error: true
+        timeout-minutes: 8
+        run: node tests/engineering-browser-r09.mjs --walkout-batch1
+      - name: Retain walkout evidence immediately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: walkout-batch1-browser
+          path: |
+            artifacts/three-edit/W01-*
+            artifacts/three-edit/W01-W02-*
+            artifacts/three-edit/W02-*
+          if-no-files-found: warn
       - uses: actions/checkout@v4
         with:
           repository: reallakshman19/AA3
