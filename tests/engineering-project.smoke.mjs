@@ -239,7 +239,6 @@ test('E01 selection reconciliation reads only changed records and distinguishes 
 });
 
 import {makeHistoryDelta,applyHistoryDelta} from '../editor/route-history-delta.js';
-import {publishedModelDelta,applyPublishedModelDelta} from '../editor/published-model-delta.js';
 import {createCommand,CommandTypes} from '../editor/command-types.js';
 test('A42 H01 optional collection presence survives 3 fields x 2 directions and JSON',()=>{
  for(const key of ['routes','components','guides'])for(const rows of [[],[{id:'record'}]]){
@@ -264,7 +263,7 @@ test('A42 H02 first actual guide creation on a legacy ENG25D, rotate, undo/redo,
   await engine.executeAsync(createCommand(CommandTypes.GUIDE_TRANSFORM,{id:'legacy-first',transform:{kind:'rotate',pivot:{x:10,y:20,z:30},axis:{x:1,y:0,z:0},angle:90}}));
   const rotated=structuredClone(engine.getState().model);
   for(const [i,p] of created.guides[0].points.entries()){const q=rotated.guides[0].points[i];assert.ok(Math.hypot(q.x-p.x,q.y-20+(p.z-30),q.z-30-(p.y-20))<=1e-6);}
-  restored.replaceProject(parseProject(serializeProject(createProject(engine.getState()),{compact:true})).project);
+  restored.replaceProject(parseProject(serializePortableProject(createProject(engine.getState()),{compact:true})).project);
   for(const e of [engine,restored]){
    assert.equal(await e.undoAsync(),true);assert.deepEqual(e.getState().model,created);
    assert.equal(await e.undoAsync(),true);assert.deepEqual(e.getState().model,original);
