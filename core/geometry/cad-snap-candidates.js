@@ -1,7 +1,9 @@
-import {sourcePlaneZ} from './cad-source-plane.js';
+import {sourcePlaneZ,isSpatialGripEntity} from './cad-source-plane.js';
 export function eligibleSnapEntity(entity,document,options={}) {
- if(!entity || !entity.id || entity.state?.deleted || sourcePlaneZ(entity)==null)return false;
- if(options.planeZ!=null && Math.abs(sourcePlaneZ(entity)-options.planeZ)>1e-8)return false;
+ if(!entity || !entity.id || entity.state?.deleted)return false;
+ const z=sourcePlaneZ(entity);
+ if(z==null&&!(options.spatialGrips===true&&options.planeZ==null&&isSpatialGripEntity(entity)))return false;
+ if(options.planeZ!=null && (z==null||Math.abs(z-options.planeZ)>1e-8))return false;
  if(document?.isEntitySelectable && !document.isEntitySelectable(entity.id,options))return false;
  if(!document && !options.includePaperSpace && (entity.space || 'model')!==(options.activeSpace || 'model'))return false;
  const layer=document?.getLayer?.(entity.layerId);

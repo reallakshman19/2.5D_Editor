@@ -1,5 +1,5 @@
 import {SpatialIndex2D} from '../spatial/spatial-index-2d.js';
-import {sourceVertices,sourcePlaneZ,insertionAnchor} from '../geometry/cad-source-plane.js';
+import {sourceVertices,supportsSourceGrip,insertionAnchor} from '../geometry/cad-source-plane.js';
 import {eligibleSnapEntity} from '../geometry/cad-snap-candidates.js';
 /**
  * core/grips/grip-manager.js
@@ -46,7 +46,7 @@ export class GripManager {
     if (!Array.isArray(entities)) return [];
 
     for (const entity of entities) {
-      if(!eligibleSnapEntity(entity,document,{...policy,editableOnly:true}))continue;
+      if(!eligibleSnapEntity(entity,document,{...policy,editableOnly:true,spatialGrips:true}))continue;
       const entityGrips = this.extractEntityGrips(entity);
       for (const grip of entityGrips) {
         this.activeGrips.set(grip.id, grip);
@@ -63,7 +63,7 @@ export class GripManager {
    * @returns {Array<GripPoint>}
    */
   extractEntityGrips(entity) {
-    if (!entity || !entity.id || entity.state?.deleted || sourcePlaneZ(entity)==null) return [];
+    if (!entity || !entity.id || entity.state?.deleted || !supportsSourceGrip(entity)) return [];
     const grips = [];
     const id = entity.id;
     const g = entity.geometry;

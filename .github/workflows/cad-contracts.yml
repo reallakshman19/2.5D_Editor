@@ -52,7 +52,7 @@ jobs:
         if: ${{ hashFiles('tests/dxf/dxf-grips-snaps.test.mjs') != '' }}
         run: node --test tests/dxf/dxf-grips-snaps.test.mjs
       - name: Integrated DXF production regressions
-        run: node --test tests/dxf/r01-*.test.mjs tests/dxf/c0*.test.mjs tests/dxf/c1*.test.mjs tests/dxf/mr-a-layer-transaction.test.mjs tests/dxf/mr-b-stretch.test.mjs tests/cad/A04/*.test.mjs
+        run: node --test tests/dxf/r01-*.test.mjs tests/dxf/c0*.test.mjs tests/dxf/c1*.test.mjs tests/dxf/mr-a-layer-transaction.test.mjs tests/dxf/mr-b-stretch.test.mjs tests/dxf/mr-self-review.test.mjs tests/cad/A04/*.test.mjs
 
       - name: 3D Edit native transaction observations
         continue-on-error: true

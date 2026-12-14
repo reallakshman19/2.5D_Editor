@@ -1,3 +1,5 @@
+import {isSpatialGripEntity} from '../../core/geometry/cad-source-plane.js';
+import {captureGripDrag,resolveGripDragTarget,isCurrentGripDrag} from './cad-grip-drag.js';
 import {cadPointerNdc} from './cad-entity-pick.js';
 import {pickEventWorldPoint} from './cad-camera-fit.js';
 /**
@@ -74,24 +76,28 @@ export class CadGripController {
     const onPointerMove = (ev) => this.handlePointerMove(ev);
     const onPointerUp = (ev) => this.handlePointerUp(ev);
     const onKeyDown = (ev) => this.handleKeyDown(ev);
+    const onCancel=ev=>{if(ev.type==='blur'||ev.pointerId===this._drag?.pointerId)this.cancelDrag();};
 
     container.addEventListener('pointerdown', onPointerDown);
     container.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel',onCancel);window.addEventListener('blur',onCancel);
     if (this._standaloneKeyEvents) window.addEventListener('keydown', onKeyDown);
 
-    this._boundHandlers = { onPointerDown, onPointerMove, onPointerUp, onKeyDown };
+    this._boundHandlers = { onPointerDown, onPointerMove, onPointerUp, onKeyDown,onCancel };
   }
 
   detachEvents() {
+    this.cancelDrag();
     if (!this._boundHandlers) return;
-    const { onPointerDown, onPointerMove, onPointerUp, onKeyDown } = this._boundHandlers;
+    const { onPointerDown, onPointerMove, onPointerUp, onKeyDown,onCancel } = this._boundHandlers;
     if (this.container) {
       this.container.removeEventListener('pointerdown', onPointerDown);
       this.container.removeEventListener('pointermove', onPointerMove);
     }
     if (typeof window !== 'undefined') {
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel',onCancel);window.removeEventListener('blur',onCancel);
       window.removeEventListener('keydown', onKeyDown);
     }
     this._boundHandlers = null;
@@ -107,6 +113,7 @@ export class CadGripController {
   }
 
   setSelectedEntities(entities, document = null) {
+    this.cancelDrag();
     const list = Array.isArray(entities) ? entities.filter(Boolean) : (entities ? [entities] : []);
     this.selectedEntities = list;
     this.selectedEntity = list[0] || null;
@@ -182,8 +189,7 @@ export class CadGripController {
 
   _getNdc(ev) { return cadPointerNdc(ev,this.renderer,this.container); }
   _isSpatialGrip(grip) {
-    const e=this.cadSession?.getEntity(grip?.entityId);
-    return e?.type==='LINE'||e?.type==='POINT'||(e?.type==='POLYLINE'&&Boolean(e.attributes?.flags&8));
+    return isSpatialGripEntity(this.cadSession?.getEntity(grip?.entityId));
   }
   _pickWorldPoint(ev, planeZ=0) {
     const anchor=this.dragStartPoint||this.hotGrip?.point||this.activeGrips[0]?.point||{x:0,y:0,z:planeZ};
@@ -198,7 +204,7 @@ export class CadGripController {
   }
 
   handlePointerDown(ev) {
-    if (ev.button !== 0 || ev.shiftKey || ev.altKey || !this.selectedEntities.length || this.activeGrips.length === 0) return;
+    if (this.isDragging||ev.button !== 0 || ev.shiftKey || ev.altKey || !this.selectedEntities.length || this.activeGrips.length === 0) return;
     if (ev.target?.closest?.('.hud-overlay, .masterdb-popup-portal, [data-geometry-controls]')) return;
 
     if (this.shouldAllowDeselect && !this.shouldAllowDeselect()) return;
@@ -211,6 +217,10 @@ export class CadGripController {
     this.hotGrips = coLocated;
     for (const g of this.hotGrips) g.state = GripState.HOT;
     this.dragStartPoint = { ...hitGrip.point };
+    const initial=this._pickWorldPoint(ev,this.dragStartPoint.z);
+    this._drag=captureGripDrag(this.cadSession?.document,ev,this.dragStartPoint,initial);
+    if(!this._drag){this.hotGrips.forEach(g=>g.state=GripState.COLD);this.gripManager.clearHotGrip();this.hotGrip=null;this.hotGrips=[];this.dragStartPoint=null;this._syncOverlay();return;}
+    this._drag.controlsEnabled=this.renderer?._controls?.enabled;
     this.isDragging = true;
 
     // Lock camera controls during grip stretch
@@ -241,8 +251,10 @@ export class CadGripController {
     const zPlane = this.hotGrip?.point?.z || this.activeGrips[0]?.point?.z || 0;
     if (!this.isDragging && this.shouldAllowDeselect && !this.shouldAllowDeselect()) return;
     if (this.isDragging && this.hotGrip) {
-      const rawPt = this._pickWorldPoint(ev, zPlane);
-      if (!rawPt) return;
+      if(ev.pointerId!==this._drag?.pointerId)return;
+      if(!isCurrentGripDrag(this._drag,this.cadSession?.document)){this.cancelDrag();return;}
+      const rawPt=resolveGripDragTarget(this._drag,ev,this._pickWorldPoint(ev,zPlane));
+      if(!rawPt)return;
       // 1. Resolve O-Snap candidate if snapping enabled
       let targetPt = rawPt;
       let snapCandidate = null;
@@ -307,10 +319,10 @@ export class CadGripController {
   }
 
   handlePointerUp(ev) {
-    if (!this.isDragging || !this.hotGrip) return;
-
-    const zPlane = this.dragStartPoint?.z || 0;
-    const rawPt = this._pickWorldPoint(ev, zPlane) || this.hotGrip.point;
+    if (!this.isDragging || !this.hotGrip || ev.pointerId!==this._drag?.pointerId) return;
+    const zPlane=this.dragStartPoint?.z||0;
+    const rawPt=resolveGripDragTarget(this._drag,ev,this._pickWorldPoint(ev,zPlane));
+    if(!isCurrentGripDrag(this._drag,this.cadSession?.document)||!rawPt||(ev.clientX===this._drag.screen.x&&ev.clientY===this._drag.screen.y)){this.cancelDrag();this._suppressClickUntil=Date.now()+300;return;}
     let targetPt = rawPt;
 
     const shiftKey = Boolean(ev?.shiftKey);
@@ -376,23 +388,20 @@ export class CadGripController {
       this._syncOverlay();
     }
 
-    // Clean up drag state
-    this.isDragging = false;
-    this.hotGrip = null;
-    this.hotGrips = [];
-    this.dragStartPoint = null;
-    this.overlay?.clearPreviewStretch();
-    this.renderer?.clearSnapGlyph?.();
+    this._finishDrag();
+  }
 
-    if (this.renderer?._controls && !this.renderer?._viewLocked) {
-      this.renderer._controls.enabled = true;
-    }
-    if (this.container) {
-      this.container.style.cursor = this.hoveredGrip ? 'pointer' : '';
-      try {
-        this.container.releasePointerCapture?.(ev.pointerId);
-      } catch (_) {}
-    }
+  _finishDrag(){
+    const drag=this._drag;this._drag=null;this.isDragging=false;this.hotGrip=null;this.hotGrips=[];this.dragStartPoint=null;
+    this.overlay?.clearPreviewStretch();this.renderer?.clearSnapGlyph?.();
+    if(drag&&this.renderer?._controls&&!this.renderer._viewLocked&&typeof drag.controlsEnabled==='boolean')this.renderer._controls.enabled=drag.controlsEnabled;
+    if(this.container){this.container.style.cursor='';try{if(drag)this.container.releasePointerCapture?.(drag.pointerId);}catch(_){}}
+  }
+
+  cancelDrag(){
+    if(!this.isDragging)return false;
+    for(const g of this.hotGrips){g.point={...this.dragStartPoint};g.state=GripState.COLD;}
+    this.gripManager.clearHotGrip();this._finishDrag();this._syncOverlay();return true;
   }
 
   handleKeyDown(ev) {
@@ -403,28 +412,7 @@ export class CadGripController {
 
     // 1. ESCAPE: abort drag or deselect
     if (ev.key === 'Escape') {
-      if (this.isDragging) {
-        if (this.dragStartPoint) {
-          for (const g of this.hotGrips) g.point = { ...this.dragStartPoint };
-        }
-        this.gripManager.clearHotGrip();
-        this.isDragging = false;
-        this.hotGrip = null;
-        this.hotGrips = [];
-        this.dragStartPoint = null;
-        this.overlay?.clearPreviewStretch();
-        this.renderer?.clearSnapGlyph?.();
-        if (this.renderer?._controls && !this.renderer?._viewLocked) {
-          this.renderer._controls.enabled = true;
-        }
-        if (this.container) {
-          this.container.style.cursor = '';
-        }
-        this._syncOverlay();
-        ev.preventDefault();
-        ev.stopPropagation();
-        return;
-      }
+      if(this.cancelDrag()){ev.preventDefault();ev.stopPropagation();return;}
 
       if (this.activeGrips.length > 0 && this.shouldAllowDeselect()) {
         this.clearSelection();

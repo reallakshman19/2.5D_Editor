@@ -13,21 +13,17 @@ import { computeEntityAreaAndPerimeter } from '../../../core/geometry/cad-area-m
 
 import { computeEntityLength, computeEntityArea } from './cad-inspector-adapter.js';
 
+// Preserve finite decimal measurements while neutralizing spreadsheet text expressions.
 function sanitizeSpreadsheetCell(val) {
-  if (val == null) return '';
-  const str = String(val);
-  if (/^[=@\t\r]/.test(str)) return `'${str}`;
-  if (/^[+-]/.test(str) && !Number.isFinite(Number(str))) return `'${str}`;
+  if(val==null)return '';
+  const str=String(val),trimmed=str.trimStart();
+  if(/^[\t\r\n]/.test(str)||/^[=＠@＋－]/u.test(trimmed))return "'"+str;
+  if(/^[+-]/.test(trimmed)&&(!/^[+-](?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)||!Number.isFinite(Number(trimmed))))return "'"+str;
   return str;
 }
-
 function escCsv(val) {
-  if (val == null) return '';
-  const str = sanitizeSpreadsheetCell(val);
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-    return `"${str.replaceAll('"', '""')}"`;
-  }
-  return str;
+  const str=sanitizeSpreadsheetCell(val);
+  return /[,"\r\n]/.test(str)?'"'+str.replaceAll('"','""')+'"':str;
 }
 
 function roundNum(n, decimals = 3) {

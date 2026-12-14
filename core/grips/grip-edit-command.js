@@ -1,4 +1,4 @@
-import {sourcePlaneZ} from '../geometry/cad-source-plane.js';
+import {sourcePlaneZ,isSpatialGripEntity} from '../geometry/cad-source-plane.js';
 /**
  * core/grips/grip-edit-command.js
  *
@@ -52,10 +52,7 @@ export class GripEditCommand extends CadCommand {
 
   validateOperands(document,[entity]) {
     const g=entity.geometry,role=this.grip.role,n=this.grip.vertexIndex,z=sourcePlaneZ(entity);
-    const ex=g?.extrusion,standardEx=!ex || (!ex.x && !ex.y && ex.z===1);
-    const is3dLine=entity.type==='LINE' && standardEx && g?.start && g?.end && [g.start,g.end].every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z??0));
-    const is3dPoly=entity.type==='POLYLINE' && Boolean(entity.attributes?.flags&8) && standardEx && Array.isArray(g?.vertices) && g.vertices.length>0 && g.vertices.every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z??0));
-    if((z==null && !is3dLine && !is3dPoly) || this.grip.entityId!==entity.id)throw new Error('Unsupported or mismatched source grip');
+    if((z==null&&!isSpatialGripEntity(entity)) || this.grip.entityId!==entity.id)throw new Error('Unsupported or mismatched source grip');
     const roles={LINE:['START','END','MID'],CIRCLE:['CENTER','QUADRANT'],ARC:['CENTER','START','END','MID'],LWPOLYLINE:['VERTEX','MID'],POLYLINE:['VERTEX','MID'],TEXT:['INSERTION'],MTEXT:['INSERTION'],INSERT:['INSERTION'],ELLIPSE:['CENTER','QUADRANT'],SPLINE:['VERTEX'],LEADER:['VERTEX']};
     if(!roles[entity.type]?.includes(role))throw new Error('Unsupported native grip role');
     if(entity.type==='SPLINE' && (!Number.isInteger(n) || n<0 || n>=(g.controlPoints?.length||0)))throw new Error('Invalid native spline grip vertex');
@@ -155,6 +152,7 @@ export class GripEditCommand extends CadCommand {
           vertices[vIdx].y = (vertices[vIdx].y ?? 0) + dy;
           vertices[nextIdx].x = (vertices[nextIdx].x ?? 0) + dx;
           vertices[nextIdx].y = (vertices[nextIdx].y ?? 0) + dy;
+          if(entity.type==='POLYLINE'&&(entity.attributes.flags&8)){vertices[vIdx].z=(vertices[vIdx].z??0)+dz;vertices[nextIdx].z=(vertices[nextIdx].z??0)+dz;}
         }
         break;
       }
