@@ -8,9 +8,9 @@
 | Branch | fix/workspace-ui-authority-r01 |
 | Base | 428d3d19ccd25888c435a3690c8c6924afe17259 |
 | Current HEAD | Candidate containing this report |
-| Stage | 3 U03 |
+| Stage | 4 U04 |
 | Last completed | U01/U02 implementation; CAD CI passed |
-| Engineering status | U03 candidate, browser evidence pending |
+| Engineering status | U04 candidate; browser evidence pending |
 | Exact next action | U03 CI, actual U02/U03 browser, U04 overlay lifecycle |
 Handover: PR43 parent and main tree identical; exact 62-file PR43 delta retained. PR39 is 106 commits behind; do not merge stale branch. PR44 untouched. U02 responsive shell changes implemented, not yet browser verified.
 ## 1. Engineering intent
@@ -22,7 +22,7 @@ Preserve CAD and engineering source data while ensuring reachability and consist
 | U01 PR39 semantic review | P0 | INVESTIGATING | 2 | old patch inspection; residual review pending |
 | U02 responsive shell | P0 | IMPLEMENTED | 2 | catalogue, rail, compact strip, grouped sync, settings popup |
 | U03 command lifecycle | P0 | IMPLEMENTED | 3 | IR-08/09/10/14 |
-| U04 overlay/runtime | P1 | NOT_STARTED | 4 | IR-16/17/18 |
+| U04 overlay/runtime | P1 | IMPLEMENTED | 4 | IR-16/17/18 |
 | U05 integration | P0 | NOT_STARTED | 5 | PR44 coexistence |
 ## 3. Engineering item register
 | ID | Type | Priority | Status | Summary | Current PR? |
@@ -43,3 +43,5 @@ Concept https://docs.google.com/document/d/182dCZ00BEkes-Nfib9gJN9O8d_wWQKosRRv3
 U03: actual-controller activation outcome, explicit unavailable BL/OCR, shared form HUD mode and close synchronization, one monochrome path registry. 7 source contract falsifiers added. U02 previous CAD CI 465 passed, 1 skipped, 56 native 3D; Windows browser pending. Full 328 actual command observations not run.
 
 U03 follow-up source review: exposed existing HUD cancel through public API (previous caller optional-chained nonexistent method); added actual browser BL/OCR refusal and annotation Escape/Close/HUD cancel across Piping and Line diagram. Prior U02 Windows workflow walkout batch II step completed success; detailed per-case receipt not retrieved, do not infer all observations passed.
+
+U04: scoped registry retires owned modeless/modal dialogs at workspace switch; focused Escape routed once. Equipment, inventory and diagnostics retire pending subscriptions/work on close; property/material/default/runtime/LAFEA/catalogue dialogs and Project settings registered. Existing Layer Manager, ViewCube, BM1 and Macro closed on viewer exit. Linked theme is explicit user preference; independent 3D canvas remains unchanged. Catalogue unavailable error includes preparation path and retry. Full browser receipts pending; no claim of 36 observations. U03 exact predecessor CAD contracts/phase green. PR39 semantic residual and U05 integration outstanding.

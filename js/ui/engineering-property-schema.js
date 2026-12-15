@@ -1,3 +1,4 @@
+import {ownWorkspaceDialog} from './workspace-overlay-lifecycle.js';
 import {PROPERTY_TYPES,PROPERTY_TARGETS} from '../../core/engineering/property-schema.js';
 import {RUNTIME_SETTINGS} from '../../core/engineering/runtime-settings.js';
 import {engineeringTablePages} from './engineering-table-pages.js';
@@ -25,6 +26,6 @@ export function attachPropertySchema(anchor,engine,status,settings){
   const add=el('button','Add definition'),save=el('button','Apply property definitions'),close=el('button','Close');
   add.onclick=()=>{rows.push(draft());pages.last();};close.onclick=()=>d.close();
   save.onclick=async()=>{try{await engine.executeNetwork({type:'setPropertySchema',rows:rows.map(row=>({...row,choices:row.choices.split(',')}))});message.textContent='Property definitions saved in project';status?.(message.textContent,'ok');}catch(e){message.textContent=e.message;}};
-  d.append(pages.nav,add,save,close,message);document.body.append(d);d.addEventListener('close',()=>{d.remove();dialog=null;},{once:true});d.show();
+  d.append(pages.nav,add,save,close,message);document.body.append(d);const retire=()=>{if(dialog===d)dialog=null;if(d.open)d.close();d.remove();};d.addEventListener('close',retire,{once:true});ownWorkspaceDialog(d,retire);d.show();
  };return ()=>{dialog?.remove();button.remove();};
 }
