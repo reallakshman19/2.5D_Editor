@@ -1,6 +1,6 @@
 import {workspaceOverlays,activeWorkspace} from '../js/ui/workspace-overlay-lifecycle.js';
 import {bindWorkspaceTheme} from '../js/ui/workspace-theme-link.js';
-import {APP_NAME,APP_STORAGE_KEYS,readBrandStorage} from './branding.js';
+import {APP_NAME,APP_STORAGE_KEYS,APP_THEME_LINK_KEY,readBrandStorage} from './branding.js';
 ﻿/**
  * Application bootstrap.
  * Registers the piping domain, wires tab routing, and initializes active tabs.
@@ -79,7 +79,7 @@ function initTheme() {
   document.documentElement.setAttribute('data-theme', stored);
 
   const applyShell=next=>{document.documentElement.setAttribute('data-theme',next);localStorage.setItem(APP_STORAGE_KEYS.theme,next);};
-  const linked=bindWorkspaceTheme({shell:()=>document.documentElement.getAttribute('data-theme'),canvas:document.getElementById('hifi-select-theme'),link:document.getElementById('hifi-link-canvas-theme'),storage:localStorage,key:APP_STORAGE_KEYS.themeLink,applyShell});
+  const linked=bindWorkspaceTheme({shell:()=>document.documentElement.getAttribute('data-theme'),canvas:document.getElementById('hifi-select-theme'),link:document.getElementById('hifi-link-canvas-theme'),storage:localStorage,key:APP_THEME_LINK_KEY,applyShell});
   document.getElementById('hifi-theme-toggle')?.addEventListener('click', () => {
     applyShell(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark');
     linked?.syncFromShell();
