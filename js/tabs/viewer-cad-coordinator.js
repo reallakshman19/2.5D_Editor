@@ -106,6 +106,7 @@ export class ViewerCadCoordinator {
     this.layerManager = new CadLayerManager({
       container: stageContainer, renderer, cadSession: this.session,
       onLayerStateChange: (ev) => {
+        if(ev?.type==='error'){ctx.setViewerStatus?.(ev.message,'error');return;}
         if (ev?.type === 'panel-close' && byId(VIEWER_UI_IDS.layerToggle)?.classList?.contains('active')) {
           byId(VIEWER_UI_IDS.layerToggle).click();
         }

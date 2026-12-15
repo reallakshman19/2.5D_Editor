@@ -1,3 +1,5 @@
+import {nativeCopySource} from '../../../core/commands/cad/edit-commands/native-copy-source.js';
+import {submitWorkspaceCommand,finishWorkspaceAction,committedWorkspaceCommand,createdWorkspaceEntities,sameSelection} from './native-workspace-action.js';
 /**
  * js/ui/cad/cad-layer-quick-ops.js
  *
@@ -11,6 +13,7 @@ import { DxfEntity } from '../../../formats/dxf/model/dxf-entity.js';
 import {
   AddEntityCommand,
   CompositeCadCommand,
+  CopyEntitiesCommand,
   CreateBlockCommand,
   CreateLayerCommand,
   DeleteEntitiesCommand,
@@ -30,7 +33,7 @@ function ensureDocLayerForOp(document, layerName, session = null) {
   return attachLayerDefinition(document, { name: layerName });
 }
 
-export function runLayerStateUpdates(document, session, updates = [], description = null) {
+export function runLayerStateUpdates(document, session, updates = [], description = null, options = {}) {
   const list = (Array.isArray(updates) ? updates : [updates]).filter((u) => u && u.layerName);
   if (!document || !list.length) return false;
   if (session?.document === document && typeof session.executeCommand === 'function') {
@@ -47,8 +50,7 @@ export function runLayerStateUpdates(document, session, updates = [], descriptio
     const cmd = createCmds.length
       ? new CompositeCadCommand([...createCmds, setCmd], 'SET_LAYER_STATE', description || setCmd.description)
       : setCmd;
-    session.executeCommand(cmd);
-    return true;
+    return finishWorkspaceAction(submitWorkspaceCommand(session,cmd,options),()=>true);
   }
   for (const u of list) {
     ensureDocLayerForOp(document, u.layerName, session);
@@ -60,7 +62,7 @@ export function runLayerStateUpdates(document, session, updates = [], descriptio
   return true;
 }
 
-export function isolateLayers(document, layerNames = [], session = null) {
+export function isolateLayers(document, layerNames = [], session = null, options = {}) {
   if (!document) return { visibleLayers: [], changed: 0 };
   const rawNames = Array.isArray(layerNames) && layerNames.length
     ? layerNames
@@ -75,15 +77,14 @@ export function isolateLayers(document, layerNames = [], session = null) {
     const wasVisible = !layer.off;
     if (wasVisible !== keep || (keep && layer.frozen)) updates.push({ layerName: layer.name, visible: keep, ...(keep && layer.frozen ? { frozen: false } : {}) });
   }
-  runLayerStateUpdates(document, session, updates, `Isolate layer(s)`);
-
+  return finishWorkspaceAction(runLayerStateUpdates(document, session, updates, `Isolate layer(s)`,options),()=>{
   if (session && firstKept && !keepSet.has(String(session.activeLayer || '0').trim().toUpperCase())) {
     session.setActiveLayer?.(firstKept);
   }
-  return { visibleLayers: [...keepSet], changed: updates.length };
+  return { visibleLayers: [...keepSet], changed: updates.length };});
 }
 
-export function turnOffLayers(document, layerNames = [], session = null) {
+export function turnOffLayers(document, layerNames = [], session = null, options = {}) {
   if (!document) return { turnedOff: [], changed: 0 };
   const rawNames = Array.isArray(layerNames) && layerNames.length
     ? layerNames
@@ -101,23 +102,21 @@ export function turnOffLayers(document, layerNames = [], session = null) {
       fallbackVisible = layer.name;
     }
   }
-  runLayerStateUpdates(document, session, updates, `Turn off layer(s)`);
-
+  return finishWorkspaceAction(runLayerStateUpdates(document, session, updates, `Turn off layer(s)`,options),()=>{
   if (session && offSet.has(String(session.activeLayer || '0').trim().toUpperCase())) {
     if (fallbackVisible) session.setActiveLayer?.(fallbackVisible);
-    else if (!offSet.has('0') && hasDocumentLayerOrImplicit(document, '0')) session.setActiveLayer?.('0');
+    else if (!offSet.has('0') && hasDocumentLayerOrImplicit(session.document, '0')) session.setActiveLayer?.('0');
   }
-  return { turnedOff: [...offSet], changed: updates.length };
+  return { turnedOff: [...offSet], changed: updates.length };});
 }
 
-export function turnAllLayersOn(document, session = null) {
+export function turnAllLayersOn(document, session = null, options = {}) {
   if (!document) return { count: 0 };
   const entries = collectDocumentLayerEntries(document);
   const updates = entries
     .filter((l) => document.getLayer(l.name) && (l.off || l.frozen))
     .map((l) => ({ layerName: l.name, visible: true, frozen: false }));
-  runLayerStateUpdates(document, session, updates, 'Turn all layers on');
-  return { count: entries.length };
+  return finishWorkspaceAction(runLayerStateUpdates(document, session, updates, 'Turn all layers on',options),()=>({count:entries.length}));
 }
 
 export function setCurrentLayerFromEntity(session, entity) {
@@ -167,11 +166,13 @@ export function createBlockFromSelectionOp(coordinator, blockName, basePoint = n
     }
   }
   const cmd = new CreateBlockCommand(blockName, ids, base, options);
-  const res = session.executeCommand(cmd);
-  coordinator._ctx?.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-  const nextSel = cmd.createdEntity ? [cmd.createdEntity] : [];
-  coordinator._applySelection?.(nextSel, `BLOCK '${cmd.createdBlock.name}' created (${ids.length} entities)`);
-  return cmd.createdBlock;
+  return finishWorkspaceAction(submitWorkspaceCommand(session,cmd),res=>{
+    const committed=committedWorkspaceCommand(session,cmd);
+    coordinator._ctx?.renderer?.renderCadModel?.(res.renderModel,{autoFit:false});
+    const nextSel=createdWorkspaceEntities(session,res);
+    if(sameSelection(session,ids)||!session.selectionManager.count)coordinator._applySelection?.(nextSel,`BLOCK '${committed.createdBlock.name}' created (${ids.length} entities)`);
+    return committed.createdBlock;
+  },error=>{coordinator._ctx?.setViewerStatus?.(error.message,'error');return null;});
 }
 
 export function cutSelectionOp(coordinator) {
@@ -181,40 +182,34 @@ export function cutSelectionOp(coordinator) {
     coordinator._ctx?.setViewerStatus?.('CUT: Select entities first (Ctrl+X)', 'idle');
     return false;
   }
-  const clones = ids.map((id) => {
-    const ent = coordinator.session.getEntity(id);
-    if (!ent) return null;
-    const attrs = cloneNativeValue(ent.attributes || {});
-    delete attrs.subEntities;
-    delete attrs.attribs;
-    return {
-      type: ent.type,
-      layerId: ent.layerId || '0',
-      space: ent.space || 'model',
-      style: cloneNativeValue(ent.style || {}),
-      geometry: cloneNativeValue(ent.geometry || {}),
-      attributes: attrs,
-    };
-  }).filter(Boolean);
-  coordinator._clipboardIds = [];
-  coordinator._clipboardCutSnapshots = clones;
-  coordinator._pasteCount = 0;
-  const cmd = new DeleteEntitiesCommand(ids);
-  const res = coordinator.session.executeCommand(cmd);
-  coordinator._ctx?.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-  coordinator._applySelection?.([], `Cut ${ids.length} entity(s) to clipboard`);
-  return true;
+  const session=coordinator.session,doc=session.document;
+  const retained=[],eligible=[],clones=[];
+  for(const id of ids){const ent=session.getEntity(id);try{
+    new CopyEntitiesCommand([id],0,0,0).validate(doc);
+    const source=nativeCopySource(doc,ent);
+    clones.push({type:ent.type,layerId:ent.layerId,space:ent.space,layoutId:ent.layoutId,ownerHandle:ent.ownerHandle,style:cloneNativeValue(ent.style),geometry:cloneNativeValue(ent.geometry),attributes:cloneNativeValue(ent.attributes),nativeCopySource:source});eligible.push(id);
+  }catch(error){retained.push({id,reason:error.message});}}
+  if(!eligible.length){coordinator._ctx?.setViewerStatus?.('CUT retained original native records: '+retained.map(r=>r.reason).join('; ')+'; use MOVE instead','active');return false;}
+  const cmd=new DeleteEntitiesCommand(eligible);
+  return finishWorkspaceAction(submitWorkspaceCommand(session,cmd),res=>{
+    coordinator._clipboardIds=[];coordinator._clipboardCutSnapshots=clones;coordinator._clipboardDocumentId=doc.id;coordinator._pasteCount=0;
+    coordinator._ctx?.renderer?.renderCadModel?.(res.renderModel,{autoFit:false});
+    const remaining=session.selectionManager.getIds().map(id=>session.getEntity(id)).filter(Boolean);
+    coordinator._applySelection?.(remaining,`Cut ${eligible.length} entity(s) to clipboard${retained.length?`; retained ${retained.length} native owner/opaque records`:''}`);
+    return true;
+  },error=>{coordinator._ctx?.setViewerStatus?.(error.message,'error');return false;});
 }
 
 export function pasteCutSnapshotsOp(coordinator) {
   const snaps = coordinator?._clipboardCutSnapshots;
   if (!coordinator?.hasDocument?.() || !Array.isArray(snaps) || !snaps.length) return false;
-  const offset = (++coordinator._pasteCount) * 250;
+  const session=coordinator.session;if(coordinator._clipboardDocumentId!==session.document.id){coordinator._ctx?.setViewerStatus?.('Clipboard belongs to another native source; original clipboard retained','active');return false;}
+  const count=coordinator._pasteCount+1,offset=count*250,selection=session.selectionManager.getIds();
   const clones = snaps.map((snap) => {
     const ent = new DxfEntity({
       type: snap.type,
-      layerId: hasDocumentLayerOrImplicit(coordinator.session.document, snap.layerId) ? snap.layerId : '0',
-      space: snap.space || 'model',
+      layerId: snap.layerId,
+      space: snap.space || 'model',layoutId:snap.layoutId,ownerHandle:snap.ownerHandle,
       style: cloneNativeValue(snap.style || {}),
       geometry: cloneNativeValue(snap.geometry || {}),
       attributes: cloneNativeValue(snap.attributes || {}),
@@ -223,13 +218,9 @@ export function pasteCutSnapshotsOp(coordinator) {
     applyTranslation(ent, offset, offset, 0);
     return ent;
   });
-  const cmd = clones.length === 1
-    ? new AddEntityCommand(clones[0])
-    : new CompositeCadCommand(clones.map((c) => new AddEntityCommand(c)), 'PASTE_CUT', 'Paste cut entities');
-  const res = coordinator.session.executeCommand(cmd);
-  coordinator._ctx?.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-  coordinator._applySelection?.(clones, `Pasted ${clones.length} cut entity(s)`);
-  return clones;
+  const commands=clones.map((c,i)=>new AddEntityCommand(c,{nativeCopySource:snaps[i].nativeCopySource}));
+  const cmd=commands.length===1?commands[0]:new CompositeCadCommand(commands,'PASTE_CUT','Paste cut entities');
+  return finishWorkspaceAction(submitWorkspaceCommand(session,cmd),res=>{coordinator._pasteCount=count;const created=createdWorkspaceEntities(session,res);coordinator._ctx?.renderer?.renderCadModel?.(res.renderModel,{autoFit:false});if(sameSelection(session,selection))coordinator._applySelection?.(created,`Pasted ${created.length} cut entity(s)`);return created;},error=>{coordinator._ctx?.setViewerStatus?.(error.message,'error');return false;});
 }
 
 export function runQuickLayerActionOp(coordinator, action) {
@@ -241,20 +232,14 @@ export function runQuickLayerActionOp(coordinator, action) {
 
   if (action === 'LAYISO') {
     const layers = selected.length ? [...new Set(selected.map((e) => e.layerId || '0'))] : [session.activeLayer || '0'];
-    isolateLayers(doc, layers, session);
-    syncSessionRenderAfterLayerOp(coordinator, `LAYISO: isolated ${layers.join(', ')}`);
-    return layers;
+    return finishWorkspaceAction(isolateLayers(doc,layers,session),()=>{syncSessionRenderAfterLayerOp(coordinator,`LAYISO: isolated ${layers.join(', ')}`);return layers;});
   }
   if (action === 'LAYOFF') {
     const layers = selected.length ? [...new Set(selected.map((e) => e.layerId || '0'))] : [session.activeLayer || '0'];
-    turnOffLayers(doc, layers, session);
-    syncSessionRenderAfterLayerOp(coordinator, `LAYOFF: turned off ${layers.join(', ')}`);
-    return layers;
+    return finishWorkspaceAction(turnOffLayers(doc,layers,session),()=>{syncSessionRenderAfterLayerOp(coordinator,`LAYOFF: turned off ${layers.join(', ')}`);return layers;});
   }
   if (action === 'LAYON') {
-    const { count } = turnAllLayersOn(doc, session);
-    syncSessionRenderAfterLayerOp(coordinator, `LAYON: turned on ${count} layer(s)`);
-    return count;
+    return finishWorkspaceAction(turnAllLayersOn(doc,session),({count})=>{syncSessionRenderAfterLayerOp(coordinator,`LAYON: turned on ${count} layer(s)`);return count;});
   }
   if (action === 'LAYCUR') {
     if (!selected.length) {

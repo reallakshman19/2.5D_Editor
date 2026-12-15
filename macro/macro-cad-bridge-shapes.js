@@ -1,3 +1,6 @@
+import {commitNativeMacro,finishNativeMacro} from './macro-native-transaction.js';
+import {ASYNC_ROUTE_CONTEXT} from './macro-prepared-route.js';
+import {committedWorkspaceCommand,createdWorkspaceEntities} from '../js/ui/cad/native-workspace-action.js';
 /**
  * macro/macro-cad-bridge-shapes.js
  *
@@ -9,7 +12,6 @@ import { DxfEntity } from '../formats/dxf/model/dxf-entity.js';
 import { AddEntityCommand, CompositeCadCommand, CreateBlockCommand } from '../core/commands/cad/index.js';
 import { buildRegularPolygonVertices, buildEllipseGeometry } from '../core/geometry/cad-primitive-generators.js';
 import { isolateLayers, turnOffLayers, turnAllLayersOn } from '../js/ui/cad/cad-layer-quick-ops.js';
-import { DxfRenderAdapter } from '../formats/dxf/render/dxf-render-adapter.js';
 
 export function executeShapeMacroCommand(cmdName, args, ctx, helpers) {
   const { target, values, opts, layerId, parseCadPoint, resolvePointSequence, commitEntity, splitArgsAndOpts } = helpers;
@@ -103,11 +105,7 @@ export function executeShapeMacroCommand(cmdName, args, ctx, helpers) {
       state: { generated: true, modified: true },
     });
     const cmd = new CompositeCadCommand([new AddEntityCommand(leader), new AddEntityCommand(mtext)], 'ADD_LEADER', 'Create Leader Callout');
-    const res = session.executeCommand(cmd);
-    renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-    ctx.lastPoint = { ...landing };
-    ctx.lastEntities = [leader, mtext];
-    return { cadEntity: leader, cadEntities: [leader, mtext], renderModel: res.renderModel, message: `CAD LEADER created ("${noteText}")` };
+    return finishNativeMacro(commitNativeMacro(session,cmd,ctx),res=>{renderer?.renderCadModel?.(res.renderModel,{autoFit:false});ctx.lastPoint={...landing};ctx.lastEntities=createdWorkspaceEntities(session,res);return {cadEntity:ctx.lastEntities[0],cadEntities:ctx.lastEntities,renderModel:res.renderModel,message:`CAD LEADER created ("${noteText}")`};});
   }
 
   if (cmdName === 'HATCH') {
@@ -154,11 +152,7 @@ export function executeShapeMacroCommand(cmdName, args, ctx, helpers) {
       : (selIds.length ? selIds : (ctx.lastEntities || []).map((e) => e?.id).filter(Boolean));
     if (!targetIds.length) throw new Error('BLOCK requires selected or listed entity IDs');
     const cmd = new CreateBlockCommand(blockName, targetIds, base, { layerId });
-    const res = session.executeCommand(cmd);
-    renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-    ctx.lastPoint = { ...base };
-    ctx.lastEntities = cmd.createdEntity ? [cmd.createdEntity] : [];
-    return { cadEntity: cmd.createdEntity, cadBlock: cmd.createdBlock, renderModel: res.renderModel, message: `CAD BLOCK '${blockName}' created (${targetIds.length} entities)` };
+    return finishNativeMacro(commitNativeMacro(session,cmd,ctx),res=>{const committed=committedWorkspaceCommand(session,cmd);renderer?.renderCadModel?.(res.renderModel,{autoFit:false});ctx.lastPoint={...base};ctx.lastEntities=committed.createdEntity?[committed.createdEntity]:[];return {cadEntity:committed.createdEntity,cadBlock:committed.createdBlock,renderModel:res.renderModel,message:`CAD BLOCK '${blockName}' created (${targetIds.length} entities)`};});
   }
 
   if (cmdName === 'INSERT') {
@@ -186,13 +180,9 @@ export function executeShapeMacroCommand(cmdName, args, ctx, helpers) {
       target.coordinator?.layerManager?.refresh?.();
       return { message: `LAYCUR: active layer set to '${targetLayer}'` };
     }
-    if (cmdName === 'LAYON') turnAllLayersOn(doc);
-    else if (cmdName === 'LAYISO') isolateLayers(doc, values.length ? values : [session.activeLayer || '0'], session);
-    else if (cmdName === 'LAYOFF') turnOffLayers(doc, values.length ? values : [session.activeLayer || '0'], session);
-    session.renderModel = DxfRenderAdapter.buildRenderModel(doc);
-    renderer?.renderCadModel?.(session.renderModel, { autoFit: false });
-    target.coordinator?.layerManager?.refresh?.();
-    return { message: `${cmdName} applied`, renderModel: session.renderModel };
+    const options={live:!!ctx[ASYNC_ROUTE_CONTEXT]},names=values.length?values:[session.activeLayer||'0'];
+    const result=cmdName==='LAYON'?turnAllLayersOn(doc,session,options):cmdName==='LAYISO'?isolateLayers(doc,names,session,options):turnOffLayers(doc,names,session,options);
+    return finishNativeMacro(result,()=>{renderer?.renderCadModel?.(session.renderModel,{autoFit:false});target.coordinator?.layerManager?.refresh?.();return {message:cmdName+' applied',renderModel:session.renderModel};});
   }
 
   return null;
