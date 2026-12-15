@@ -39,7 +39,7 @@ export function publishNativeFittings(adapter,ceg){
   if(c.type==='ELBOW'&&ep1&&ep2&&cp){
    // A visual route corner has no physically trimmed pipe endpoints. Never
    // promote its display-only tangent length to an analysis bend.
-   if(attrs.PREV_SEGMENT_ID&&attrs.NEXT_SEGMENT_ID&&!attrs.ENGINEERING_ATTACHMENT_ID){
+   if(attrs.PREV_SEGMENT_ID&&attrs.NEXT_SEGMENT_ID&&!attrs.ENGINEERING_ATTACHMENT_ID&&attrs['ENGINEERING-BEND-BASIS']!=='EXPLICIT_ROUTE_RADIUS'){
     c.diagnostics=[...(c.diagnostics||[]),{severity:'WARNING',code:'ENGINEERING_PREVIEW_BEND',message:'Unconverted route corner: authored bend geometry and incidence are unresolved'}];
     // Keep the CEG anchors for visual/corner SIF readers. An unlinked
     // overlay is not an extra physical segment or a pair of open ends.
@@ -53,7 +53,14 @@ export function publishNativeFittings(adapter,ceg){
    if(!(a>0&&b>0&&Math.abs(a-b)<=1e-6*Math.max(a,b))||!(Number(g.odMm)>0))continue;
    const angle=Math.acos(Math.max(-1,Math.min(1,dot(u,w)/(a*b)))),radius=(a+b)/2/Math.tan(angle/2);
    if(!(angle>1e-8&&angle<Math.PI-1e-8&&Number.isFinite(radius)&&radius>Number(g.odMm)/2))continue;
-   const d={...c.derived?.dimensions,centerlineRadiusMm:radius,angleDeg:angle*180/Math.PI,arcLengthMm:radius*angle,developedLengthMm:radius*angle};
+   const d={...c.derived?.dimensions,centerlineRadiusMm:radius,bendRadiusMm:radius,angleDeg:angle*180/Math.PI,arcLengthMm:radius*angle,developedLengthMm:radius*angle};
+   // Explicitly dimensioned derived bend uses arc-based metal mass once.
+   if(attrs['ENGINEERING-BEND-BASIS']==='EXPLICIT_ROUTE_RADIUS'){
+    const od=Number(g.odMm),wall=Number(g.wallThicknessMm),rho=Number(attrs['MATERIAL-DENSITY-KG-M3']),w=Number(attrs['DRY-MASS-KG']??attrs.WEIGHT??attrs.dryMassKg);
+    if(!(w>0)&&od>2*wall&&wall>0&&rho>0&&[ep1,ep2].every(p=>linked.has(p.id))){
+     d.weightKg=Math.round(Math.PI/4*(od**2-(od-2*wall)**2)*1e-9*radius*angle*rho*1000)/1000;d.weightBasis='ARC_ESTIMATE';delete d.materialDensityKgM3;delete d.weightKgPerM;
+    }
+   }
    c.derived={...c.derived,dimensions:d};
   }
   // A straight-bore saddle has two physical faces, not a tee's three
