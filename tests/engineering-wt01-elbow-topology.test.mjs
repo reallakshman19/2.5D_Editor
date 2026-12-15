@@ -13,11 +13,12 @@ const dist=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z);
 test('SP-01: the elbow carries size, bend radius and angle; the live model is not trimmed',()=>{
  const live=routeModelToComponents(model().routes);
  const elbow=live.find(c=>c.type==='ELBOW'),pipe=live.find(c=>c.attributes.SEGMENT_ID==='s1');
- assert.equal(elbow.geometry.odMm,219.1);assert.equal(elbow.geometry.wallThicknessMm,8.18);
- assert.equal(elbow.attributes.ANGLE,'90');assert.equal(elbow.geometry.bendRadiusMm,250);
+ // Live model: a schematic corner carries no section (the pipes run to the corner).
+ assert.equal(elbow.geometry.odMm,undefined);assert.equal(elbow.attributes.ANGLE,'90');assert.equal(elbow.geometry.bendRadiusMm,250);
  assert.deepEqual(pipe.geometry.ep2,{x:3000,y:0,z:0},'editor geometry keeps the corner');
  const exported=routeModelToComponents(model().routes,[],[],null,{trimAtElbows:true});
  const p1=exported.find(c=>c.attributes.SEGMENT_ID==='s1'),p2=exported.find(c=>c.attributes.SEGMENT_ID==='s2'),e=exported.find(c=>c.type==='ELBOW');
+ assert.equal(e.geometry.odMm,219.1);assert.equal(e.geometry.wallThicknessMm,8.18);
  assert.ok(dist(p1.geometry.ep2,e.geometry.ep1)<1e-9&&dist(p2.geometry.ep1,e.geometry.ep2)<1e-9,'pipes end at the tangent points');
  // Length along the run: trimmed pipe + elbow tangent leg = original leg.
  assert.ok(Math.abs(dist(p1.geometry.ep1,p1.geometry.ep2)+dist(e.geometry.ep1,e.geometry.cp)-3000)<1e-9);
@@ -39,4 +40,10 @@ test('SP-01: export wires pipe -> elbow -> pipe and the pipes no longer meet dir
  assert.equal(dims.odMm,219.1);assert.equal(dims.wallMm,8.18);assert.equal(dims.bendRadiusMm,250);assert.equal(dims.angleDeg,90);
  // Steel along the arc: 42.55 kg/m x (250 x pi/2) mm = 16.7 kg.
  assert.equal(dims.weightBasis,'ARC_ESTIMATE');assert.ok(Math.abs(dims.weightKg-16.71)<0.05,'elbow mass '+dims.weightKg);
+});
+
+test('SP-01: live quantities count the bend steel once (pipes to the corner, elbow without section)',async()=>{
+ const {componentQuantities}=await import('../core/engineering/engineering-quantities.js');
+ const live=routeModelToComponents(model().routes),elbow=live.find(c=>c.type==='ELBOW');
+ assert.equal(componentQuantities(elbow).metalVolumeM3,null);
 });
