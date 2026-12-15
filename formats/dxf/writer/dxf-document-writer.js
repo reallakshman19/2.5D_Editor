@@ -12,7 +12,7 @@ const baselines=new WeakMap();
 
 /** Native byte-backed writer. Unsupported structural changes fail before output delivery. */
 export class DxfDocumentWriter {
-  static #prepare(doc, options = {}, targetVersion=doc?.source?.acadVersion) {
+  static #prepare(doc, options = {}, targetVersion=doc?.source?.acadVersion,collectUntouched=false) {
     if (!doc?.tokenStream) throw new TypeError('Native Save requires a byte-backed DxfDocument');
     if (doc.readOnly) throw new Error('Invalid source document: use explicit recoverOriginalBytes, not ordinary Save');
     if (options.newline && options.newline !== doc.source.newline) {
@@ -28,8 +28,8 @@ export class DxfDocumentWriter {
     const patches = [], newline = doc.source.newline === 'mixed' ? '\n' : (doc.source.newline || '\n');
     const changes=entityOverlays(baseline,doc,newline,patches,validateReferences,targetVersion);
     resourceOverlays(baseline,doc,baseline.tokenStream,newline,patches,changes.created,changes.createdBlocks);
-    const untouched=baseline.raw.records.filter(r=>!patches.some(p=>(p.start<r.span.end && p.end>r.span.start) || (p.start===p.end && p.start>r.span.start && p.start<r.span.end)))
-      .map(r=>original.subarray(r.span.start,r.span.end));
+    const untouched=collectUntouched?baseline.raw.records.filter(r=>!patches.some(p=>(p.start<r.span.end && p.end>r.span.start) || (p.start===p.end && p.start>r.span.start && p.start<r.span.end)))
+      .map(r=>original.subarray(r.span.start,r.span.end)):[];
     return {bytes:composeBytes(original, patches),untouched,modifiedSpanCount:patches.length};
 
   }
@@ -48,7 +48,7 @@ export class DxfDocumentWriter {
     if (!doc?.tokenStream) throw new TypeError('Recovery requires original source bytes');
     return doc.originalBytes;
   }
-  static serialize(doc,request) { return serializeNative(doc,request,()=>this.#prepare(doc)); }
+  static serialize(doc,request) { return serializeNative(doc,request,()=>this.#prepare(doc,{},doc.source.acadVersion,true)); }
 }
 
 function validateReferences(before, after, doc) {

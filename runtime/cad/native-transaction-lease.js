@@ -41,7 +41,7 @@ export class NativeTransactionLease {
   let candidate;
   try{
    const commandStart=performance.now();
-   if(checkpoint){const summary=await client.openDocument({documentId:identity.documentId,checkpoint});check();if(summary.sourceRevision!==identity.revision||summary.contentStateId!==identity.contentStateId)throw Error('Worker opening checkpoint differs');}
+   if(checkpoint){const summary=await client.openDocument({documentId:identity.documentId,checkpoint});check();if(summary.sourceRevision!==identity.revision||summary.contentStateId!==identity.contentStateId)throw Error('Worker opening checkpoint differs');const {source:unused,...baseline}=checkpoint;owner.checkpoint=baseline;checkpoint=null;}
    const result=kind==='undo'?await client.submitUndo():kind==='redo'?await client.submitRedo():await client.submitCommand(command,{baseRevision:identity.revision});check();
    mark('workerOpenAndCommand',commandStart);
    if(result.documentId!==identity.documentId||result.sourceRevision>identity.revision+1)throw Error('Invalid native transaction acknowledgement');
