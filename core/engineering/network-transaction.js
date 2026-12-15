@@ -23,7 +23,7 @@ import {fittingRefs,translateBoundFittings} from './legacy-fitting-ports.js';
 import {rotateConnectedNodes} from './connected-rotation.js';
 import {rotateNetwork} from './network-rigid-transform.js';
 import {prepareSpecificationTransaction,setRouteSpecificationProperty} from './specification-registry.js';
-import {applyCataloguePipeRow} from './catalogue-authoring.js';
+import {applyCataloguePipeRow,applyCataloguePipeRowToLine} from './catalogue-authoring.js';
 import {propagateConnectedNodes} from './connected-node-edit.js';
 import {translateBranch} from './branch-translation.js';
 import {propagatePipeSpecification} from './connected-pipe-specification.js';
@@ -122,7 +122,7 @@ function prepareNetworkOperation(capture){
  if(command.type==='deletePipeScope')return preparePipeScopeDeletion(capture);
  if(command.type==='deleteInlineOwner')return prepareInlineOwnerDeletion(capture);
  if(['saveSpecification','assignSpecification','detachSpecification'].includes(command.type))return prepareSpecificationTransaction(capture);
- if(command.type==='applyCataloguePipe'){const route=originals.find(r=>r.id===command.routeId);if(!route)throw Error('Selected route no longer exists');const next=applyCataloguePipeRow(route,command.segmentId,command.row);return {kind:'network',routes:[next.route],components:[],connections,warnings:next.warnings};}
+ if(command.type==='applyCataloguePipe'){const route=originals.find(r=>r.id===command.routeId);if(!route)throw Error('Selected route no longer exists');const next=command.scope==='LINE'?applyCataloguePipeRowToLine(route,command.row):applyCataloguePipeRow(route,command.segmentId,command.row);return {kind:'network',routes:[next.route],components:[],connections,warnings:next.warnings};}
  if(['setMaterialRegistry','applyMaterial'].includes(command.type))return prepareMaterialTransaction(capture);
  if(command.type==='setPropertySchema')return {kind:'network',routes:[],components:[],connections,warnings:[],propertySchema:normalizePropertySchema(command.rows)};
  if(command.type==='setProjectDefaults')return {kind:'network',routes:[],components:[],connections,warnings:[],projectDefaults:normalizeProjectDefaults(command.values)};

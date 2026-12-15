@@ -413,9 +413,10 @@ export function initViewerUiBindings(config) {
     const syncMoreLabel = () => {
       const atBottom = railContent.scrollTop + railContent.clientHeight >= railContent.scrollHeight - 6;
       const fitsAll = railContent.scrollHeight <= railContent.clientHeight + 2;
-      moreBtn.style.visibility = fitsAll ? 'hidden' : 'visible';
-      moreBtn.disabled = fitsAll;
-      moreBtn.textContent = atBottom ? '▴ Top' : '▾ More';
+      const visibility=fitsAll?'hidden':'visible',label=atBottom?'▴ Top':'▾ More';
+      if(moreBtn.style.visibility!==visibility)moreBtn.style.visibility=visibility;
+      if(moreBtn.disabled!==fitsAll)moreBtn.disabled=fitsAll;
+      if(moreBtn.textContent!==label)moreBtn.textContent=label;
     };
     const onMore = () => {
       const atBottom = railContent.scrollTop + railContent.clientHeight >= railContent.scrollHeight - 6;
