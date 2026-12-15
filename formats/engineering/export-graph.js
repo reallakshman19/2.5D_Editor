@@ -1,3 +1,4 @@
+import {remapEquipmentGeometry,remapEquipmentAttributes} from './export-equipment-identity.js';
 import {ADVISORY_SUPPORT_HOST,advisorySupportDeclaration} from '../uxml/advisory-support-exchange.js';
 import {routeRecords} from '../../core/engineering/network-record-index.js';
 import {pcfComponentsToCeg} from '../pcf/pcf-to-ceg.js';
@@ -29,7 +30,7 @@ export function buildEngineeringExportGraph({sourceGraph=null,sourceComponents=[
   if(c.type==='SUPPORT'&&attributes['SUPPORT-KIND'])attributes.SUPPORT_KIND=attributes['SUPPORT-KIND'];
   return {...c,id,attributes};
  });
- for(const c of entries){const g=c.geometry;if(!g?.equipmentJoint&&!g?.equipmentJoints)continue;const joint=j=>({...j,shellId:remap.get(j.shellId)||j.shellId,nozzleId:remap.get(j.nozzleId)||j.nozzleId});c.geometry={...g,...(g.equipmentJoint?{equipmentJoint:joint(g.equipmentJoint)}:{}),...(g.equipmentJoints?{equipmentJoints:g.equipmentJoints.map(joint)}:{})};}
+ for(const c of entries){c.geometry=remapEquipmentGeometry(c.geometry,remap);c.attributes=remapEquipmentAttributes(c.attributes,remap);}
  const added=pcfComponentsToCeg(entries,{name:graph?'Authored engineering':'Engineering export',graphOnly:true}).graph;
  // No imported envelope means these anchors and components already belong
  // exclusively to this export. Avoid a duplicate graph and renderer projection.
