@@ -12,3 +12,14 @@ export async function showNativeRecoveryDialog({session,restore,beginSourceInten
  remove.onclick=async()=>{if(!select.value||!globalThis.confirm('Delete selected local recovery snapshot?'))return;const key=select.value;try{if(key===session.recoveryRecordKey)session.recoveryRecordKey=null;await session.recoveryJournal.whenIdle();await withDb(db=>deleteRecoveryRecord(db,key));await refresh();}catch(e){message.textContent=e.message;}};
  await refresh();return dialog;
 }
+
+export function showCoordinatorRecovery(coordinator,beginSourceIntent){
+ const ctx=coordinator._ctx,session=coordinator.session;if(!ctx)return;
+ return showNativeRecoveryDialog({session,beginSourceIntent,status:ctx.setViewerStatus,restore:async(row,current)=>{
+  const result=await session.restoreRecovery(row,{isCurrent:()=>coordinator._ctx===ctx&&current()});
+  if(coordinator._ctx!==ctx||coordinator.session!==session||session.document!==result.document)return null;
+  const ids=session.selectionManager.getIds(),published=coordinator._publishOpenedDxf(result,row.sourceName);
+  if(ids.length)coordinator._applySelection(ids.map(id=>session.getEntity(id)).filter(Boolean),'Recovered native selection');
+  coordinator._syncDirtyIndicator();return published;
+ }});
+}
