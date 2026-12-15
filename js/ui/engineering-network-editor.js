@@ -14,7 +14,7 @@ export function appendEngineeringNetworkEditor(container,component,engine,{onCha
  const status=el('div');status.setAttribute('aria-live','polite');const publish=(kind,message)=>{status.textContent=message;onResult({kind,message});};
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
  const source=el('select'),target=el('select');let hits=[],queried=false;
- const tolerance=el('input');tolerance.type='number';tolerance.min='0';tolerance.max='25';tolerance.step='any';const configuredTolerance=engine.getProjectDefaults?.().connectionToleranceMm;tolerance.value=Number.isFinite(configuredTolerance)?String(configuredTolerance):'';
+ const tolerance=el('input');tolerance.type='number';tolerance.min='0';tolerance.max='25';tolerance.step='any';const configuredTolerance=engine.getProjectDefaults?.().connectionToleranceMm;tolerance.value=Number.isFinite(configuredTolerance)?String(configuredTolerance):'1';tolerance.title=Number.isFinite(configuredTolerance)?'Project connection search tolerance':'1 mm search default; set Connection search tolerance in project defaults';
  const toleranceLabel=el('label','Connection tolerance (mm) ');toleranceLabel.append(tolerance);root.append(toleranceLabel);const clearHits=()=>{queried=false;hits=[];target.replaceChildren();};tolerance.oninput=clearHits;tolerance.onchange=clearHits;
  const option=(value,label)=>{const n=el('option',label);n.value=value;return n;};
  source.append(option(f.a.id,'Start · '+pointLabel(f.a)),option(f.b.id,'End · '+pointLabel(f.b)));
