@@ -1,5 +1,5 @@
 import {ownWorkspaceDialog} from './workspace-overlay-lifecycle.js';
-import {nominalSizeReading} from '../../core/engineering/nominal-size.js';
+import {nominalSizeReading,nominalSizeLabel} from '../../core/engineering/nominal-size.js';
 import {captureCatalogueSource} from '../../editor/catalogue-source-custody.js';
 import {renderTerminalPreview,physicalTerminalPreview} from './designer-terminal-preview.js';
 import {appendCataloguePipeAuthoring} from './catalogue-pipe-authoring.js';
