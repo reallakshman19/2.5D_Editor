@@ -1,0 +1,45 @@
+# PR44 — Unified CAD Runtime R01 work report
+## 0. PR Mission Control
+| Field | Value |
+|---|---|
+| Mission | Scalable native CAD execution; PEFS import unresponsive |
+| Source | Owner PEFS_improved(1).dxf; Unified CAD Runtime R01 concept |
+| PR | 44 (draft) |
+| Branch | feat/unified-cad-runtime-r01 |
+| Base commit | 428d3d19ccd25888c435a3690c8c6924afe17259 |
+| Current HEAD | Candidate commit containing this report |
+| PR status | OPEN DRAFT |
+| Stage | 2 cooperative runtime implementation |
+| Last completed | Stage 1 initial report |
+| Engineering status | Candidate, validation pending |
+| Exact next action | Run candidate falsifiers, actual PEFS phase profile, then reuse line pages for hatch/text batches |
+Handover: one staged candidate authority, same native parser and geometry, cancellable cooperative parsing/projection/indexing. Existing production native line pages already batch eligible splines/lines; do not reinvent. No true worker migration yet: legacy controllers still directly read native class instances. GPU scene construction and bulk tree build remain synchronous. PR43 branch 10 ahead/1 behind main; reconcile later, do not merge.
+## 1. Mission and Engineering Intent
+No source flattening, no file limit, no new parser or CAD kernel. Preserve original raw bytes, mathematical curves, selection and editing. Cooperative execution is transitional toward worker authority and progressive GPU publication, not proof of fully responsive application.
+## 2. Mission Status
+| Work item | Priority | Status | Stage | Evidence |
+|---|---|---|---|---|
+| Original PEFS audit | P0 | VALIDATED | 1 | ezdxf 33037, 0 errors/fixes |
+| Spline preparation reuse | P0 | IMPLEMENTED | 2 | same de Boor evaluation, once per sampling invocation |
+| Cooperative parse/project/index | P0 | IMPLEMENTED | 2 | generator plan, staged atomic publication, production DXF route |
+| True worker runtime | P0 | NOT_STARTED | 3 | migration of direct UI document reads remains |
+| GPU batching | P0 | INVESTIGATING | 3 | existing line pages; hatch/text publication pending |
+| Actual browser replay | P0 | NOT_STARTED | 3 | actual file required |
+## 3. Engineering Item Register
+| ID | Type | Priority | Status | Summary | Current PR? |
+|---|---|---|---|---|---|
+| ISS-001 | defect | P0 | IN_PROGRESS | Synchronous import | yes |
+| ISS-002 | defect | P0 | IMPLEMENTED | Repeated spline basis preparation | yes |
+| ISS-003 | defect | P0 | INVESTIGATING | Unbatched hatch/text and precision-dependent page fallbacks | yes |
+| RISK-001 | risk | P0 | ACCEPTED | Divergent PR43 ancestry | yes |
+| RISK-002 | risk | P0 | ACCEPTED | Large single entity, bulk tree, block/table parse and GPU publication still synchronous | yes |
+| DEC-001 | decision | P0 | ACCEPTED | Same native generator plan for synchronous and cooperative paths | yes |
+| DEC-002 | decision | P0 | ACCEPTED | Reuse existing line-page batching; no parallel writable model | yes |
+## 4. Validation
+Seven candidate tests authored but not executed; real PEFS replay harness authored, not run on candidate. No claims of performance gains until observed. No merge without explicit Approved.
+## 5. Next packages
+1. Run seven critical/general tests and actual PEFS profile (six phase groups).
+2. Progressive scene construction and existing page allocation/selection profiling.
+3. Hatch/text batching with exact ID and order mapping.
+4. Worker-backed authority migration and cancellation/revision tests.
+5. Real browser PEFS/ASIM/rack interoperability plus scale and recovery.

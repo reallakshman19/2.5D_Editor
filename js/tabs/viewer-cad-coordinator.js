@@ -402,7 +402,19 @@ export class ViewerCadCoordinator {
     const ctx = this._ctx;
     if (!ctx) return null;
     this._deactivateAllTools();
-    const { document: cadDoc, renderModel } = this.session.loadDxf(text, sourceName);
+    return this._publishOpenedDxf(this.session.loadDxf(text,sourceName),sourceName);
+  }
+  async openDxfAsync(text,sourceName){
+    const ctx=this._ctx;if(!ctx)return null;
+    this._deactivateAllTools();
+    const result=await this.session.loadDxfAsync(text,sourceName,{onProgress:({phase,completed,total})=>{
+      const progress=Number.isFinite(completed)&&total>0?' '+Math.min(100,Math.floor(completed*100/total))+'%':'';
+      ctx.setViewerStatus(phase+progress+' — '+sourceName,'active');
+    }});
+    return this._publishOpenedDxf(result,sourceName);
+  }
+  _publishOpenedDxf({document:cadDoc,renderModel},sourceName){
+    const ctx=this._ctx;if(!ctx)return null;
     ctx.resetNonCadModel();
     ctx.setViewerMode(VIEWER_UI_MODES.draft2d);
     ctx.renderer?.renderCadModel(renderModel, { autoFit: true });

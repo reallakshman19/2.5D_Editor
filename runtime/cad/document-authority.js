@@ -1,3 +1,4 @@
+import {drainCadSteps} from '../../core/cad-work-slices.js';
 import {DxfSpatialIndex} from '../../formats/dxf/spatial/dxf-spatial-index.js';
 import {IncrementalUpdater} from '../../core/commands/cad/incremental-updater.js';
 /**
@@ -46,7 +47,8 @@ export class DocumentAuthority {
    * @param {Object} [params.options]
    * @returns {Object} initial summary
    */
-  open({ source = null, documentId = null, options = {} } = {}) {
+  open(params={}){return drainCadSteps(this.openSteps(params));}
+  *openSteps({ source = null, documentId = null, options = {} } = {}) {
     if (this.status === 'DISPOSED') { const error = new Error('Authority disposed'); error.code = SessionErrorCode.SESSION_DISPOSED; throw error; }
     if (source !== null && typeof source !== 'string' && !(source instanceof Uint8Array) && !(source instanceof ArrayBuffer)) throw new TypeError('Unsupported native source input');
     let nextDocument, nextBytes = null;
@@ -64,7 +66,7 @@ export class DocumentAuthority {
       safeCopy.set(bytes);
       nextBytes = safeCopy;
 
-      nextDocument = DxfDocumentParser.parse(typeof source==='string'?source:safeCopy, { ...options, documentId: assignedId });
+      nextDocument = yield* DxfDocumentParser.parseSteps(typeof source==='string'?source:safeCopy, { ...options, documentId: assignedId });
     } else {
       nextDocument = new DxfDocument({ id: assignedId });
     }
@@ -248,11 +250,12 @@ export class DocumentAuthority {
   }
 
   /** The direct UI borrows the authority's derived caches, never rebuilds a parallel copy. */
-  getLocalView(){
+  getLocalView(){return drainCadSteps(this.localViewSteps());}
+  *localViewSteps(){
     this._ensureReady();
-    const {renderModel}=this.query('RENDER');
-    if(!this._spatialCache||this._spatialCache.revision!==this.sourceRevision){const index=new DxfSpatialIndex();index.loadFromDocument(this.document);this._spatialCache={revision:this.sourceRevision,index};}
-    return {renderModel,spatialIndex:this._spatialCache.index,sourceRevision:this.sourceRevision};
+    if(!this._renderCache||this._renderCache.revision!==this.sourceRevision){const model=yield* DxfRenderAdapter.buildRenderSteps(this.document);this._renderCache={revision:this.sourceRevision,model};}
+    if(!this._spatialCache||this._spatialCache.revision!==this.sourceRevision){const index=new DxfSpatialIndex();yield* index.loadDocumentSteps(this.document);this._spatialCache={revision:this.sourceRevision,index};}
+    return {renderModel:this._renderCache.model,spatialIndex:this._spatialCache.index,sourceRevision:this.sourceRevision};
   }
   /**
    * Execute read-only projection/query.

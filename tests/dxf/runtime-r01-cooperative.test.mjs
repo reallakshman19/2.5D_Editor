@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {CadDocumentSession} from '../../js/ui/cad/cad-document-session.js';
+import {DxfDocumentWriter} from '../../formats/dxf/writer/dxf-document-writer.js';
+import {sampleNativeSpline,evaluateSpline,adaptiveNativeSpline} from '../../geometry/cad/native-curves.js';
+import {runCadSteps} from '../../core/cad-work-slices.js';
+const make=(n=200)=>[0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1021',0,'ENDSEC',0,'SECTION',2,'ENTITIES',...Array.from({length:n},(_,i)=>[0,'LINE',5,(100+i).toString(16),8,'0',10,i,20,0,30,0,11,i+1,21,1,31,0]).flat(),0,'ENDSEC',0,'EOF',''].join('\n');
+const session=()=>new CadDocumentSession();
+const opts={yieldControl:()=>Promise.resolve(),clock:(()=>{let n=0;return ()=>++n;})()};
+const spline={degree:3,knots:[0,0,0,0,1,1,1,1],controlPoints:[{x:0,y:0},{x:1,y:2},{x:2,y:-1},{x:3,y:0}],weights:[1,2,1,1]};
+test('CF1 prepared spline preserves every uniform rational point and native inputs',()=>{const before=structuredClone(spline);assert.deepEqual(sampleNativeSpline(spline,32),Array.from({length:33},(_,i)=>evaluateSpline(spline,i/32)));assert.deepEqual(spline,before);});
+test('CF2 async real session and sync reference preserve source bytes, identity by handle and bounds',async()=>{const a=session(),b=session(),source=make();a.loadDxf(source);const phases=[];await b.loadDxfAsync(source,'test.dxf',{...opts,onProgress:p=>phases.push(p.phase)});assert.deepEqual(b.document.entities.map(e=>e.handle),a.document.entities.map(e=>e.handle));assert.deepEqual(b.renderModel.bounds,a.renderModel.bounds);assert.equal(b.spatialIndex.size,a.spatialIndex.size);assert.deepEqual(DxfDocumentWriter.writeBytes(a.document),DxfDocumentWriter.writeBytes(b.document));assert.ok(phases.includes('Projecting native geometry')&&phases.includes('Preparing native selection'));});
+test('CF3 previous document stays live until the candidate publishes',async()=>{const s=session();s.loadDxf(make(1));const old=s.document;let witnessed=false;await s.loadDxfAsync(make(200),'new.dxf',{...opts,onProgress:()=>{assert.equal(s.document,old);witnessed=true;}});assert.ok(witnessed);assert.equal(s.document.entities.length,200);});
+test('CF4 superseded open cannot replace the newer source',async()=>{const s=session();const first=s.loadDxfAsync(make(300),'old.dxf',opts);const second=s.loadDxfAsync(make(3),'new.dxf',opts);await assert.rejects(first,{code:'CAD_LOAD_SUPERSEDED'});await second;assert.equal(s.sourceName,'new.dxf');assert.equal(s.document.entities.length,3);});
+test('CF5 clear cancels a pending import',async()=>{const s=session();const p=s.loadDxfAsync(make(),'pending.dxf',opts);s.clear();await assert.rejects(p,{code:'CAD_LOAD_SUPERSEDED'});assert.equal(s.document,null);});
+test('GF1 rational adaptive samples preserve endpoints and finite geometry',()=>{const a=adaptiveNativeSpline(spline);assert.deepEqual(a[0],evaluateSpline(spline,0));assert.deepEqual(a.at(-1),evaluateSpline(spline,1));assert.ok(a.length>4&&a.every(q=>[q.x,q.y,q.z].every(Number.isFinite)));});
+test('GF2 work runner releases generator on cancellation',async()=>{let closed=false,current=true;function* work(){try{yield {phase:'test'};yield {phase:'test'};}finally{closed=true;}}let count=0;await assert.rejects(runCadSteps(work(),{isCurrent:()=>current,clock:()=>++count*10,yieldControl:async()=>{if(count>1)current=false;}}),{code:'CAD_LOAD_SUPERSEDED'});assert.ok(closed);});

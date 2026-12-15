@@ -9,6 +9,7 @@
  * - Lossless byte-backed DXF export via DxfDocumentWriter
  */
 
+import {runCadSteps,cadLoadCancelled} from '../../../core/cad-work-slices.js';
 import {DocumentAuthority} from '../../../runtime/cad/document-authority.js';
 import {snapshotSubmission} from '../../../runtime/cad/session-command-identity.js';
 import { SelectionManager } from '../../../core/selection/selection-manager.js';
@@ -71,7 +72,7 @@ export class CadDocumentSession {
     this._lastBlockCount = 0;
     this._lastLayerCount = 0;
     this._listeners = new Set();
-    this._generation=0;this._editTail=Promise.resolve();
+    this._generation=0;this._editTail=Promise.resolve();this._loadTicket=0;
   }
 
   isDirty() {
@@ -143,11 +144,30 @@ export class CadDocumentSession {
 
   loadDxf(input, fileName = 'untitled.dxf') {
     appLogger.info('CAD_SESSION_LOAD_START', { fileName });
-    this.sourceName = fileName;
+    this.cancelPendingLoad();
     this.authority.open({source:input,options:{fileName}});
+    return this._publishLoad(this.authority,this.authority.getLocalView(),fileName);
+  }
+
+  cancelPendingLoad(){this._loadTicket++;}
+  async loadDxfAsync(input,fileName='untitled.dxf',{onProgress,yieldControl,clock}={}){
+    const ticket=++this._loadTicket,previous=this.document,revision=previous?.revision;
+    const candidate=new DocumentAuthority();
+    const isCurrent=()=>ticket===this._loadTicket&&this.document===previous&&previous?.revision===revision;
+    const self=this;
+    function* prepare(){yield* candidate.openSteps({source:input,options:{fileName}});return yield* candidate.localViewSteps();}
+    try{
+      const view=await runCadSteps(prepare(),{isCurrent,onProgress,yieldControl,clock});
+      if(!isCurrent())throw cadLoadCancelled();
+      return self._publishLoad(candidate,view,fileName);
+    }catch(error){candidate.close();throw error;}
+  }
+  _publishLoad(authority,view,fileName){
+    const old=this.authority;this.authority=authority;if(old!==authority)old.close();
+    this.sourceName=fileName;
     this._generation++;this._editTail=Promise.resolve();
-    this.document=this.authority.document;
-    const view=this.authority.getLocalView();this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
+    this.document=authority.document;
+    this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
     this.commandHistory=this.authority.commandHistory;
     this.selectionManager = new SelectionManager();
     this.activeLayer = '0';
@@ -258,6 +278,7 @@ export class CadDocumentSession {
   }
 
   clear() {
+    this.cancelPendingLoad();
     this._generation++;this._editTail=Promise.resolve();
     this.authority.close();
     this.document = null;

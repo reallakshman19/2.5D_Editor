@@ -1,4 +1,5 @@
 import {BINARY_DXF_SIGNATURE,binaryGroupType,binaryValue} from '../dxf-binary-tags.js';
+import {drainCadSteps} from '../../../core/cad-work-slices.js';
 import { dxfVersionNumber } from '../native-units.js';
 /** Lossless byte-backed token views. Values are decoded lazily; source bytes never normalize. */
 class DxfToken {
@@ -25,7 +26,7 @@ export class DxfTokenStream {
   #bytes;
   #decoder = new TextDecoder('utf-8', { fatal: true });
   #reportedDecodeOffsets = new Set();
-  constructor(input) {
+  constructor(input, {defer=false}={}) {
     this.inputKind = typeof input === 'string' ? 'text' : 'bytes';
     if (typeof input === 'string') this.#bytes = new TextEncoder().encode(input);
     else if (input instanceof ArrayBuffer) this.#bytes = new Uint8Array(input.slice(0));
@@ -41,9 +42,12 @@ export class DxfTokenStream {
     const signature = BINARY_DXF_SIGNATURE;
     this.binary = this.#bytes.length >= signature.length && [...signature].every((c, i) => this.#bytes[i] === c.charCodeAt(0));
     this.binaryCodeWidth=null;
-    if(this.binary)this._tokenizeBinary(signature.length);
-    else this._tokenize();
-    this._encoding();
+    if(!defer)drainCadSteps(this.prepareSteps());
+  }
+  *prepareSteps(){
+    if(this.binary)yield* this._tokenizeBinary(BINARY_DXF_SIGNATURE.length);
+    else yield* this._tokenize();
+    yield* this._encoding();
   }
   get originalBytes() { return this.#bytes.slice(); }
   get byteLength() { return this.#bytes.length; }
@@ -59,13 +63,14 @@ export class DxfTokenStream {
       return new TextDecoder(this.encoding).decode(this.#bytes.subarray(start, end));
     }
   }
-  _tokenizeBinary(offset) {
+  *_tokenizeBinary(offset) {
     // The canonical first tag is 0/SECTION (or 0/EOF). Its code width is distinguishable
     // before reading the header, including headerless R12 files.
     this.binaryCodeWidth=this.#bytes[offset+1]===0?2:1;
     const width=this.binaryCodeWidth,bytes=this.#bytes;
     let at=offset;
     while(at<bytes.length){
+      if((this.tokens.length&1023)===0)yield {phase:'Tokenizing',completed:at,total:bytes.length};
       const start=at;
       try{
         let code=bytes[at++];
@@ -78,7 +83,7 @@ export class DxfTokenStream {
       }catch(err){this.diagnostics.push({code:'INVALID_BINARY_TAG',severity:'error',offset:start,message:err.message});break;}
     }
   }
-  _tokenize() {
+  *_tokenize() {
     const lines = [];
     let start = this.#bytes[0] === 239 && this.#bytes[1] === 187 && this.#bytes[2] === 191 ? 3 : 0;
     this.bomLength = start;
@@ -93,12 +98,14 @@ export class DxfTokenStream {
         if (this.newline === null) this.newline = newline;
         else if (this.newline !== newline) this.newline = 'mixed';
       }
+      if((line&2047)===0)yield {phase:'Reading records',completed:start,total:this.#bytes.length};
       lines.push({ start, end, next, line: line++ });
       start = next;
     }
     const ascii = new TextDecoder('utf-8');
     let eof = false;
     for (let i = 0; i < lines.length; i += 2) {
+      if((i&2047)===0)yield {phase:'Tokenizing',completed:i,total:lines.length};
       const a = lines[i], b = lines[i + 1];
       if (eof && lines.slice(i).every(l => /^[\s]*$/.test(ascii.decode(this.#bytes.subarray(l.start, l.end))))) break;
       if (!b) {
@@ -114,8 +121,9 @@ export class DxfTokenStream {
       eof ||= code === 0 && ascii.decode(this.#bytes.subarray(b.start, b.end)).trim().toUpperCase() === 'EOF';
     }
   }
-  _encoding() {
+  *_encoding() {
     for (let i = 0; i + 1 < this.tokens.length; i++) {
+      if((i&2047)===0)yield {phase:'Resolving encoding',completed:i,total:this.tokens.length};
       const t = this.tokens[i], next = this.tokens[i + 1];
       if(t.code!==9)continue;
       const ascii=new TextDecoder('utf-8');
