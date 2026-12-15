@@ -18,7 +18,7 @@ import { classifySegmentOrientation, routeNodeIndex, routeMetrics } from './rout
 export const uid = (prefix) => globalThis.crypto?.randomUUID?.() || `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 export const clone = (value) => (typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
 export {npsToDn,nominalSizeToDn} from '../core/engineering/nominal-size.js';
-import {nominalSizeToDn} from '../core/engineering/nominal-size.js';
+import {nominalSizeToDn,nominalOutsideDiameterMm} from '../core/engineering/nominal-size.js';
 export function parseBore(spec = {}) {
   const candidate = spec.bore ?? spec.size ?? spec.nominalSize ?? 100;
   const nominal = nominalSizeToDn(candidate);
@@ -260,6 +260,15 @@ export function routeCornerToElbow(route, prevSeg, nextSeg, nodeIndex, {withSect
   const {physical,attributes:spanAttributes}=segmentSpecificationProjection(route.spec,prevSeg.properties),bendRadiusMm=half>0&&angleDeg<180?Math.round(trim/half*1000)/1000:null;
   return { id: `route:${route.id}:elbow:${prevSeg.id}:${nextSeg.id}`, type: 'ELBOW', label: `ELBOW ${route.id}`, geometry: { origin: clonePoint(cornerNode), ep1: elbow.ep1, ep2: elbow.ep2, cp: elbow.cp, bp: null, bore, ...(withSection&&physical.odMm>0?{odMm:physical.odMm}:{}), ...(withSection&&physical.wallThicknessMm>0?{wallThicknessMm:physical.wallThicknessMm}:{}), ...(bendRadiusMm?{bendRadiusMm}:{}), size: null }, attributes: { ...engineeringAttributes(route.spec), ...(spanAttributes?.SIZE?{SIZE:spanAttributes.SIZE}:{}), ...(angleDeg>0?{ANGLE:String(Math.round(angleDeg*1000)/1000)}:{}), ...(bendRadiusMm?{'BEND-RADIUS-MM':String(bendRadiusMm)}:{}), ...([nodeIndex[prevSeg.from],nodeIndex[prevSeg.to],nodeIndex[nextSeg.to]].some(elevationUnresolved)?{'ENGINEERING-ELEVATION-STATUS':'UNRESOLVED'}:{}), SOURCE: 'route-engine', ROUTE_ID: route.id, PREV_SEGMENT_ID: prevSeg.id, NEXT_SEGMENT_ID: nextSeg.id, 'PIPELINE-REFERENCE': route.spec?.pipeline || route.spec?.pipelineRef || 'ROUTE-AUTHORED' }, metadata: { source: { routeId: route.id, nodeId: prevSeg.to }, ports: { runIn: prevSeg.to, runOut: nextSeg.from }, cornerOf: { routeId: route.id, nodeId: prevSeg.to, prev: prevSeg.id, next: nextSeg.id }, squareText: null, squarePos: null, circleText: null, circleCoord: null, warnings: [] } };
 }
+// WT-01 SP-03: a tee with a branch size but no catalogue record still has a known branch
+// OD (ASME B36.10M by NPS), so TopoFix can mate its branch port and the export carries a
+// branch bore. Typed or catalogue values always win. The run size is left alone: it
+// depends on the host span after any reducer (SP-04).
+function teeNominalSections(comp,values){
+  const g=comp.geometry||={},branchSize=values.branchSize??values.custom?.branchSize;
+  if(!(g.branchOdMm>0)&&branchSize){const od=nominalOutsideDiameterMm(branchSize);if(od){g.branchOdMm=od;comp.attributes['BRANCH-OD-SOURCE']='NPS_TABLE';}}
+  if(!(g.branchBore>0)&&branchSize){const dn=nominalSizeToDn(branchSize);if(dn)g.branchBore=dn;}
+}
 export function routeAttachmentToComponent(route,record,attachmentLookup){
   const lookup=attachmentLookup||createAttachmentLookup(route),g=resolvePipeAttachment(route,record,lookup),host=record.anchor&&lookup.segments.get(record.anchor.segmentId),datumNodes=record.ports?Object.values(record.ports).map(id=>lookup.nodes.get(id)):host?[lookup.nodes.get(host.from),lookup.nodes.get(host.to)]:[record.lastPoint],p={...route.spec,...record.payload,...record.properties,custom:occurrenceCustom(route.spec,{...record.payload,...record.properties,custom:{...record.payload?.custom,...record.properties?.custom}},false),point:g.origin,ep1:g.ep1,ep2:g.ep2,cp:g.cp,bp:g.bp,routeId:route.id};
   if(!Object.hasOwn(record.payload||{},'dryMassKg')&&!Object.hasOwn(record.properties||{},'dryMassKg'))delete p.dryMassKg;
@@ -268,6 +277,7 @@ export function routeAttachmentToComponent(route,record,attachmentLookup){
   comp.geometry.pipeAxis=g.axis||null;
   if(record.uxmlImported){const replaced=record.payload?.catalogueRecordId&&record.payload?.provenance!=='UXML',physical=comp.geometry;const pick=(value,prior,source)=>replaced||prior!==undefined&&(value??null)!==prior?value??null:source??null;physical.bore=pick(physical.odMm,record.uxmlSourceOdMm,record.uxmlSourceBore);physical.branchBore=pick(physical.branchOdMm,record.uxmlSourceBranchOdMm,record.uxmlSourceBranchBore);physical.outletBore=pick(physical.reducerSmallOdMm,record.uxmlSourceOutletOdMm,record.uxmlSourceOutletBore);}
   if(record.type==='OLET'&&record.payload?.outletProfile){if(g.equipmentJoint)comp.geometry.equipmentJoint=g.equipmentJoint;else delete comp.geometry.equipmentJoint;comp.attributes['ENGINEERING-HOST-SEGMENT']=record.anchor?.segmentId??'';comp.attributes['ENGINEERING-HOST-STATION-FRACTION']=record.anchor?.fraction??'';comp.attributes['ENGINEERING-OUTLET-PROFILE']=record.payload.outletProfile;}
+  if(/TEE/.test(record.type))teeNominalSections(comp,{...route.spec,...record.payload,...record.properties});
   comp.metadata.attachment=record.anchor;comp.metadata.ports=record.ports||null;comp.metadata.restraints=record.restraints||[];
   if(record.payload.assemblyId){comp.attributes['ASSEMBLY-ID']=record.payload.assemblyId;comp.attributes['ASSEMBLY-ROLE']=record.payload.assemblyRole;comp.metadata.assemblyId=record.payload.assemblyId;if(record.payload.assemblyKind)comp.attributes['ASSEMBLY-KIND']=record.payload.assemblyKind;}
   if(record.payload.lineBlankMode){comp.attributes['LINE-BLANK-MODE']=record.payload.lineBlankMode;comp.attributes['ENGINEERING-FLOW-STATE']=record.payload.lineBlankMode==='CLOSED'?'ISOLATED':'OPEN';}
