@@ -1,3 +1,4 @@
+import {finishNativeAction} from '../../renderer/cad-interactive-transaction.js';
 import {submitCommandBarMacro} from './cad-command-macro-dispatch.js';
 import {BooleanRegionCommand,EditInsertAttributesCommand} from '../../../core/commands/cad/index.js';
 /**
@@ -215,12 +216,10 @@ export class CadCommandBar {
     if (draft?.isToolActive?.()) {
       const upper = raw.toUpperCase();
       if (upper === 'C' || upper === 'CLOSE') {
-        draft.commitActiveChain(true);
-        return { ok: true, mode: 'draft-close' };
+        return finishNativeAction(draft.commitActiveChain(true),res=>({ok:res!==null,mode:'draft-close'}));
       }
       if (!raw || upper === 'DONE' || upper === 'FINISH' || upper === 'END') {
-        draft.commitActiveChain(false);
-        return { ok: true, mode: 'draft-finish' };
+        return finishNativeAction(draft.commitActiveChain(false),res=>({ok:res!==null,mode:'draft-finish'}));
       }
       const anchor = draft.anchorPoint || this.lastPoint;
       if (draft.activeTool === 'polygon') {
@@ -235,16 +234,12 @@ export class CadCommandBar {
         const radius = Number(scalarMatch[1]);
         if (radius > 0) {
           const edgePt = { x: anchor.x + radius, y: anchor.y, z: anchor.z || 0 };
-          draft.handlePointClick(edgePt);
-          this.lastPoint = { ...anchor };
-          return { ok: true, mode: 'circle-radius', radius };
+          return finishNativeAction(draft.handlePointClick(edgePt),res=>{const ok=res!==false&&res!==null;if(ok)this.lastPoint={...anchor};return {ok,mode:'circle-radius',radius};});
         }
       }
       try {
         const parsed = parseDraftCommandOrThrow(raw, anchor, { axisLock: 'X' });
-        draft.handlePointClick(parsed.toPoint);
-        this.lastPoint = { ...parsed.toPoint };
-        return { ok: true, mode: 'draft-point', point: parsed.toPoint };
+        return finishNativeAction(draft.handlePointClick(parsed.toPoint),res=>{const ok=res!==false&&res!==null;if(ok)this.lastPoint={...parsed.toPoint};return {ok,mode:'draft-point',point:parsed.toPoint};});
       } catch (err) {
         if (/^(?:LINE|POLYLINE|PLINE|RECTANGLE|RECT|RECTANG|POLYGON|CIRCLE|ARC|ELLIPSE|SPLINE|RAY|XLINE|MTEXT|TEXT|VALVE|FLANGE|TEE|SUPPORT|PIPE|ELBOW|REDUCER|UNDO|REDO|FIT|ZE|ORTHO|POLAR|SNAP|OSNAP|LAYERS|LA)\b/i.test(raw)) {
           coord?._deactivateAllTools?.();
@@ -266,9 +261,7 @@ export class CadCommandBar {
       }
       try {
         const parsed = parseDraftCommandOrThrow(raw, this.lastPoint, { axisLock: 'X' });
-        const ent = insert.processAction(null, parsed.toPoint);
-        this.lastPoint = { ...parsed.toPoint };
-        return { ok: Boolean(ent), mode: 'insert-point', entity: ent };
+        return finishNativeAction(insert.processAction(null,parsed.toPoint),ent=>{if(ent)this.lastPoint={...parsed.toPoint};return {ok:Boolean(ent),mode:'insert-point',entity:ent};});
       } catch (err) {
         this.setViewerStatus(`Insert input error: ${err.message}`, 'error');
         return { ok: false, error: err.message };
@@ -297,9 +290,7 @@ export class CadCommandBar {
       try {
         const base = annotate.points?.at?.(-1) || this.lastPoint;
         const parsed = parseDraftCommandOrThrow(raw, base, { axisLock: 'X' });
-        const res = annotate.processAction(parsed.toPoint);
-        this.lastPoint = { ...parsed.toPoint };
-        return { ok: true, mode: 'annotate-point', res };
+        return finishNativeAction(annotate.processAction(parsed.toPoint),res=>{const ok=res!==null&&res?.ok!==false;if(ok)this.lastPoint={...parsed.toPoint};return {ok,mode:'annotate-point',res};});
       } catch (err) {
         this.setViewerStatus(`Annotate input error: ${err.message}`, 'error');
         return { ok: false, error: err.message };
@@ -311,20 +302,17 @@ export class CadCommandBar {
     if (tc?.activeTool) {
       if (!raw) return null;
       const axes=tc.step===2&&tc.activeTool==='SCALE'?raw.match(/^XYZ\s*=\s*([^,]+),([^,]+)(?:,([^,]+))?$/i):null;
-      if(axes){try{const res=tc.executeScalarParam({x:Number(axes[1]),y:Number(axes[2]),z:Number(axes[3]??1)});return {ok:Boolean(res),mode:'transform-scale',res};}catch(err){this.setViewerStatus(err.message,'error');return {ok:false,error:err.message};}}
+      if(axes){try{return finishNativeAction(tc.executeScalarParam({x:Number(axes[1]),y:Number(axes[2]),z:Number(axes[3]??1)}),res=>({ok:Boolean(res),mode:'transform-scale',res}));}catch(err){this.setViewerStatus(err.message,'error');return {ok:false,error:err.message};}}
       const scalarMatch = raw.match(/^([+-]?\d+(?:\.\d+)?)$/);
       if (tc.step === 2 && scalarMatch && ['ROTATE', 'SCALE'].includes(tc.activeTool)) {
         const toolLabel = String(tc.activeTool).toLowerCase();
-        const res = tc.executeScalarParam(Number(scalarMatch[1]));
-        return { ok: Boolean(res), mode: `transform-${toolLabel}`, res };
+        return finishNativeAction(tc.executeScalarParam(Number(scalarMatch[1])),res=>({ok:Boolean(res),mode:`transform-${toolLabel}`,res}));
       }
       if (tc.step >= 1) {
         try {
           const base = tc.basePoint || this.lastPoint;
           const parsed = parseDraftCommandOrThrow(raw, base, { axisLock: 'X' });
-          const res = tc.processAction(null, parsed.toPoint);
-          this.lastPoint = { ...parsed.toPoint };
-          return { ok: true, mode: 'transform-point', point: parsed.toPoint, res };
+          const beforeStep=tc.step;return finishNativeAction(tc.processAction(null,parsed.toPoint),res=>{const ok=beforeStep===1||Boolean(res);if(ok)this.lastPoint={...parsed.toPoint};return {ok,mode:'transform-point',point:parsed.toPoint,res};});
         } catch (err) {
           this.setViewerStatus(`Transform input error: ${err.message}`, 'error');
           return { ok: false, error: err.message };
@@ -407,9 +395,7 @@ export class CadCommandBar {
         } else {
           throw new Error('Use RECT rows cols rowSpacing colSpacing OR POLAR count cx,cy [angle]');
         }
-        const res = uc.executeArray?.(params);
-        coord?._ctx?.clearActiveToolUi?.();
-        return { ok: Boolean(res?.ok), mode: 'utility-array', res };
+        return finishNativeAction(uc.executeArray?.(params),res=>{if(res?.ok)coord?._ctx?.clearActiveToolUi?.();return {ok:Boolean(res?.ok),mode:'utility-array',res};});
       } catch (err) {
         this.setViewerStatus(`ARRAY input error: ${err.message}`, 'error');
         return { ok: false, error: err.message };
@@ -486,10 +472,8 @@ export class CadCommandBar {
       const scale = scaleTok ? Number(scaleTok.split('=')[1]) || 1 : 1;
       if (coordTok) {
         const pt = parseDraftCommandOrThrow(coordTok, this.lastPoint, { axisLock: 'X' }).toPoint;
-        const ent = coord.insertController?.insertBlock?.(targetName, pt, rot, scale)
-          || (['VALVE', 'FLANGE', 'TEE', 'SUPPORT'].includes(upperSym) && coord.insertController?.insertComponent?.(upperSym, pt, rot));
-        if (ent) this.lastPoint = { ...pt };
-        return { ok: Boolean(ent), mode: 'cad-insert-direct', entity: ent };
+        const ent=(coord.session||coord.insertController?.cadSession)?.document?.getBlock(targetName)?coord.insertController?.insertBlock?.(targetName,pt,rot,scale):(['VALVE','FLANGE','TEE','SUPPORT'].includes(upperSym)?coord.insertController?.insertComponent?.(upperSym,pt,rot):null);
+        return finishNativeAction(ent,entity=>{if(entity)this.lastPoint={...pt};return {ok:Boolean(entity),mode:'cad-insert-direct',entity};});
       }
     }
 

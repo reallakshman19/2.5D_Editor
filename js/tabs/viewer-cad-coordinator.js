@@ -77,7 +77,7 @@ export class ViewerCadCoordinator {
   }
 
   init(ctx) {
-    this._ctx = ctx;
+    this.session.interactiveWorkerTransactions=true;this._ctx = ctx;
     const { container, sidePanel, renderer, selectComponent, setViewerStatus, emit } = ctx;
     const THREE = renderer?.getThree?.() || (typeof window !== 'undefined' && window.THREE) || null;
     const onPromptChange = (p) => this._handlePromptChange(p);
