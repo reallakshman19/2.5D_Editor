@@ -264,7 +264,8 @@
     }
 
     #hifi-left-palette {
-      width: 56px;
+      box-sizing: border-box;
+      width: 76px;
       position: relative;
       border-right: 1px solid var(--steel, #3a4255);
       background: var(--bg-1, #141720);
@@ -320,6 +321,9 @@
       gap: 4px;
     }
 
+    #hifi-left-palette > .hifi-rail-content { flex:1 1 0; overflow-x:hidden; overscroll-behavior:contain; scrollbar-width:thin; }
+    #hifi-left-palette .hifi-palette-btn,#hifi-left-palette .hifi-palette-label {flex:0 0 auto;max-width:100%;box-sizing:border-box;}
+    #hifi-left-palette .hifi-palette-label {width:100%;text-align:center;letter-spacing:normal;white-space:normal;overflow-wrap:anywhere;}
     #hifi-left-palette.collapsed {
       width: 24px;
       padding: 6px 2px;
@@ -665,7 +669,7 @@
 }
 
 @media (max-width: 760px) {
-  #hifi-left-palette { width: 48px; }
+  #hifi-left-palette:not(.collapsed) { width: 68px; }
   #hifi-right-viewbar { width: 48px; }
   #hifi-inspector-shell { width: 210px; }
   #hifi-viewer-inspector { width: 190px; padding: 8px; }
@@ -885,6 +889,7 @@
               <option value="MonochromeTechnical">Monochrome</option>
               <option value="HighContrastReview">High Contrast</option>
             </select>
+            <label class="hifi-toggle" title="Keep application and main canvas light/dark themes linked"><input type="checkbox" id="hifi-link-canvas-theme">Link theme</label>
           </div>
 
           <div class="hifi-tool-group">
@@ -895,9 +900,11 @@
             <button class="hifi-btn" id="hifi-btn-masterdb">Catalogue</button>
           </div>
 
+          <div class="hifi-tool-group hifi-view-actions" aria-label="View and sync tools">
           <button class="hifi-btn" id="hifi-btn-fit-main">Fit</button>
           <button class="hifi-btn" id="hifi-btn-macro-toggle">Macro</button>
           <button class="hifi-btn" id="hifi-btn-incremental-sync" title="Incremental scene sync — when ON, new geometry is added without clearing the scene (default: off)" style="font-size:14px; padding:0 6px;">⟳</button>
+          </div>
           <span id="hifi-viewer-status">Ready</span>
         </div>
 

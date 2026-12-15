@@ -1,3 +1,4 @@
+import {ownWorkspaceDialog,workspaceOverlays,activeWorkspace} from './workspace-overlay-lifecycle.js';
 import {attachEquipmentWorkspace} from './equipment-3d-workspace.js';
 import {attachLafeaExport} from './engineering-lafea-export-dialog.js';
 import {attachMaterialRegistry} from './engineering-material-registry.js';
@@ -18,7 +19,12 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,status,o
  if(nodes.some(n=>!n))return {dispose(){},isPiping:()=>false};
  const disposeSettings=runtimeSettings?attachRuntimeSettings(piping,runtimeSettings,status):()=>{};
  const disposeProjectDefaults=attachProjectDefaults(piping,engine,status);
- const settings=document.createElement('details'),summary=document.createElement('summary'),anchor=document.createElement('span');summary.textContent='Project settings';summary.className='hifi-btn';settings.className='designer-project-settings';anchor.className='engineering-settings-anchor';settings.append(summary,anchor);piping.insertAdjacentElement('afterend',settings);
+ const settings=document.createElement('details'),summary=document.createElement('summary'),menu=document.createElement('div'),anchor=document.createElement('span');summary.textContent='Project settings';summary.className='hifi-btn';settings.className='designer-project-settings';anchor.className='engineering-settings-anchor';menu.className='designer-project-settings-menu';menu.append(anchor);settings.append(summary,menu);piping.insertAdjacentElement('afterend',settings);menu.addEventListener('click',e=>{if(e.target.closest('button'))settings.open=false;});
+ let releaseSettings;const claimSettings=()=>{releaseSettings?.();releaseSettings=workspaceOverlays.register('viewer',settings,{isOpen:()=>settings.open,contains:t=>settings.contains(t),close:()=>{settings.open=false;}});};
+ // Native details toggle is queued; claim ownership before the default click
+ // action, and never reacquire from a delayed event in an inactive workspace.
+ summary.addEventListener('click',()=>{if(!settings.open)claimSettings();});
+ settings.addEventListener('toggle',()=>{if(!settings.open||activeWorkspace()!=='viewer'){settings.open=false;releaseSettings?.();releaseSettings=null;}else claimSettings();});
  const disposePropertySchema=attachPropertySchema(anchor,engine,status,runtimeSettings),disposeMaterials=attachMaterialRegistry(anchor,engine,status);
  let active=false,closed=false,epoch=0;
  const client=new EngineeringProjectClient({deferWrites:true,scheduler,settings:runtimeSettings,onStatus:s=>{
@@ -50,7 +56,7 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,status,o
    const select=document.createElement('select');
    for(const r of rows){const o=document.createElement('option');o.value=r.id;o.textContent=r.name+' · '+new Date(r.updatedAt).toLocaleString()+' · r'+r.revision+(r.recoveryLineage?' · recovered copy':'');select.append(o);}
    const load=document.createElement('button'),resume=document.createElement('button'),cancel=document.createElement('button');load.textContent='Restore copy';resume.textContent='Resume recovery';cancel.textContent='Cancel';dialog.append(select,load,resume,cancel);
-   document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});cancel.onclick=()=>dialog.close();
+   document.body.append(dialog);ownWorkspaceDialog(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});cancel.onclick=()=>dialog.close();
    const recoverSelected=async resume=>{try{const result=await client.load(select.value);dialog.close();if(!closed)await restore(result,resume);}catch(e){status(e.message,'error');}};
    load.onclick=()=>recoverSelected(false);resume.onclick=()=>recoverSelected(true);
    dialog.showModal();
@@ -76,5 +82,5 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,status,o
  const disposeDiagnostics=attachDiagnosticsPanel(document.getElementById('hifi-btn-engineering-diagnostics'),engine,scheduler,getSolidSnapshot,runtimeSettings,onSelectContactSource);
  const disposeInventory=attachInventoryPanel(document.getElementById('hifi-btn-engineering-inventory'),engine,scheduler,status,runtimeSettings);
  const unsubscribe=engine.subscribe(state=>{if(state.model.routes?.length||state.model.components?.length||state.model.guides?.length||state.model.reference||state.model.projectDefaults||state.model.propertySchema||state.model.materials||active||client.latest)client.sync(state);});
- return {restoreProject:restore,encodeGlbProject:(buffer,state)=>client.embedGlb(buffer,state),readGlbProject:buffer=>client.readGlb(buffer),isPiping:()=>active&&!isCadActive(),export:exportNative,dispose(){closed=true;epoch++;unsubscribe();listeners.forEach(fn=>fn());disposeProjectDefaults();disposePropertySchema();disposeMaterials();settings.remove();disposeSettings();disposeInventory();disposeDiagnostics();client.dispose();}};
+ return {restoreProject:restore,encodeGlbProject:(buffer,state)=>client.embedGlb(buffer,state),readGlbProject:buffer=>client.readGlb(buffer),isPiping:()=>active&&!isCadActive(),export:exportNative,dispose(){closed=true;epoch++;unsubscribe();listeners.forEach(fn=>fn());disposeProjectDefaults();disposePropertySchema();disposeMaterials();releaseSettings?.();settings.remove();disposeSettings();disposeInventory();disposeDiagnostics();client.dispose();}};
 }

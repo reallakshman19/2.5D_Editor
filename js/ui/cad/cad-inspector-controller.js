@@ -1,3 +1,5 @@
+import {appendNativeAttributeEditor} from './native-attribute-editor.js';
+import {inspectorPointPatch} from './inspector-point3.js';
 /**
  * js/ui/cad/cad-inspector-controller.js
  *
@@ -96,6 +98,7 @@ export class CadInspectorController {
     } else if (list.length === 1) {
       this._renderSingleEntitySheet(list[0]);
       appendNativePipingEditor(this.container,list[0],this.cadSession,cmd=>this._commitInspectorCommand(cmd,[list[0].id]),this.onConvertNative);
+      appendNativeAttributeEditor(this.container,list[0],this.cadSession,cmd=>this._commitInspectorCommand(cmd,[list[0].id]));
     } else {
       this._renderMultiEntitySheet(list);
     }
@@ -379,36 +382,19 @@ export class CadInspectorController {
       return;
     }
 
-    if (row.type === 'point2' && singleEntity && row.rawPoint) {
-      const wrap = document.createElement('div');
-      wrap.classList.add('cad-inspector-field-group');
-      const mkAxis = (axis, initial) => {
-        const inp = document.createElement('input');
-        inp.type = 'number';
-        inp.step = 'any';
-        inp.className = 'cad-inspector-input';
-        inp.setAttribute('data-cad-field', `${row.field}.${axis}`);
-        inp.value = Number(initial ?? 0).toFixed(2);
-        this._styleInput(inp);
-        return inp;
-      };
-      const inpX = mkAxis('x', row.rawPoint.x);
-      const inpY = mkAxis('y', row.rawPoint.y);
-      const commitPoint = () => {
-        const nx = Number(inpX.value), ny = Number(inpY.value);
-        if (!Number.isFinite(nx) || !Number.isFinite(ny)) {
-          inpX.value = Number(row.rawPoint.x ?? 0).toFixed(2);
-          inpY.value = Number(row.rawPoint.y ?? 0).toFixed(2);
-          return false;
-        }
-        return this._commitInspectorCommand(new EditGeometryCommand(singleEntity.id, { [row.field]: { x: nx, y: ny } }), [singleEntity.id]);
-      };
-      inpX.onchange = commitPoint;
-      inpY.onchange = commitPoint;
-      wrap.appendChild(inpX);
-      wrap.appendChild(inpY);
-      tdValue.appendChild(wrap);
-      return;
+    if (row.type === 'point3' && singleEntity && row.rawPoint) {
+      const wrap=document.createElement('div');wrap.classList.add('cad-inspector-field-group');
+      for(const axis of ['x','y','z']){
+        const label=document.createElement('label'),inp=document.createElement('input');label.textContent=axis.toUpperCase()+' ';
+        inp.type='number';inp.step='any';inp.setAttribute('data-cad-field',row.field+'.'+axis);inp.setAttribute('aria-label',row.field+' '+axis.toUpperCase());
+        inp.value=String(row.rawPoint[axis]??0);this._styleInput(inp);
+        inp.onchange=()=>{const value=inp.value.trim()===''?NaN:Number(inp.value),patch=inspectorPointPatch(singleEntity,row.field,row.rawPoint,axis,value);
+          if(!patch){inp.value=String(row.rawPoint[axis]??0);return false;}
+          if(value===row.rawPoint[axis])return false;
+          return this._commitInspectorCommand(new EditGeometryCommand(singleEntity.id,{[row.field]:patch}),[singleEntity.id]);
+        };label.appendChild(inp);wrap.appendChild(label);
+      }
+      tdValue.appendChild(wrap);return;
     }
 
     if (row.type === 'style-select' && singleEntity) {

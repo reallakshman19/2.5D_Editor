@@ -5,6 +5,7 @@
  * for all active CAD tools (Draw, Insert, Modify, Annotate, Convert, Idle).
  */
 
+import {hudIconKey} from './hud-command-icons.js';
 import { formatPt } from './hud-format.js';
 
 const COLOR_BY_FAMILY = Object.freeze({
@@ -16,15 +17,7 @@ const COLOR_BY_FAMILY = Object.freeze({
   idle: '#64748b',
 });
 
-const ICON_BY_TOOL = Object.freeze({
-  line: '╱', polyline: '⌇', rectangle: '▭', polygon: '⬡', spline: '∿', circle: '○', arc: '⌒', ellipse: '⬭',
-  VALVE: '⊗', FLANGE: '⊞', TEE: '⊤', SUPPORT: '⊥', BLOCK: '▣',
-  MOVE: '✛', COPY: '⧉', ARRAY: '⊞', STRETCH: '↔', ROTATE: '↻', SCALE: '⤢', MIRROR: '⇄',
-  BREAK: '✂', JOIN: '⋈', EXPLODE: '✴', MATCHPROP: '◈', TRIM: '⌶', EXTEND: '⇥',
-  OFFSET: '∥', FILLET: '╭', CHAMFER: '⟋', DELETE: '✕',
-  dim_linear: '↔', dim_aligned: '⤢', dim_radius: '◷', mtext: '¶', leader: '↗', hatch: '▤',
-  DIST: '📏', AREA: '▣', AUTO_BEND: '╭', AUTO_TEE: '⊤', OCR_CONVERT: '⬡', idle: '◈',
-});
+
 
 const numOr = (v, fb) => (String(v ?? '').trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : fb);
 const ptText = (p) => (p ? `${Math.round((Number(p.x) || 0) * 10) / 10},${Math.round((Number(p.y) || 0) * 10) / 10}` : '');
@@ -138,7 +131,7 @@ export function buildCadToolViewSpec(snap = {}) {
   const tool = snap.tool || 'idle';
   const inputs = snap.inputs || {};
   const ac = COLOR_BY_FAMILY[family] || COLOR_BY_FAMILY.idle;
-  const icon = ICON_BY_TOOL[tool] || '◈';
+  const icon = hudIconKey(tool);
   const layer = snap.activeLayer || '0';
   const sel = snap.selectionCount || 0;
   const macroPreview = formatToolMacroPreview(snap);

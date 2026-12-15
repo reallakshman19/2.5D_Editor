@@ -1,3 +1,4 @@
+import {paletteToolId} from './palette-activation.js';
 import {COMMON_PALETTE,dispatchPaletteIntent} from './shared-palette-intents.js';
 import {
   VIEWER_UI_IDS,
@@ -87,7 +88,9 @@ function updateModeButtons(state) {
 
 function updateToolButtons(state) {
   queryAll('[data-hifi-tool]').forEach((button) => {
-    button.classList.toggle('active', state.activeTool === button.getAttribute('data-hifi-tool'));
+    const active=Boolean(state.activeTool)&&paletteToolId(state.activeTool)===paletteToolId(button.getAttribute('data-hifi-tool'));
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',String(active));
   });
 }
 
@@ -392,16 +395,22 @@ export function initViewerUiBindings(config) {
     unsubs.push(() => button.removeEventListener('click', onClick));
   });
 
-  const toolMap=COMMON_PALETTE.filter(d=>!d.conversion).map(d=>[d.elementId,d.id,()=>dispatchPaletteIntent(d.id,config)]);
-
-  toolMap.forEach(([id, tool, handler]) => {
-    bindClick(id, () => {
-      store.dispatch({ type: VIEWER_UI_ACTIONS.setActiveTool, tool });
-      const result=handler?.();if(result===false)store.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool:null});
-    }, unsubs);
-  });
-
-  for(const d of COMMON_PALETTE.filter(d=>d.conversion))bindClick(d.elementId,()=>dispatchPaletteIntent(d.id,config),unsubs);
+  // The same dispatch and pending-state contract for every palette entry.
+  // Pending is feedback, not a lock; a newer intent may retire the old one.
+  const pendingPalette=new Map();
+  for(const d of COMMON_PALETTE)bindClick(d.elementId,async()=>{
+    const el=byId(d.elementId),ticket=Symbol(d.id);
+    pendingPalette.set(d.id,ticket);el?.setAttribute('aria-busy','true');
+    try{
+      config.onBeforePaletteIntent?.(d.id);
+      const run=()=>dispatchPaletteIntent(d.id,config);
+      if(config.onPaletteActivation)return await config.onPaletteActivation(d.id,run);
+      if(!d.conversion)store.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool:paletteToolId(d.id)});
+      const result=await run();
+      if(result===false&&pendingPalette.get(d.id)===ticket)store.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool:null});
+      return result;
+    }finally{if(pendingPalette.get(d.id)===ticket){pendingPalette.delete(d.id);el?.removeAttribute('aria-busy');}}
+  },unsubs);
 
   bindClick(VIEWER_UI_IDS.macroToggle, () => {
     const current = store.getState();
@@ -424,19 +433,23 @@ export function initViewerUiBindings(config) {
     const syncMoreLabel = () => {
       const atBottom = railContent.scrollTop + railContent.clientHeight >= railContent.scrollHeight - 6;
       const fitsAll = railContent.scrollHeight <= railContent.clientHeight + 2;
-      moreBtn.style.display = fitsAll ? 'none' : 'block';
+      moreBtn.style.visibility = fitsAll ? 'hidden' : 'visible';
+      moreBtn.disabled = fitsAll;
       moreBtn.textContent = atBottom ? '▴ Top' : '▾ More';
     };
     const onMore = () => {
       const atBottom = railContent.scrollTop + railContent.clientHeight >= railContent.scrollHeight - 6;
-      railContent.scrollTop = atBottom ? 0 : (railContent.scrollTop + 160);
+      railContent.scrollTop = atBottom ? 0 : (railContent.scrollTop + railContent.clientHeight);
       syncMoreLabel();
     };
     moreBtn.addEventListener('click', onMore);
     railContent.addEventListener('scroll', syncMoreLabel);
     if (typeof window !== 'undefined') window.addEventListener('resize', syncMoreLabel);
+    const railObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(syncMoreLabel) : null;
+    railObserver?.observe(railContent);
     syncMoreLabel();
     unsubs.push(() => {
+      railObserver?.disconnect();
       moreBtn.removeEventListener('click', onMore);
       railContent.removeEventListener('scroll', syncMoreLabel);
       if (typeof window !== 'undefined') window.removeEventListener('resize', syncMoreLabel);

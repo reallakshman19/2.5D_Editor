@@ -1,3 +1,4 @@
+import {ownWorkspaceDialog} from './workspace-overlay-lifecycle.js';
 import {captureCatalogueSource} from '../../editor/catalogue-source-custody.js';
 import {renderTerminalPreview,physicalTerminalPreview} from './designer-terminal-preview.js';
 import {appendCataloguePipeAuthoring} from './catalogue-pipe-authoring.js';
@@ -19,7 +20,7 @@ const label=r=>[r.component,r.subtype,r.size?'DN '+r.size:'',r.nominalNps?'NPS '
 export function createDesignerCatalogue({library,getSelected,getSourceContext,onInsert,onApplyPipe,onCreatePipe,getCatalogueClasses,onAssembly,onBranchOutlet,onPreviewBranchPipe,openOverrides,onPreviewReplacement,onReplace,onStageReplacement}){
  let dialog=null,epoch=0;
  const previewQueue=createLatestPreviewQueue();
- function close(){epoch++;previewQueue.clear();dialog?.remove();dialog=null;}
+ function close(){epoch++;previewQueue.clear();const d=dialog;dialog=null;if(d?.open)d.close();d?.remove();}
  function open(component=null,mode='browse'){
   close();const d=dialog=node('dialog');d.className='designer-catalogue';d.setAttribute('aria-label','Component catalogue');
   const title=node('h2','Component catalogue'),note=node('p','PipeComponentData · source-backed records. Select a record to inspect its real dimensions.');
@@ -85,13 +86,13 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
   async function load(){
    previewQueue.clear();const ticket=++epoch;status.textContent='Loading source catalogue…';rows=[];index=createDiscoveryIndex([]);page=0;selected=null;results.replaceChildren();source.replaceChildren();
    try{const found=await library.loadFamily(family.value);if(dialog!==d||ticket!==epoch)return;rows=found;index=createDiscoveryIndex(rows);for(const [k,{sel,label}] of facetInputs){const values=[...new Set(rows.map(r=>r[k]).filter(v=>v!==null&&v!==undefined&&v!=='').map(String))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));sel.replaceChildren(option('','All '+label),...values.map(v=>option(v)));sel.hidden=!values.length;}subtype.replaceChildren(option('','All types'),...[...new Set(rows.map(x=>x.subtype).filter(Boolean))].sort().map(x=>option(x)));render();}
-   catch(e){if(dialog===d&&ticket===epoch)status.textContent=e.message+' — manual modelling remains available.';}
+   catch(e){if(dialog===d&&ticket===epoch){status.textContent=e.message+' — manual modelling remains available.';const retry=node('button','Retry catalogue');retry.type='button';retry.onclick=()=>load();status.append(' ',retry);}}
   }
   family.onchange=load;for(const c of [search,size,subtype,limit,compatToggle,...[...facetInputs.values()].map(x=>x.sel)]){c.oninput=()=>{previewQueue.clear();page=0;source.replaceChildren();selected=null;render();};}
   useContext.onclick=()=>{const a=selection?.attributes||{};size.value=a.SIZE??'';for(const [k,attr] of [['rating','RATING'],['schedule','SCHEDULE'],['smallSchedule','SMALL-SCHEDULE'],['endType','END-TYPE'],['facing','FACING'],['branchSize','BRANCH-SIZE'],['materialGrade','MATERIAL-GRADE']]){const sel=facetInputs.get(k).sel,v=String(a[attr]??'');sel.value=[...sel.options].some(o=>o.value===v)?v:'';}compatToggle.checked=true;page=0;source.replaceChildren();selected=null;previewQueue.clear();render();};
   clearFacets.onclick=()=>{size.value=search.value=subtype.value='';for(const {sel} of facetInputs.values())sel.value='';compatToggle.checked=false;page=0;source.replaceChildren();selected=null;previewQueue.clear();render();};
   prev.onclick=()=>{page--;render();};next.onclick=()=>{page++;render();};
-  d.append(title,note,controls,facets,status,cols,pager,overrides,closeButton);document.body.append(d);d.addEventListener('close',()=>{if(dialog===d)close();});d.showModal();load();
+  d.append(title,note,controls,facets,status,cols,pager,overrides,closeButton);document.body.append(d);d.addEventListener('close',()=>{if(dialog===d)close();});ownWorkspaceDialog(d,close);d.showModal();load();
  }
  return {open,close,isOpen:()=>Boolean(dialog?.open),destroy:close};
 }

@@ -371,6 +371,13 @@ export class ViewerCadCoordinator {
     if (!except) this._ctx?.clearActiveToolUi?.();
   }
 
+  // Lifecycle retirement is not keyboard Escape: preserve native selection for
+  // palette replacement and cross-workspace draft transfer.
+  retireCommand() {
+    this._deactivateAllTools();
+    this._ctx?.syncCadHud?.('', null, {collapse:true});
+  }
+
   newBlankDocument(fileName = 'drawing-2d.dxf',options={}) {
     const ctx = this._ctx;
     if (!ctx) return null;
@@ -460,23 +467,26 @@ export class ViewerCadCoordinator {
   activateDraftTool(tool, opts) {
     this._deactivateAllTools('draft');
     const res = this.draftController?.activateTool(tool, opts);
-    this._ctx?.setActiveToolUi?.(String(tool || '').toLowerCase());
-    this._ctx?.syncCadHud?.('', String(tool || '').toLowerCase(), { reopen: true });
-    return res;
+    const live=res!==false&&Boolean(this.draftController?.activeTool);
+    if(!live)this._ctx?.clearActiveToolUi?.();
+    this._ctx?.syncCadHud?.('',live?this.draftController.activeTool:null,{reopen:live});
+    return live;
   }
   activateInsertTool(component, opts) {
     this._deactivateAllTools('insert');
     const res = this.insertController?.activateTool(component, opts);
-    this._ctx?.setActiveToolUi?.(String(component || '').toLowerCase());
-    this._ctx?.syncCadHud?.('', String(component || '').toUpperCase(), { reopen: true });
-    return res;
+    const live=res!==false&&Boolean(this.insertController?.activeComponent);
+    if(!live)this._ctx?.clearActiveToolUi?.();
+    this._ctx?.syncCadHud?.('',live?this.insertController.activeComponent:null,{reopen:live});
+    return live;
   }
   activateAnnotateTool(tool, opts) {
     this._deactivateAllTools('annotate');
     const res = this.annotateController?.activateTool(tool, opts);
-    this._ctx?.setActiveToolUi?.(String(tool || '').toLowerCase().replace(/_/g, '-'));
-    this._ctx?.syncCadHud?.('', String(tool || '').toLowerCase(), { reopen: true });
-    return res;
+    const live=res!==false&&Boolean(this.annotateController?.activeTool);
+    if(!live)this._ctx?.clearActiveToolUi?.();
+    this._ctx?.syncCadHud?.('',live?this.annotateController.activeTool:null,{reopen:live});
+    return live;
   }
   activateModifyTool(tool, meta) {
     if (tool === 'OCR_CONVERT') return this.activateOcrConvertTool(meta);

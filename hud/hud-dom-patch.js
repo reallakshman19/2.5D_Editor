@@ -1,3 +1,4 @@
+import {hudIconSvg} from './hud-command-icons.js';
 /**
  * hud/hud-dom-patch.js
  *
@@ -111,7 +112,7 @@ export function actionsBarHtml(actions = [], ac = '#3b82f6') {
 
 export function headerBarHtml(icon, title, ac, badge = '') {
   return `<div class="hud-header" data-drag style="border-bottom:1px solid ${ac}30;background:${ac}14;" data-hud-slot="header">
-    <span class="hud-header-icon" style="color:${ac}">${escHtml(icon)}</span>
+    <span class="hud-header-icon" style="color:${ac}">${hudIconSvg(icon)}</span>
     <span class="hud-header-title" style="color:${ac}">${escHtml(title)}</span>
     <span class="hud-badge"${badge ? '' : ' hidden'}>${escHtml(badge)}</span>
     <span class="hud-drag-handle" title="Drag HUD">::</span>

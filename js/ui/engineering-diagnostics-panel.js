@@ -1,3 +1,4 @@
+import {ownWorkspaceDialog} from './workspace-overlay-lifecycle.js';
 import {engineeringTableViewport} from './engineering-ui-layout.js';
 import {attachSolidContactAction} from './engineering-solid-contact-panel.js';
 import {EngineeringInventoryClient} from '../../runtime/engineering/inventory-client.js';
@@ -10,10 +11,10 @@ export function attachDiagnosticsPanel(button,engine,scheduler,getSolidSnapshot,
  async function open(){
   if(dialog?.open)return;
   const id=++epoch,snapshot=engine.getState().model,controller=new AbortController();reportController=controller;
-  dialog=el('dialog');dialog.className='engineering-dialog engineering-dialog--wide engineering-dialog--diagnostics';
+  const d=dialog=el('dialog');dialog.className='engineering-dialog engineering-dialog--wide engineering-dialog--diagnostics';
   const title=el('h3','Engineering connectivity and pipe clearance'),summary=el('p','Analyzing snapshot…'),body=el('div'),close=el('button','Close');
   body.className='engineering-report-body';close.onclick=()=>dialog.close();
-  const content=el('div'),actions=el('footer');content.className='engineering-diagnostics-content';actions.className='engineering-dialog-actions';summary.className='engineering-report-summary';content.append(summary,body);actions.append(close);dialog.append(title,content,actions);document.body.append(dialog);dialog.addEventListener('close',()=>{epoch++;reportController?.abort();reportController=null;disposeSolid();dialog?.remove();dialog=null;},{once:true});dialog.show();
+  const content=el('div'),actions=el('footer');content.className='engineering-diagnostics-content';actions.className='engineering-dialog-actions';summary.className='engineering-report-summary';content.append(summary,body);actions.append(close);dialog.append(title,content,actions);document.body.append(dialog);const retire=()=>{if(dialog!==d)return;dialog=null;epoch++;reportController?.abort();reportController=null;disposeSolid();disposeSolid=()=>{};if(d.open)d.close();d.remove();};d.addEventListener('close',retire,{once:true});ownWorkspaceDialog(d,retire);d.show();
   disposeSolid=attachSolidContactAction(content,{getSnapshot:getSolidSnapshot,scheduler,settings:runtimeSettings,getModel:()=>engine.getState().model,onSelectSource,subscribeModel:fn=>engine.subscribe(fn),commitSolid:(component,isCurrent)=>engine.executeAsync({type:'ADD_AUTHORED_COMPONENTS',payload:{components:[component]},meta:{source:'solid-boolean'}},{isCurrent}),isCurrent:()=>!closed&&id===epoch});
   const recover=el('button','Recover historical fitting ports'),recovery=el('p','');content.append(recover,recovery);recover.onclick=async()=>{recover.disabled=true;try{const result=await engine.executeAsync({type:'RECOVER_LEGACY_FITTINGS',payload:{},meta:{source:'engineering-diagnostics'}},{isCurrent:()=>!closed&&id===epoch});if(result&&!closed&&id===epoch){const d=engine.getState().diagnostics;recovery.textContent=(d.legacyFittingRecovery||0)+' historical fittings recovered. '+(d.networkWarnings||[]).slice(0,8).join('; ');}}catch(e){recovery.textContent=e.message;}finally{recover.disabled=false;}};
   try{

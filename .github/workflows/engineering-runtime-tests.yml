@@ -34,8 +34,11 @@ jobs:
           ref: 85e2c1ae0c49703ebbe3e23ae42942852d24ba7d
           path: .pcd-upstream
           persist-credentials: false
-      - run: node tools/sync-pcd-catalogue.mjs .pcd-upstream
-      - run: node --test tests/editor-branding.test.mjs tests/engineering-cm-a1.test.mjs tests/engineering-cm-a2.test.mjs tests/engineering-uxml-editable.test.mjs tests/engineering-uxml-stream.test.mjs tests/engineering-uxml-restraint-pairs.test.mjs tests/engineering-uxml-recovery-delta.test.mjs tests/engineering-uxml-sparse-history.test.mjs tests/engineering-authority-transport.smoke.mjs tests/engineering-lafea-export.test.mjs tests/engineering-shell-nozzle-placement.test.mjs tests/engineering-cm-a11.test.mjs tests/wt01-uxml-export-contract.test.mjs
+      - name: Clean root dependency install and shared asset preparation
+        run: npm ci --no-audit --no-fund
+      - run: npm run prepare:runtime -- --source .pcd-upstream
+      - run: node --test tests/walkout-w01-w02.test.mjs tests/walkout-w03.test.mjs tests/walkout-w05.test.mjs tests/workspace-command-lifecycle.test.mjs tests/workspace-overlay-lifecycle.test.mjs
+      - run: node --test tests/editor-branding.test.mjs tests/engineering-cm-a1.test.mjs tests/engineering-cm-a2.test.mjs tests/engineering-uxml-editable.test.mjs tests/engineering-uxml-stream.test.mjs tests/engineering-uxml-restraint-pairs.test.mjs tests/engineering-uxml-recovery-delta.test.mjs tests/engineering-uxml-sparse-history.test.mjs tests/engineering-authority-transport.smoke.mjs tests/engineering-lafea-export.test.mjs tests/engineering-shell-nozzle-placement.test.mjs tests/engineering-cm-a11.test.mjs tests/wt01-uxml-export-contract.test.mjs tests/pr45-batch-c-independent.test.mjs
       - run: node --test tests/engineering-cat01-source.smoke.mjs tests/engineering-cat03-placement.smoke.mjs tests/engineering-ir-contract.smoke.mjs tests/engineering-ir-replacement.smoke.mjs tests/engineering-cat05-physical.smoke.mjs tests/engineering-cat06-connected.smoke.mjs tests/engineering-cat09-physical.smoke.mjs tests/engineering-cat10-authority.smoke.mjs tests/engineering-cat11-export.smoke.mjs tests/engineering-ir12-constraints-native.smoke.mjs tests/engineering-ir13-source.smoke.mjs tests/engineering-ir14-lifecycle.smoke.mjs tests/engineering-ir16-intelligent-dxf.smoke.mjs tests/engineering-ir18-elevation.smoke.mjs tests/engineering-ir19-datum.smoke.mjs tests/engineering-ir20-connected-datum.smoke.mjs tests/engineering-ir37-native-conversion.test.mjs tests/engineering-ir39-production.test.mjs tests/engineering-ir40-block-definition.test.mjs tests/engineering-ir45-overlap.test.mjs
       - run: node --test tests/staged-sjson-envelope.test.mjs tests/engineering-runtime.smoke.mjs tests/engineering-attachments.smoke.mjs tests/engineering-r04.smoke.mjs tests/engineering-project.smoke.mjs tests/engineering-r06.smoke.mjs tests/engineering-r07.smoke.mjs tests/engineering-r08.smoke.mjs tests/engineering-r10.smoke.mjs tests/engineering-batch-a.smoke.mjs tests/engineering-cat01-resolver.smoke.mjs
 
@@ -43,6 +46,7 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/engineering-render-deps" --no-save --ignore-scripts --no-audit --no-fund three@0.160.0
           mkdir -p node_modules
+          rm -rf node_modules/three
           ln -s "$RUNNER_TEMP/engineering-render-deps/node_modules/three" node_modules/three
       - name: 3D Edit connected endpoint observations
         continue-on-error: true
@@ -160,7 +164,7 @@ jobs:
   browser-windows:
     name: Windows D-drive Chromium engineering regression
     runs-on: windows-latest
-    timeout-minutes: 65
+    timeout-minutes: 85
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
@@ -173,7 +177,10 @@ jobs:
           ref: 85e2c1ae0c49703ebbe3e23ae42942852d24ba7d
           path: .pcd-upstream
           persist-credentials: false
-      - run: node tools/sync-pcd-catalogue.mjs .pcd-upstream
+      - name: Clean root dependency install and shared asset preparation
+        run: npm ci --no-audit --no-fund
+      - run: npm run prepare:runtime -- --source .pcd-upstream
+      - run: node --test tests/walkout-w01-w02.test.mjs tests/walkout-w03.test.mjs tests/walkout-w05.test.mjs tests/workspace-command-lifecycle.test.mjs tests/workspace-overlay-lifecycle.test.mjs
       - name: Install isolated browser test dependencies
         shell: pwsh
         run: |
@@ -184,8 +191,32 @@ jobs:
           $env:PLAYWRIGHT_BROWSERS_PATH = $browserPath
           "PLAYWRIGHT_BROWSERS_PATH=$browserPath" >> $env:GITHUB_ENV
           node (Join-Path $deps "node_modules/playwright/cli.js") install chromium
-      - name: Build browser-safe UXML worker from public API
-        run: npm run build:uxml-worker
+      - name: Walkout Batch I actual desktop controls and geometry
+        continue-on-error: true
+        timeout-minutes: 8
+        run: node tests/engineering-browser-r09.mjs --walkout-batch1
+      - name: Walkout Batch II actual command lifecycle and viewport slots
+        continue-on-error: true
+        timeout-minutes: 22
+        run: node tests/engineering-browser-r09.mjs --walkout-batch2
+      - name: Walkout Batch III native OCR and actual GLB reload
+        continue-on-error: true
+        timeout-minutes: 8
+        run: node tests/engineering-browser-r09.mjs --walkout-batch3
+      - name: Retain walkout evidence immediately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: walkout-batch1-browser
+          path: |
+            artifacts/three-edit/W01-*
+            artifacts/three-edit/W01-W02-*
+            artifacts/three-edit/W02-*
+            artifacts/three-edit/W03-*
+            artifacts/three-edit/W03-W04-*
+            artifacts/three-edit/W04-*
+            artifacts/three-edit/W05-*
+          if-no-files-found: warn
       - uses: actions/checkout@v4
         with:
           repository: reallakshman19/AA3

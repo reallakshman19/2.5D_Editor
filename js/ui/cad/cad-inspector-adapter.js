@@ -1,3 +1,4 @@
+import {inspectorPoint3} from './inspector-point3.js';
 import {isMeshEntity,meshTopology,meshMetrics} from '../../../geometry/cad/native-mesh.js';
 import { nativeMeasurementUnits } from '../../../formats/dxf/native-units.js';
 /**
@@ -159,8 +160,8 @@ export function formatCadInspectorSections(entity, renderPrim = null, cadDoc = n
     case 'LINE': {
       const start = geom.start || renderPrim?.start;
       const end = geom.end || renderPrim?.end;
-      geomRows.push({ label: 'Start (X, Y, Z)', value: formatPoint(start), editable: Boolean(entity && start), field: 'start', type: 'point2', rawPoint: start });
-      geomRows.push({ label: 'End (X, Y, Z)', value: formatPoint(end), editable: Boolean(entity && end), field: 'end', type: 'point2', rawPoint: end });
+      geomRows.push({ label: 'Start (X, Y, Z)', value: formatPoint(inspectorPoint3(entity,'start',start)), editable: Boolean(entity && start), field: 'start', type: 'point3', rawPoint: inspectorPoint3(entity,'start',start) });
+      geomRows.push({ label: 'End (X, Y, Z)', value: formatPoint(inspectorPoint3(entity,'end',end)), editable: Boolean(entity && end), field: 'end', type: 'point3', rawPoint: inspectorPoint3(entity,'end',end) });
       const len = computeEntityLength(entity);
       geomRows.push({ label: 'Length', value: formatNum(len) });
       if (start && end) {
@@ -175,7 +176,7 @@ export function formatCadInspectorSections(entity, renderPrim = null, cadDoc = n
     case 'CIRCLE': {
       const center = geom.center || renderPrim?.center;
       const radius = geom.radius ?? renderPrim?.radius;
-      geomRows.push({ label: 'Center (X, Y, Z)', value: formatPoint(center), editable: Boolean(entity && center), field: 'center', type: 'point2', rawPoint: center });
+      geomRows.push({ label: 'Center (X, Y, Z)', value: formatPoint(inspectorPoint3(entity,'center',center)), editable: Boolean(entity && center), field: 'center', type: 'point3', rawPoint: inspectorPoint3(entity,'center',center) });
       geomRows.push({ label: 'Radius', value: formatNum(radius), editable: true, field: 'radius', type: 'number', min: 0.001, rawValue: Number(radius) });
       if (radius != null) {
         geomRows.push({ label: 'Diameter', value: formatNum(radius * 2) });
@@ -190,7 +191,7 @@ export function formatCadInspectorSections(entity, renderPrim = null, cadDoc = n
       const radius = geom.radius ?? renderPrim?.radius;
       const startAngle = geom.startAngle ?? renderPrim?.startAngle;
       const endAngle = geom.endAngle ?? renderPrim?.endAngle;
-      geomRows.push({ label: 'Center (X, Y, Z)', value: formatPoint(center), editable: Boolean(entity && center), field: 'center', type: 'point2', rawPoint: center });
+      geomRows.push({ label: 'Center (X, Y, Z)', value: formatPoint(inspectorPoint3(entity,'center',center)), editable: Boolean(entity && center), field: 'center', type: 'point3', rawPoint: inspectorPoint3(entity,'center',center) });
       geomRows.push({ label: 'Radius', value: formatNum(radius), editable: Boolean(entity), field: 'radius', type: 'number', min: 0.001, rawValue: Number(radius) });
       geomRows.push({ label: 'Start Angle', value: `${formatNum(startAngle, 2)}°`, editable: Boolean(entity), field: 'startAngle', type: 'number', rawValue: Number(startAngle ?? 0) });
       geomRows.push({ label: 'End Angle', value: `${formatNum(endAngle, 2)}°`, editable: Boolean(entity), field: 'endAngle', type: 'number', rawValue: Number(endAngle ?? 360) });
@@ -264,7 +265,7 @@ export function formatCadInspectorSections(entity, renderPrim = null, cadDoc = n
       const ratio = geom.ratio ?? renderPrim?.sourceRatio ?? 1;
       const startParam = geom.startParam ?? renderPrim?.startParam ?? 0;
       const endParam = geom.endParam ?? renderPrim?.endParam ?? (Math.PI * 2);
-      geomRows.push({ label: 'Center (X, Y, Z)', value: formatPoint(center), editable: Boolean(entity && center), field: 'center', type: 'point2', rawPoint: center });
+      geomRows.push({ label: 'Center (X, Y, Z)', value: formatPoint(inspectorPoint3(entity,'center',center)), editable: Boolean(entity && center), field: 'center', type: 'point3', rawPoint: inspectorPoint3(entity,'center',center) });
       geomRows.push({ label: 'Major Radius', value: formatNum(majorRadius), editable: Boolean(entity), field: 'majorRadius', type: 'number', min: 0.001, rawValue: majorRadius });
       geomRows.push({ label: 'Major Angle', value: `${formatNum(majorAngleDeg, 2)}°`, editable: Boolean(entity), field: 'rotation', type: 'number', rawValue: majorAngleDeg });
       geomRows.push({ label: 'Axis Ratio', value: formatNum(ratio), editable: Boolean(entity), field: 'ratio', type: 'number', min: 0.01, max: 1, rawValue: Number(ratio) });
@@ -293,8 +294,8 @@ export function formatCadInspectorSections(entity, renderPrim = null, cadDoc = n
       const verts = Array.isArray(geom.vertices) ? geom.vertices : (renderPrim?.vertices || []);
       const tip = verts[0];
       const landing = verts[verts.length - 1];
-      if (tip) geomRows.push({ label: 'Tip (X, Y, Z)', value: formatPoint(tip), editable: Boolean(entity), field: 'start', type: 'point2', rawPoint: tip });
-      if (landing) geomRows.push({ label: 'Landing (X, Y, Z)', value: formatPoint(landing), editable: Boolean(entity), field: 'end', type: 'point2', rawPoint: landing });
+      if (tip) geomRows.push({ label: 'Tip (X, Y, Z)', value: formatPoint(inspectorPoint3(entity,'start',tip)), editable: Boolean(entity), field: 'start', type: 'point3', rawPoint: inspectorPoint3(entity,'start',tip) });
+      if (landing) geomRows.push({ label: 'Landing (X, Y, Z)', value: formatPoint(inspectorPoint3(entity,'end',landing)), editable: Boolean(entity), field: 'end', type: 'point3', rawPoint: inspectorPoint3(entity,'end',landing) });
       geomRows.push({ label: 'Vertices', value: String(verts.length) });
       const len = computeEntityLength(entity);
       if (len > 0) geomRows.push({ label: 'Total Length', value: formatNum(len) });
@@ -332,7 +333,7 @@ export function formatCadInspectorSections(entity, renderPrim = null, cadDoc = n
       const blockName = entity?.attributes?.blockName || '—';
       const pos = geom.insertionPoint || geom.position || renderPrim?.position;
       geomRows.push({ label: 'Block Name', value: blockName, highlight: true });
-      geomRows.push({ label: 'Insertion Point', value: formatPoint(pos), editable: Boolean(entity && pos), field: 'insertionPoint', type: 'point2', rawPoint: pos });
+      geomRows.push({ label: 'Insertion Point', value: formatPoint(inspectorPoint3(entity,'insertionPoint',pos)), editable: Boolean(entity && pos), field: 'insertionPoint', type: 'point3', rawPoint: inspectorPoint3(entity,'insertionPoint',pos) });
       if (geom.scale) {
         geomRows.push({ label: 'Scale', value: `${formatNum(geom.scale.x)}, ${formatNum(geom.scale.y)}, ${formatNum(geom.scale.z)}` });
       }
