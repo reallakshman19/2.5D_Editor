@@ -45,7 +45,7 @@ jobs:
           mkdir -p node_modules
           ln -s "$RUNNER_TEMP/engineering-render-deps/node_modules/three" node_modules/three
       - name: Native planar CAD page fidelity observations
-        run: node --test tests/cad-b02-planar-pages.test.mjs
+        run: node --test tests/cad-b02-planar-pages.test.mjs tests/cad-r01-demand-pages.test.mjs
       - name: Advisory offline PEFS replay source custody
         continue-on-error: true
         run: |
