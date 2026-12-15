@@ -1,3 +1,4 @@
+import {verifyWorkspaceOverlays} from './workspace-overlay-browser.mjs';
 import {verifyWorkspaceCommandLifecycle} from './workspace-command-lifecycle-browser.mjs';
 import {verifyWorkspaceUiResponsive} from './workspace-ui-responsive-browser.mjs';
 import assert from 'node:assert/strict';
@@ -67,6 +68,7 @@ export async function runWalkoutBatchTwo(context,address){
  });
  await run('U02 responsive palette, compact command inventory and catalogue',async()=>await verifyWorkspaceUiResponsive(page));
  await run('U03 engineering command lifecycle across piping and line diagram',async()=>await verifyWorkspaceCommandLifecycle(context,address));
+ await run('U04 overlay retirement and theme link',async()=>await verifyWorkspaceOverlays(context,address));
  }finally{await persist();await page.close();}
  return {rows,errors,passed:rows.filter(r=>r.status==='PASS').length,failed:rows.filter(r=>r.status==='FAIL').length};
 }

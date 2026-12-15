@@ -20,7 +20,7 @@ const label=r=>[r.component,r.subtype,r.size?'DN '+r.size:'',r.nominalNps?'NPS '
 export function createDesignerCatalogue({library,getSelected,getSourceContext,onInsert,onApplyPipe,onCreatePipe,getCatalogueClasses,onAssembly,onBranchOutlet,onPreviewBranchPipe,openOverrides,onPreviewReplacement,onReplace,onStageReplacement}){
  let dialog=null,epoch=0;
  const previewQueue=createLatestPreviewQueue();
- function close(){epoch++;previewQueue.clear();dialog?.remove();dialog=null;}
+ function close(){epoch++;previewQueue.clear();const d=dialog;dialog=null;if(d?.open)d.close();d?.remove();}
  function open(component=null,mode='browse'){
   close();const d=dialog=node('dialog');d.className='designer-catalogue';d.setAttribute('aria-label','Component catalogue');
   const title=node('h2','Component catalogue'),note=node('p','PipeComponentData · source-backed records. Select a record to inspect its real dimensions.');

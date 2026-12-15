@@ -24,7 +24,7 @@ export function createWorkspaceOverlayRegistry(){
 export const workspaceOverlays=createWorkspaceOverlayRegistry();
 export function activeWorkspace(){return document.getElementById('hifi-panel-three-edit')?.classList.contains('active')?'threeEdit':document.getElementById('hifi-panel-viewer')?.classList.contains('active')?'viewer':'debug';}
 export function ownWorkspaceDialog(dialog,close=()=>dialog.close(),owner=activeWorkspace()){
- const release=workspaceOverlays.register(owner,dialog,{close,isOpen:()=>dialog.open,contains:target=>dialog.contains(target)});
+ const release=workspaceOverlays.register(owner,dialog,{close,isOpen:()=>dialog.isConnected&&dialog.open,contains:target=>dialog.contains(target)});
  dialog.addEventListener('close',release,{once:true});
  return release;
 }

@@ -84,7 +84,7 @@ function initTheme() {
     applyShell(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark');
     linked?.syncFromShell();
   });
-  if(linked)linked.syncFromCanvas();
+  if(linked)linked.syncFromShell();
 }
 
 function syncBm1DashboardToggle(visible) {
