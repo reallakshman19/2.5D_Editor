@@ -1,4 +1,4 @@
-import {finitePipeEnvelope} from './finite-pipe-envelope.js';
+import {finitePipeEnvelope,sharedNodeCorner} from './finite-pipe-envelope.js';
 import {explicitOutsideDiameter} from './physical-dimensions.js';
 const axes=['x','y','z'],key=(r,n)=>JSON.stringify([r,n]),finite=p=>p&&axes.every(k=>Number.isFinite(p[k]));
 const sub=(a,b)=>axes.map(k=>a[k]-b[k]),dot=(a,b)=>a.reduce((v,n,i)=>v+n*b[i],0);
@@ -89,10 +89,10 @@ export class EngineeringDiagnostics{
     if(++comparisons>maxComparisons){partial=true;break outer;}
     if(comparisons%4096===0)await yieldControl();
     if(a.bounds.some((r,k)=>r[1]<b.bounds[k][0]-1e-7||b.bounds[k][1]<r[0]-1e-7))continue;
-    let linked=false,junctionId=null;for(const k of [a.ka,a.kb])for(const l of [b.ka,b.kb]){if(k===l||links.has(pair(k,l)))linked=true;if(junctions.has(pair(k,l)))junctionId=junctions.get(pair(k,l));}
+    let linked=false,junctionId=null,shared=null;for(const k of [a.ka,a.kb])for(const l of [b.ka,b.kb]){if(k===l){shared=shared===null?k:false;}if(k===l||links.has(pair(k,l)))linked=true;if(junctions.has(pair(k,l)))junctionId=junctions.get(pair(k,l));}
     const dist=segmentDistance(a.a,a.b,b.a,b.b);
     if(a.radius!==null&&b.radius!==null){
-     const clearance=dist-a.radius-b.radius;if(clearance< -1e-6){capsuleCandidates++;const witness=finitePipeEnvelope(a,b),classification=witness.classification,connectionIntent=linked?'DIRECT_LINK':junctionId?'SOURCE_JUNCTION':'NO_EXPLICIT_LINK';envelopeCounts[classification]=(envelopeCounts[classification]||0)+1;if(envelopeRows.length<maxRows)envelopeRows.push({routeId:a.routeId,entityId:a.id,otherRouteId:b.routeId,otherEntityId:b.id,capsuleOverlapMm:-clearance,connectionIntent,junctionId,...witness});if(!['SEPARATED_FLAT_ENVELOPES','FLAT_END_FACE_CONTACT','RADIAL_TANGENCY'].includes(classification))note('PIPE_OVERLAP',a.routeId,a.id,'Against '+b.routeId+'/'+b.id+' · '+classification+' · detailed material contact not established');}
+     const clearance=dist-a.radius-b.radius;if(clearance< -1e-6){capsuleCandidates++;const envelope=finitePipeEnvelope(a,b),witness=envelope.classification==='UNRESOLVED_NONPARALLEL_ENVELOPE'&&shared&&sharedNodeCorner(a,b,shared)||envelope,classification=witness.classification,connectionIntent=linked?'DIRECT_LINK':junctionId?'SOURCE_JUNCTION':'NO_EXPLICIT_LINK';envelopeCounts[classification]=(envelopeCounts[classification]||0)+1;if(envelopeRows.length<maxRows)envelopeRows.push({routeId:a.routeId,entityId:a.id,otherRouteId:b.routeId,otherEntityId:b.id,capsuleOverlapMm:-clearance,connectionIntent,junctionId,...witness});if(!['SEPARATED_FLAT_ENVELOPES','FLAT_END_FACE_CONTACT','RADIAL_TANGENCY','SHARED_NODE_BEND_CORNER'].includes(classification))note('PIPE_OVERLAP',a.routeId,a.id,'Against '+b.routeId+'/'+b.id+' · '+classification+' · detailed material contact not established');}
     }else if(!linked&&dist<1e-6)note('CENTERLINE_INTERSECTION',a.routeId,a.id,'Against '+b.routeId+'/'+b.id+' · OD unavailable');
    }
    if(i%512===0)await yieldControl();

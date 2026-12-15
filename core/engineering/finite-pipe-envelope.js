@@ -18,3 +18,19 @@ export function finitePipeEnvelope(a,b){
  }
  return {classification:'UNRESOLVED_NONPARALLEL_ENVELOPE',basis:'No tested separating plane; detailed solid contact required',maxTestedSeparationMm:best};
 }
+
+// Two straight spans that meet at one shared route node (a sharp bend corner)
+// always overlap as outer cylinders inside a corner zone of length
+// r/tan(theta/2) from the node, theta being the angle between the legs. That
+// overlap is the modelled corner itself, not a clash, when the zone is shorter
+// than both legs. A fold-back (zone longer than a leg) stays unresolved.
+export function sharedNodeCorner(a,b,shared){
+ const pa=a.ka===shared?a.a:a.kb===shared?a.b:null,pb=b.ka===shared?b.a:b.kb===shared?b.b:null;
+ if(!pa||!pb||![a.radius,b.radius].every(r=>Number.isFinite(r)&&r>0))return null;
+ const qa=a.ka===shared?a.b:a.a,qb=b.ka===shared?b.b:b.a,u=sub(qa,pa),v=sub(qb,pb),la=norm(u),lb=norm(v);
+ if(!(la>eps&&lb>eps)||norm(sub(pa,pb))>1e-6)return null;
+ const cos=Math.max(-1,Math.min(1,dot(u,v)/(la*lb))),theta=Math.acos(cos);if(theta<=1e-6)return null;
+ const half=Math.tan(theta/2),reach=half>1e-12?Math.max(a.radius,b.radius)/half:Infinity;
+ if(!(reach<Math.min(la,lb)))return null;
+ return {classification:'SHARED_NODE_BEND_CORNER',basis:'Spans meet at one shared route node; outer cylinders overlap only inside the corner zone',cornerAngleDeg:180-theta*180/Math.PI,cornerZoneMm:reach};
+}

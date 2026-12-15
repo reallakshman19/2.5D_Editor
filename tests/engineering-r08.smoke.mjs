@@ -44,6 +44,18 @@ test('diagnostics ties an anchored OLET outlet and its branch pipe to the host r
  const loose={...route,engineering:[{id:'o',type:'OLET',anchor:{segmentId:'gone',fraction:.5},ports:{runOut:'f'}}]};
  inv.updateRoute(loose);const u=await inv.result();assert.equal(u.networkCount,2);assert.equal(u.counts.OPEN_END,4);
 });
+test('E-29 diagnostics does not report a bend corner at a shared node as a pipe overlap',async()=>{
+ const route=(id,pts)=>({id,nodes:pts.map((p,i)=>({id:'n'+i,...p})),segments:pts.slice(1).map((_,i)=>({id:'s'+i,from:'n'+i,to:'n'+(i+1),kind:'PIPE'})),spec:{custom:{OD_MM:219.1}}});
+ const inv=new EngineeringDiagnostics();inv.updateRoute(route('L',[{x:0,y:0,z:0},{x:3000,y:0,z:0},{x:3000,y:3000,z:0},{x:3000,y:3000,z:2000}]));
+ const r=await inv.result();assert.equal(r.counts.PIPE_OVERLAP??0,0);assert.equal(r.pipeEnvelopeAssessment.counts.SHARED_NODE_BEND_CORNER,2);
+ const row=r.pipeEnvelopeAssessment.rows[0];assert.ok(Math.abs(row.cornerAngleDeg-90)<1e-9);assert.ok(Math.abs(row.cornerZoneMm-109.55)<1e-9);
+ // A fold-back whose corner zone is longer than a leg is still reported.
+ const fold=new EngineeringDiagnostics();fold.updateRoute(route('F',[{x:0,y:0,z:0},{x:3000,y:0,z:0},{x:0,y:50,z:0}]));
+ const f=await fold.result();assert.equal(f.counts.PIPE_OVERLAP,1);
+ // Crossing pipes on different routes are still reported.
+ const cross=new EngineeringDiagnostics();cross.updateRoute(route('A',[{x:0,y:0,z:0},{x:1000,y:0,z:0}]));cross.updateRoute(route('B',[{x:500,y:-500,z:0},{x:500,y:500,z:0}]));
+ assert.equal((await cross.result()).counts.PIPE_OVERLAP,1);
+});
 test('real diagnostics worker updates changed routes and connections',async()=>{
  const c=new EngineeringInventoryClient({service:'diagnostics',createLocal:()=>new EngineeringDiagnostics(),workerFactory:()=>{
  const w=new Worker(new URL('./engineering-worker-thread.mjs',import.meta.url),{workerData:{module:new URL('../runtime/engineering/diagnostics-worker.js',import.meta.url).href}});

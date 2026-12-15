@@ -16,11 +16,12 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
  const dock=stage.closest('#hifi-viewer-stage')?.querySelector('#hifi-stage-top-left')||null,formHost=dock||stage;
  let endpoint=null,dispose=null,box=null,current=null,scopeSession=null,attachmentOpen=false;
  const isOpen=()=>Boolean(current||scopeSession||box||dispose);
- const close=()=>{const wasOpen=isOpen(),wasAttachment=attachmentOpen;attachmentOpen=false;scopeSession=null;current=null;dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();if(wasAttachment)onAttachmentChange?.();if(wasOpen)onClose?.();};
+ let sessionEpoch=0;
+ const close=()=>{sessionEpoch++;const wasOpen=isOpen(),wasAttachment=attachmentOpen;attachmentOpen=false;scopeSession=null;current=null;dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();if(wasAttachment)onAttachmentChange?.();if(wasOpen)onClose?.();};
  const refresh=()=>{if(current&&!current()){close();return;}endpoint?.refresh();};
  function open(component,operation='endpoint',initialIntent=null){
   close();if((!component&&!['topofix','guide-create','annotation-create'].includes(operation))||!active())throw Error('Select an editable engineering component');
-  const e=getEngine(),base=e.getState().model,modelWide=operation==='topofix',basis=captureGeometrySource(getSourceContext),isCurrent=()=>active()&&getEngine()===e&&(modelWide||basis?.isCurrent()&&getSelected()?.id===component?.id&&e.getState().model===base);
+  const e=getEngine(),base=e.getState().model,modelWide=operation==='topofix',basis=captureGeometrySource(getSourceContext),epoch=sessionEpoch,isCurrent=()=>epoch===sessionEpoch&&active()&&getEngine()===e&&(modelWide||basis?.isCurrent()&&getSelected()?.id===component?.id&&e.getState().model===base);
   current=isCurrent;const result=r=>status(r.message,r.kind),changed=()=>{close();onChange?.();};
   endpoint??=createIndependentEngineeringEditor({host:formHost,stage,renderer,getEngine,getSelected,getSourceContext,active,status,onChange:changed,onClose:close,getReferenceRoot,getVisibleComponents});
   if(operation==='move')operation=component.type==='SUPPORT'?'attachment':'connected';

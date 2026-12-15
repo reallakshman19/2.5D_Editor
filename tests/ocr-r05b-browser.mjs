@@ -48,7 +48,8 @@ async function start(page){
 }
 async function settled(page){await page.waitForFunction(()=>{const c=window.__cadCoordinator.ocrConvertController;return c?.plan&&!c.busy&&c.executionMode==='worker';},null,{timeout:30000});}
 async function textMode(page,angle){await field(page,'textMode').selectOption('ocr-labels');await settled(page);await field(page,'textRotationDeg').fill(String(angle));await settled(page);}
-async function noErrors(page){return page.evaluate(()=>window.__cadCoordinator.ocrConvertController?.executionMode);}
+async function sourceWitness(page){return page.evaluate(()=>{const s=window.__cadSession;return {id:s.document.id,revision:s.document.revision,entities:JSON.stringify(s.document.entities),selected:s.selectionManager.getIds(),undo:s.commandHistory.undoCount,redo:s.commandHistory.redoCount,dirty:s.isDirty()};});}
+async function retired(page){await page.waitForFunction(()=>{const c=window.__cadCoordinator.ocrConvertController,h=window.__hudApi.getState();return !c.isToolActive()&&!c.plan&&!c.busy&&!c.pendingAnalysis&&!c.applyPending&&c.analysisClient?.worker===null&&!c.options.textTranscription&&h.mode==='idle'&&!document.querySelector('#hifi-btn-convert-ocr.active');});}
 let browser,failures=[];
 try{
  browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -80,11 +81,9 @@ try{
    await scenario('mechanical lookalike review and no-op apply',async()=>{
     await load(page,[...box(0),...box(3)],[0,1,2,3,4,5,6,7]);await start(page);await textMode(page,0);
     assert.equal(await page.evaluate(()=>window.__cadCoordinator.ocrConvertController.plan.textCandidates[0].text),'00');assert.equal(await field(page,'textTranscription').inputValue(),'');
-    await page.evaluate(()=>{window.__ocrPreviewWorker=window.__cadCoordinator.ocrConvertController.analysisClient.worker;});
-    await action(page,'cad-ocr-apply').click();await settled(page);assert.equal(await page.evaluate(()=>window.__cadSession.document.entities.length),8);assert.equal(await noErrors(page),'worker');
-    assert.equal(await page.evaluate(()=>window.__ocrPreviewWorker===window.__cadCoordinator.ocrConvertController.analysisClient.worker),true);
-    await page.evaluate(()=>{delete window.__ocrPreviewWorker;});
-    await action(page,'cancel').click();await page.waitForFunction(()=>!window.__cadCoordinator.ocrConvertController.isToolActive());
+    const before=await sourceWitness(page);assert.equal(before.selected.length,8);
+    assert.equal(await page.evaluate(()=>Boolean(window.__cadCoordinator.ocrConvertController.analysisClient.worker)),true);
+    await action(page,'cad-ocr-apply').click();await retired(page);assert.deepEqual(await sourceWitness(page),before);
    });
    await scenario('rotated disconnected text, native save and reopen',async()=>{
     const angle=profile.isMobile?90:30,rows=rotate(profile.isMobile?hl():lv(),angle),label=profile.isMobile?'HL':'LV';
@@ -99,8 +98,9 @@ try{
     await load(page,[...lv(),...box(20)],[0,1,2,3]);await start(page);await textMode(page,0);await field(page,'textTranscription').fill('LV');await settled(page);
     await page.evaluate(()=>{const c=window.__cadCoordinator;c._applySelection(c.session.document.entities.slice(4),'Changed selection');});
     await action(page,'cad-ocr-preview').click();await settled(page);assert.equal(await field(page,'textTranscription').inputValue(),'');
-    await action(page,'cad-ocr-apply').click();await settled(page);assert.equal(await page.evaluate(()=>window.__cadSession.document.entities.length),8);
-    await page.locator('#hifi-viewer-canvas').click({position:{x:5,y:5}});await page.keyboard.press('Escape');await page.waitForFunction(()=>!window.__cadCoordinator.ocrConvertController.isToolActive());
+    const before=await sourceWitness(page);await action(page,'cad-ocr-apply').click();await retired(page);assert.deepEqual(await sourceWitness(page),before);
+    await start(page);await field(page,'textMode').selectOption('ocr-labels');await settled(page);assert.equal(await field(page,'textTranscription').inputValue(),'');
+    await page.locator('#hifi-viewer-canvas').click({position:{x:5,y:5}});await page.keyboard.press('Escape');await retired(page);assert.equal(await page.evaluate(()=>window.__cadSession.document.entities.length),8);
    });
    assert.deepEqual(errors,[]);
   }catch(e){failures.push({profile:profile.name,name:'boot/runtime',error:e.message});console.log('OCR_R05B_BROWSER '+JSON.stringify({profile:profile.name,result:'FAIL',error:e.message,errors}));}
