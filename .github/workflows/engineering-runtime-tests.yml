@@ -78,7 +78,7 @@ jobs:
           if-no-files-found: warn
       - name: Cooperative native acquisition and real worker authority regressions
         continue-on-error: true
-        run: node --test tests/dxf/r01-runtime-cooperative.test.mjs tests/cad/A04/revisioned-render-view.test.mjs tests/cad/A04/worker-authority-real.test.mjs tests/pr45-source-intent.test.mjs tests/cad/A04/native-transaction-lease.test.mjs
+        run: node --test tests/dxf/r01-runtime-cooperative.test.mjs tests/cad/A04/revisioned-render-view.test.mjs tests/cad/A04/worker-authority-real.test.mjs tests/pr45-source-intent.test.mjs tests/cad/A04/native-transaction-lease.test.mjs tests/cad/A04/native-checkpoint-delta.test.mjs
       - name: Chromium R01–R03 actual workspace recovery (advisory)
         continue-on-error: true
         timeout-minutes: 30
@@ -93,6 +93,7 @@ jobs:
           node tests/ocr-r05b-browser.mjs || result=1
           node tests/engineering-browser-r09.mjs --pr45-r02 || result=1
           node tests/engineering-browser-r09.mjs --pr45-r03-runtime || result=1
+          node tests/engineering-browser-r09.mjs --pr45-p2b || result=1
           node node_modules/playwright/cli.js test --config tests/playwright.audit-remediation.config.js --workers=1 --reporter=json > artifacts/three-edit/pr39-replay.json || result=1
           node --input-type=module -e 'import fs from "node:fs";const r=JSON.parse(fs.readFileSync("artifacts/three-edit/pr39-replay.json","utf8"));console.log("PR39_REPLAY_STATS "+JSON.stringify(r.stats));if(r.stats.expected!==7||r.stats.unexpected||r.stats.skipped||r.stats.flaky||r.errors?.length)process.exitCode=1;' || result=1
           exit "$result"
@@ -104,6 +105,8 @@ jobs:
           path: |
             artifacts/three-edit/pr45-r02.json
             artifacts/three-edit/pr45-r03-runtime.json
+            artifacts/three-edit/pr45-p2b-browser.json
+            artifacts/three-edit/P2B-failure.png
             artifacts/three-edit/pr39-replay.json
             test-results/
           if-no-files-found: warn

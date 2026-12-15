@@ -39,6 +39,7 @@ export function openInlineTextEditForEntity(coord, entity, { screenX = null, scr
     sy = ndc ? ((1 - ndc.y) * 0.5) * rect.height + 8 : 120;
   }
 
+  const context={documentId:session.document.id,baseRevision:session.document.revision};
   const rawText = String(entity.attributes?.text || '');
   const isMText = String(entity.type || '').toUpperCase() === 'MTEXT';
   const split = isMText ? splitMTextFontAndData(rawText) : { data: rawText, envelope: {}, raw: rawText };
@@ -61,7 +62,7 @@ export function openInlineTextEditForEntity(coord, entity, { screenX = null, scr
     styleNames,
     multiline: isMText,
     title: `Edit ${entity.type}`,
-    onCommit: (nextText, meta = null) => {
+    onCommit: async (nextText, meta = null) => {
       try {
         let composedText = nextText;
         if (isMText && meta) {
@@ -87,7 +88,8 @@ export function openInlineTextEditForEntity(coord, entity, { screenX = null, scr
         const updates = { text: composedText };
         const nextStyle = meta?.fontMeta?.styleName;
         if (nextStyle && nextStyle !== initialStyleName) updates.styleName = nextStyle;
-        const res = session.executeCommand(new EditTextCommand(entity.id, updates));
+        const res = await session.submitCommand(new EditTextCommand(entity.id, updates),context);
+        if(res.document!==session.document)return;
         renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
         const updated = session.getEntity(entity.id);
         applySelectionOp(coord, updated && !updated.state?.deleted ? [updated] : [], `${entity.type} text updated`);

@@ -447,26 +447,22 @@ export class ViewerCadCoordinator {
     return out;
   }
 
-  undo() {
-    if (!this.hasDocument()) return null;
-    const res = this.session.undo();
-    if (!res) {
-      this._ctx?.setViewerStatus('Nothing to undo', 'idle');
-      return null;
-    }
-    this._afterHistoryStep(res, 'Undo applied');
-    return res;
+  async submitSaveDxf(fileName=null,options={}){
+    if(!this.hasDocument())return false;
+    const id=this.session.document.id;
+    try{let out;try{out=await this.session.submitSave(fileName,options);}catch(e){if(id!==this.session.document?.id||options.version||!/Unsupported field for source DXF version: (440|420)|Unsupported TrueColor for source version/.test(e.message))throw e;const name=(fileName||this.session.sourceName||'drawing.dxf').replace(/\.dxf$/i,'')+'-R2010.dxf';out=await this.session.submitSave(name,{version:'AC1024'});if(id===this.session.document?.id)this._ctx?.setViewerStatus('Source version cannot encode edited style; exported explicit R2010 copy '+out.fileName+'; source retained',out.delivery==='download-failed'?'error':'active');return out;}
+      if(id===this.session.document?.id)this._ctx?.setViewerStatus(out.delivery==='download-failed'?'DXF bytes prepared; download failed: '+out.error:'DXF '+out.delivery+' ('+out.fileName+')',out.delivery==='download-failed'?'error':'ok');return out;
+    }catch(error){this._ctx?.setViewerStatus(error.message,'error');return false;}
   }
-
-  redo() {
-    if (!this.hasDocument()) return null;
-    const res = this.session.redo();
-    if (!res) {
-      this._ctx?.setViewerStatus('Nothing to redo', 'idle');
-      return null;
-    }
-    this._afterHistoryStep(res, 'Redo applied');
-    return res;
+  undo(){return this._historyAsync('undo');}
+  redo(){return this._historyAsync('redo');}
+  async _historyAsync(kind){
+    if(!this.hasDocument())return null;
+    try{const res=await (kind==='undo'?this.session.submitUndo():this.session.submitRedo());
+      if(!res?.changeSet){this._ctx?.setViewerStatus('Nothing to '+kind,'idle');return null;}
+      if(res.document!==this.session.document)return null;
+      this._afterHistoryStep(res,kind==='undo'?'Undo applied':'Redo applied');return res;
+    }catch(error){this._ctx?.setViewerStatus(error.message,'error');return null;}
   }
 
   _afterHistoryStep(res, message) {
@@ -554,7 +550,7 @@ export class ViewerCadCoordinator {
     if (key === 'c' && !this.isAnyToolActive()) return Boolean(this.copySelection());
     if (key === 'x' && !this.isAnyToolActive()) return Boolean(this.cutSelection());
     if (key === 'v' && !this.isAnyToolActive()) return Boolean(this.pasteClipboard());
-    if (key === 's') return (this.saveDxf(), true);
+    if (key === 's') return (this.submitSaveDxf(), true);
     return false;
   }
   clearSelection() { return applySelectionOp(this, [], 'Selection cleared'); }
