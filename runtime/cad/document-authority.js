@@ -1,3 +1,4 @@
+import {checkpointUpdate} from './native-checkpoint-delta.js';
 import {captureNativeCheckpoint,restoreNativeCheckpoint} from './native-authority-checkpoint.js';
 import {drainCadSteps} from '../../core/cad-work-slices.js';
 import {DxfSpatialIndex} from '../../formats/dxf/spatial/dxf-spatial-index.js';
@@ -32,7 +33,7 @@ export class DocumentAuthority {
     this.originalBytes = null;
     this.status = 'CLOSED';
     this.options = { ...options };
-    this._renderCache=null;this._spatialCache=null;this._lastChange=null;
+    this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;
   }
 
   get isReady() {
@@ -80,7 +81,7 @@ export class DocumentAuthority {
     this.commandHistory = new CommandHistory();
     this.committedTransactions.clear();
     this.status = 'READY';
-    this._renderCache=null;this._spatialCache=null;this._lastChange=null;
+    this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;
 
     return this.getSummary();
   }
@@ -88,7 +89,7 @@ export class DocumentAuthority {
   adoptCheckpoint({document,history,transactions}){
     this.document=document;this.documentId=document.id;this.sourceRevision=document.revision;
     this.commandHistory=history;this.committedTransactions=transactions;this.originalBytes=document.originalBytes;
-    this.status='READY';this._renderCache=null;this._spatialCache=null;this._lastChange=null;
+    this.status='READY';this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;
   }
 
   /**
@@ -282,6 +283,7 @@ export class DocumentAuthority {
       case 'SUMMARY':
         return this.getSummary();
       case 'CHECKPOINT':return captureNativeCheckpoint(this,{includeSource:false});
+      case 'CHECKPOINT_DELTA':{const next=captureNativeCheckpoint(this,{includeSource:false}),update=checkpointUpdate(this._checkpoint,next,params.base);this._checkpoint=next;return update;}
 
       case 'RENDER': {
         if(!this._renderCache||this._renderCache.revision!==this.sourceRevision||this._renderCache.canonical===false)this._renderCache={revision:this.sourceRevision,model:DxfRenderAdapter.buildRenderModel(this.document),canonical:true};
@@ -394,7 +396,7 @@ export class DocumentAuthority {
     this.committedTransactions.clear();
     this.originalBytes = null;
     this.status = 'CLOSED';
-    this._renderCache=null;this._spatialCache=null;this._lastChange=null;
+    this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;
   }
 
   dispose() {

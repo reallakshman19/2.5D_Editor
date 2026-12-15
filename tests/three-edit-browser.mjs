@@ -14,9 +14,9 @@ export async function runThreeEditBrowser(context,address){
   await page.evaluate(()=>{const shell=window.__viewerShell,s=shell.getCadSession(),e=s.document.entities[0];shell.selectComponent({sourceEntityId:e.id,id:e.id,type:e.type});});
   await evidence.capture('01-native-before');await panel.getByLabel('ΔZ',{exact:true}).fill('25');await panel.getByRole('button',{name:'Preview',exact:true}).click();
   assert.equal((await geometry()).start.z,10,'preview changed authoritative geometry');await evidence.capture('02-native-preview');
-  await panel.getByRole('button',{name:'Apply',exact:true}).click();assert.equal((await geometry()).start.z,35);
-  await panel.getByRole('button',{name:'Undo',exact:true}).click();assert.equal((await geometry()).start.z,10);
-  await panel.getByRole('button',{name:'Redo',exact:true}).click();assert.equal((await geometry()).start.z,35);
+  await panel.getByRole('button',{name:'Apply',exact:true}).click();await page.waitForFunction(z=>window.__viewerShell.getCadSession().document.entities[0].geometry.start.z===z,35);assert.equal((await geometry()).start.z,35);
+  await panel.getByRole('button',{name:'Undo',exact:true}).click();await page.waitForFunction(z=>window.__viewerShell.getCadSession().document.entities[0].geometry.start.z===z,10);assert.equal((await geometry()).start.z,10);
+  await panel.getByRole('button',{name:'Redo',exact:true}).click();await page.waitForFunction(z=>window.__viewerShell.getCadSession().document.entities[0].geometry.start.z===z,35);assert.equal((await geometry()).start.z,35);
   const start=performance.now();
   for(let i=0;i<20;i++){await trigger.click();await trigger.click();}
   const switchingMs=performance.now()-start;
@@ -50,7 +50,7 @@ export async function runThreeEditBrowser(context,address){
   const drag=await page.evaluate(()=>{const r=window.__viewerShell.renderer,T=r.getThree(),canvas=r._renderer.domElement,box=canvas.getBoundingClientRect(),group=r._cadOverlayRoot.children.find(g=>g.name==='AA3-style CAD translation gizmo');group.updateMatrixWorld(true);const cone=group.children[0].cone,tip=cone.getWorldPosition(new T.Vector3());const project=p=>{const v=p.clone().project(r._camera);return {x:box.left+(v.x+1)*box.width/2,y:box.top+(1-v.y)*box.height/2};};return {a:project(tip),b:project(tip.clone().add(new T.Vector3(200,0,0)))};});
   await page.mouse.move(drag.a.x,drag.a.y);await page.mouse.down();await page.mouse.move(drag.b.x,drag.b.y,{steps:12});await page.mouse.up();
   assert.equal((await geometry()).start.x,0,'drag preview mutated source');
-  await panel.getByRole('button',{name:'Apply',exact:true}).click();assert.ok(Math.abs((await geometry()).start.x-200)<1e-6,'object snap missed endpoint');
+  await panel.getByRole('button',{name:'Apply',exact:true}).click();await page.waitForFunction(()=>Math.abs(window.__viewerShell.getCadSession().document.entities[0].geometry.start.x-200)<1e-6);assert.ok(Math.abs((await geometry()).start.x-200)<1e-6,'object snap missed endpoint');
   assert.deepEqual(errors,[]);
   return {objectSnapDrag:true,previewNonMutating:true,writeback:true,undoRedo:true,roundtrip:true,switches:20,switchingMs,realDrawings:observations,errors};
  }catch(error){await evidence.failure(error);throw error;}finally{await page.close();}
