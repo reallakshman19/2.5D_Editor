@@ -1,7 +1,24 @@
 import {colorForMaterial,heatMapColor} from './pipe-geometry.js';
 import {componentOutsideDiameter} from '../core/engineering/physical-dimensions.js';
+import {PROCESS_FIELDS,PROCESS_LEGACY_ALIASES,parseProcessValue} from '../core/engineering/process-properties.js';
+// E-32: the heatmap menu offers T1/T2/T3/P1, but engineering components carry
+// the canonical TEMPERATURE-n / PRESSURE-1 attributes (in °C / kPa). Read the
+// canonical attribute first, then the LFEA and legacy aliases.
+const PROCESS_HEATMAP=Object.freeze(Object.fromEntries(PROCESS_FIELDS.flatMap(([,attr,,kind,alias])=>{
+  const names=[attr,...(alias?[alias]:[]),...(PROCESS_LEGACY_ALIASES[attr]||[])];
+  return names.filter(n=>/^[TP]\d$/.test(n)||n===attr).map(n=>[n,{names,kind}]);
+})));
+function processHeatmapValue(comp,field){
+  const spec=PROCESS_HEATMAP[field];if(!spec)return undefined;
+  for(const source of [comp.attributes,comp.raw]){
+    if(!source)continue;
+    for(const name of spec.names){const raw=source[name];if(raw===undefined||raw===null||raw==='')continue;const parsed=parseProcessValue(raw,spec.kind);if(parsed)return parsed.value;}
+  }
+  return null;
+}
 export function heatmapValue(comp,field){
   if(field==='OD')return componentOutsideDiameter(comp);
+  const processValue=processHeatmapValue(comp,field);if(processValue!==undefined)return processValue;
   const raw=field==='bore'?(comp.geometry?.bore??comp.attributes?.BORE??comp.raw?.BORE):comp.attributes?.[field];
   if(raw===undefined||raw===null||raw==='')return null;
   const n=Number(raw);return Number.isFinite(n)?n:null;

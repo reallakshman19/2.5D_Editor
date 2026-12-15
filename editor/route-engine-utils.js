@@ -17,25 +17,8 @@ import { classifySegmentOrientation, routeNodeIndex, routeMetrics } from './rout
 
 export const uid = (prefix) => globalThis.crypto?.randomUUID?.() || `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 export const clone = (value) => (typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
-// ASME B36.10M nominal pipe size (inches) to DN (mm). NPS 4 and below use
-// the tabulated DN; above 4 the DN is 25 x NPS.
-const NPS_TO_DN={0.125:6,0.25:8,0.375:10,0.5:15,0.75:20,1:25,1.25:32,1.5:40,2:50,2.5:65,3:80,3.5:90,4:100};
-export function npsToDn(nps){
-  const n=Number(nps);if(!Number.isFinite(n)||n<=0)return null;
-  if(Object.hasOwn(NPS_TO_DN,n))return NPS_TO_DN[n];
-  return n>4?Math.round(n*25):null;
-}
-// Read "NPS8", "NPS 8", "8\"", "NPS 1-1/2", "1/2\"" or "DN200" as DN in mm.
-// Returns null when the text is not an explicit NPS/DN size.
-export function nominalSizeToDn(value){
-  const s=String(value??'').trim().toUpperCase();if(!s)return null;
-  const dn=s.match(/^DN\s*(\d+(?:\.\d+)?)$/);if(dn)return Number(dn[1]);
-  const m=s.match(/^(?:NPS\s*)?(\d+(?:\.\d+)?)?(?:[\s-]*(\d+)\/(\d+))?\s*(?:"|IN|INCH)?$/);
-  const marked=/^NPS/.test(s)||/("|IN|INCH)$/.test(s);
-  if(!m||!marked||(m[1]===undefined&&m[2]===undefined))return null;
-  const inches=Number(m[1]??0)+(m[2]!==undefined?Number(m[2])/Number(m[3]):0);
-  return npsToDn(inches);
-}
+export {npsToDn,nominalSizeToDn} from '../core/engineering/nominal-size.js';
+import {nominalSizeToDn} from '../core/engineering/nominal-size.js';
 export function parseBore(spec = {}) {
   const candidate = spec.bore ?? spec.size ?? spec.nominalSize ?? 100;
   const nominal = nominalSizeToDn(candidate);

@@ -8,9 +8,17 @@ const distance=(a,b)=>a&&b?Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z):null;
 const present=v=>v!==null&&v!==undefined&&v!=='';
 const same=(a,b)=>String(a??'').trim().toUpperCase()===String(b??'').trim().toUpperCase();
 const localKeys=['size','schedule','odMm','wallThicknessMm','rating','facing','endType','materialGrade','subtype'];
+// E-24: a pipe span whose only local value is its nominal size (a span
+// resized by hand) has no dimensional override. The class rule for *its own*
+// size may resolve it; schedule, OD, wall or a catalogue record still count.
+export function sizeOnlyPipeOverride(record){
+ const p=record?.properties||{};
+ return (!record?.kind||record.kind==='PIPE')&&Object.hasOwn(p,'size')&&localKeys.every(k=>k==='size'||!Object.hasOwn(p,k))&&!p.custom?.['CATALOGUE-RECORD-ID'];
+}
 export function explicitOverride(route,record){
  const p=record.properties||{};
  if(p.catalogueClassManaged===true)return false;
+ if(sizeOnlyPipeOverride(record))return false;
  return localKeys.some(k=>Object.hasOwn(p,k))||!!p.custom?.['CATALOGUE-RECORD-ID']||Object.keys(record.payload?.catalogueOverrides||{}).length>0;
 }
 export function classCatalogueRequests(routes,values,{retain=true}={}){
