@@ -136,9 +136,12 @@ test('F-AUD-04..05: Plan->Fit preserves orientation, Plan->Front resets up, CAD 
   expect(await page.evaluate(() => window.__cadCoordinator.draftController.isToolActive())).toBe(true);
   expect(await page.evaluate(() => window.__cadCoordinator.draftController.anchorPoint)).toBe(null);
 
+  const basis=await page.evaluate(()=>({id:window.__cadSession.document.id,revision:window.__cadSession.document.revision,count:window.__cadSession.document.entities.length}));
   await page.locator('#hifi-cad-cmd-input').fill('LINE 0,0 @1500,0');
   await page.locator('#hifi-cad-cmd-input').press('Enter');
-  expect(await page.evaluate(() => window.__cadSession.document.entities.some((e) => e.type === 'LINE'))).toBe(true);
+  await page.waitForFunction(b=>{const d=window.__cadSession.document;return d.id===b.id&&d.revision===b.revision+1&&d.entities.length===b.count+1;},basis);
+  const created=await page.evaluate(()=>window.__cadSession.document.entities.filter(e=>e.type==='LINE').map(e=>({start:e.geometry.start,end:e.geometry.end})));
+  expect(created).toEqual([{start:{x:0,y:0,z:0},end:{x:1500,y:0,z:0}}]);
   await page.keyboard.press('Escape');
   expect(await page.evaluate(() => window.__cadCoordinator.draftController.isToolActive())).toBe(false);
 });
