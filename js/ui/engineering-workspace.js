@@ -18,7 +18,7 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,status,o
  if(nodes.some(n=>!n))return {dispose(){},isPiping:()=>false};
  const disposeSettings=runtimeSettings?attachRuntimeSettings(piping,runtimeSettings,status):()=>{};
  const disposeProjectDefaults=attachProjectDefaults(piping,engine,status);
- const settings=document.createElement('details'),summary=document.createElement('summary'),anchor=document.createElement('span');summary.textContent='Project settings';summary.className='hifi-btn';settings.className='designer-project-settings';anchor.className='engineering-settings-anchor';settings.append(summary,anchor);piping.insertAdjacentElement('afterend',settings);
+ const settings=document.createElement('details'),summary=document.createElement('summary'),menu=document.createElement('div'),anchor=document.createElement('span');summary.textContent='Project settings';summary.className='hifi-btn';settings.className='designer-project-settings';anchor.className='engineering-settings-anchor';menu.className='designer-project-settings-menu';menu.append(anchor);settings.append(summary,menu);piping.insertAdjacentElement('afterend',settings);menu.addEventListener('click',e=>{if(e.target.closest('button'))settings.open=false;});
  const disposePropertySchema=attachPropertySchema(anchor,engine,status,runtimeSettings),disposeMaterials=attachMaterialRegistry(anchor,engine,status);
  let active=false,closed=false,epoch=0;
  const client=new EngineeringProjectClient({deferWrites:true,scheduler,settings:runtimeSettings,onStatus:s=>{

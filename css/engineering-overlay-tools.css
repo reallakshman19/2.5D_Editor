@@ -100,3 +100,14 @@
 .cad-view-cube-preset { height:24px; padding:0; border:1px solid var(--steel); border-radius:4px; background:var(--bg-2); color:var(--text-primary); font:700 9px var(--font-code); cursor:pointer; }
 .cad-view-cube-preset[aria-pressed="true"] { background:var(--amber-glow); border-color:var(--amber); }
 .cad-view-cube-preset:focus-visible { outline:2px solid var(--amber); }
+
+/* Named viewport slots: native transforms and TopoFix share the existing HUD layout. */
+#hifi-stage-top-left .workspace-docked-action{position:static;pointer-events:auto;flex:none;min-width:0;width:auto;max-width:100%}
+#hifi-stage-top-right{min-width:0;max-width:min(320px,48%);max-height:100%;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+#hifi-stage-top-right .workspace-docked-transform{position:static;pointer-events:auto;flex:none;width:max-content;max-width:100%;max-height:100%;overflow:auto;box-sizing:border-box}
+#hifi-stage-top-right .workspace-docked-transform .designer-context-menu{max-width:100%;box-sizing:border-box}
+#hifi-stage-top-right .cad-view-cube.is-docked{flex:none;max-width:100%}
+.cad-inspector-field-group{display:grid!important;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}
+.cad-inspector-field-group label{display:grid;grid-template-columns:1.5em minmax(0,1fr);gap:4px;align-items:center;min-width:0}
+.cad-inspector-field-group input.cad-inspector-input{box-sizing:border-box;width:100%;min-width:0;max-width:none}
+.hifi-bm1-dashboard-panel:not(.collapsed){max-width:100%;overflow:auto}

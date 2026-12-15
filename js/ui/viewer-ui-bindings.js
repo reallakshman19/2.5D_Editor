@@ -396,12 +396,13 @@ export function initViewerUiBindings(config) {
 
   toolMap.forEach(([id, tool, handler]) => {
     bindClick(id, () => {
+      config.onBeforePaletteIntent?.(tool);
       store.dispatch({ type: VIEWER_UI_ACTIONS.setActiveTool, tool });
       const result=handler?.();if(result===false)store.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool:null});
     }, unsubs);
   });
 
-  for(const d of COMMON_PALETTE.filter(d=>d.conversion))bindClick(d.elementId,()=>dispatchPaletteIntent(d.id,config),unsubs);
+  for(const d of COMMON_PALETTE.filter(d=>d.conversion))bindClick(d.elementId,()=>{config.onBeforePaletteIntent?.(d.id);return dispatchPaletteIntent(d.id,config);},unsubs);
 
   bindClick(VIEWER_UI_IDS.macroToggle, () => {
     const current = store.getState();
@@ -424,19 +425,23 @@ export function initViewerUiBindings(config) {
     const syncMoreLabel = () => {
       const atBottom = railContent.scrollTop + railContent.clientHeight >= railContent.scrollHeight - 6;
       const fitsAll = railContent.scrollHeight <= railContent.clientHeight + 2;
-      moreBtn.style.display = fitsAll ? 'none' : 'block';
+      moreBtn.style.visibility = fitsAll ? 'hidden' : 'visible';
+      moreBtn.disabled = fitsAll;
       moreBtn.textContent = atBottom ? '▴ Top' : '▾ More';
     };
     const onMore = () => {
       const atBottom = railContent.scrollTop + railContent.clientHeight >= railContent.scrollHeight - 6;
-      railContent.scrollTop = atBottom ? 0 : (railContent.scrollTop + 160);
+      railContent.scrollTop = atBottom ? 0 : (railContent.scrollTop + railContent.clientHeight);
       syncMoreLabel();
     };
     moreBtn.addEventListener('click', onMore);
     railContent.addEventListener('scroll', syncMoreLabel);
     if (typeof window !== 'undefined') window.addEventListener('resize', syncMoreLabel);
+    const railObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(syncMoreLabel) : null;
+    railObserver?.observe(railContent);
     syncMoreLabel();
     unsubs.push(() => {
+      railObserver?.disconnect();
       moreBtn.removeEventListener('click', onMore);
       railContent.removeEventListener('scroll', syncMoreLabel);
       if (typeof window !== 'undefined') window.removeEventListener('resize', syncMoreLabel);

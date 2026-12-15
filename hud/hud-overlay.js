@@ -174,10 +174,11 @@ function splineDraftHtml(state) {
     + actionsBar([{ label:'Add', action:'spline-add', primary:true }, { label:'Undo', action:'spline-undo' }, { label:'Clear', action:'spline-clear' }, { label:'Finish', action:'spline-finish', primary:true }, { label:'Esc', action:'cancel', danger:true }], ac);
 }
 
+function constructionPlaneFields(state){return fieldRow([{id:'guidePlane',label:'Working plane',type:'select',opts:['XY','XZ','YZ'],val:state.guidePlane||'XY',flex:1},{id:'guidePlaneOffset',label:'Plane offset (mm)',type:'number',val:state.guidePlaneOffset??'',flex:1}]);}
 function circleDraftHtml(state) {
   const pts = state.draftPoints || [];
   const ac = TOOL_COLOR['circle-draw'];
-  return `<div class="hud-fields-section">${fieldRow([{ id:'step', label:'Step', type:'badge', val: pts.length === 0 ? '1 / 2' : '2 / 2', flex:1 }])}</div>`
+  return constructionPlaneFields(state)+`<div class="hud-fields-section">${fieldRow([{ id:'step', label:'Step', type:'badge', val: pts.length === 0 ? '1 / 2' : '2 / 2', flex:1 }])}</div>`
     + infoStrip(['Action', pts.length === 0 ? 'Click canvas to set center' : 'Click to set radius point', 'Center', pts[0] ? `${Math.round(pts[0].x)}, ${Math.round(pts[0].y)}` : '—'])
     + actionsBar([{ label:'Esc', action:'cancel', danger:true }], ac);
 }
@@ -191,14 +192,14 @@ function arcDraftHtml(state) {
     const r = Math.round(Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y, (pts[1].z || 0) - (pts[0].z || 0)));
     step = '3 / 3'; info = ['Action', 'Click to set end point', 'Radius', `${r} mm`];
   }
-  return `<div class="hud-fields-section">${fieldRow([{ id:'step', label:'Step', type:'badge', val: step, flex:1 }])}</div>`
+  return constructionPlaneFields(state)+`<div class="hud-fields-section">${fieldRow([{ id:'step', label:'Step', type:'badge', val: step, flex:1 }])}</div>`
     + infoStrip(info)
     + actionsBar([{ label:'Esc', action:'cancel', danger:true }], ac);
 }
 
 function planarGuideHtml(state){
  const type=state.guideType,pts=state.draftPoints||[],steps=type==='LINE'?['Start point','End point']:type==='POLYLINE'?['First point','Next point; Finish when complete']:type==='RECTANGLE'?['First corner','Opposite corner']:type==='POLYGON'?['Center','Vertex']:['Center','Major-axis endpoint','Minor-axis distance point'];
- return (type==='POLYGON'?`<div class="hud-fields-section">${fieldRow([{id:'guideSides',label:'Sides (3–64)',type:'number',val:state.guideSides??'',flex:1}])}</div>`:'')+infoStrip(['Guide',type,'Action',steps[Math.min(pts.length,steps.length-1)],'Mode','Construction geometry, not pipe'])+actionsBar([...(type==='POLYLINE'?[{label:'Finish',action:'construction-finish',primary:true}]:[]),{label:'Esc',action:'cancel',danger:true}],TOOL_COLOR['planar-guide']);
+ return (!['LINE','POLYLINE'].includes(type)?constructionPlaneFields(state):'')+(type==='POLYGON'?`<div class="hud-fields-section">${fieldRow([{id:'guideSides',label:'Sides (3–64)',type:'number',val:state.guideSides??'',flex:1}])}</div>`:'')+infoStrip(['Guide',type,'Action',steps[Math.min(pts.length,steps.length-1)],'Mode','Construction geometry, not pipe'])+actionsBar([...(type==='POLYLINE'?[{label:'Finish',action:'construction-finish',primary:true}]:[]),{label:'Esc',action:'cancel',danger:true}],TOOL_COLOR['planar-guide']);
 }
 const MODIFY_HINTS = { MOVE:['Click','base node','Then','target'], STRETCH:['Click','end node','Drag','new pos.'], ROTATE:['Click','pivot'], BREAK:['Click','segment midpoint'], DELETE:['Click','to select'] };
 

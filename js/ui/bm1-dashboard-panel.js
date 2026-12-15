@@ -36,7 +36,7 @@ export function initBm1DashboardPanel({ host: stageHost, shellApi, setStatus, on
     },
   };
 
-  let autoCollapsed = false;
+  let autoCollapsed = false, explicitlyOpened = false;
   let updatingAuto = false;
   const notifyVisibility = () => onVisibilityChange?.(!isHidden(), { collapsed: panel.classList.contains('collapsed') });
   const setCollapsed = (collapsed) => {
@@ -48,7 +48,7 @@ export function initBm1DashboardPanel({ host: stageHost, shellApi, setStatus, on
   };
   const syncCompactWidth = () => {
     const avail = panel.parentElement?.clientWidth || 0;
-    if (avail > 0 && avail < 220 && !panel.classList.contains('collapsed')) {
+    if (!explicitlyOpened && avail > 0 && avail < 220 && !panel.classList.contains('collapsed')) {
       autoCollapsed = true;
       updatingAuto = true;
       try { setCollapsed(true); } finally { updatingAuto = false; }
@@ -59,9 +59,9 @@ export function initBm1DashboardPanel({ host: stageHost, shellApi, setStatus, on
     }
   };
   const isHidden = () => panel.classList.contains('hidden');
-  const show = () => { panel.classList.remove('hidden'); syncCompactWidth(); setStatus?.('active', 'BM1 dashboard shown'); notifyVisibility(); };
-  const hide = () => { panel.classList.add('hidden'); setStatus?.('idle', 'BM1 dashboard hidden'); notifyVisibility(); };
-  const toggleVisible = () => { if (isHidden()) show(); else hide(); return !isHidden(); };
+  const show = () => { explicitlyOpened=true;panel.classList.remove('hidden');setCollapsed(false);setStatus?.('active','BM1 dashboard shown');notifyVisibility(); };
+  const hide = () => { explicitlyOpened=false;panel.classList.add('hidden');setStatus?.('idle','BM1 dashboard hidden');notifyVisibility(); };
+  const toggleVisible = () => { if (isHidden()||panel.classList.contains('collapsed')) show(); else hide(); return !isHidden(); };
 
   const onClick = (event) => {
     const closeButton = event.target?.closest?.('[data-bm1-panel-close]');
@@ -115,8 +115,8 @@ export function initBm1DashboardPanel({ host: stageHost, shellApi, setStatus, on
   return {
     panel,
     surface,
-    collapse: () => setCollapsed(true),
-    expand: () => setCollapsed(false),
+    collapse: () => {explicitlyOpened=false;setCollapsed(true);},
+    expand: () => {explicitlyOpened=true;setCollapsed(false);},
     show,
     hide,
     toggle: toggleVisible,
