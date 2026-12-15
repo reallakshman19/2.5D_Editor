@@ -77,7 +77,7 @@ export class CadDocumentSession {
     this._lastBlockCount = 0;
     this._lastLayerCount = 0;
     this._listeners = new Set();
-    this._generation=0;this._editTail=Promise.resolve();this._loadTicket=0;
+    this._generation=0;this._editTail=Promise.resolve();this._loadTicket=0;this._pendingEdits=0;
   }
 
   isDirty() {
@@ -105,10 +105,11 @@ export class CadDocumentSession {
   _enqueueLocal(run){
     const generation=this._generation,docId=this.document?.id;
     if(!docId)return Promise.reject(Error('No active CAD document'));
+    this._pendingEdits++;
     const pending=this._editTail.then(()=>{
       if(generation!==this._generation||docId!==this.document?.id)throw Error('CAD submission superseded by document change');
       return run();
-    });
+    }).finally(()=>{if(generation===this._generation)this._pendingEdits--;});
     this._editTail=pending.catch(()=>{});
     return pending;
   }
@@ -150,6 +151,7 @@ export class CadDocumentSession {
     return {...this._deliverNativeSave(result,fileName,options,doc),execution:'worker-lease'};
   }
   whenIdle(){return this._editTail;}
+  getTransactionStatus(){return {documentId:this.document?.id??null,revision:this.document?.revision??null,pending:this._pendingEdits,...this.transactionLease.getStatus()};}
 
   setActiveLayer(layerName) {
     const clean = String(layerName || '0').trim() || '0';
@@ -218,7 +220,7 @@ export class CadDocumentSession {
     this.transactionLease.retire();
     const old=this.authority;this.authority=authority;if(old!==authority)old.close();
     this.sourceName=fileName;this.recoveryRecordKey=null;
-    this._generation++;this._editTail=Promise.resolve();
+    this._generation++;this._editTail=Promise.resolve();this._pendingEdits=0;
     this.document=authority.document;
     this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
     this.commandHistory=this.authority.commandHistory;
@@ -351,7 +353,7 @@ export class CadDocumentSession {
   clear() {
     this.transactionLease.retire();
     this.cancelPendingLoad();
-    this._generation++;this._editTail=Promise.resolve();
+    this._generation++;this._editTail=Promise.resolve();this._pendingEdits=0;
     this.authority.close();
     this.document = null;
     this.renderModel = null;
