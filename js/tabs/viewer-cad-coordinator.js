@@ -1,3 +1,4 @@
+import {showNativeRecoveryDialog} from '../ui/cad/native-recovery-dialog.js';
 import {resolveBlockDefinition} from '../../formats/dxf/model/block-registry.js';
 import {openCadBlockChooser} from '../ui/cad/cad-block-chooser.js';
 import {APP_NAME} from '../../core/branding.js';
@@ -171,6 +172,7 @@ export class ViewerCadCoordinator {
     });
 
     this._unsubSession = this.session.subscribe(({ reason,warning }) => {
+      if(reason==='recovery-status'){if(warning)setViewerStatus(warning,'active');return;}
       if(reason==='worker-warning'){setViewerStatus(warning,'active');return;}
       this._syncDirtyIndicator();
       this.hoverController?.clear?.();
@@ -411,6 +413,16 @@ export class ViewerCadCoordinator {
     if (!ctx) return null;
     this._deactivateAllTools();
     return this._publishOpenedDxf(this.session.loadDxf(text,sourceName),sourceName);
+  }
+  showNativeRecovery(beginSourceIntent){
+    const ctx=this._ctx;if(!ctx)return;
+    return showNativeRecoveryDialog({session:this.session,beginSourceIntent,status:ctx.setViewerStatus,restore:async(row,current)=>{
+      const result=await this.session.restoreRecovery(row,{isCurrent:()=>this._ctx===ctx&&current()});
+      if(this._ctx!==ctx||this.session.document!==result.document)return null;
+      const ids=this.session.selectionManager.getIds(),published=this._publishOpenedDxf(result,row.sourceName);
+      if(ids.length)this._applySelection(ids.map(id=>this.session.getEntity(id)).filter(Boolean),'Recovered native selection');
+      this._syncDirtyIndicator();return published;
+    }});
   }
   async openDxfAsync(text,sourceName,{isCurrent=()=>true}={}){
     const ctx=this._ctx;if(!ctx)return null;

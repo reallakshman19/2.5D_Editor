@@ -13,7 +13,7 @@ const download=(text,name,mime='application/json')=>{
  const url=URL.createObjectURL(text instanceof Blob?text:new Blob(Array.isArray(text)?text:[text],{type:mime})),a=document.createElement('a');
  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
-export function attachEngineeringWorkspace({engine,activate,isCadActive,onSourceIntent,status,onRestore,restoreReference,scheduler,getExportSnapshot,getSolidSnapshot,runtimeSettings,getSelectedId,onSelectContactSource,onEquipmentView,onEquipmentSelect,onEquipmentFit}){
+export function attachEngineeringWorkspace({engine,activate,isCadActive,onSourceIntent,onRecoverNative,status,onRestore,restoreReference,scheduler,getExportSnapshot,getSolidSnapshot,runtimeSettings,getSelectedId,onSelectContactSource,onEquipmentView,onEquipmentSelect,onEquipmentFit}){
  const nodes=['hifi-btn-piping','hifi-btn-project-save','hifi-btn-project-open','hifi-btn-project-recover','hifi-input-project','hifi-project-state'].map(id=>document.getElementById(id));
  const [piping,save,open,recover,file,label]=nodes;
  if(nodes.some(n=>!n))return {dispose(){},isPiping:()=>false};
@@ -54,16 +54,16 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,onSource
  on(recover,'click',async()=>{
   try{
    const rows=await client.list();if(closed)return;
-   if(!rows.length){status('No locally saved engineering recovery projects','idle');return;}
+   if(!rows.length){if(onRecoverNative)return onRecoverNative();status('No locally saved engineering recovery projects','idle');return;}
    const dialog=document.createElement('dialog'),heading=document.createElement('h3');dialog.className='engineering-dialog engineering-dialog--compact';heading.textContent='Recover authored piping project';dialog.append(heading);
    const select=document.createElement('select');
    for(const r of rows){const o=document.createElement('option');o.value=r.id;o.textContent=r.name+' · '+new Date(r.updatedAt).toLocaleString()+' · r'+r.revision+(r.recoveryLineage?' · recovered copy':'');select.append(o);}
-   const load=document.createElement('button'),resume=document.createElement('button'),cancel=document.createElement('button');load.textContent='Restore copy';resume.textContent='Resume recovery';cancel.textContent='Cancel';dialog.append(select,load,resume,cancel);
+   const load=document.createElement('button'),resume=document.createElement('button'),cancel=document.createElement('button');load.textContent='Restore copy';resume.textContent='Resume recovery';cancel.textContent='Cancel';dialog.append(select,load,resume,cancel);if(onRecoverNative){const native=document.createElement('button');native.textContent='Recover DXF';native.onclick=()=>{dialog.close();void onRecoverNative();};dialog.append(native);}
    document.body.append(dialog);ownWorkspaceDialog(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});cancel.onclick=()=>dialog.close();
    const recoverSelected=async resume=>{const current=onSourceIntent?.()||(()=>true);try{const result=await client.load(select.value);dialog.close();if(!closed&&current())await restore({...result,sourceCurrent:current},resume);}catch(e){if(current())status(e.message,'error');}};
    load.onclick=()=>recoverSelected(false);resume.onclick=()=>recoverSelected(true);
    dialog.showModal();
-  }catch(e){status('Recovery unavailable: '+e.message,'error');}
+  }catch(e){status('Engineering recovery unavailable: '+e.message,'error');if(onRecoverNative&&!closed)await onRecoverNative();}
  });
  const pcf=document.getElementById('hifi-btn-export-pcf'),nativeJobs=new Set(),cancelNative=document.createElement('button');
  cancelNative.className='hifi-btn engineering-cancel-export';cancelNative.type='button';cancelNative.textContent='Cancel native exports';cancelNative.hidden=true;cancelNative.id='hifi-btn-cancel-native-exports';(pcf||save).insertAdjacentElement('afterend',cancelNative);
