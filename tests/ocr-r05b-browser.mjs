@@ -48,7 +48,7 @@ async function start(page){
 }
 async function settled(page){await page.waitForFunction(()=>{const c=window.__cadCoordinator.ocrConvertController;return c?.plan&&!c.busy&&c.executionMode==='worker';},null,{timeout:30000});}
 async function textMode(page,angle){await field(page,'textMode').selectOption('ocr-labels');await settled(page);await field(page,'textRotationDeg').fill(String(angle));await settled(page);}
-async function sourceWitness(page){return page.evaluate(()=>{const s=window.__cadSession;return {id:s.document.id,revision:s.document.revision,entities:JSON.stringify(s.document.entities),selected:s.selectionManager.getIds(),undo:s.commandHistory.undoCount,redo:s.commandHistory.redoCount,dirty:s.isDirty()};});}
+async function sourceWitness(page){return page.evaluate(async()=>{const {nativeSourceWitness}=await import('/tests/native-source-witness.mjs');return nativeSourceWitness(window.__cadSession);});}
 async function retired(page){await page.waitForFunction(()=>{const c=window.__cadCoordinator.ocrConvertController,h=window.__hudApi.getState();return !c.isToolActive()&&!c.plan&&!c.busy&&!c.pendingAnalysis&&!c.applyPending&&c.analysisClient?.worker===null&&!c.options.textTranscription&&h.mode==='cad-tool'&&h.cadToolState?.family==='idle'&&!document.querySelector('#hifi-btn-convert-ocr.active');});}
 let browser,failures=[];
 try{

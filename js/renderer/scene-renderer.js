@@ -294,7 +294,7 @@ export class SceneRenderer {
   renderCadModel(renderModel, options = {}) {return publishNativeCadScene.call(this,renderModel,options);}
   prepareCadModel(model,options){return prepareNativeCadScene(this,model,options);}
 
-  async loadReferenceGLB(reference){const ok=await this._glbReference.load(reference);if(ok){this._isCadMode=false;this._syncCadOverlays();this.fitAll();}return ok;}
+  async loadReferenceGLB(reference,options={}){const ok=await this._glbReference.load(reference,options);if(ok){this._isCadMode=false;this._syncCadOverlays();this.fitAll();}return ok;}
   clearReferenceGLB(){this._glbReference.clear();}
   clear({keepReference=false}={}) {
     this._cadLinePages?.clear();this._cadLinePages=null;this._cadUnbatchedPrimitives=null;this._cadPlanarPages?.clear(r=>this._disposeObjectTree(r));this._cadPlanarPages=null;

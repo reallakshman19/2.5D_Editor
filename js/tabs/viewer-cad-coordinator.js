@@ -411,10 +411,10 @@ export class ViewerCadCoordinator {
     this._deactivateAllTools();
     return this._publishOpenedDxf(this.session.loadDxf(text,sourceName),sourceName);
   }
-  async openDxfAsync(text,sourceName){
+  async openDxfAsync(text,sourceName,{isCurrent=()=>true}={}){
     const ctx=this._ctx;if(!ctx)return null;
     this.retireCommand();
-    const result=await this.session.loadDxfAsync(text,sourceName,{prepareView:ctx.renderer?.prepareCadModel?.bind(ctx.renderer),onProgress:({phase,completed,total})=>{
+    const result=await this.session.loadDxfAsync(text,sourceName,{isCurrent,prepareView:ctx.renderer?.prepareCadModel?.bind(ctx.renderer),onProgress:({phase,completed,total})=>{
       if(this._ctx!==ctx)return;
       const progress=Number.isFinite(completed)&&total>0?' '+Math.min(100,Math.floor(completed*100/total))+'%':'';
       ctx.setViewerStatus(phase+progress+' — '+sourceName,'active');

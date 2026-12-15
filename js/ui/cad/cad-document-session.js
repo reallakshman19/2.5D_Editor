@@ -159,14 +159,14 @@ export class CadDocumentSession {
   }
 
   cancelPendingLoad(){this._loadTicket++;this._sourcePreparation?.abort();this._sourcePreparation=null;}
-  async loadDxfAsync(input,fileName='untitled.dxf',{onProgress,yieldControl,clock,prepareView,sourceWorkerFactory=nativeSourceWorker}={}){
+  async loadDxfAsync(input,fileName='untitled.dxf',{onProgress,yieldControl,clock,prepareView,sourceWorkerFactory=nativeSourceWorker,isCurrent:sourceCurrent=()=>true}={}){
     this.cancelPendingLoad();
     const ticket=this._loadTicket,previous=this.document,revision=previous?.revision;
     const abort=new AbortController();this._sourcePreparation=abort;
     const source=typeof input==='string'?input:input instanceof Uint8Array?new Uint8Array(input):input.slice(0);
     const candidate=new DocumentAuthority();
     const sameRequest=()=>ticket===this._loadTicket;
-    const isCurrent=()=>sameRequest()&&this.document===previous&&previous?.revision===revision;
+    const isCurrent=()=>sameRequest()&&sourceCurrent()&&this.document===previous&&previous?.revision===revision;
     const self=this;
     let preparedSource=null;
     function* prepare(){yield* candidate.openSteps({source,options:{fileName,preparedSource}});return yield* candidate.localViewSteps();}

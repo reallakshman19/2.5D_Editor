@@ -52,24 +52,6 @@ function bindChange(id, handler, unsubs) {
   unsubs.push(() => el.removeEventListener('change', wrapped));
 }
 
-function readTextFile(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(reader.error || new Error('Failed to read file'));
-    reader.readAsText(file);
-  });
-}
-
-async function readModelFileInput(file) {
-  const lower = String(file?.name || '').toLowerCase();
-  if (lower.endsWith('.dxf') && typeof file?.arrayBuffer === 'function') {
-    return new Uint8Array(await file.arrayBuffer());
-  }
-  if(/\.(uxml|xml)$/i.test(lower))return file;
-  return readTextFile(file);
-}
-
 function formatCoord(value) {
   const n = Number(value);
   return Number.isFinite(n) ? n.toFixed(1) : '0.0';
@@ -256,9 +238,8 @@ export function initViewerUiBindings(config) {
   bindChange(VIEWER_UI_IDS.pcfInput, async (event) => {
     const file = event.target?.files?.[0];
     if (!file) return;
-    const payload = await readModelFileInput(file);
-    await onOpenTextModel?.(payload, file.name);
     event.target.value = '';
+    await onOpenTextModel?.(file, file.name);
   }, unsubs);
 
   bindChange(VIEWER_UI_IDS.glbInput, async (event) => {
@@ -293,9 +274,8 @@ export function initViewerUiBindings(config) {
       const lower = String(file.name || '').toLowerCase();
       if (lower.endsWith('.glb') || lower.endsWith('.gltf')) {
         await onOpenGlbFile?.(file);
-      } else if (/\.(dxf|pcf|pcfx|uxml|xml)$/.test(lower)) {
-        const payload = await readModelFileInput(file);
-        await onOpenTextModel?.(payload, file.name);
+      } else if (/\.(dxf|pcf|pcfx|uxml|xml|json|sjson)$/.test(lower)) {
+        await onOpenTextModel?.(file, file.name);
       }
     };
     canvasEl.addEventListener('dragover', onDragOver);
