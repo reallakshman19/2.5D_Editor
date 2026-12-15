@@ -178,13 +178,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: reallakshman19/Simplified_Analysis
-          ref: 594fcad9622435d726e8a898ff6c46e0469c8533
+          ref: 44e8e3d5fea7c46f387a8f660442e22f558f5395
           path: .simplified-receiver
           persist-credentials: false
       - name: Actual P8 native topology receiver (advisory)
         if: always() && steps.simplified-receiver.outcome == 'success'
         continue-on-error: true
-        run: node tests/p8-simplified-receiver.mjs .simplified-receiver "$RUNNER_TEMP/p8-simplified"
+        run: |
+          node --test .simplified-receiver/tests/uxml-explicit-outlet-host.test.js .simplified-receiver/tests/uxml-olet-join.test.js .simplified-receiver/tests/uxml-elbow-legs.test.js
+          node tests/p8-simplified-receiver.mjs .simplified-receiver "$RUNNER_TEMP/p8-simplified"
       - name: Preserve P8 receiver observations
         if: always()
         continue-on-error: true

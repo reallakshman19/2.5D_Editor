@@ -30,8 +30,8 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
   const selection=getSelected?.(),contextSize=selection?.attributes?.SIZE,sourceCurrent=captureCatalogueSource(getSourceContext);
   const staleMessage='Source model or selection changed — reopen catalogue to apply to the current geometry. Browsing remains available.';
   // WT-01 E-17: show the stale message beside the pressed button and disable the apply actions.
-  const requireSource=()=>{if(dialog===d&&sourceCurrent())return true;status.textContent=staleMessage;const pressed=document.activeElement;
-   if(pressed&&source.contains(pressed)){let m=pressed.nextElementSibling?.classList?.contains('designer-catalogue-stale')?pressed.nextElementSibling:null;if(!m){m=node('p');m.className='designer-catalogue-stale';m.setAttribute('role','alert');pressed.after(m);}m.textContent=staleMessage;}
+  const requireSource=()=>{if(dialog===d&&sourceCurrent())return true;const pressed=document.activeElement;const existing=source.querySelector('.designer-catalogue-stale');
+   if(pressed&&source.contains(pressed)){const m=existing||node('p');m.className='designer-catalogue-stale';m.setAttribute('role','alert');pressed.after(m);m.textContent=staleMessage;status.textContent='Catalogue browsing remains available.';}else if(!existing)status.textContent=staleMessage;
    for(const b of source.querySelectorAll('button'))b.disabled=true;return false;};
   family.setAttribute('aria-label','Catalogue family');family.append(...PCD_FAMILIES.map(x=>option(x)));
   family.value=familyForComponent(component||selection?.type)||'PIPE';
