@@ -60,14 +60,14 @@ export function publishNativeFittings(adapter,ceg){
   // endpoints. The root is a host attachment, not an invented pipe endpoint.
   if(c.type!=='OLET'||attrs['ENGINEERING-OUTLET-PROFILE']!=='AUTHORED_STRAIGHT_BORE')continue;
   // Prior derived host declarations cannot survive a changed or deleted host.
-  const {engineeringOutletHost:historical,...liveDerived}=c.derived||{};c.derived=liveDerived;
+  const {engineeringOutletHost:historical,engineeringOutletHostStatus:previousStatus,...liveDerived}=c.derived||{};c.derived={...liveDerived,engineeringOutletHostStatus:'UNRESOLVED'};
   if(existingPorts.has(c.id)||!ep1||!ep2||!(length(delta(ep1.point,ep2.point))>0))continue;
   const root={id:c.id+':OLET_HEADER_TAP',componentId:c.id,anchorId:ep1.id,role:'OLET_HEADER_TAP',bore:c.bore,connectsTo:'ENDPOINT',maxDegree:1,diagnostics:[]};
   const face={id:c.id+':OLET_BRANCH_OUT',componentId:c.id,anchorId:ep2.id,role:'OLET_BRANCH_OUT',bore:c.bore,connectsTo:'ENDPOINT',maxDegree:1,diagnostics:[]};
   const span={id:c.id+':SEG',componentId:c.id,type:'OLET_BRANCH',startAnchorId:ep1.id,endAnchorId:ep2.id,supportAnchorId:'',bore:c.bore,length:length(delta(ep1.point,ep2.point)),lengthUnit:'MM',diagnostics:[]};
   adapter.ports.push(root,face);adapter.segments.push(span);c.portIds=[root.id,face.id];c.segmentIds=[span.id];
   const host=outletHost(c,original,ceg,owned,ep1,ep2,hostSegments);
-  if(host)c.derived={...c.derived,engineeringOutletHost:host};
+  if(host)c.derived={...c.derived,engineeringOutletHost:host,engineeringOutletHostStatus:'EXPLICIT_ENGINEERING'};
   c.diagnostics=[...(c.diagnostics||[]),{severity:'WARNING',code:'ENGINEERING_OLET_HOST_INCIDENCE',message:host?'Explicit host station published; consumer must interpret midspan incidence (not a reciprocal endpoint)':'Physical outlet faces retained; host station unresolved'}];
  }
  if(previewIds.size){adapter.ports=adapter.ports.filter(p=>!previewIds.has(p.componentId));adapter.segments=adapter.segments.filter(s=>!previewIds.has(s.componentId));}

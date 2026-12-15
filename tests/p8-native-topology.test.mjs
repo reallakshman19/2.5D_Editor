@@ -15,7 +15,7 @@ test('CF2 physical elbow retains two mates and developed length',()=>{
  assert.ok(Math.abs(e.derived.dimensions.arcLengthMm-150*Math.PI)<1e-6);for(const port of raw.ports.filter(x=>x.componentId==='E'))assert.equal(raw.ports.find(x=>x.id===port.connectsTo)?.connectsTo,port.id);
 });
 test('CF3 actual UXML host incidence references one real host segment and a physical outlet root',()=>{
- const raw=publish(hostedGraph()),j=relation(raw),host=get(raw,'H');assert.equal(j.hostComponentId,'H');assert.equal(j.hostSegmentId,host.segmentIds[0]);assert.equal(j.stationMm,500);assert.equal(j.fraction,.5);assert.deepEqual(j.centerlinePointMm,{x:500,y:0,z:0});
+ const raw=publish(hostedGraph()),j=relation(raw),host=get(raw,'H');assert.equal(get(raw,'O').derived.engineeringOutletHostStatus,'EXPLICIT_ENGINEERING');assert.equal(j.hostComponentId,'H');assert.equal(j.hostSegmentId,host.segmentIds[0]);assert.equal(j.stationMm,500);assert.equal(j.fraction,.5);assert.deepEqual(j.centerlinePointMm,{x:500,y:0,z:0});
  assert.equal(host.segmentIds.length,1);assert.equal(raw.ports.filter(p=>p.componentId==='H').length,2);assert.equal(raw.anchors.find(a=>a.id===j.rootAnchorId).point.y,109.55);
  const face=raw.ports.find(p=>p.anchorId===j.outletFaceAnchorId);assert.equal(raw.ports.find(p=>p.id===face.connectsTo)?.componentId,'D');
 });
@@ -31,5 +31,7 @@ test('GF1 repeated native publication preserves source and never splits host mas
  const g=hostedGraph(),before=structuredClone(g);for(let i=0;i<3;i++){const raw=publish(g);assert.deepEqual(relation(raw).centerlinePointMm,{x:500,y:0,z:0});assert.equal(raw.segments.filter(s=>s.componentId==='H').length,1);}assert.deepEqual(g,before);
 });
 test('GF2 unresolved outlet remains a real editable component, never a fabricated host connection',()=>{
- const g=hostedGraph(),bad=changeGeometry(g,'O',{equipmentJoint:null}),raw=publish(bad);assert.equal(relation(raw),undefined);assert.equal(get(raw,'O').portIds.length,2);assert.equal(raw.ports.find(p=>p.role==='OLET_HEADER_TAP').connectsTo,'ENDPOINT');
+ const g=hostedGraph(),bad=changeGeometry(g,'O',{equipmentJoint:null}),raw=publish(bad);assert.equal(relation(raw),undefined);assert.equal(get(raw,'O').derived.engineeringOutletHostStatus,'UNRESOLVED');assert.equal(get(raw,'O').portIds.length,2);assert.equal(raw.ports.find(p=>p.role==='OLET_HEADER_TAP').connectsTo,'ENDPOINT');
 });
+
+test('GF3 native namespace rewrites all explicit host relation IDs',()=>{const raw=fromUxmlXml(cegToUxmlXml(hostedGraph()),{idNamespace:'P8'}),o=raw.components.find(c=>c.type==='OLET'),j=o.derived.engineeringOutletHost;assert.equal(j.outletComponentId,o.id);assert.equal(j.hostComponentId,'P8:H');assert.ok(raw.segments.some(s=>s.id===j.hostSegmentId&&s.componentId===j.hostComponentId));for(const k of ['hostStartAnchorId','hostEndAnchorId','rootAnchorId','outletFaceAnchorId'])assert.ok(raw.anchors.some(a=>a.id===j[k]),k);});
