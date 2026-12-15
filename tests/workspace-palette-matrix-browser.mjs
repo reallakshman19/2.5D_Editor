@@ -40,7 +40,7 @@ export async function verifyPaletteMatrix(page,{native,loaded,onReceipt=async()=
    const receipt={native,loaded,mode,command:d.id};let before;
    try{
     before=await read(page);assert.equal(before.native,native);
-    const b=page.locator('#'+d.elementId);await b.scrollIntoViewIfNeeded();await b.click({timeout:4000});
+    const b=page.locator('#'+d.elementId);await b.scrollIntoViewIfNeeded();await frame(page);receipt.hit=await b.evaluate(n=>{const r=n.getBoundingClientRect(),p=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {reachable:p===n||n.contains(p),hitId:p?.id||null};});assert.ok(receipt.hit.reachable,'Palette command centre obscured');await b.click({timeout:4000});
     await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-busy')!=='true',d.elementId,{timeout:10000});
     await frame(page);const after=await read(page),active=activeOf(after),expected=paletteToolId(d.id);
     assert.equal(after.native,native);

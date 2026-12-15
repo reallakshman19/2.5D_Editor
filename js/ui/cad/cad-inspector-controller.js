@@ -1,5 +1,6 @@
 import {appendNativeAttributeEditor} from './native-attribute-editor.js';
 import {inspectorPointPatch} from './inspector-point3.js';
+import {bindInspectorInputCommit} from './inspector-input-commit.js';
 /**
  * js/ui/cad/cad-inspector-controller.js
  *
@@ -393,12 +394,12 @@ export class CadInspectorController {
       for(const axis of ['x','y','z']){
         const label=document.createElement('label'),inp=document.createElement('input');label.textContent=axis.toUpperCase()+' ';
         inp.type='number';inp.step='any';inp.setAttribute('data-cad-field',row.field+'.'+axis);inp.setAttribute('aria-label',row.field+' '+axis.toUpperCase());
-        inp.value=String(row.rawPoint[axis]??0);this._styleInput(inp);
-        inp.onchange=()=>{const value=inp.value.trim()===''?NaN:Number(inp.value),patch=inspectorPointPatch(singleEntity,row.field,row.rawPoint,axis,value);
+        inp.value=String(row.rawPoint[axis]??0);inp.classList.add('cad-inspector-input');
+        bindInspectorInputCommit(inp,raw=>{const value=raw.trim()===''?NaN:Number(raw),patch=inspectorPointPatch(singleEntity,row.field,row.rawPoint,axis,value);
           if(!patch){inp.value=String(row.rawPoint[axis]??0);return false;}
           if(value===row.rawPoint[axis])return false;
           return commit(new EditGeometryCommand(singleEntity.id,{[row.field]:patch}),[singleEntity.id]);
-        };label.appendChild(inp);wrap.appendChild(label);
+        },error=>this._showCommandError(error));label.appendChild(inp);wrap.appendChild(label);
       }
       tdValue.appendChild(wrap);return;
     }
