@@ -170,7 +170,8 @@ export class ViewerCadCoordinator {
       setViewerStatus,
     });
 
-    this._unsubSession = this.session.subscribe(({ reason }) => {
+    this._unsubSession = this.session.subscribe(({ reason,warning }) => {
+      if(reason==='worker-warning'){setViewerStatus(warning,'active');return;}
       this._syncDirtyIndicator();
       this.hoverController?.clear?.();
       if (reason === 'active-layer' || reason === 'clear' || reason === 'load' || reason === 'save') {

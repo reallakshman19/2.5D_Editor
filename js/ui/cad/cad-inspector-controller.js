@@ -241,7 +241,7 @@ export class CadInspectorController {
       try{
         const doc=this.cadSession.document;
         const res=await this.cadSession.submitCommand(cmd,context);
-        if(doc!==this.cadSession.document)return;
+        if(doc.id!==this.cadSession.document?.id||res.document!==this.cadSession.document)return;
         this.renderer?.renderCadModel?.(res.renderModel,{autoFit:false});
         this.renderer?.highlightEntityIds?.([]);
         this.cadSession.selectionManager?.clear();this.gripController?.clearSelection();this.renderSelection([]);
@@ -265,8 +265,8 @@ export class CadInspectorController {
     if (!cmd || !targetIds.length || !this.cadSession?.hasDocument?.()) return false;
     const doc=this.cadSession.document;
     let res;try{res=await this.cadSession.submitCommand(cmd,context);}catch(err){this._showCommandError(err);return false;}
-    if(doc!==this.cadSession.document)return false;
-    this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+    if(doc.id!==this.cadSession.document?.id||res.document!==this.cadSession.document)return false;
+    this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false,incremental:res.publication==='patch',affectedSourceIds:res.publication==='patch'?res.changeSet?.affectedIds:null });
     const fresh = targetIds
       .map((id) => this.cadSession.getEntity(id))
       .filter((e) => e && !e.state?.deleted);

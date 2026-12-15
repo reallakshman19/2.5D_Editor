@@ -1,3 +1,4 @@
+import {NativeTransactionLease} from '../../../runtime/cad/native-transaction-lease.js';
 import {prepareSourceInWorker,nativeSourceWorker} from '../../../runtime/cad/source-preparation-client.js';
 /**
  * js/ui/cad/cad-document-session.js
@@ -59,7 +60,8 @@ const MINIMAL_BLANK_DXF = [
 ].join('\n');
 
 export class CadDocumentSession {
-  constructor() {
+  constructor({transactionWorkerFactory}={}) {
+    this.transactionLease=new NativeTransactionLease(transactionWorkerFactory);
     this.authority=new DocumentAuthority();
     this.document = null;
     this.renderModel = null;
@@ -99,10 +101,10 @@ export class CadDocumentSession {
    * Existing synchronous tool controllers remain compatible until migrated.
    */
   _enqueueLocal(run){
-    const generation=this._generation,doc=this.document;
-    if(!doc)return Promise.reject(Error('No active CAD document'));
+    const generation=this._generation,docId=this.document?.id;
+    if(!docId)return Promise.reject(Error('No active CAD document'));
     const pending=this._editTail.then(()=>{
-      if(generation!==this._generation||doc!==this.document)throw Error('CAD submission superseded by document change');
+      if(generation!==this._generation||docId!==this.document?.id)throw Error('CAD submission superseded by document change');
       return run();
     });
     this._editTail=pending.catch(()=>{});
@@ -114,11 +116,28 @@ export class CadDocumentSession {
       if((expected.documentId!==undefined&&expected.documentId!==this.document.id)||(expected.baseRevision!==undefined&&expected.baseRevision!==this.document.revision)){
         throw Object.assign(Error('Displayed source changed; refresh selection and apply again'),{code:'STALE_REVISION'});
       }
-      return this.executeCommand(captured);
+      return this._submitNativeTransaction(captured);
     });
   }
-  submitUndo(){return this._enqueueLocal(()=>this.undo());}
-  submitRedo(){return this._enqueueLocal(()=>this.redo());}
+  submitUndo(){return this._enqueueLocal(()=>this._submitNativeTransaction(null,'undo'));}
+  submitRedo(){return this._enqueueLocal(()=>this._submitNativeTransaction(null,'redo'));}
+  async _submitNativeTransaction(command,kind='execute'){
+    const old=this.authority,doc=this.document,revision=doc.revision,generation=this._generation;
+    const current=()=>this.authority===old&&this.document===doc&&doc.revision===revision&&generation===this._generation;
+    const wrapped=kind==='execute'?wrapWithImplicitLayerClosure(doc,command,this.activeLayer):null;
+    const output=await this.transactionLease.execute(old,wrapped,{kind,isCurrent:current,onWarning:warning=>{appLogger.warn('CAD_TRANSACTION_WORKER_FALLBACK',{warning});this._notify('worker-warning',{warning});}});
+    if(!current()||output?.isCurrent&&!output.isCurrent()){output?.candidate?.close();this.transactionLease.retire();throw Object.assign(Error('CAD transaction superseded'),{code:'CAD_TRANSACTION_SUPERSEDED'});}
+    if(!output)return kind==='execute'?this.executeCommand(command):kind==='undo'?this.undo():this.redo();
+    if(output.result.sourceRevision===revision){if(output.candidate)this.authority.committedTransactions=new Map(output.candidate.committedTransactions);output.candidate?.close();return {changeSet:output.result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:'unchanged'};}
+    const {candidate,view,result}=output;
+    candidate.commandHistory._listeners=old.commandHistory._listeners;
+    this.authority=candidate;this.document=candidate.document;this.commandHistory=candidate.commandHistory;this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
+    old.close();
+    for(const id of this.selectionManager?.getIds?.()||[])if(!this.document.entityIndex.has(id)||this.document.entityIndex.get(id).state?.deleted)this.selectionManager.remove(id);
+    this._lastBlockCount=this.document.blockRecords?.length||0;this._lastLayerCount=this.document.layerRecords?.length||0;this._syncDirtyFlag();
+    this._notify(kind,{changeSet:result.changeSet,dirty:this.dirty,execution:'worker-lease',publication:output.publication});
+    return {changeSet:result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:output.publication,changedCount:output.changedCount};
+  }
   submitSave(fileName,options={}){const captured=snapshotSubmission(options);return this._enqueueLocal(()=>this.saveDxf(fileName,captured));}
   whenIdle(){return this._editTail;}
 
@@ -153,6 +172,7 @@ export class CadDocumentSession {
 
   loadDxf(input, fileName = 'untitled.dxf') {
     appLogger.info('CAD_SESSION_LOAD_START', { fileName });
+    this.transactionLease.retire();
     this.cancelPendingLoad();
     this.authority.open({source:input,options:{fileName}});
     return this._publishLoad(this.authority,this.authority.getLocalView(),fileName);
@@ -182,6 +202,7 @@ export class CadDocumentSession {
     }catch(error){prepared?.dispose?.();candidate.close();if(error.code==='CAD_LOAD_SUPERSEDED'&&sameRequest()){const e=new Error('Import cancelled because the active document changed during preparation; existing edits retained');e.code='CAD_LOAD_SOURCE_CHANGED';throw e;}throw error;}finally{if(this._sourcePreparation===abort)this._sourcePreparation=null;}
   }
   _publishLoad(authority,view,fileName){
+    this.transactionLease.retire();
     const old=this.authority;this.authority=authority;if(old!==authority)old.close();
     this.sourceName=fileName;
     this._generation++;this._editTail=Promise.resolve();
@@ -243,6 +264,7 @@ export class CadDocumentSession {
   }
 
   executeCommand(command) {
+    this.transactionLease.retire();
     if (!this.document) throw new Error('No active CAD document');
     const wrapped = wrapWithImplicitLayerClosure(this.document, command, this.activeLayer);
     const changeSet = this.authority.executeLocalCommand(wrapped);
@@ -252,6 +274,7 @@ export class CadDocumentSession {
   }
 
   undo() {
+    this.transactionLease.retire();
     if (!this.document || !this.commandHistory?.canUndo) return null;
     const changeSet = this.authority.undo(this.document.revision).changeSet;
     if (changeSet) {
@@ -262,6 +285,7 @@ export class CadDocumentSession {
   }
 
   redo() {
+    this.transactionLease.retire();
     if (!this.document || !this.commandHistory?.canRedo) return null;
     const changeSet = this.authority.redo(this.document.revision).changeSet;
     if (changeSet) {
@@ -297,6 +321,7 @@ export class CadDocumentSession {
   }
 
   clear() {
+    this.transactionLease.retire();
     this.cancelPendingLoad();
     this._generation++;this._editTail=Promise.resolve();
     this.authority.close();

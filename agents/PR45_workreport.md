@@ -7,12 +7,12 @@
 | PR | 45 draft |
 | Branch | fix/workspace-ui-authority-r01 |
 | Base | 428d3d19ccd25888c435a3690c8c6924afe17259 |
-| Current HEAD | P1 source-intent consistency candidate; predecessor 6779338 |
-| Stage | P1 / R03-C source-intent consistency |
-| Last completed | R02 production implementation; R01 actual walkout 49/49 and Linux runtime completed |
-| Engineering status | R03-A source inventory 26/26; runtime replay pending; R02 Ubuntu incompatibility corrected |
-| Exact next action | Inspect 20 new real session tests and recovered 22 browser groups; mixed format browser cases; P2 worker authority |
-Handover: PR43 parent and main tree identical; exact 62-file PR43 delta retained. PR39 is 106 commits behind; do not merge stale branch. PR44 untouched. U02 responsive shell changes implemented, not yet browser verified.
+| Current HEAD | P2-A worker transaction lease candidate; predecessor cd84829 |
+| Stage | P2-A / R04-A worker authority migration |
+| Last completed | P1 exact local regression 95/95; actual R02 7/7 and R03 3/3; PR39 6/7 |
+| Engineering status | P2-A 16/16 targeted worker tests; full checkpoint cost and legacy sync adapters remain |
+| Exact next action | P2-B migrate remaining native command adapters; delta checkpoint and spatial indexing; inspect actual browser receipts |
+Handover: P2-A moves async native inspector commands to persistent exclusive worker lease with acknowledged checkpoints and incremental render patches. Legacy sync commands explicitly retire worker. Highest risk is full native checkpoint transfer and main-side index reconstruction per edit. Next P2-B incremental state and actual UI adapter journeys. No merge without Approved; PR39/44 untouched.
 ## 1. Engineering intent
 Preserve CAD and engineering source data while ensuring reachability and consistent responsive layouts. No new gates, no mocks.
 ## 2. Mission status
@@ -115,3 +115,6 @@ Five overlaps: workflow combines original PR44 native planar/demand page tests a
 
 ## 14. P1/R03-C — source intent and actual evidence recovery
 ISS-013: exact integrated raw Linux job 152475147900: 3/3 runtime groups, 80 entities/108 primitives exact rack bytes, 10/10 immediate real worker cancellations, 6 transfers; OCR 4/8, R02 4/7, seven evidence failures caused by circular DxfTokenStream JSON. PR39 receipt artifact 16871546568 explicitly shows mismatched Playwright package instances (root test vs external CLI), zero discovery. Replace cyclic snapshots with native writer SHA256 plus semantic entity/lexeme SHA256, doc/content/revision, selection, dirty and undo/redo. Use root npm-ci CLI and assert seven executed without failures. Shared source intent across actual file selection before async reads, staged SJSON/GLB/project restores, guarded queued reference edit, DXF source model/revision protection and GLB scene adoption. P1 tests: 20 new real session/worker cases in five critical categories plus 10 previous actual supersessions; labels PCF/UXML/SJSON/GLB in unit tests exercise generic intent invalidation, not full format journeys. Actual mixed format browser replay outstanding. User approval to execute P1 only; IR onboarding remains unconfirmed. No merge; exact runtime results pending.
+
+## P2-A — native transaction lease (2026-12-15)
+DEC-003: retain one mutating owner at any instant; acknowledged native checkpoint retains raw token offsets, object aliases, history and transaction identities. Existing async inspector submits use persistent real worker, stable render patches; local synchronous actions retire worker before mutating acknowledged source. Worker loss before acknowledgement falls back with warning; acknowledged history survives worker exit. No parallel command replay after acknowledgement. ISS-014: actual P1 PR39 receipt 6/7, F-AUD-06 right-drag pan context menu failure at line 210, before New 2D step. Browser contextmenu can fire before movement; use pointerup classification via existing gesture helpers. Actual R02 7/7 and R03 3/3 from artifact 16876437877. Local targeted 16/16, 30 worker edits vs independent direct authority byte/geometry parity, 10 save/reopen cycles, 14 incremental publications with one worker, 12 actual failure/supersession cases; binary undo and transaction replay. Initial fixture colorMode ACI invalid under writer contract; corrected to INDEX, no production validation relaxed. RISK-003: full native checkpoint per acknowledgement, main-side cooperative index rebuild, legacy synchronous tools and no persisted crash journal. P2-A is transitional, not complete worker ownership across app. Browser replay pending. P2-B next: remaining native adapters, incremental checkpoint/index, 30 actual UI edits and 12 recovery journeys; P3 interoperability, P4 PEFS scale, P5 UI reliability, P6 IR. IR threshold exceeded, awaiting owner confirmation. No merge.
