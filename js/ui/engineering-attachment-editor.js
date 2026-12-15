@@ -1,3 +1,4 @@
+import {appendOwnerDetails} from './engineering-owner-details.js';
 import {hostSpanLabel} from './engineering-readable-labels.js';
 import {readSupportPlacement} from './support-placement-intent.js';
 import {prepareSupportPlacementPreview} from './support-placement-preview.js';
@@ -10,12 +11,12 @@ const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.
 function input(label,type='number',value=''){
  const wrap=el('label',label+' '),control=el('input');control.type=type;control.value=String(value??'');control.style.width='100%';wrap.append(control);return {wrap,control};
 }
-export function appendEngineeringAttachmentEditor(container,component,engine,{onChange=()=>{},isCurrent=()=>true,querySpatial,onPreview,onResult=()=>{},initialIntent=null}={}){
+export function appendEngineeringAttachmentEditor(container,component,engine,{onChange=()=>{},isCurrent=()=>true,querySpatial,onPreview,onResult=()=>{},initialIntent=null,includeEquipmentControls=true}={}){
  let running=false;const network=appendEngineeringNetworkEditor(container,component,engine,{onChange,isCurrent:()=>isCurrent()&&!running,querySpatial,onPreview,onResult,initialIntent:initialIntent?.network});
  const routeId=component?.attributes?.ROUTE_ID,id=component?.attributes?.ENGINEERING_ATTACHMENT_ID;
  if(!engine?.executePrepared)return;
  const inline=!id&&component?.type==='SUPPORT',record=inline?engine.getInlineComponents().find(c=>c.id===component.id):engine.getRoutes().find(r=>r.id===routeId)?.engineering?.find(e=>e.id===id);
- if(!record){if(!network)return;const dispose=()=>network();dispose.captureIntent=()=>{const draft=network.captureIntent();return draft?{operation:'attachment',network:draft}:null;};return dispose;}
+ if(!record){const details=appendOwnerDetails(container,component,engine,{isCurrent,onChange,onResult,initialIntent,includeEquipmentControls});if(!network&&!details)return;const dispose=()=>{network?.();details?.();};dispose.captureIntent=()=>{const draft=network?.captureIntent?.(),owner=details?.captureIntent?.();return draft||owner?{operation:'attachment',network:draft,...owner}:null;};return dispose;}
  const root=el('div');root.className='panel-section';const openedModel=engine.getState().model;let capturePlacement=null,captureRestraints=null,captureReplacement=null,captureBranch=null;const status=el('div');status.setAttribute('aria-live','polite');const publish=(kind,message)=>{status.textContent=message;onResult({kind,message});};
  const button=(title,fn)=>{const b=el('button',title);b.type='button';b.addEventListener('click',fn);return b;};
  async function run(type,payload){

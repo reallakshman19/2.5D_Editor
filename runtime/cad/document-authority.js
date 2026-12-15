@@ -1,3 +1,6 @@
+import {checkpointUpdate} from './native-checkpoint-delta.js';
+import {captureNativeCheckpoint,restoreNativeCheckpoint} from './native-authority-checkpoint.js';
+import {drainCadSteps} from '../../core/cad-work-slices.js';
 import {DxfSpatialIndex} from '../../formats/dxf/spatial/dxf-spatial-index.js';
 import {IncrementalUpdater} from '../../core/commands/cad/incremental-updater.js';
 /**
@@ -30,7 +33,7 @@ export class DocumentAuthority {
     this.originalBytes = null;
     this.status = 'CLOSED';
     this.options = { ...options };
-    this._renderCache=null;this._spatialCache=null;this._lastChange=null;
+    this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;
   }
 
   get isReady() {
@@ -46,8 +49,10 @@ export class DocumentAuthority {
    * @param {Object} [params.options]
    * @returns {Object} initial summary
    */
-  open({ source = null, documentId = null, options = {} } = {}) {
+  open(params={}){return drainCadSteps(this.openSteps(params));}
+  *openSteps({ source = null, documentId = null, options = {}, checkpoint=null } = {}) {
     if (this.status === 'DISPOSED') { const error = new Error('Authority disposed'); error.code = SessionErrorCode.SESSION_DISPOSED; throw error; }
+    if(checkpoint){if(documentId!==checkpoint.documentId)throw Error('Checkpoint targets another document');this.adoptCheckpoint(restoreNativeCheckpoint(checkpoint));const {source:unused,...baseline}=checkpoint;this._checkpoint=baseline;return this.getSummary();}
     if (source !== null && typeof source !== 'string' && !(source instanceof Uint8Array) && !(source instanceof ArrayBuffer)) throw new TypeError('Unsupported native source input');
     let nextDocument, nextBytes = null;
     const assignedId = documentId || `doc:dxf:${Date.now()}:${nextDocId++}`;
@@ -64,7 +69,7 @@ export class DocumentAuthority {
       safeCopy.set(bytes);
       nextBytes = safeCopy;
 
-      nextDocument = DxfDocumentParser.parse(typeof source==='string'?source:safeCopy, { ...options, documentId: assignedId });
+      nextDocument = yield* DxfDocumentParser.parseSteps(typeof source==='string'?source:safeCopy, { ...options, documentId: assignedId });
     } else {
       nextDocument = new DxfDocument({ id: assignedId });
     }
@@ -76,9 +81,15 @@ export class DocumentAuthority {
     this.commandHistory = new CommandHistory();
     this.committedTransactions.clear();
     this.status = 'READY';
-    this._renderCache=null;this._spatialCache=null;this._lastChange=null;
+    this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;
 
     return this.getSummary();
+  }
+
+  adoptCheckpoint({document,history,transactions}){
+    this.document=document;this.documentId=document.id;this.sourceRevision=document.revision;
+    this.commandHistory=history;this.committedTransactions=transactions;this.originalBytes=document.originalBytes;
+    this.status='READY';this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;
   }
 
   /**
@@ -161,7 +172,9 @@ export class DocumentAuthority {
     try{
       if(this._lastChange.full||render&&render.revision!==from||spatial&&spatial.revision!==from){this._renderCache=null;this._spatialCache=null;return;}
       if(render||spatial){
-        IncrementalUpdater.reconcile(changeSet,render?.model||null,spatial?.index||null,this.document);
+        const report=IncrementalUpdater.reconcile(changeSet,render?.model||null,spatial?.index||null,this.document);
+        this._lastChange.patchable=Boolean(render&&render.canonical!==false&&report.stableSlots);
+        if(render&&!report.stableSlots)render.canonical=false;
         if(render){render.revision=this.sourceRevision;render.model.sourceDocument.revision=this.sourceRevision;render.model.sourceDocument.entityCount=this.document.entities.length;}
         if(spatial)spatial.revision=this.sourceRevision;
       }
@@ -248,11 +261,12 @@ export class DocumentAuthority {
   }
 
   /** The direct UI borrows the authority's derived caches, never rebuilds a parallel copy. */
-  getLocalView(){
+  getLocalView(){return drainCadSteps(this.localViewSteps());}
+  *localViewSteps(){
     this._ensureReady();
-    const {renderModel}=this.query('RENDER');
-    if(!this._spatialCache||this._spatialCache.revision!==this.sourceRevision){const index=new DxfSpatialIndex();index.loadFromDocument(this.document);this._spatialCache={revision:this.sourceRevision,index};}
-    return {renderModel,spatialIndex:this._spatialCache.index,sourceRevision:this.sourceRevision};
+    if(!this._renderCache||this._renderCache.revision!==this.sourceRevision){const model=yield* DxfRenderAdapter.buildRenderSteps(this.document);this._renderCache={revision:this.sourceRevision,model,canonical:true};}
+    if(!this._spatialCache||this._spatialCache.revision!==this.sourceRevision){const index=new DxfSpatialIndex();yield* index.loadDocumentSteps(this.document);this._spatialCache={revision:this.sourceRevision,index};}
+    return {renderModel:this._renderCache.model,spatialIndex:this._spatialCache.index,sourceRevision:this.sourceRevision};
   }
   /**
    * Execute read-only projection/query.
@@ -263,13 +277,16 @@ export class DocumentAuthority {
    */
   query(queryType, params = {}) {
     this._ensureReady();
+    if(params.revision!==undefined&&params.revision!==this.sourceRevision){const error=new Error('Read projection revision superseded');error.code=SessionErrorCode.STALE_REVISION;throw error;}
 
     switch (queryType) {
       case 'SUMMARY':
         return this.getSummary();
+      case 'CHECKPOINT':return captureNativeCheckpoint(this,{includeSource:false});
+      case 'CHECKPOINT_DELTA':{const next=captureNativeCheckpoint(this,{includeSource:false}),update=checkpointUpdate(this._checkpoint,next,params.base);this._checkpoint=next;return update;}
 
       case 'RENDER': {
-        if(!this._renderCache||this._renderCache.revision!==this.sourceRevision)this._renderCache={revision:this.sourceRevision,model:DxfRenderAdapter.buildRenderModel(this.document)};
+        if(!this._renderCache||this._renderCache.revision!==this.sourceRevision||this._renderCache.canonical===false)this._renderCache={revision:this.sourceRevision,model:DxfRenderAdapter.buildRenderModel(this.document),canonical:true};
         const renderModel=this._renderCache.model;
         return {
           documentId: this.documentId,
@@ -287,7 +304,18 @@ export class DocumentAuthority {
         const limit=Math.min(8192,Math.max(1,Math.trunc(Number(params.limit)||2048)));
         const total=renderModel.primitives.length, end=Math.min(total,offset+limit);
         return {documentId:this.documentId,sourceRevision:this.sourceRevision,total,offset,nextOffset:end<total?end:null,
-          primitives:renderModel.primitives.slice(offset,end),...(offset===0?{bounds:renderModel.bounds,stats:renderModel.stats,diagnostics:renderModel.diagnostics}:{})};
+          primitives:renderModel.primitives.slice(offset,end),...(offset===0?this._renderHeader(renderModel):{})};
+      }
+      // Stable LINE slots permit an exact small patch. Structural/resource
+      // edits and missed revisions resynchronize via bounded pages, never a
+      // speculative partial rebuild or an implicit full-document transfer.
+      case 'RENDER_PATCH':{
+        const from=params.fromRevision,change=this._lastChange;
+        const identity={documentId:this.documentId,sourceRevision:this.sourceRevision};
+        if(from===this.sourceRevision)return {...identity,full:false,unchanged:true,primitives:[]};
+        if(!change||change.fromRevision!==from||!change.patchable||!this._renderCache||this._renderCache.revision!==this.sourceRevision||this._renderCache.canonical===false)return {...identity,full:true};
+        const model=this._renderCache.model;
+        return {...identity,full:false,primitives:change.affectedIds.flatMap(id=>model.primitivesByEntityId.get(id)||[]),...this._renderHeader(model)};
       }
       case 'RENDER_DELTA':{
         const from=Number(params.fromRevision),change=this._lastChange;
@@ -332,6 +360,8 @@ export class DocumentAuthority {
   /**
    * Produce lightweight read-only summary for main thread.
    */
+  _renderHeader(model){return {sourceDocument:model.sourceDocument,bounds:model.bounds,stats:model.stats,layers:model.layers,diagnostics:model.diagnostics};}
+
   getSummary() {
     if (!this.document) {
       return {
@@ -366,7 +396,7 @@ export class DocumentAuthority {
     this.committedTransactions.clear();
     this.originalBytes = null;
     this.status = 'CLOSED';
-    this._renderCache=null;this._spatialCache=null;this._lastChange=null;
+    this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;
   }
 
   dispose() {

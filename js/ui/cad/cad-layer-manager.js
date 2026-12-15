@@ -1,3 +1,4 @@
+import {submitWorkspaceCommand,finishWorkspaceAction} from './native-workspace-action.js';
 /**
  * js/ui/cad/cad-layer-manager.js
  *
@@ -128,8 +129,8 @@ export class CadLayerManager {
     const submitAdd = () => {
       const name = String(nameInput?.value || '').trim();
       if (!name) return;
-      const created = this.createLayer(name, Number(colorSel?.value || 7));
-      if (created && nameInput) nameInput.value = '';
+      const created=this.createLayer(name,Number(colorSel?.value||7));
+      return finishWorkspaceAction(created,layer=>{if(layer&&nameInput&&nameInput.value.trim()===name)nameInput.value='';});
     };
     panel.querySelector('#hifi-layer-btn-add')?.addEventListener('click', submitAdd);
     nameInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitAdd(); } });
@@ -183,13 +184,6 @@ export class CadLayerManager {
     return collectDocumentLayerEntries(doc);
   }
 
-  _ensureLayerForMutation(layerName) {
-    const doc = this.cadSession?.document;
-    const name = String(layerName || '').trim();
-    if (!doc || !name || doc.getLayer?.(name)) return;
-    try { this.cadSession.executeCommand(new CreateLayerCommand({ name })); } catch (_) {}
-  }
-
   getActiveLayerName() {
     return this.cadSession?.activeLayer || '0';
   }
@@ -208,12 +202,8 @@ export class CadLayerManager {
     const cleanName = String(name || '').trim();
     if (!cleanName) return null;
     const cmd = new CreateLayerCommand({ name: cleanName, colorIndex: Number(colorIndex) || 7 });
-    this.cadSession.executeCommand(cmd);
-    if (cmd.createdLayer) {
-      this.setActiveLayer(cmd.createdLayer.name);
-      this.onLayerStateChange({ type: 'create', layer: cmd.createdLayer.name });
-    }
-    return cmd.createdLayer;
+    const session=this.cadSession,doc=session.document;
+    return this._afterLayerMutation(doc,submitWorkspaceCommand(session,cmd),()=>{const layer=session.document.getLayer(cleanName);if(layer){this.setActiveLayer(layer.name);this.onLayerStateChange({type:'create',layer:layer.name});}return layer;});
   }
 
   _syncLayerRenderer(updates = [], syncAll = false) {
@@ -230,116 +220,49 @@ export class CadLayerManager {
     if (this.cadSession?.renderModel) this.renderer?.renderCadModel?.(this.cadSession.renderModel, { autoFit: false });
   }
 
-  cycleLayerColor(layerName) {
-    const doc = this.cadSession?.document;
-    if (!doc) return;
-    const existing = doc.getLayer(layerName);
-    const curIdx = existing?.colorIndex || 7;
-    const idx = ACI_SWATCHES.findIndex(([c]) => c === Math.abs(curIdx));
-    const nextColor = ACI_SWATCHES[(idx + 1) % ACI_SWATCHES.length][0];
-    runLayerStateUpdates(doc, this.cadSession, [{ layerName: existing?.name || layerName, colorIndex: nextColor, trueColor: null }], `Set layer ${layerName} color`);
-    this._syncLayerRenderer();
-    this.refresh();
-    this.onLayerStateChange({ type: 'color', layer: existing?.name || layerName, colorIndex: nextColor });
+  _afterLayerMutation(doc,result,finish){
+    const session=this.cadSession;
+    return finishWorkspaceAction(result,()=>{if(this.cadSession!==session||session.document?.id!==doc.id)return null;return finish();},error=>{this.onLayerStateChange({type:'error',message:error.message});return null;});
   }
-
-  setLayerVisibility(layerName, visible) {
-    const doc = this.cadSession?.document;
-    if (!doc) return;
-    const name = String(layerName);
-    const nextVis = Boolean(visible);
-    const layerBefore = doc.getLayer(name);
-    const wasVis = !layerBefore?.off;
-    if (wasVis !== nextVis) {
-      runLayerStateUpdates(doc, this.cadSession, [{ layerName: name, visible: nextVis }], `${nextVis ? 'Show' : 'Hide'} layer ${name}`);
+  _applyLayerUpdates(updates,description,event){
+    const session=this.cadSession,doc=session?.document;if(!doc)return null;
+    return this._afterLayerMutation(doc,runLayerStateUpdates(doc,session,updates,description),()=>{
+      // Use committed state for visibility, including combined frozen/off flags.
+      this._syncLayerRenderer(updates.map(u=>({layerName:u.layerName,visible:session.document.getLayer(u.layerName)?.isVisible()??true})));
+      this.refresh();session._notify?.('layer-state');this.onLayerStateChange(event);return true;
+    });
+  }
+  cycleLayerColor(layerName){
+    const doc=this.cadSession?.document;if(!doc)return;
+    const existing=doc.getLayer(layerName),curIdx=existing?.colorIndex||7,idx=ACI_SWATCHES.findIndex(([c])=>c===Math.abs(curIdx)),nextColor=ACI_SWATCHES[(idx+1)%ACI_SWATCHES.length][0],name=existing?.name||layerName;
+    return this._applyLayerUpdates([{layerName:name,colorIndex:nextColor,trueColor:null}],`Set layer ${name} color`,{type:'color',layer:name,colorIndex:nextColor});
+  }
+  setLayerVisibility(layerName,visible){
+    const doc=this.cadSession?.document;if(!doc)return;
+    const name=String(layerName),next=Boolean(visible),before=doc.getLayer(name),updates=(!before?.off)!==next?[{layerName:name,visible:next}]:[];
+    return this._applyLayerUpdates(updates,`${next?'Show':'Hide'} layer ${name}`,{type:'visibility',layer:name,visible:next&&!before?.frozen});
+  }
+  setLayerFrozen(layerName,frozen){
+    const doc=this.cadSession?.document;if(!doc)return;
+    const name=String(layerName),next=Boolean(frozen),updates=Boolean(doc.getLayer(name)?.frozen)!==next?[{layerName:name,frozen:next}]:[];
+    return this._applyLayerUpdates(updates,`${next?'Freeze':'Thaw'} layer ${name}`,{type:'frozen',layer:name,frozen:next});
+  }
+  setLayerLocked(layerName,locked){
+    const doc=this.cadSession?.document;if(!doc)return;
+    const name=String(layerName),next=Boolean(locked),updates=Boolean(doc.getLayer(name)?.locked)!==next?[{layerName:name,locked:next}]:[];
+    return this._applyLayerUpdates(updates,`${next?'Lock':'Unlock'} layer ${name}`,{type:'locked',layer:name,locked:next});
+  }
+  turnAllOn(){return this._applyLayerUpdates(this.getLayers().filter(l=>l.off||l.frozen).map(l=>({layerName:l.name,visible:true,frozen:false})),'Turn all layers on',{type:'all-on'});}
+  isolateActiveLayer(){return this.isolateLayer(this.getActiveLayerName());}
+  isolateLayer(targetLayerName){
+    const target=String(targetLayerName||'0').trim().toUpperCase(),updates=[];
+    for(const layer of this.getLayers()){
+      const visible=String(layer.name).trim().toUpperCase()===target;
+      if((!layer.off)!==visible||(visible&&layer.frozen))updates.push({layerName:layer.name,visible,...(visible&&layer.frozen?{frozen:false}:{})});
     }
-    const layer = doc.getLayer(name);
-    const isVis = layer ? layer.isVisible() : nextVis;
-    this._syncLayerRenderer([{ layerName: name, visible: isVis }]);
-    this.refresh();
-    this.cadSession?._notify?.('layer-state');
-    this.onLayerStateChange({ type: 'visibility', layer: name, visible: isVis });
+    return this._applyLayerUpdates(updates,`Isolate layer ${targetLayerName}`,{type:'isolate',layer:targetLayerName});
   }
-
-  setLayerFrozen(layerName, frozen) {
-    const doc = this.cadSession?.document;
-    if (!doc) return;
-    const name = String(layerName);
-    const nextFrozen = Boolean(frozen);
-    const layerBefore = doc.getLayer(name);
-    const wasFrozen = Boolean(layerBefore?.frozen);
-    if (wasFrozen !== nextFrozen) {
-      runLayerStateUpdates(doc, this.cadSession, [{ layerName: name, frozen: nextFrozen }], `${nextFrozen ? 'Freeze' : 'Thaw'} layer ${name}`);
-    }
-    const layer = doc.getLayer(name);
-    const isVis = layer ? layer.isVisible() : !nextFrozen;
-    this._syncLayerRenderer([{ layerName: name, visible: isVis }]);
-    this.refresh();
-    this.cadSession?._notify?.('layer-state');
-    this.onLayerStateChange({ type: 'frozen', layer: name, frozen: nextFrozen });
-  }
-
-  setLayerLocked(layerName, locked) {
-    const doc = this.cadSession?.document;
-    if (!doc) return;
-    const name = String(layerName);
-    const nextLocked = Boolean(locked);
-    const layerBefore = doc.getLayer(name);
-    if (Boolean(layerBefore?.locked) !== nextLocked) {
-      runLayerStateUpdates(doc, this.cadSession, [{ layerName: name, locked: nextLocked }], `${nextLocked ? 'Lock' : 'Unlock'} layer ${name}`);
-    }
-    this.refresh();
-    this.cadSession?._notify?.('layer-state');
-    this.onLayerStateChange({ type: 'locked', layer: name, locked: nextLocked });
-  }
-
-  turnAllOn() {
-    const doc = this.cadSession?.document;
-    if (!doc) return;
-    const updates = this.getLayers()
-      .filter((layer) => Boolean(layer.off || layer.frozen))
-      .map((layer) => ({ layerName: layer.name, visible: true, frozen: false }));
-    if (updates.length) runLayerStateUpdates(doc, this.cadSession, updates, 'Turn all layers on');
-    this._syncLayerRenderer(updates, true);
-    this.refresh();
-    this.cadSession?._notify?.('layer-state');
-    this.onLayerStateChange({ type: 'all-on' });
-  }
-
-  isolateActiveLayer() {
-    const active = this.getActiveLayerName();
-    this.isolateLayer(active);
-  }
-
-  isolateLayer(targetLayerName) {
-    const doc = this.cadSession?.document;
-    if (!doc) return;
-    const upperTarget = String(targetLayerName || '0').trim().toUpperCase();
-    const layers = this.getLayers();
-    const updates = [];
-    for (const layer of layers) {
-      const nextVis = String(layer.name).trim().toUpperCase() === upperTarget;
-      const wasVis = !layer.off;
-      if (wasVis !== nextVis || (nextVis && layer.frozen)) updates.push({ layerName: layer.name, visible: nextVis, ...(nextVis && layer.frozen ? { frozen: false } : {}) });
-    }
-    if (updates.length) runLayerStateUpdates(doc, this.cadSession, updates, `Isolate layer ${targetLayerName}`);
-    this._syncLayerRenderer(updates);
-    this.refresh();
-    this.cadSession?._notify?.('layer-state');
-    this.onLayerStateChange({ type: 'isolate', layer: targetLayerName });
-  }
-
-  unlockAll() {
-    const doc = this.cadSession?.document;
-    if (!doc) return;
-    const updates = this.getLayers()
-      .filter((layer) => Boolean(layer.locked))
-      .map((layer) => ({ layerName: layer.name, locked: false }));
-    if (updates.length) runLayerStateUpdates(doc, this.cadSession, updates, 'Unlock all layers');
-    this.refresh();
-    this.cadSession?._notify?.('layer-state');
-    this.onLayerStateChange({ type: 'unlock-all' });
-  }
+  unlockAll(){return this._applyLayerUpdates(this.getLayers().filter(l=>l.locked).map(l=>({layerName:l.name,locked:false})),'Unlock all layers',{type:'unlock-all'});}
 
   _syncMeshVisibility(layerName, isVisible) {
     if (!this.renderer) return;

@@ -1,5 +1,6 @@
 import {bulgeArc,adaptiveNativeSpline} from './native-curves.js';
-import {affinePoint,affineVector,transformConic} from './affine3d.js';
+import {nativeSplineBoundsPoints,sampleSplineDisplayChord} from './native-spline-projection.js';
+import {affinePoint,affineVector,transformConic,conicExtremaPoints} from './affine3d.js';
 const TAU=2*Math.PI,rad=Math.PI/180,wrap=t=>((t%TAU)+TAU)%TAU;
 const p=(x,y,z=0)=>({x,y,z}),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,(a.z??0)-(b.z??0));
 const angleParam=(a,r)=>Math.atan2(Math.sin(a)/r,Math.cos(a));
@@ -22,20 +23,31 @@ function edges(b){
  }
  return out;
 }
-export function hatchCurves(b){
+export function hatchCurves(b,{splineDisplayQuality}={}){
  return edges(b).map(e=>{
   if(e.type===1)return {kind:'line',a:e.start,b:e.end};
   if(e.type===2||e.type===3)return {kind:'conic',...nativeConic(e)};
+  if(splineDisplayQuality!==undefined){try{return {kind:'spline',points:sampleSplineDisplayChord(e,splineDisplayQuality)};}catch{/* retain prior native sampling for unsupported bases */}}
   return {kind:'spline',points:adaptiveNativeSpline(e)};
  });
 }
 const conicAt=(c,t)=>p(c.center.x+c.u.x*Math.cos(t)+c.v.x*Math.sin(t),c.center.y+c.u.y*Math.cos(t)+c.v.y*Math.sin(t),c.center.z??0);
-export function sampleHatchBoundary(b,segments=128){
- const points=[];for(const c of hatchCurves(b)){
+export function sampleHatchBoundary(b,segments=128,options={}){
+ const points=[];for(const c of hatchCurves(b,options)){
   const a=c.kind==='line'?[c.a,c.b]:c.kind==='spline'?c.points:Array.from({length:Math.max(4,Math.ceil(Math.abs(c.sweep)/TAU*segments))+1},(_,i)=>conicAt(c,c.start+c.sweep*i/Math.max(4,Math.ceil(Math.abs(c.sweep)/TAU*segments))));
   for(const q of a)if(!points.length||dist(points.at(-1),q)>1e-10)points.push(q);
  }
  return points;
+}
+/** Analytic bounds in occurrence coordinates without materializing dense boundary points. */
+export function hatchBoundaryBoundsPoints(b,toWorld){
+ const out=[],delta=(a,b)=>p(a.x-b.x,a.y-b.y,(a.z??0)-(b.z??0));
+ for(const e of edges(b)){
+  if(e.type===1){out.push(toWorld(e.start),toWorld(e.end));continue;}
+  if(e.type===2||e.type===3){const c=nativeConic(e),center=toWorld(c.center),tip=v=>toWorld(p(c.center.x+v.x,c.center.y+v.y,(c.center.z??0)+(v.z??0)));out.push(...conicExtremaPoints({...c,center,u:delta(tip(c.u),center),v:delta(tip(c.v),center)}));continue;}
+  const spline={...e,controlPoints:e.controlPoints.map(toWorld)};out.push(...nativeSplineBoundsPoints(spline));
+ }
+ return out;
 }
 function inside(q,pts){let hit=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[i],b=pts[j];if((a.y>q.y)!==(b.y>q.y)&&q.x<(b.x-a.x)*(q.y-a.y)/(b.y-a.y)+a.x)hit=!hit;}return hit;}
 function integrate(f,a,b,n=512){let s=f(a)+f(b);for(let i=1;i<n;i++)s+=(i%2?4:2)*f(a+(b-a)*i/n);return s*(b-a)/(3*n);}

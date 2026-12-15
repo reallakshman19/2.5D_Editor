@@ -204,11 +204,18 @@ test('F11: CadInputRouter dispatches idle Delete, Backspace, and m/x single-key 
     globalThis.window.dispatchKeyDown({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
     assert.equal(coord.isAnyToolActive(), false);
 
+    const revision=coord.session.document.revision;
     globalThis.window.dispatchKeyDown({ key: 'Delete', preventDefault() {}, stopPropagation() {} });
-    assert.equal(coord.session.document.entities.length, 1);
+    await coord.session.whenIdle();
+    await new Promise(resolve=>setImmediate(resolve)); // allow acknowledged controller continuation
+    assert.equal(coord.session.document.revision,revision+1);
+    assert.deepEqual(coord.session.document.entities.map(e=>e.id),[e2.id]);
 
-    coord._applySelection([e2], 'sel2');
+    coord._applySelection([coord.session.getEntity(e2.id)], 'sel2');
     globalThis.window.dispatchKeyDown({ key: 'Backspace', preventDefault() {}, stopPropagation() {} });
+    await coord.session.whenIdle();
+    await new Promise(resolve=>setImmediate(resolve)); // allow acknowledged controller continuation
+    assert.equal(coord.session.document.revision,revision+2);
     assert.equal(coord.session.document.entities.length, 0);
     coord.destroy();
   } finally {

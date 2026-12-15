@@ -1,3 +1,4 @@
+import {commitNativeMacro,finishNativeMacro} from './macro-native-transaction.js';
 /**
  * macro/macro-cad-bridge-modify.js
  *
@@ -55,12 +56,13 @@ export function executeModifyMacroCommand(cmdName, _args, ctx, helpers) {
     if (!ids.length) throw new Error('MOVE requires selected entity IDs or target entities');
     if (!deltaTok) throw new Error('MOVE requires displacement vector: MOVE [id] dx,dy[,dz]');
     const d = parseCadPoint(deltaTok, { x: 0, y: 0, z: 0 });
-    const res = session.executeCommand(new MoveEntitiesCommand(ids, d.x, d.y, d.z || 0));
+    return finishNativeMacro(commitNativeMacro(session,new MoveEntitiesCommand(ids,d.x,d.y,d.z||0),ctx),res=>{
     renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
     const moved = ids.map((id) => session.getEntity(id)).filter(Boolean);
-    coordinator?.gripController?.setSelectedEntities?.(moved, doc);
+    coordinator?.gripController?.setSelectedEntities?.(moved,session.document);
     ctx.lastEntities = moved;
     return { cadEntities: moved, renderModel: res.renderModel, message: `CAD MOVE applied (${moved.length} entities by ${d.x},${d.y},${d.z || 0})` };
+    });
   }
 
   if (cmdName === 'STRETCH') {
@@ -103,12 +105,13 @@ export function executeModifyMacroCommand(cmdName, _args, ctx, helpers) {
 
     if (wholeIds.length) cmds.push(new MoveEntitiesCommand(wholeIds, d.x, d.y, d.z || 0));
     if (!cmds.length) throw new Error('STRETCH matched no vertices inside BOX');
-    const res = session.executeCommand(new CompositeCadCommand(cmds, 'STRETCH'));
+    return finishNativeMacro(commitNativeMacro(session,new CompositeCadCommand(cmds,'STRETCH'),ctx),res=>{
     renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
     const stretched = ids.map((id) => session.getEntity(id)).filter(Boolean);
-    coordinator?.gripController?.setSelectedEntities?.(stretched, doc);
+    coordinator?.gripController?.setSelectedEntities?.(stretched,session.document);
     ctx.lastEntities = stretched;
     return { cadEntities: stretched, renderModel: res.renderModel, message: `CAD STRETCH applied (${stretched.length} entities)` };
+    });
   }
 
   if (cmdName === 'DELETE') {
@@ -116,13 +119,14 @@ export function executeModifyMacroCommand(cmdName, _args, ctx, helpers) {
       ? values.flatMap((v) => String(v).split(',')).map((s) => s.trim()).filter((id) => Boolean(doc.getEntity(id) || session.getEntity(id)))
       : resolveIds(doc, session, ctx, null);
     if (!ids.length) throw new Error('DELETE requires entity IDs or active selection');
-    const res = session.executeCommand(new DeleteEntitiesCommand(ids));
+    return finishNativeMacro(commitNativeMacro(session,new DeleteEntitiesCommand(ids),ctx),res=>{
     renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
     session.selectionManager?.clear?.();
     coordinator?.gripController?.clearSelection?.();
     renderer?.highlightEntityIds?.([]);
     ctx.lastEntities = [];
     return { cadEntities: [], renderModel: res.renderModel, message: `CAD DELETE removed ${ids.length} entity(s)` };
+    });
   }
 
   if (cmdName === 'OCR_CONVERT') {

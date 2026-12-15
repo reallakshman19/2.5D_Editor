@@ -1,3 +1,4 @@
+import {hudIconKey} from './hud-command-icons.js';
 import {candidateOptions} from './engineering-elevation-selection.js';
 import { formatMm, formatPt, formatProvenanceLabel } from './hud-format.js';
 import { polylineSegmentTableRows } from './hud-polyline-professional.js';
@@ -40,19 +41,6 @@ const TOOL_TITLE = {
 };
 const INSERT_TITLE  = { VALVE:'VALVE', FLANGE:'FLANGE', ELBOW:'ELBOW', TEE:'TEE', REDUCER:'REDUCER', SUPPORT:'SUPPORT' };
 const MODIFY_TITLE  = { MOVE:'MOVE', STRETCH:'STRETCH', ROTATE:'ROTATE', BREAK:'BREAK', DELETE:'DELETE' };
-const TOOL_ICON = {
-  'line-draw':        '╱',
-  'polyline-draw':    '⌇',
-  'spline-draw':      '∿',
-  'circle-draw':      '○',
-  'arc-draw':         '⌒',
-  'planar-guide':'◇',
-  'insert-component': '⊕',
-  'modify-tool':      '⟐',
-  'idle':             '◈',
-};
-const INSERT_ICON  = { VALVE:'⊗', FLANGE:'⊞', ELBOW:'⌐', TEE:'⊤', REDUCER:'⊳', SUPPORT:'⊥' };
-const MODIFY_ICON  = { MOVE:'✛', STRETCH:'↔', ROTATE:'↻', BREAK:'✂', DELETE:'✕' };
 
 function legacyHeaderHtml(state) {
   const mode = state.mode || 'idle';
@@ -61,9 +49,10 @@ function legacyHeaderHtml(state) {
   const tool = state.activeTool;
 
   let title = TOOL_TITLE[mode] || 'HUD';
-  let icon  = TOOL_ICON[mode]  || '◈';
-  if (mode === 'insert-component' && ins) { title = INSERT_TITLE[ins] || ins; icon = INSERT_ICON[ins] || icon; }
-  if (mode === 'modify-tool'      && tool){ title = MODIFY_TITLE[tool] || tool; icon = MODIFY_ICON[tool] || icon; }
+  let icon=hudIconKey(mode.replace(/-draw$/,''));
+  if(mode==='planar-guide'){icon=hudIconKey(state.guideType);title=String(state.guideType||'PLANAR GUIDE');}
+  if(mode==='insert-component'&&ins){title=INSERT_TITLE[ins]||ins;icon=hudIconKey(ins);}
+  if((mode==='modify-tool'||mode==='external-edit')&&tool){title=String(MODIFY_TITLE[tool]||tool).replaceAll('-',' ').toUpperCase();icon=hudIconKey(tool);}
   return headerBarHtml(icon, title, ac, '');
 }
 
@@ -174,10 +163,11 @@ function splineDraftHtml(state) {
     + actionsBar([{ label:'Add', action:'spline-add', primary:true }, { label:'Undo', action:'spline-undo' }, { label:'Clear', action:'spline-clear' }, { label:'Finish', action:'spline-finish', primary:true }, { label:'Esc', action:'cancel', danger:true }], ac);
 }
 
+function constructionPlaneFields(state){return fieldRow([{id:'guidePlane',label:'Working plane',type:'select',opts:['XY','XZ','YZ'],val:state.guidePlane||'XY',flex:1},{id:'guidePlaneOffset',label:'Plane offset (mm)',type:'number',val:state.guidePlaneOffset??'',flex:1}]);}
 function circleDraftHtml(state) {
   const pts = state.draftPoints || [];
   const ac = TOOL_COLOR['circle-draw'];
-  return `<div class="hud-fields-section">${fieldRow([{ id:'step', label:'Step', type:'badge', val: pts.length === 0 ? '1 / 2' : '2 / 2', flex:1 }])}</div>`
+  return constructionPlaneFields(state)+`<div class="hud-fields-section">${fieldRow([{ id:'step', label:'Step', type:'badge', val: pts.length === 0 ? '1 / 2' : '2 / 2', flex:1 }])}</div>`
     + infoStrip(['Action', pts.length === 0 ? 'Click canvas to set center' : 'Click to set radius point', 'Center', pts[0] ? `${Math.round(pts[0].x)}, ${Math.round(pts[0].y)}` : '—'])
     + actionsBar([{ label:'Esc', action:'cancel', danger:true }], ac);
 }
@@ -191,14 +181,14 @@ function arcDraftHtml(state) {
     const r = Math.round(Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y, (pts[1].z || 0) - (pts[0].z || 0)));
     step = '3 / 3'; info = ['Action', 'Click to set end point', 'Radius', `${r} mm`];
   }
-  return `<div class="hud-fields-section">${fieldRow([{ id:'step', label:'Step', type:'badge', val: step, flex:1 }])}</div>`
+  return constructionPlaneFields(state)+`<div class="hud-fields-section">${fieldRow([{ id:'step', label:'Step', type:'badge', val: step, flex:1 }])}</div>`
     + infoStrip(info)
     + actionsBar([{ label:'Esc', action:'cancel', danger:true }], ac);
 }
 
 function planarGuideHtml(state){
  const type=state.guideType,pts=state.draftPoints||[],steps=type==='LINE'?['Start point','End point']:type==='POLYLINE'?['First point','Next point; Finish when complete']:type==='RECTANGLE'?['First corner','Opposite corner']:type==='POLYGON'?['Center','Vertex']:['Center','Major-axis endpoint','Minor-axis distance point'];
- return (type==='POLYGON'?`<div class="hud-fields-section">${fieldRow([{id:'guideSides',label:'Sides (3–64)',type:'number',val:state.guideSides??'',flex:1}])}</div>`:'')+infoStrip(['Guide',type,'Action',steps[Math.min(pts.length,steps.length-1)],'Mode','Construction geometry, not pipe'])+actionsBar([...(type==='POLYLINE'?[{label:'Finish',action:'construction-finish',primary:true}]:[]),{label:'Esc',action:'cancel',danger:true}],TOOL_COLOR['planar-guide']);
+ return (!['LINE','POLYLINE'].includes(type)?constructionPlaneFields(state):'')+(type==='POLYGON'?`<div class="hud-fields-section">${fieldRow([{id:'guideSides',label:'Sides (3–64)',type:'number',val:state.guideSides??'',flex:1}])}</div>`:'')+infoStrip(['Guide',type,'Action',steps[Math.min(pts.length,steps.length-1)],'Mode','Construction geometry, not pipe'])+actionsBar([...(type==='POLYLINE'?[{label:'Finish',action:'construction-finish',primary:true}]:[]),{label:'Esc',action:'cancel',danger:true}],TOOL_COLOR['planar-guide']);
 }
 const MODIFY_HINTS = { MOVE:['Click','base node','Then','target'], STRETCH:['Click','end node','Drag','new pos.'], ROTATE:['Click','pivot'], BREAK:['Click','segment midpoint'], DELETE:['Click','to select'] };
 
@@ -229,9 +219,12 @@ export function createHudOverlay(container, handlers = {}) {
   const stage = container?.closest?.('#hifi-viewer-stage') || container?.parentElement?.closest?.('#hifi-viewer-stage') || container;
   const root = document.createElement('section');
   root.className = 'hud-overlay';
+  const dockRoot=()=>{
+    Object.assign(root.style,{position:'relative',left:'auto',top:'auto',right:'auto',bottom:'auto'});
+    if(root.parentElement!==dock)dock.appendChild(root);
+  };
   if (dock) {
-    Object.assign(root.style, { position: 'relative', left: 'auto', top: 'auto', right: 'auto', bottom: 'auto' });
-    dock.appendChild(root);
+    dockRoot();
   } else {
     Object.assign(root.style, { left: '12px', top: '44px', right: 'auto', bottom: 'auto' });
     container.appendChild(root);
@@ -256,7 +249,7 @@ export function createHudOverlay(container, handlers = {}) {
   document.addEventListener('pointerup', onPointerUp);
 
   root.addEventListener('pointerdown', (ev) => {
-    if (!ev.target.closest('[data-drag]')) return;
+    if (!ev.target.closest('[data-drag]')||root.dataset.hudMode==='external-edit') return;
     const r = root.getBoundingClientRect();
     const s = stage?.getBoundingClientRect?.() || { left: 0, top: 0 };
     drag = { startX: ev.clientX, startY: ev.clientY, baseLeft: r.left - s.left, baseTop: r.top - s.top };
@@ -314,6 +307,10 @@ export function createHudOverlay(container, handlers = {}) {
 
   function render(state) {
     const mode = state.mode || 'idle';
+    root.dataset.hudMode=mode;
+    // An external form and its command HUD occupy the same flow layout.
+    // Retire a previous floating/dragged position on entry to that command.
+    if(mode==='external-edit'&&dock){drag=null;dockRoot();}
     const visible = state.visible !== false;
     const isCad = mode === 'cad-tool' && Boolean(state.cadToolState);
     const cadTool = state.cadToolState?.tool || 'idle';
@@ -341,7 +338,7 @@ export function createHudOverlay(container, handlers = {}) {
       return;
     }
 
-    const sKey = `${mode}:${state.activeTool || ''}:${state.insertContext?.component || ''}:${Boolean(state.awaitingAnchorClick || !state.draft?.anchorPoint)}`;
+    const sKey = `${mode}:${state.activeTool || ''}:${state.guideType || ''}:${state.insertContext?.component || ''}:${Boolean(state.awaitingAnchorClick || !state.draft?.anchorPoint)}`;
     const errors = (state.errors || []).length ? `<div class="hud-errors" data-hud-slot="errors">${state.errors.map((m) => `<div>${esc(m)}</div>`).join('')}</div>` : '<div class="hud-errors" data-hud-slot="errors" hidden></div>';
     const buildLegacy = () => {
       let body = legacyHeaderHtml(state);
@@ -353,6 +350,7 @@ export function createHudOverlay(container, handlers = {}) {
       else if (mode === 'arc-draw') body += arcDraftHtml(state);
       else if(mode==='planar-guide')body+=planarGuideHtml(state);
       else if (mode === 'modify-tool') body += modifyToolHtml(state);
+      else if(mode==='external-edit')body+=infoStrip(['Edit','Use the shared geometry form'])+actionsBar([{label:'Esc',action:'cancel',danger:true}],'#10b981');
       else body += `<div class="hud-idle-msg">${esc(state.cadPrompt || 'Left-drag: Window/Crossing · Mid/Right/Space: Pan · Esc: Clear')}</div>`;
       return body + errors;
     };

@@ -1,3 +1,4 @@
+import {ownWorkspaceDialog} from './workspace-overlay-lifecycle.js';
 import {engineeringTableViewport} from './engineering-ui-layout.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 export function attachMaterialRegistry(anchor,engine,status){
@@ -22,6 +23,6 @@ export function attachMaterialRegistry(anchor,engine,status){
   add.onclick=()=>append();close.onclick=()=>d.close();
   save.onclick=async()=>{try{await engine.executeNetwork({type:'setMaterialRegistry',rows:rows.map(({controls:c})=>Object.fromEntries(Object.entries(c).map(([k,v])=>[k,v.value])))});refresh();message.textContent='Material registry saved';}catch(e){message.textContent=e.message;}};
   apply.onclick=async()=>{try{const routeId=engine.getState().selection.activeRouteId;if(!routeId||!select.value){message.textContent='Select a route and saved material';return;}const result=await engine.executeNetwork({type:'applyMaterial',routeId,materialId:select.value});message.textContent=result?.warnings?.join('; ')||'Material applied to route '+routeId;status?.(message.textContent,'active');}catch(e){message.textContent=e.message;}};
-  d.append(add,save,el('p','Saved materials'),select,apply,message,close);document.body.append(d);d.addEventListener('close',()=>{d.remove();dialog=null;},{once:true});d.show();
+  d.append(add,save,el('p','Saved materials'),select,apply,message,close);document.body.append(d);const retire=()=>{if(dialog===d)dialog=null;if(d.open)d.close();d.remove();};d.addEventListener('close',retire,{once:true});ownWorkspaceDialog(d,retire);d.show();
  };return ()=>{dialog?.remove();button.remove();};
 }

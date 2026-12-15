@@ -1,3 +1,4 @@
+import {ownWorkspaceDialog} from './workspace-overlay-lifecycle.js';
 import {PROJECT_DEFAULT_FIELDS} from '../../core/engineering/project-defaults.js';
 export function attachProjectDefaults(anchor,engine,status){
  const b=document.createElement('button');b.className='hifi-btn';b.type='button';b.textContent='Project defaults';anchor.insertAdjacentElement('afterend',b);let dialog;
@@ -14,6 +15,6 @@ export function attachProjectDefaults(anchor,engine,status){
   }
   const apply=document.createElement('button'),close=document.createElement('button'),info=document.createElement('div');apply.type='submit';apply.textContent='Apply project defaults';close.type='button';close.textContent='Close';info.setAttribute('aria-live','polite');form.append(apply,close,info);
   form.onsubmit=async e=>{e.preventDefault();try{await engine.executeNetwork({type:'setProjectDefaults',values:Object.fromEntries([...fields].map(([k,v])=>[k,v.value]))});info.textContent='Saved in project; applies to new entities';status?.(info.textContent,'ok');}catch(e){info.textContent=e.message;}};
-  close.onclick=()=>d.close();d.addEventListener('close',()=>{d.remove();dialog=null;},{once:true});document.body.append(d);d.show();
+  close.onclick=()=>d.close();const retire=()=>{if(dialog===d)dialog=null;if(d.open)d.close();d.remove();};d.addEventListener('close',retire,{once:true});ownWorkspaceDialog(d,retire);document.body.append(d);d.show();
  };return ()=>{dialog?.remove();b.remove();};
 }

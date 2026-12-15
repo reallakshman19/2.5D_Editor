@@ -1,3 +1,4 @@
+import {runNativeControllerAction,retireNativeAction,nativeActionPending} from './cad-interactive-transaction.js';
 import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-routing-modify-controller.js
@@ -99,7 +100,8 @@ export class CadRoutingModifyController {
     }
   }
 
-  activateTool(toolName, options = {}) {
+  activateTool(toolName, options = {}) {retireNativeAction(this);return runNativeControllerAction(this,this._activateToolSteps(toolName,options));}
+  *_activateToolSteps(toolName, options = {}) {
     const upper = String(toolName || '').toUpperCase();
     if (!Object.values(CadRoutingTool).includes(upper)) {
       this.cancelTool();
@@ -118,13 +120,13 @@ export class CadRoutingModifyController {
     let preErr = null;
     if (preLines.length === 2 && !options.interactivePick) {
       if (upper === CadRoutingTool.AUTO_BEND) {
-        const res = this._commitLineBend(preLines[0], preLines[1]);
+        const res = yield* this._commitLineBend(preLines[0], preLines[1]);
         if (res?.ok) return res;
         preErr = res?.error || null;
       } else if (upper === CadRoutingTool.AUTO_TEE) {
         const pair = this._inferHeaderAndBranch(preLines[0], preLines[1]);
         if (pair) {
-          const res = this._commitAutoTee(pair.header, pair.branch);
+          const res = yield* this._commitAutoTee(pair.header, pair.branch);
           if (res?.ok) return res;
           preErr = res?.error || null;
         }
@@ -147,7 +149,7 @@ export class CadRoutingModifyController {
     return true;
   }
 
-  cancelTool() {
+  cancelTool() {retireNativeAction(this);
     if (!this.activeTool) return;
     const prior = this.activeTool;
     this.activeTool = null;
@@ -298,27 +300,28 @@ export class CadRoutingModifyController {
     ev.stopPropagation();
   }
 
-  processAction(hitEntity, clickPoint) {
+  processAction(hitEntity, clickPoint) {return runNativeControllerAction(this,this._processActionSteps(hitEntity,clickPoint));}
+  *_processActionSteps(hitEntity, clickPoint) {
     if (!this.activeTool || !this.cadSession?.hasDocument?.()) return null;
-    if (this.activeTool === CadRoutingTool.AUTO_BEND) return this._processAutoBend(hitEntity, clickPoint);
-    if (this.activeTool === CadRoutingTool.AUTO_TEE) return this._processAutoTee(hitEntity, clickPoint);
+    if (this.activeTool === CadRoutingTool.AUTO_BEND) return yield* this._processAutoBend(hitEntity, clickPoint);
+    if (this.activeTool === CadRoutingTool.AUTO_TEE) return yield* this._processAutoTee(hitEntity, clickPoint);
     return null;
   }
 
-  _processAutoBend(entity, clickPoint) {
+  *_processAutoBend(entity, clickPoint) {
     if (this.step === 1) {
       if (clickPoint) {
         const polyCorner = this._findNearbyPolylineCorner(clickPoint, entity);
-        if (polyCorner) return this._commitPolylineBend(polyCorner.poly, polyCorner.vertexIndex);
+        if (polyCorner) return yield* this._commitPolylineBend(polyCorner.poly, polyCorner.vertexIndex);
         if (!entity || entity.type !== 'LINE') {
           const lineCorner = this._findNearbyCornerLines(clickPoint);
-          if (lineCorner) return this._commitLineBend(lineCorner.line1, lineCorner.line2);
+          if (lineCorner) return yield* this._commitLineBend(lineCorner.line1, lineCorner.line2);
         }
       }
       if (entity?.type === 'LINE') {
         const lineCorner = clickPoint ? this._findNearbyCornerLines(clickPoint) : null;
         if (lineCorner && (lineCorner.line1.id === entity.id || lineCorner.line2.id === entity.id)) {
-          return this._commitLineBend(lineCorner.line1, lineCorner.line2);
+          return yield* this._commitLineBend(lineCorner.line1, lineCorner.line2);
         }
         this.pickedEntity1 = entity;
         this.step = 2;
@@ -332,7 +335,7 @@ export class CadRoutingModifyController {
     if (this.step === 2 && this.pickedEntity1) {
       const line2 = entity?.type === 'LINE' ? entity : this._nearbyEntities(clickPoint).find((e) => e.type === 'LINE' && e.id !== this.pickedEntity1.id);
       if (!line2 || line2.id === this.pickedEntity1.id) return null;
-      const res = this._commitLineBend(this.pickedEntity1, line2);
+      const res = yield* this._commitLineBend(this.pickedEntity1, line2);
       this.pickedEntity1 = null;
       this.step = 1;
       this._updatePrompt();
@@ -341,12 +344,12 @@ export class CadRoutingModifyController {
     return null;
   }
 
-  _processAutoTee(entity, clickPoint) {
+  *_processAutoTee(entity, clickPoint) {
     if (this.step === 1) {
       if (clickPoint && !entity) {
         const pair = this._findNearbyCornerLines(clickPoint);
         const inferred = pair ? this._inferHeaderAndBranch(pair.line1, pair.line2) : null;
-        if (inferred) return this._commitAutoTee(inferred.header, inferred.branch);
+        if (inferred) return yield* this._commitAutoTee(inferred.header, inferred.branch);
       }
       const header = entity?.type === 'LINE' ? entity : this._nearbyEntities(clickPoint).find((e) => e.type === 'LINE');
       if (!header) {
@@ -364,7 +367,7 @@ export class CadRoutingModifyController {
         ? entity
         : this._nearbyEntities(clickPoint).find((e) => e.type === 'LINE' && e.id !== this.pickedEntity1.id);
       if (!branch) return null;
-      const res = this._commitAutoTee(this.pickedEntity1, branch);
+      const res = yield* this._commitAutoTee(this.pickedEntity1, branch);
       this.pickedEntity1 = null;
       this.step = 1;
       this._updatePrompt();
@@ -373,31 +376,29 @@ export class CadRoutingModifyController {
     return null;
   }
 
-  _commitLineBend(line1, line2) {
+  *_commitLineBend(line1, line2) {
     try {
       const cmd = new FilletCommand({ entity1Id: line1.id, entity2Id: line2.id, radius: this.bendRadius });
-      const res = this.cadSession.executeCommand(cmd);
-      this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-      if (cmd.createdArc) {
-        this.cadSession.selectionManager?.select([cmd.createdArc.id]);
-        this.gripController?.setSelectedEntities?.([cmd.createdArc], this.cadSession.document);
+      const res = yield cmd;
+      if (res.committedCommand.createdArc) {
+        this.cadSession.selectionManager?.select([res.committedCommand.createdArc.id]);
+        this.gripController?.setSelectedEntities?.([res.committedCommand.createdArc], this.cadSession.document);
       }
-      this.emit('debug:trace', { scope: 'cad-routing-modify', event: 'AUTO_BEND_COMMIT', ok: true, timestamp: Date.now(), details: { line1Id: line1.id, line2Id: line2.id, radius: this.bendRadius, arcId: cmd.createdArc?.id || null } });
+      this.emit('debug:trace', { scope: 'cad-routing-modify', event: 'AUTO_BEND_COMMIT', ok: true, timestamp: Date.now(), details: { line1Id: line1.id, line2Id: line2.id, radius: this.bendRadius, arcId: res.committedCommand.createdArc?.id || null } });
       this.onPromptChange(`AUTO-BEND: Created R=${this.bendRadius} elbow arc.`);
-      return { ok: true, kind: 'line-fillet', createdArc: cmd.createdArc, renderModel: res.renderModel };
+      return { ok: true, kind: 'line-fillet', createdArc: res.committedCommand.createdArc, renderModel: res.renderModel };
     } catch (err) {
       this.onPromptChange(`AUTO-BEND error: ${err.message}`);
       return { ok: false, error: err.message };
     }
   }
 
-  _commitPolylineBend(poly, vertexIndex) {
+  *_commitPolylineBend(poly, vertexIndex) {
     try {
       const cmd = new AutoBendPolylineCommand({ entityId: poly.id, vertexIndex, radius: this.bendRadius });
-      const res = this.cadSession.executeCommand(cmd);
-      this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+      const res = yield cmd;
       this.cadSession.selectionManager?.select([poly.id]);
-      this.gripController?.setSelectedEntities?.([poly], this.cadSession.document);
+      this.gripController?.setSelectedEntities?.([this.cadSession.getEntity(poly.id)], this.cadSession.document);
       this.emit('debug:trace', { scope: 'cad-routing-modify', event: 'AUTO_BEND_POLY_COMMIT', ok: true, timestamp: Date.now(), details: { entityId: poly.id, vertexIndex, radius: this.bendRadius } });
       this.onPromptChange(`AUTO-BEND: Converted vertex #${vertexIndex} to R=${this.bendRadius} bend.`);
       return { ok: true, kind: 'polyline-bulge', entityId: poly.id, vertexIndex, renderModel: res.renderModel };
@@ -407,7 +408,7 @@ export class CadRoutingModifyController {
     }
   }
 
-  _commitAutoTee(header, branch) {
+  *_commitAutoTee(header, branch) {
     try {
       const cmd = new AutoTeeCommand({
         headerId: header.id,
@@ -415,9 +416,8 @@ export class CadRoutingModifyController {
         splitHeader: this.splitHeaderOnTee,
         insertSymbol: this.insertTeeSymbol,
       });
-      const res = this.cadSession.executeCommand(cmd);
-      this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-      const teeInsert = cmd.createdEntities.find((e) => e.type === 'INSERT') || cmd.createdEntities[0] || branch;
+      const res = yield cmd;
+      const teeInsert = res.createdEntities.find((e) => e.type === 'INSERT') || res.createdEntities[0] || this.cadSession.getEntity(branch.id);
       if (teeInsert) {
         this.cadSession.selectionManager?.select([teeInsert.id]);
         this.gripController?.setSelectedEntities?.([teeInsert], this.cadSession.document);
@@ -427,10 +427,10 @@ export class CadRoutingModifyController {
         event: 'AUTO_TEE_COMMIT',
         ok: true,
         timestamp: Date.now(),
-        details: { headerId: header.id, branchId: branch.id, junctionPoint: cmd.junctionPoint, rotation: cmd.teeRotationDeg },
+        details: { headerId: header.id, branchId: branch.id, junctionPoint: res.committedCommand.junctionPoint, rotation: res.committedCommand.teeRotationDeg },
       });
-      this.onPromptChange(`AUTO-TEE: Connected branch onto header at (${Math.round(cmd.junctionPoint.x)}, ${Math.round(cmd.junctionPoint.y)}).`);
-      return { ok: true, junctionPoint: cmd.junctionPoint, rotation: cmd.teeRotationDeg, createdEntities: cmd.createdEntities, renderModel: res.renderModel };
+      this.onPromptChange(`AUTO-TEE: Connected branch onto header at (${Math.round(res.committedCommand.junctionPoint.x)}, ${Math.round(res.committedCommand.junctionPoint.y)}).`);
+      return { ok: true, junctionPoint: res.committedCommand.junctionPoint, rotation: res.committedCommand.teeRotationDeg, createdEntities: res.createdEntities, renderModel: res.renderModel };
     } catch (err) {
       this.onPromptChange(`AUTO-TEE error: ${err.message}`);
       return { ok: false, error: err.message };

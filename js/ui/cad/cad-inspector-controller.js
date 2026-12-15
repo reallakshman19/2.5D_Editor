@@ -1,3 +1,6 @@
+import {appendNativeAttributeEditor} from './native-attribute-editor.js';
+import {inspectorPointPatch} from './inspector-point3.js';
+import {bindInspectorInputCommit} from './inspector-input-commit.js';
 /**
  * js/ui/cad/cad-inspector-controller.js
  *
@@ -94,8 +97,11 @@ export class CadInspectorController {
     if (list.length === 0) {
       this._renderDrawingOverview();
     } else if (list.length === 1) {
+      const context={documentId:doc?.id,baseRevision:doc?.revision};
       this._renderSingleEntitySheet(list[0]);
-      appendNativePipingEditor(this.container,list[0],this.cadSession,cmd=>this._commitInspectorCommand(cmd,[list[0].id]),this.onConvertNative);
+      const commit=cmd=>this._commitInspectorCommand(cmd,[list[0].id],context);
+      appendNativePipingEditor(this.container,list[0],this.cadSession,commit,this.onConvertNative);
+      appendNativeAttributeEditor(this.container,list[0],this.cadSession,commit);
     } else {
       this._renderMultiEntitySheet(list);
     }
@@ -229,13 +235,14 @@ export class CadInspectorController {
     this._styleButton(btnDelete, true);
     
 
+    const context={documentId:this.cadSession?.document?.id,baseRevision:this.cadSession?.document?.revision};
     btnDelete.onclick = async () => {
       if (!this.cadSession?.hasDocument?.()) return;
       const cmd = new DeleteEntitiesCommand(ids);
       try{
         const doc=this.cadSession.document;
-        const res=await this.cadSession.submitCommand(cmd);
-        if(doc!==this.cadSession.document)return;
+        const res=await this.cadSession.submitCommand(cmd,context);
+        if(doc.id!==this.cadSession.document?.id||res.document!==this.cadSession.document)return;
         this.renderer?.renderCadModel?.(res.renderModel,{autoFit:false});
         this.renderer?.highlightEntityIds?.([]);
         this.cadSession.selectionManager?.clear();this.gripController?.clearSelection();this.renderSelection([]);
@@ -255,13 +262,14 @@ export class CadInspectorController {
     this.emit('debug:trace',{scope:'cad-inspector',event:'COMMAND_ERROR',ok:false,message:err.message});
     if(this.container&&typeof document!=='undefined'){this.container.querySelector('[data-cad-command-error]')?.remove();const msg=document.createElement('div');msg.setAttribute('data-cad-command-error','');msg.textContent=err.message;this.container.prepend(msg);}
   }
-  async _commitInspectorCommand(cmd, targetIds = []) {
+  async _commitInspectorCommand(cmd, targetIds = [], context={}) {
     if (!cmd || !targetIds.length || !this.cadSession?.hasDocument?.()) return false;
-    const doc=this.cadSession.document;
-    let res;try{res=await this.cadSession.submitCommand(cmd);}catch(err){this._showCommandError(err);return false;}
-    if(doc!==this.cadSession.document)return false;
-    this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-    const fresh = targetIds
+    const doc=this.cadSession.document,selection=this.cadSession.selectionManager.getIds();
+    let res;try{res=await this.cadSession.submitCommand(cmd,context);}catch(err){if(doc.id===this.cadSession.document?.id)this._showCommandError(err);return false;}
+    if(doc.id!==this.cadSession.document?.id||res.document!==this.cadSession.document)return false;
+    this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false,incremental:res.publication==='patch',affectedSourceIds:res.publication==='patch'?res.changeSet?.affectedIds:null });
+    const currentIds=this.cadSession.selectionManager.getIds();
+    const fresh = (JSON.stringify(currentIds)===JSON.stringify(selection)?targetIds:currentIds)
       .map((id) => this.cadSession.getEntity(id))
       .filter((e) => e && !e.state?.deleted);
     this.renderer?.highlightEntityIds?.(fresh.map((e) => e.id));
@@ -293,6 +301,8 @@ export class CadInspectorController {
   }
 
   _renderEditableValueCell(row, tdValue, singleEntity, multiEntities, doc, availableLayers) {
+    const context={documentId:doc?.id,baseRevision:doc?.revision};
+    const commit=(cmd,ids)=>this._commitInspectorCommand(cmd,ids,context);
     const targetIds = singleEntity
       ? [singleEntity.id]
       : (multiEntities ? multiEntities.map((e) => e.id).filter(Boolean) : []);
@@ -305,7 +315,7 @@ export class CadInspectorController {
         row.value === '*VARIES*'
       );
       select.onchange = () => {
-        if (select.value) return this._commitInspectorCommand(new ChangeLayerCommand(targetIds, select.value), targetIds);
+        if (select.value) return commit(new ChangeLayerCommand(targetIds, select.value), targetIds);
         return false;
       };
       tdValue.appendChild(select);
@@ -321,7 +331,7 @@ export class CadInspectorController {
       const select = this._createStyledSelect(row.field, opts, row.rawValue, varies);
       select.onchange = () => {
         const patch = buildColorPropertyPatch(select.value);
-        if (patch) return this._commitInspectorCommand(new ChangePropertiesCommand(targetIds, patch), targetIds);
+        if (patch) return commit(new ChangePropertiesCommand(targetIds, patch), targetIds);
         return false;
       };
       tdValue.appendChild(select);
@@ -344,7 +354,7 @@ export class CadInspectorController {
       select.onchange = () => {
         if (!select.value) return false;
         const patch = buildLineTypePropertyPatch(select.value);
-        return this._commitInspectorCommand(new ChangePropertiesCommand(targetIds, patch), targetIds);
+        return commit(new ChangePropertiesCommand(targetIds, patch), targetIds);
       };
       tdValue.appendChild(select);
       return;
@@ -361,7 +371,7 @@ export class CadInspectorController {
       );
       select.onchange = () => {
         if (!select.value) return false;
-        return this._commitInspectorCommand(new EditGeometryCommand(singleEntity.id, { [row.field]: select.value }), [singleEntity.id]);
+        return commit(new EditGeometryCommand(singleEntity.id, { [row.field]: select.value }), [singleEntity.id]);
       };
       tdValue.appendChild(select);
       return;
@@ -374,41 +384,24 @@ export class CadInspectorController {
         String(Boolean(row.rawValue))
       );
       select.onchange = () =>
-        this._commitInspectorCommand(new EditGeometryCommand(singleEntity.id, { [row.field]: select.value === 'true' }), [singleEntity.id]);
+        commit(new EditGeometryCommand(singleEntity.id, { [row.field]: select.value === 'true' }), [singleEntity.id]);
       tdValue.appendChild(select);
       return;
     }
 
-    if (row.type === 'point2' && singleEntity && row.rawPoint) {
-      const wrap = document.createElement('div');
-      wrap.classList.add('cad-inspector-field-group');
-      const mkAxis = (axis, initial) => {
-        const inp = document.createElement('input');
-        inp.type = 'number';
-        inp.step = 'any';
-        inp.className = 'cad-inspector-input';
-        inp.setAttribute('data-cad-field', `${row.field}.${axis}`);
-        inp.value = Number(initial ?? 0).toFixed(2);
-        this._styleInput(inp);
-        return inp;
-      };
-      const inpX = mkAxis('x', row.rawPoint.x);
-      const inpY = mkAxis('y', row.rawPoint.y);
-      const commitPoint = () => {
-        const nx = Number(inpX.value), ny = Number(inpY.value);
-        if (!Number.isFinite(nx) || !Number.isFinite(ny)) {
-          inpX.value = Number(row.rawPoint.x ?? 0).toFixed(2);
-          inpY.value = Number(row.rawPoint.y ?? 0).toFixed(2);
-          return false;
-        }
-        return this._commitInspectorCommand(new EditGeometryCommand(singleEntity.id, { [row.field]: { x: nx, y: ny } }), [singleEntity.id]);
-      };
-      inpX.onchange = commitPoint;
-      inpY.onchange = commitPoint;
-      wrap.appendChild(inpX);
-      wrap.appendChild(inpY);
-      tdValue.appendChild(wrap);
-      return;
+    if (row.type === 'point3' && singleEntity && row.rawPoint) {
+      const wrap=document.createElement('div');wrap.classList.add('cad-inspector-field-group');
+      for(const axis of ['x','y','z']){
+        const label=document.createElement('label'),inp=document.createElement('input');label.textContent=axis.toUpperCase()+' ';
+        inp.type='number';inp.step='any';inp.setAttribute('data-cad-field',row.field+'.'+axis);inp.setAttribute('aria-label',row.field+' '+axis.toUpperCase());
+        inp.value=String(row.rawPoint[axis]??0);inp.classList.add('cad-inspector-input');
+        bindInspectorInputCommit(inp,raw=>{const value=raw.trim()===''?NaN:Number(raw),patch=inspectorPointPatch(singleEntity,row.field,row.rawPoint,axis,value);
+          if(!patch){inp.value=String(row.rawPoint[axis]??0);return false;}
+          if(value===row.rawPoint[axis])return false;
+          return commit(new EditGeometryCommand(singleEntity.id,{[row.field]:patch}),[singleEntity.id]);
+        },error=>this._showCommandError(error));label.appendChild(inp);wrap.appendChild(label);
+      }
+      tdValue.appendChild(wrap);return;
     }
 
     if (row.type === 'style-select' && singleEntity) {
@@ -416,7 +409,7 @@ export class CadInspectorController {
       const select = this._createStyledSelect(row.field, opts.map((s) => ({ value: s, label: s })), row.rawValue || 'STANDARD');
       select.onchange = () => {
         const updates = buildTextFieldEditUpdates(singleEntity, row.field, select.value);
-        return updates ? this._commitInspectorCommand(new EditTextCommand(singleEntity.id, updates), [singleEntity.id]) : false;
+        return updates ? commit(new EditTextCommand(singleEntity.id, updates), [singleEntity.id]) : false;
       };
       tdValue.appendChild(select);
       return;
@@ -426,7 +419,7 @@ export class CadInspectorController {
       const select = this._createStyledSelect(row.field, [{ value: 'true', label: 'Yes' }, { value: 'false', label: 'No' }], String(Boolean(row.rawValue)));
       select.onchange = () => {
         const updates = buildTextFieldEditUpdates(singleEntity, row.field, select.value === 'true');
-        return updates ? this._commitInspectorCommand(new EditTextCommand(singleEntity.id, updates), [singleEntity.id]) : false;
+        return updates ? commit(new EditTextCommand(singleEntity.id, updates), [singleEntity.id]) : false;
       };
       tdValue.appendChild(select);
       return;
@@ -442,7 +435,7 @@ export class CadInspectorController {
       this._styleInput(input);
       input.onchange = () => {
         const updates = buildTextFieldEditUpdates(singleEntity, row.field, input.value);
-        return updates ? this._commitInspectorCommand(new EditTextCommand(singleEntity.id, updates), [singleEntity.id]) : false;
+        return updates ? commit(new EditTextCommand(singleEntity.id, updates), [singleEntity.id]) : false;
       };
       tdValue.appendChild(input);
       return;
@@ -457,7 +450,7 @@ export class CadInspectorController {
       this._styleButton(btn);
       btn.onclick = () => {
         const updates = buildTextFieldEditUpdates(singleEntity, row.field, null);
-        return updates ? this._commitInspectorCommand(new EditTextCommand(singleEntity.id, updates), [singleEntity.id]) : false;
+        return updates ? commit(new EditTextCommand(singleEntity.id, updates), [singleEntity.id]) : false;
       };
       tdValue.appendChild(btn);
       return;
@@ -474,7 +467,7 @@ export class CadInspectorController {
         const updates = (singleEntity.type === 'MTEXT' || singleEntity.type === 'TEXT')
           ? buildTextFieldEditUpdates(singleEntity, row.field, input.value)
           : { text: input.value };
-        return this._commitInspectorCommand(new EditTextCommand(singleEntity.id, updates || { text: input.value }), [singleEntity.id]);
+        return commit(new EditTextCommand(singleEntity.id, updates || { text: input.value }), [singleEntity.id]);
       };
       tdValue.appendChild(input);
       return;
@@ -499,7 +492,7 @@ export class CadInspectorController {
         const cmd = isTextAttr
           ? new EditTextCommand(singleEntity.id, row.isMTextRad ? { rotation: (num * Math.PI) / 180 } : { [row.field]: num })
           : new EditGeometryCommand(singleEntity.id, { [row.field]: num });
-        return this._commitInspectorCommand(cmd, [singleEntity.id]);
+        return commit(cmd, [singleEntity.id]);
       };
       tdValue.appendChild(input);
       return;

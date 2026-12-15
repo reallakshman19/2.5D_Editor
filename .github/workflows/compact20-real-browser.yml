@@ -41,6 +41,17 @@ jobs:
           "PLAYWRIGHT_BROWSERS_PATH=$browserPath" >> $env:GITHUB_ENV
           node (Join-Path $deps "node_modules/playwright/cli.js") install chromium
       - run: npm run build:uxml-worker
+      - name: Targeted release inspector and Hatch real browser replay
+        continue-on-error: true
+        timeout-minutes: 8
+        run: node tests/engineering-browser-r09.mjs --release-inspector-hatch
+      - name: Preserve targeted release browser receipts immediately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-inspector-hatch-browser
+          path: artifacts/three-edit/release-inspector-hatch.json
+          if-no-files-found: warn
       - name: Author compact model and capture three views
         continue-on-error: true
         shell: pwsh

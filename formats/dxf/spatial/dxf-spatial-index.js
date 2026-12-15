@@ -1,3 +1,4 @@
+import {drainCadSteps} from '../../../core/cad-work-slices.js';
 import {SpatialIndex2D} from '../../../core/spatial/spatial-index-2d.js';
 import {computePointsBounds,boundsContains} from './entity-bounds.js';
 import {sourcePaths,pathBoundsPoints,pathVisible,pathDistance,pathCrosses} from './native-selection-geometry.js';
@@ -62,10 +63,13 @@ export class DxfSpatialIndex {
   }
   clear() {this.tree.clear();this.entityBoundsMap.clear();this.entityMetaMap.clear();this.itemMap.clear();this.unboundedItems.clear();this.diagnostics=[];this.document=null;this.renderWindowTrees=null;}
   get size() {return this.entityBoundsMap.size;}
-  loadFromDocument(doc,options={}) {
+  loadFromDocument(doc,options={}){return drainCadSteps(this.loadDocumentSteps(doc,options));}
+  *loadDocumentSteps(doc,options={}) {
     this.clear();this.document=doc;this.options={...options};if(!doc)return;
     const items=[];
+    let processed=0;
     for(const entity of doc.entities) {
+      yield {phase:'Preparing native selection',completed:processed++,total:doc.entities.length};
       this.entityMetaMap.set(entity.id,{layer:entity.layerId,type:entity.type,handle:entity.handle});
       try {
         const paths=sourcePaths(entity,doc),bounds=computePointsBounds(paths.flatMap(pathBoundsPoints));
@@ -75,6 +79,7 @@ export class DxfSpatialIndex {
         if(paths.some(p=>p.approximate))this.diagnostics.push({entityId:entity.id,code:'APPROXIMATE_SELECTION_GEOMETRY'});
       }catch(error){this.diagnostics.push({entityId:entity.id,code:'INVALID_SELECTION_GEOMETRY',message:error.message});}
     }
+    yield {phase:'Building spatial tree',completed:items.length,total:items.length};
     this.tree.load(items);
   }
   loadFromRenderModel(renderModel,options={}) {
@@ -110,6 +115,23 @@ export class DxfSpatialIndex {
     const normal=shared&&this.tree instanceof SpatialIndex2D?this.tree:new SpatialIndex2D();if(normal!==this.tree)normal.load(visible);
     const hidden=this.tree instanceof SpatialIndex2D?this.tree:shared?normal:new SpatialIndex2D();if(hidden!==this.tree&&hidden!==normal)hidden.load(all);
     this.renderWindowTrees={normal,hidden};
+  }
+  /** Fork a proven stable LINE-only projection without recomputing unrelated native curves.
+   * The old index stays untouched until the candidate is acknowledged. Rebind all
+   * path source metadata to the new checkpoint; lazy geometric getters are preserved.
+   */
+  forkStableLines(doc,change){return drainCadSteps(this.forkStableLineSteps(doc,change));}
+  *forkStableLineSteps(doc,change){
+    const ids=change?.affectedIds||[];
+    if(!this.document||this.document.id!==doc.id||this.document.revision+1!==doc.revision||!ids.length||change.resources?.length||change.added?.length||change.deleted?.length||!(this.tree instanceof SpatialIndex2D)||this.document.entities.length!==doc.entities.length||ids.some(id=>this.document.entityIndex.get(id)?.type!=='LINE'||doc.entityIndex.get(id)?.type!=='LINE'||doc.entityIndex.get(id)?.state?.deleted))return null;
+    const next=new DxfSpatialIndex(),rebind=e=>e?.id?doc.entityIndex.get(e.id)||e:e;
+    next.document=doc;next.options={...this.options};next.diagnostics=this.diagnostics.slice();next.entityMetaMap=new Map(this.entityMetaMap);next.entityBoundsMap=new Map(this.entityBoundsMap);
+    let processed=0;for(const [id,item] of this.itemMap){if((processed++&127)===0)yield {phase:'Rebinding native selection',completed:processed,total:this.itemMap.size};const paths=item.paths.map(p=>{if(!p.meta)return p;const copy=Object.create(Object.getPrototypeOf(p),Object.getOwnPropertyDescriptors(p));copy.meta={...p.meta,entity:rebind(p.meta.entity),ancestors:(p.meta.ancestors||[]).map(a=>({...a,entity:rebind(a.entity)}))};return copy;});next.itemMap.set(id,{...item,entity:rebind(item.entity),paths});}
+    for(const id of this.unboundedItems.keys())next.unboundedItems.set(id,next.itemMap.get(id));
+    let treeWork=0;function* clone(node){if((treeWork++&127)===0)yield {phase:'Copying spatial tree',completed:treeWork};const children=[];for(const child of node.children)children.push(node.leaf?next.itemMap.get(child.id):yield* clone(child));return {...node,children};}
+    next.tree.maxEntries=this.tree.maxEntries;next.tree.minEntries=this.tree.minEntries;next.tree.root=yield* clone(this.tree.root);next.tree._size=this.tree.size;
+    for(const id of ids)next.insertFromEntity(doc.entityIndex.get(id),doc);
+    return next;
   }
   remove(id) {
     this.renderWindowTrees=null;

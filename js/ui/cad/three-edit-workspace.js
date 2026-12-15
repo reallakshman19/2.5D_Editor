@@ -94,9 +94,9 @@ export function attachThreeEditWorkspace({toolbar,stage,renderer,session,getMode
     if(!prepared)prepare(intent());
     const {basis,command}=prepared;
     if(!basisCurrent(session,basis)){clearPreview();throw Error('Document or selection changed; preview again');}
-    // Execute synchronously against the exact preview revision, avoiding an asynchronous stale-selection window.
+    // The queued worker transaction carries the exact displayed revision.
     busy=true;
-    try{const result=session.executeCommand(command);clearPreview();refreshNative(result);sync();gizmo.refresh();say('Applied to original DXF document','ok');}
+    try{const result=await session.submitCommand(command,{documentId:basis.document.id,baseRevision:basis.revision});if(result.document===session.document){clearPreview();refreshNative(result);if(opened){sync();gizmo.refresh();say('Applied to original DXF document','ok');}}}
     finally{busy=false;}
   }
   function selectedAnchor(){const mode=anchorMode.value;if(mode==='Selection centre')return null;const id=session.selectionManager?.getIds()[0],e=session.getEntity(id);let rows=[];try{rows=spatialSnapFeatures(e);}catch{return null;}const kind=mode==='Insertion point'?'INSERT':'END',points=rows.filter(r=>r.kind===kind);const point=(mode==='Last endpoint'?points.at(-1):points[0])?.point;if(!point){say('Selected entity has no '+mode.toLowerCase()+'; choose a supported gizmo anchor. Using selection centre.');}return point??null;}
