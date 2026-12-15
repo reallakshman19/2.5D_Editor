@@ -1,5 +1,7 @@
 import {captureNativeCheckpoint,restoreNativeCheckpoint} from './native-authority-checkpoint.js';
 import {DocumentAuthority} from './document-authority.js';
+import {legacyRecoveryCheckpointSteps} from './recovery-checkpoint-encoding.js';
+import {runCadSteps} from '../../core/cad-work-slices.js';
 const DB='native-dxf-recovery-v1',STORE='checkpoints',META='metadata',PREFERENCE='native-dxf-recovery-enabled';
 const schema='native-dxf-recovery/v1';
 const request=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
@@ -27,7 +29,15 @@ export async function openNativeRecoveryDb(factory=globalThis.indexedDB){
  const r=factory.open(DB,1);r.onupgradeneeded=()=>{r.result.createObjectStore(STORE,{keyPath:'key'});r.result.createObjectStore(META,{keyPath:'key'});};
  return new Promise((resolve,reject)=>{let retired=false;r.onblocked=()=>{retired=true;reject(Error('Native recovery storage upgrade is blocked'));};r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result;if(retired){db.close();return;}db.onversionchange=()=>db.close();resolve(db);};});
 }
+// Do not open the IndexedDB transaction until the cooperatively encoded
+// durable record is complete; a transaction must not span scheduler yields.
+export async function prepareDurableRecoveryRecord(record,options={}){
+ if(record.mode!=='checkpoint')return record;
+ const checkpoint=await runCadSteps(legacyRecoveryCheckpointSteps(record.checkpoint),options);
+ return checkpoint===record.checkpoint?record:{...record,checkpoint};
+}
 export async function persistRecoveryRecord(db,record){
+ record=await prepareDurableRecoveryRecord(record);
  const t=db.transaction([STORE,META],'readwrite'),done=completion(t),s=t.objectStore(STORE),meta=t.objectStore(META);done.catch(()=>{});
  try{const old=await request(meta.get(record.key));
   if(old&&(old.documentId!==record.documentId||old.revision>record.revision||old.revision===record.revision&&old.contentStateId!==record.contentStateId))throw Error('Native recovery revision conflict');
