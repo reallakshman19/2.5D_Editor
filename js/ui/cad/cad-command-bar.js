@@ -455,7 +455,7 @@ export class CadCommandBar {
         try { basePoint = parseDraftCommandOrThrow(tokens[2], this.lastPoint, { axisLock: 'X' }).toPoint; } catch (_) {}
       }
       const created = coord.createBlockFromSelection?.(name, basePoint);
-      return { ok: Boolean(created), mode: 'cad-block', block: created };
+      return finishNativeAction(created,block=>({ok:Boolean(block),mode:'cad-block',block}));
     }
 
     if (cmd === 'INSERT' && tokens.length >= 2) {
@@ -525,11 +525,11 @@ export class CadCommandBar {
       return {ok:true,mode:'section-properties',report,delivery};
     }
     if (tokens.length === 1) {
-      if (cmd === 'LAYISO') return { ok: true, mode: 'layer-quick-iso', result: coord.isolateSelectedLayers?.() };
-      if (cmd === 'LAYOFF') return { ok: true, mode: 'layer-quick-off', result: coord.turnOffSelectedLayers?.() };
-      if (cmd === 'LAYON') return { ok: true, mode: 'layer-quick-on', result: coord.turnAllLayersOn?.() };
+      if (cmd === 'LAYISO') return finishNativeAction(coord.isolateSelectedLayers?.(),result=>({ok:result!==false,mode:'layer-quick-iso',result}));
+      if (cmd === 'LAYOFF') return finishNativeAction(coord.turnOffSelectedLayers?.(),result=>({ok:result!==false,mode:'layer-quick-off',result}));
+      if (cmd === 'LAYON') return finishNativeAction(coord.turnAllLayersOn?.(),result=>({ok:result!==false,mode:'layer-quick-on',result}));
       if (cmd === 'LAYCUR') return { ok: true, mode: 'layer-quick-cur', result: coord.makeEntityLayerCurrent?.() };
-      if (cmd === 'CUT') return { ok: Boolean(coord.cutSelection?.()), mode: 'cad-cut' };
+      if (cmd === 'CUT') return finishNativeAction(coord.cutSelection?.(),result=>({ok:Boolean(result),mode:'cad-cut'}));
       if (cmd === 'LAYERS' || cmd === 'LA') {
         coord.layerManager?.toggle?.();
         return { ok: true, mode: 'aid-layers' };

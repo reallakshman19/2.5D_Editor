@@ -263,11 +263,12 @@ export class CadInspectorController {
   }
   async _commitInspectorCommand(cmd, targetIds = [], context={}) {
     if (!cmd || !targetIds.length || !this.cadSession?.hasDocument?.()) return false;
-    const doc=this.cadSession.document;
-    let res;try{res=await this.cadSession.submitCommand(cmd,context);}catch(err){this._showCommandError(err);return false;}
+    const doc=this.cadSession.document,selection=this.cadSession.selectionManager.getIds();
+    let res;try{res=await this.cadSession.submitCommand(cmd,context);}catch(err){if(doc.id===this.cadSession.document?.id)this._showCommandError(err);return false;}
     if(doc.id!==this.cadSession.document?.id||res.document!==this.cadSession.document)return false;
     this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false,incremental:res.publication==='patch',affectedSourceIds:res.publication==='patch'?res.changeSet?.affectedIds:null });
-    const fresh = targetIds
+    const currentIds=this.cadSession.selectionManager.getIds();
+    const fresh = (JSON.stringify(currentIds)===JSON.stringify(selection)?targetIds:currentIds)
       .map((id) => this.cadSession.getEntity(id))
       .filter((e) => e && !e.state?.deleted);
     this.renderer?.highlightEntityIds?.(fresh.map((e) => e.id));
