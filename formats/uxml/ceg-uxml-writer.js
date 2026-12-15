@@ -34,6 +34,7 @@ export function prepareNativeUxmlAdapter(ceg) {
     if(original){
       const attrs={...original.derived?.engineeringAttributes,...original.attributes},dims=nativeDimensions(c.type,original.derived?.engineeringGeometry||{},attrs,c.derived?.dimensions||{});
       if(Object.keys(dims).length)c.derived={...c.derived,dimensions:dims};
+      else if(c.derived?.dimensions){const {dimensions,...liveDerived}=c.derived;c.derived=liveDerived;}
     }
     if(original?.type==='GUIDE'){
       c.derived={...c.derived,engineeringOriginalType:'GUIDE'};

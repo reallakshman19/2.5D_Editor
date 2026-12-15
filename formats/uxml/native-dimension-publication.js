@@ -26,10 +26,17 @@ export function nativeDimensions(type,geometry={},attrs={},existing={}){
  if(type==='PIPE'){
   const rho=positive(attrs['MATERIAL-DENSITY-KG-M3']);
   if(rho!==null)out.materialDensityKgM3=rho;
+  else if(Object.hasOwn(attrs,'MATERIAL-DENSITY-KG-M3'))delete out.materialDensityKgM3;
+  // An explicitly invalidated catalogue selection cannot retain its previous
+  // rate or absolute mass from an imported Derived envelope.
+  const changedCatalogue=Boolean(attrs['ENGINEERING-ORIGINAL-CATALOGUE-ID']&&!attrs['CATALOGUE-RECORD-ID']);
+  const ownsCatalogue=Object.hasOwn(attrs,'catalogueWeightKgPerM')||Boolean(attrs['CATALOGUE-IDENTITY']||changedCatalogue);
+  if(ownsCatalogue){delete out.weightKgPerM;delete out.weightKg;}
+  if(changedCatalogue&&rho===null)delete out.materialDensityKgM3;
   // Explicit annulus plus density is the live installed metal basis.
   if(od!==null&&wall!==null&&od>2*wall){
    if(rho!==null){delete out.weightKg;delete out.weightKgPerM;}
-   else {const rate=catalogueRate(attrs,od,wall);if(rate!==null){out.weightKgPerM=rate;delete out.weightKg;delete out.materialDensityKgM3;}else if(Object.hasOwn(attrs,'catalogueWeightKgPerM'))delete out.weightKgPerM;}
+   else {const rate=catalogueRate(attrs,od,wall);if(rate!==null){out.weightKgPerM=rate;delete out.weightKg;delete out.materialDensityKgM3;}}
   }
  }else{
   // Fitting bore belongs to its physical profile, not the host pipe section.

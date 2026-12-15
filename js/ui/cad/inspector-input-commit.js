@@ -17,8 +17,8 @@ export function bindInspectorInputCommit(input,apply,onError){
  const submit=()=>{
   if(active)return active;
   if(input.isConnected===false)return Promise.resolve(false);
-  input.readOnly=true;input.setAttribute('aria-busy','true');
-  active=owner.submit(input.value).catch(error=>{onError?.(error);return false;}).finally(()=>{
+  const value=input.value;input.readOnly=true;input.setAttribute('aria-busy','true');input.dataset.commitState='pending';
+  active=owner.submit(value).then(ok=>{input.dataset.commitState=ok===true?'acknowledged':'unchanged-or-refused';return ok;}).catch(error=>{input.dataset.commitState='error';onError?.(error);return false;}).finally(()=>{
    input.readOnly=false;input.removeAttribute?.('aria-busy');active=null;
   });return active;
  };
