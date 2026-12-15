@@ -1,3 +1,4 @@
+import {drainCadSteps} from '../../../core/cad-work-slices.js';
 import {SpatialIndex2D} from '../../../core/spatial/spatial-index-2d.js';
 import {computePointsBounds,boundsContains} from './entity-bounds.js';
 import {sourcePaths,pathBoundsPoints,pathVisible,pathDistance,pathCrosses} from './native-selection-geometry.js';
@@ -62,10 +63,13 @@ export class DxfSpatialIndex {
   }
   clear() {this.tree.clear();this.entityBoundsMap.clear();this.entityMetaMap.clear();this.itemMap.clear();this.unboundedItems.clear();this.diagnostics=[];this.document=null;this.renderWindowTrees=null;}
   get size() {return this.entityBoundsMap.size;}
-  loadFromDocument(doc,options={}) {
+  loadFromDocument(doc,options={}){return drainCadSteps(this.loadDocumentSteps(doc,options));}
+  *loadDocumentSteps(doc,options={}) {
     this.clear();this.document=doc;this.options={...options};if(!doc)return;
     const items=[];
+    let processed=0;
     for(const entity of doc.entities) {
+      yield {phase:'Preparing native selection',completed:processed++,total:doc.entities.length};
       this.entityMetaMap.set(entity.id,{layer:entity.layerId,type:entity.type,handle:entity.handle});
       try {
         const paths=sourcePaths(entity,doc),bounds=computePointsBounds(paths.flatMap(pathBoundsPoints));
@@ -75,6 +79,7 @@ export class DxfSpatialIndex {
         if(paths.some(p=>p.approximate))this.diagnostics.push({entityId:entity.id,code:'APPROXIMATE_SELECTION_GEOMETRY'});
       }catch(error){this.diagnostics.push({entityId:entity.id,code:'INVALID_SELECTION_GEOMETRY',message:error.message});}
     }
+    yield {phase:'Building spatial tree',completed:items.length,total:items.length};
     this.tree.load(items);
   }
   loadFromRenderModel(renderModel,options={}) {

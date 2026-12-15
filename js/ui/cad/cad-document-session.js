@@ -1,3 +1,4 @@
+import {prepareSourceInWorker,nativeSourceWorker} from '../../../runtime/cad/source-preparation-client.js';
 /**
  * js/ui/cad/cad-document-session.js
  *
@@ -9,6 +10,7 @@
  * - Lossless byte-backed DXF export via DxfDocumentWriter
  */
 
+import {runCadSteps,cadLoadCancelled} from '../../../core/cad-work-slices.js';
 import {DocumentAuthority} from '../../../runtime/cad/document-authority.js';
 import {snapshotSubmission} from '../../../runtime/cad/session-command-identity.js';
 import { SelectionManager } from '../../../core/selection/selection-manager.js';
@@ -71,7 +73,7 @@ export class CadDocumentSession {
     this._lastBlockCount = 0;
     this._lastLayerCount = 0;
     this._listeners = new Set();
-    this._generation=0;this._editTail=Promise.resolve();
+    this._generation=0;this._editTail=Promise.resolve();this._loadTicket=0;
   }
 
   isDirty() {
@@ -106,7 +108,15 @@ export class CadDocumentSession {
     this._editTail=pending.catch(()=>{});
     return pending;
   }
-  submitCommand(command){const captured=snapshotSubmission(command);return this._enqueueLocal(()=>this.executeCommand(captured));}
+  submitCommand(command,context={}){
+    const captured=snapshotSubmission(command),expected=snapshotSubmission(context);
+    return this._enqueueLocal(()=>{
+      if((expected.documentId!==undefined&&expected.documentId!==this.document.id)||(expected.baseRevision!==undefined&&expected.baseRevision!==this.document.revision)){
+        throw Object.assign(Error('Displayed source changed; refresh selection and apply again'),{code:'STALE_REVISION'});
+      }
+      return this.executeCommand(captured);
+    });
+  }
   submitUndo(){return this._enqueueLocal(()=>this.undo());}
   submitRedo(){return this._enqueueLocal(()=>this.redo());}
   submitSave(fileName,options={}){const captured=snapshotSubmission(options);return this._enqueueLocal(()=>this.saveDxf(fileName,captured));}
@@ -143,11 +153,40 @@ export class CadDocumentSession {
 
   loadDxf(input, fileName = 'untitled.dxf') {
     appLogger.info('CAD_SESSION_LOAD_START', { fileName });
-    this.sourceName = fileName;
+    this.cancelPendingLoad();
     this.authority.open({source:input,options:{fileName}});
+    return this._publishLoad(this.authority,this.authority.getLocalView(),fileName);
+  }
+
+  cancelPendingLoad(){this._loadTicket++;this._sourcePreparation?.abort();this._sourcePreparation=null;}
+  async loadDxfAsync(input,fileName='untitled.dxf',{onProgress,yieldControl,clock,prepareView,sourceWorkerFactory=nativeSourceWorker}={}){
+    this.cancelPendingLoad();
+    const ticket=this._loadTicket,previous=this.document,revision=previous?.revision;
+    const abort=new AbortController();this._sourcePreparation=abort;
+    const source=typeof input==='string'?input:input instanceof Uint8Array?new Uint8Array(input):input.slice(0);
+    const candidate=new DocumentAuthority();
+    const sameRequest=()=>ticket===this._loadTicket;
+    const isCurrent=()=>sameRequest()&&this.document===previous&&previous?.revision===revision;
+    const self=this;
+    let preparedSource=null;
+    function* prepare(){yield* candidate.openSteps({source,options:{fileName,preparedSource}});return yield* candidate.localViewSteps();}
+    let prepared;
+    try{
+      try{preparedSource=await prepareSourceInWorker(source,{signal:abort.signal,onProgress,workerFactory:sourceWorkerFactory});}
+      catch(error){if(!isCurrent()||abort.signal.aborted)throw cadLoadCancelled();onProgress?.({phase:'Worker unavailable — cooperative source preparation',warning:error.message});}
+      if(!isCurrent())throw cadLoadCancelled();
+      const view=await runCadSteps(prepare(),{isCurrent,onProgress,yieldControl,clock});
+      if(prepareView)prepared=await prepareView(view.renderModel,{isCurrent,onProgress,yieldControl,clock});
+      if(!isCurrent())throw cadLoadCancelled();
+      return {...self._publishLoad(candidate,view,fileName),prepared};
+    }catch(error){prepared?.dispose?.();candidate.close();if(error.code==='CAD_LOAD_SUPERSEDED'&&sameRequest()){const e=new Error('Import cancelled because the active document changed during preparation; existing edits retained');e.code='CAD_LOAD_SOURCE_CHANGED';throw e;}throw error;}finally{if(this._sourcePreparation===abort)this._sourcePreparation=null;}
+  }
+  _publishLoad(authority,view,fileName){
+    const old=this.authority;this.authority=authority;if(old!==authority)old.close();
+    this.sourceName=fileName;
     this._generation++;this._editTail=Promise.resolve();
-    this.document=this.authority.document;
-    const view=this.authority.getLocalView();this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
+    this.document=authority.document;
+    this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
     this.commandHistory=this.authority.commandHistory;
     this.selectionManager = new SelectionManager();
     this.activeLayer = '0';
@@ -258,6 +297,7 @@ export class CadDocumentSession {
   }
 
   clear() {
+    this.cancelPendingLoad();
     this._generation++;this._editTail=Promise.resolve();
     this.authority.close();
     this.document = null;

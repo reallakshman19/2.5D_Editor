@@ -6,6 +6,7 @@
  * Each Three.js object carries stable source identifiers in userData for raycast picking.
  */
 
+import {drainCadSteps} from '../../core/cad-work-slices.js';
 import { buildCadPlanarText } from './cad-text-builder.js';
 import { CadTextAtlas } from './cad-text-atlas.js';
 import { computeHatchPatternLines } from '../../core/geometry/cad-primitive-generators.js';
@@ -110,7 +111,7 @@ function createPrimitiveObject(prim, THREE, options = {}) {
         const bPts = b?.points || [];
         if (bPts.length < 3) continue;
         const closedPts = [...bPts, bPts[0]].map((p) => new THREE.Vector3(p.x, p.y, p.z || 0));
-        grp.add(createLineMesh(closedPts, color, prim, THREE));
+        if(!prim._omitOutline)grp.add(createLineMesh(closedPts, color, prim, THREE));
         if (prim.isSolid && typeof THREE.Shape === 'function' && typeof THREE.ShapeGeometry === 'function') {
           const shape = new THREE.Shape(bPts.map((p) => new THREE.Vector2(p.x, p.y)));
           const fillGeo = new THREE.ShapeGeometry(shape);
@@ -238,8 +239,9 @@ function createPrimitiveObject(prim, THREE, options = {}) {
  * @param {Object} [options]
  * @returns {import('three').Group}
  */
-export function buildCadScene(renderModel, THREE, options = {}) {
-  const root = new THREE.Group();
+export function buildCadScene(renderModel,THREE,options={}){return drainCadSteps(buildCadSceneSteps(renderModel,THREE,options));}
+export function* buildCadSceneSteps(renderModel, THREE, options = {}) {
+  const root = options.root || new THREE.Group();
   root.name = 'cad-scene-root';
 
   if (!renderModel || !Array.isArray(renderModel.primitives)) {
@@ -256,7 +258,9 @@ export function buildCadScene(renderModel, THREE, options = {}) {
     ? options
     : { ...options, textAtlas: ownedAtlas };
 
+  let processed=0;
   for (const prim of renderModel.primitives) {
+    yield {phase:'Preparing CAD drawables',completed:processed++,total:renderModel.primitives.length};
     if (!prim) continue;
     const obj = createPrimitiveObject(prim, THREE, sceneOptions);
     if (!obj) continue;
