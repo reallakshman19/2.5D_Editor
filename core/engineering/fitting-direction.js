@@ -3,6 +3,8 @@
 export function parseFittingDirection(value){
  if(value&&[value.x,value.y,value.z].every(Number.isFinite))return {x:value.x,y:value.y,z:value.z};
  const text=String(value??'').trim().replace('−','-').toUpperCase();
+ // WT-01 E-09: '+X' / '-Y' are read the same as 'X+' / 'Y-'.
+ const signFirst=text.match(/^([+-])([XYZ])$/);if(signFirst)return parseFittingDirection(signFirst[2]+signFirst[1]);
  if(/^[XYZ][+-]$/.test(text))return Object.fromEntries(['X','Y','Z'].map(k=>[k.toLowerCase(),text[0]===k?(text[1]==='-'?-1:1):0]));
  const fields=text.split(',');
  if(fields.length===3&&fields.every(v=>v.trim()!==''&&Number.isFinite(Number(v))))return {x:Number(fields[0]),y:Number(fields[1]),z:Number(fields[2])};

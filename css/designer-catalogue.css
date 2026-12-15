@@ -10,6 +10,10 @@
 .designer-catalogue { box-sizing: border-box; max-width: calc(100vw - 16px); max-height: calc(100dvh - 24px); overscroll-behavior: contain; color-scheme: dark; }
 [data-theme="light"] .designer-catalogue, [data-theme="DraftLight"] .designer-catalogue { color-scheme: light; }
 
+/* WT-01 E-14/E-17/E-07 */
+.designer-catalogue-footer{position:sticky;bottom:-16px;display:flex;gap:8px;align-items:center;justify-content:flex-end;padding:8px 0;margin-top:8px;background:var(--bg-1,#232b36);border-top:1px solid var(--steel,#526075)}.designer-catalogue-footer span{opacity:.7;font-size:11px}
+.designer-catalogue-stale{color:#f0b429;margin:4px 0}.designer-catalogue-size-reading{align-self:center;font-size:11px;opacity:.85}
+
 /* Keep filters intact instead of compressing controls into unreadable labels. */
 .designer-catalogue-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));align-items:start}
 .designer-catalogue-controls label{display:grid;gap:3px;min-width:0;white-space:normal;overflow-wrap:anywhere}
