@@ -10,7 +10,7 @@ async function read(page){
   const shell=window.__viewerShell,s=shell.getCadSession(),h=window.__hudApi.getState();
   const native=s.hasDocument(),doc=s.document;
   const model=shell.getRouteEngine().getState().model;
-  return {native,count:native?doc.entities.length:(model.routes?.length||0)+(model.guides?.length||0)+(model.components?.length||0),source:native?{revision:doc.revision,count:doc.entities.length,id:doc.id}:JSON.stringify(model),
+  return {native,count:native?doc.entities.length:(model.routes?.length||0)+(model.guides?.length||0)+(model.components?.length||0),source:native?{revision:doc.revision,contentStateId:doc.contentStateId,id:doc.id,entities:JSON.stringify(doc.entities),layers:JSON.stringify(doc.layers),blocks:JSON.stringify(doc.blockRecords),undo:s.commandHistory.undoCount,redo:s.commandHistory.redoCount}:JSON.stringify(model),
    hudMode:h.mode,tool:h.cadToolState?.tool||null,active:h.activeTool||null,guide:h.guideType||null,insert:h.insertContext?.component||null,
    pills:[...document.querySelectorAll('#hifi-left-palette button.active[data-hifi-tool]')].map(e=>e.dataset.hifiTool),
    icons:[...document.querySelectorAll('.hud-header-icon svg[data-command-icon]')].map(e=>e.dataset.commandIcon),

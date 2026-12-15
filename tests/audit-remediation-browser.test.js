@@ -382,3 +382,16 @@ test('F-A39 valve schematic world vertex projection meets source ports across 18
  expect(measurements.length).toBe(18);
  for(const r of measurements){expect(Math.abs(r.min)).toBeLessThan(1e-6);expect(Math.abs(r.max-r.expected)).toBeLessThan(1e-6);expect(r.warning.includes('differs from port span')).toBe(r.faceToFaceMm!==500);expect(r.unchanged).toBe(true);}
 });
+
+// R03A: reuse actual warning ownership and public camera interface, not a duplicate modal or render engine.
+test('GF1 warning modal retires on explicit close, Escape and actual workspace deactivation; source unchanged',async({page})=>{
+ await openFreshApp(page);await page.click('#hifi-tab-three-edit');const panel=page.locator('#hifi-panel-three-edit'),b=panel.getByRole('button',{name:/^Warnings \\(\\d+\\)$/}),d=panel.getByRole('dialog',{name:'Source and operation warnings'});
+ const witness=()=>page.evaluate(()=>{const e=window.__viewerShell.getRouteEngine();return {model:JSON.stringify(e.getState().model),revision:e.getModelRevision(),undo:e.getState().history.undoStack.length};});const before=await witness();
+ for(const close of ['button','escape','deactivate']){await b.click();await expect(d).toBeVisible();if(close==='button')await d.getByRole('button',{name:'Close',exact:true}).click();else if(close==='escape')await page.keyboard.press('Escape');else{await page.evaluate(()=>window.__threeEdit.setActive(false));await expect(d).toBeHidden();await page.evaluate(()=>window.__threeEdit.setActive(true));}await expect(d).toBeHidden();expect(await witness()).toEqual(before);}
+ await b.click();await expect(d).toBeVisible();await d.getByRole('button',{name:'Close',exact:true}).click();await page.click('#hifi-tab-viewer');expect(await witness()).toEqual(before);
+});
+test('GF2 public Three Edit fit retains each chosen orthographic direction and geometry',async({page})=>{
+ await openFreshApp(page);await page.evaluate(()=>window.__viewerShell.getRouteEngine().createPolyline([{x:0,y:0,z:0},{x:3000,y:0,z:0},{x:3000,y:1500,z:250}],{size:'100',odMm:114.3,wallThicknessMm:6.02}));await page.click('#hifi-tab-three-edit');const p=page.locator('#hifi-panel-three-edit'),views=p.locator('.three-edit-views');
+ await page.waitForFunction(()=>window.__threeEdit?.renderer&&window.__threeEdit.getComponents().some(c=>c.type==='PIPE'));const receipts=await page.evaluate(()=>{const a=window.__threeEdit,e=window.__viewerShell.getRouteEngine(),model=JSON.stringify(e.getState().model),r=a.renderer,read=()=>({preset:r._activeViewPreset,dir:r._camera.position.clone().sub(r._controls.target).normalize().toArray(),up:r._camera.up.toArray()});return {model,receipts:['plan','bottom','front','back','left','right'].map(preset=>{r.setView(preset);const before=read();a.fit();return {preset,before,after:read()};}),after:JSON.stringify(e.getState().model)};});
+ expect(receipts.model).toBe(receipts.after);for(const x of receipts.receipts){expect(x.after.preset).toBe(x.before.preset);expect(Math.hypot(...x.after.dir.map((v,i)=>v-x.before.dir[i]))).toBeLessThan(1e-6);expect(Math.hypot(...x.after.up.map((v,i)=>v-x.before.up[i]))).toBeLessThan(1e-6);}expect(await views.getByRole('button',{name:'Fit',exact:true}).isVisible()).toBe(true);
+});

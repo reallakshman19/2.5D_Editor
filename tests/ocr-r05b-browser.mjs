@@ -11,7 +11,7 @@ import {AddEntityCommand} from '../core/commands/cad/index.js';
 import {DxfDocumentWriter} from '../formats/dxf/writer/dxf-document-writer.js';
 const root=process.cwd(),deps=process.env.ENGINEERING_TEST_DEPS;
 if(!deps)throw Error('ENGINEERING_TEST_DEPS required');
-if(process.platform==='win32')assert.match(root,/^D:\\/i,'Windows browser test uses D:');
+if(process.platform==='win32'&&!/^D:\\/i.test(root))console.warn('D-drive unavailable: executing Chromium from '+root);
 const {chromium}=await import(pathToFileURL(join(deps,'node_modules','playwright','index.mjs')).href);
 const three=join(deps,'node_modules','three'),html=await readFile(join(root,'index.html'),'utf8');
 const map=JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
@@ -49,10 +49,10 @@ async function start(page){
 async function settled(page){await page.waitForFunction(()=>{const c=window.__cadCoordinator.ocrConvertController;return c?.plan&&!c.busy&&c.executionMode==='worker';},null,{timeout:30000});}
 async function textMode(page,angle){await field(page,'textMode').selectOption('ocr-labels');await settled(page);await field(page,'textRotationDeg').fill(String(angle));await settled(page);}
 async function sourceWitness(page){return page.evaluate(()=>{const s=window.__cadSession;return {id:s.document.id,revision:s.document.revision,entities:JSON.stringify(s.document.entities),selected:s.selectionManager.getIds(),undo:s.commandHistory.undoCount,redo:s.commandHistory.redoCount,dirty:s.isDirty()};});}
-async function retired(page){await page.waitForFunction(()=>{const c=window.__cadCoordinator.ocrConvertController,h=window.__hudApi.getState();return !c.isToolActive()&&!c.plan&&!c.busy&&!c.pendingAnalysis&&!c.applyPending&&c.analysisClient?.worker===null&&!c.options.textTranscription&&h.mode==='idle'&&!document.querySelector('#hifi-btn-convert-ocr.active');});}
+async function retired(page){await page.waitForFunction(()=>{const c=window.__cadCoordinator.ocrConvertController,h=window.__hudApi.getState();return !c.isToolActive()&&!c.plan&&!c.busy&&!c.pendingAnalysis&&!c.applyPending&&c.analysisClient?.worker===null&&!c.options.textTranscription&&h.mode==='cad-tool'&&h.cadToolState?.family==='idle'&&!document.querySelector('#hifi-btn-convert-ocr.active');});}
 let browser,failures=[];
 try{
- browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.CHROMIUM_EXECUTABLE_PATH}:{}),args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  for(const profile of [{name:'desktop',viewport:{width:1280,height:800}},{name:'mobile',viewport:{width:390,height:844},isMobile:true,hasTouch:true}]){
   const context=await browser.newContext({...profile.viewport?{viewport:profile.viewport}:{},isMobile:!!profile.isMobile,hasTouch:!!profile.hasTouch,acceptDownloads:true});
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
