@@ -1,3 +1,4 @@
+import {captureNativeCheckpoint,restoreNativeCheckpoint} from './native-authority-checkpoint.js';
 import {drainCadSteps} from '../../core/cad-work-slices.js';
 import {DxfSpatialIndex} from '../../formats/dxf/spatial/dxf-spatial-index.js';
 import {IncrementalUpdater} from '../../core/commands/cad/incremental-updater.js';
@@ -48,8 +49,9 @@ export class DocumentAuthority {
    * @returns {Object} initial summary
    */
   open(params={}){return drainCadSteps(this.openSteps(params));}
-  *openSteps({ source = null, documentId = null, options = {} } = {}) {
+  *openSteps({ source = null, documentId = null, options = {}, checkpoint=null } = {}) {
     if (this.status === 'DISPOSED') { const error = new Error('Authority disposed'); error.code = SessionErrorCode.SESSION_DISPOSED; throw error; }
+    if(checkpoint){if(documentId!==checkpoint.documentId)throw Error('Checkpoint targets another document');this.adoptCheckpoint(restoreNativeCheckpoint(checkpoint));return this.getSummary();}
     if (source !== null && typeof source !== 'string' && !(source instanceof Uint8Array) && !(source instanceof ArrayBuffer)) throw new TypeError('Unsupported native source input');
     let nextDocument, nextBytes = null;
     const assignedId = documentId || `doc:dxf:${Date.now()}:${nextDocId++}`;
@@ -81,6 +83,12 @@ export class DocumentAuthority {
     this._renderCache=null;this._spatialCache=null;this._lastChange=null;
 
     return this.getSummary();
+  }
+
+  adoptCheckpoint({document,history,transactions}){
+    this.document=document;this.documentId=document.id;this.sourceRevision=document.revision;
+    this.commandHistory=history;this.committedTransactions=transactions;this.originalBytes=document.originalBytes;
+    this.status='READY';this._renderCache=null;this._spatialCache=null;this._lastChange=null;
   }
 
   /**
@@ -273,6 +281,7 @@ export class DocumentAuthority {
     switch (queryType) {
       case 'SUMMARY':
         return this.getSummary();
+      case 'CHECKPOINT':return captureNativeCheckpoint(this,{includeSource:false});
 
       case 'RENDER': {
         if(!this._renderCache||this._renderCache.revision!==this.sourceRevision||this._renderCache.canonical===false)this._renderCache={revision:this.sourceRevision,model:DxfRenderAdapter.buildRenderModel(this.document),canonical:true};

@@ -1,3 +1,4 @@
+import {advanceRightGesture,isRightClick} from '../ui/designer-interaction.js';
 import {installThreeEditCommonCommands} from '../ui/three-edit-common-adapter.js';
 import {openNativeCoordinateEditor} from '../ui/cad/native-coordinate-editor.js';
 import {openEngineeringAnnotation} from '../ui/engineering-annotation-editor.js';
@@ -108,7 +109,7 @@ export function createThreeEditTab(panel,getShell){
   pendingNativeIds.clear();if(structure)components=[...byId.values()];return structure;
  }
  function onNativeChange(event){if(['load','clear'].includes(event.reason)||event.changeSet?.resources?.length){fullNativeRefresh=true;pendingNativeIds.clear();}else if(['execute','undo','redo'].includes(event.reason)){if(!event.changeSet?.affectedIds)fullNativeRefresh=true;else for(const id of event.changeSet.affectedIds)pendingNativeIds.add(id);}else return;if(active)schedule();else if(renderer&&native())onModelLoaded();}
- function sync(forceFit=false,prepareHidden=false){if((!active&&!prepareHidden)||!renderer||disposed)return;const shell=getShell(),s=session(),isCad=native(),doc=isCad?s.document:engine()?.getState().model,newKind=isCad?'native':'engineering',changedSource=kind!==newKind||isCad&&source!==doc,publication=isCad?s.renderModel:doc,revision=isCad?s.document.revision:null,staticSource=isCad?null:shell.getComponents();
+ function sync(forceFit=false,prepareHidden=false){if((!active&&!prepareHidden)||!renderer||disposed)return;const shell=getShell(),s=session(),isCad=native(),doc=isCad?s.document:engine()?.getState().model,newKind=isCad?'native':'engineering',changedSource=kind!==newKind||isCad&&source?.id!==doc?.id,publication=isCad?s.renderModel:doc,revision=isCad?s.document.revision:null,staticSource=isCad?null:shell.getComponents();
   const policyChanged=isCad&&renderer._cadLinePages&&renderer._cadLinePages.capacity!==(renderer._engineeringSettings?.get().nativeCadPageCapacity??256);
   if(!forceFit&&!policyChanged&&kind===newKind&&published===publication&&publishedRevision===revision&&(isCad||routeProjection.source===staticSource))return false;
   let treeChanged=true;if(changedSource)isolatedBranch=null;
@@ -138,11 +139,12 @@ export function createThreeEditTab(panel,getShell){
   disposeSession=session()?.subscribe(onNativeChange);disposeEngine=engine()?.subscribe(schedule);
   observer=new ResizeObserver(()=>{if(active)resize();});observer.observe(canvas);
   let down=null,rightDown=null;canvas.addEventListener('pointerdown',e=>{if(e.target!==renderer._renderer.domElement)return;if(e.button===0){canvas.focus({preventScroll:true});down={x:e.clientX,y:e.clientY};}else if(e.button===2){workspace.closePickMenu();rightDown={x:e.clientX,y:e.clientY,id:e.pointerId,dragged:false};}});
-  canvas.addEventListener('pointermove',e=>{if(rightDown&&rightDown.id===e.pointerId&&Math.hypot(e.clientX-rightDown.x,e.clientY-rightDown.y)>4)rightDown.dragged=true;});
+  canvas.addEventListener('pointermove',e=>{rightDown=advanceRightGesture(rightDown,e);});
   canvas.addEventListener('pointercancel',()=>{down=null;rightDown=null;});
   canvas.addEventListener('keydown',e=>{if(!active||e.target!==canvas&&e.target!==renderer._renderer.domElement)return;let label=null;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z')label=e.shiftKey?'Redo':'Undo';else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y')label='Redo';else if(e.key==='Delete')label='Delete';else if(e.key==='Escape'){closeEngineeringDrafts();workspace.close();return;}if(label){e.preventDefault();void commands.dispatch(commandId(label));}});
   canvas.addEventListener('pointerup',e=>{const a=down;down=null;if(!a||e.target!==renderer._renderer.domElement||e.button!==0||Math.hypot(e.clientX-a.x,e.clientY-a.y)>4)return;const choose=!native()&&(e.altKey||workspace.pickMode()==='choose'),result=pickAt(e,{allOwners:choose});if(result.kind==='hit'&&/^(?:No .+ under pointer|Rendered hit has no unique)/.test(message.textContent))say('');if(choose&&result.owners?.length>1){openPickMenu(e,result,true);return;}if(result.kind==='hit')select(result.id,e.ctrlKey||e.metaKey||e.shiftKey);else if(result.kind==='empty'&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey)select(null);});
-  canvas.addEventListener('contextmenu',e=>{if(e.target!==renderer._renderer.domElement)return;e.preventDefault();const dragged=rightDown&&(rightDown.dragged||Math.hypot(e.clientX-rightDown.x,e.clientY-rightDown.y)>4);rightDown=null;if(dragged)return;const result=pickAt(e,{allOwners:true,ignoreFamily:true});if(result.owners?.length>1){openPickMenu(e,result,true);return;}if(result.kind==='hit')select(result.id);openPickMenu(e,result);});
+  canvas.addEventListener('contextmenu',e=>{if(e.target===renderer._renderer.domElement)e.preventDefault();});
+  canvas.addEventListener('pointerup',e=>{if(e.button!==2)return;const start=rightDown;rightDown=null;if(!isRightClick(start,e)||e.target!==renderer._renderer.domElement)return;const result=pickAt(e,{allOwners:true,ignoreFamily:true});if(result.owners?.length>1){openPickMenu(e,result,true);return;}if(result.kind==='hit')select(result.id);openPickMenu(e,result);});
  }
  function cancelIdlePreparation(){if(idlePreparation!==null){globalThis.cancelIdleCallback?.(idlePreparation);idlePreparation=null;}}
  function onModelLoaded(meta){if(disposed)return;if(['file-import','new-blank-dxf','glb-reference','glb-import','engineering-project'].includes(meta?.reason)){closeWarnings();sourceWarnings=[];operationWarnings=[];renderWarnings();}if(active){schedule();return;}if(!native()||!globalThis.requestIdleCallback||idlePreparation!==null)return;const doc=session()?.document;if(renderer&&kind==='native'&&source===doc&&publishedRevision===doc?.revision)return;
