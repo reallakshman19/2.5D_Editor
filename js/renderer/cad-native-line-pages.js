@@ -6,11 +6,13 @@ import {EngineeringPageRayIndex,hasIdentityWorld} from './engineering-page-ray-i
 import {upload} from './buffer-update-ranges.js';
 import {resolveColor} from './cad-scene-builder.js';
 import {changedSelection} from './engineering-selection-delta.js';
+import {CadLinePageAvailability} from './cad-line-page-availability.js';
 const CAPACITY=256;
 const points=p=>Array.isArray(p.points)&&p.points.length>=2?p.points:[p.start,p.end];
 const vertices=p=>(points(p).length-1)*2;
 // Bound Float32 local-coordinate error relative to the shortest nonzero span.
-export function fitsCadPage(p,origin){const pts=points(p);let shortest=Infinity;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],d=Math.hypot(b.x-a.x,b.y-a.y,(b.z??0)-(a.z??0));if(d>0)shortest=Math.min(shortest,d);}const tolerance=Math.max(1e-8,(Number.isFinite(shortest)?shortest:1)*1e-6);for(const q of pts){const x=q.x-origin.x,y=q.y-origin.y,z=(q.z??0)-origin.z;if(Math.abs(Math.fround(x)-x)>tolerance||Math.abs(Math.fround(y)-y)>tolerance||Math.abs(Math.fround(z)-z)>tolerance||![x,y,z].every(Number.isFinite))return false;}return true;}
+function precision(p){const pts=points(p);let shortest=Infinity;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],d=Math.hypot(b.x-a.x,b.y-a.y,(b.z??0)-(a.z??0));if(d>0)shortest=Math.min(shortest,d);}return {pts,tolerance:Math.max(1e-8,(Number.isFinite(shortest)?shortest:1)*1e-6)};}
+export function fitsCadPage(p,origin,prepared=precision(p)){const {pts,tolerance}=prepared;for(const q of pts){const x=q.x-origin.x,y=q.y-origin.y,z=(q.z??0)-origin.z;if(Math.abs(Math.fround(x)-x)>tolerance||Math.abs(Math.fround(y)-y)>tolerance||Math.abs(Math.fround(z)-z)>tolerance||![x,y,z].every(Number.isFinite))return false;}return true;}
 const curveTypes=new Set(['arc','circle','ellipse','spline','polyline','lwpolyline']);
 const validPoint=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z??0);
 function eligible(p){return p&&(p.type==='line'||curveTypes.has(p.type))&&p.id&&p.sourceEntityId&&p.style?.visible!==false&&!p.style?.lineTypePattern?.isDashed&&!p.unbounded&&!p.strokeTriangles?.length&&points(p).length>=2&&points(p).length<=513&&points(p).every(validPoint);}
@@ -30,7 +32,7 @@ const info=p=>({compId:p.sourceEntityId,sourceEntityId:p.sourceEntityId,primitiv
 export class CadNativeLinePages {
  constructor(rows,theme,capacity=CAPACITY,{defer=false}={}){
   this.capacity=capacity;
-  this.theme=theme;this.root=new THREE.Group();this.root.name='cad-scene-root';this.pages=new Set();this.available=new Set();this.availableByVertices=new Map();this.entries=new Map();this.bySource=new Map();this.byMesh=new WeakMap();this.dirty=new Set();this.selected=new Set();this.hover=null;this.rayIndex=new EngineeringPageRayIndex();this.material=new THREE.LineBasicMaterial({vertexColors:true});this.colorScratch=new THREE.Color();
+  this.theme=theme;this.root=new THREE.Group();this.root.name='cad-scene-root';this.pages=new Set();this.available=new Set();this.pageAvailability=new CadLinePageAvailability();this.entries=new Map();this.bySource=new Map();this.byMesh=new WeakMap();this.dirty=new Set();this.selected=new Set();this.hover=null;this.rayIndex=new EngineeringPageRayIndex();this.material=new THREE.LineBasicMaterial({vertexColors:true});this.colorScratch=new THREE.Color();
   this.publicationStats={full:1,sparse:0,lastTouched:rows.length};
   // Newly allocated GPU buffers upload once in full on first use. Do not
   // create thousands of redundant update versions/ranges during construction.
@@ -41,13 +43,14 @@ export class CadNativeLinePages {
   n=0;for(const page of this.pages){yield {phase:'Finalizing line GPU buffers',completed:n++,total:this.pages.size};this.ranges(page);page.mesh.geometry.getAttribute('position').needsUpdate=true;page.mesh.geometry.getAttribute('color').needsUpdate=true;}
   yield* this.flushBoundsSteps();
  }
- markAvailable(page,available){let group=this.availableByVertices.get(page.vertices);if(available){if(!group)this.availableByVertices.set(page.vertices,group=new Set());group.add(page);this.available.add(page);}else{group?.delete(page);if(group?.size===0)this.availableByVertices.delete(page.vertices);this.available.delete(page);}}
+ markAvailable(page,available){this.pageAvailability.set(page,available);if(available)this.available.add(page);else this.available.delete(page);}
  makePage(p){
-  const n=vertices(p);for(const page of this.availableByVertices.get(n)||[])if(fitsCadPage(p,page.origin))return page;
-  const first=points(p)[0],origin=new THREE.Vector3(first.x,first.y,first.z??0),capacity=Math.max(1,Math.min(this.capacity,Math.floor(8192/n)));
+  const n=vertices(p),prepared=precision(p),first=prepared.pts[0],origin=new THREE.Vector3(first.x,first.y,first.z??0);
+  for(const page of this.pageAvailability.candidates(origin,n,prepared.tolerance))if(fitsCadPage(p,page.origin,prepared)){this.pageAvailability.touch(page);return page;}
+  const capacity=Math.max(1,Math.min(this.capacity,Math.floor(8192/n)));
   const g=new THREE.BufferGeometry();g.setAttribute('position',attribute(capacity*n));g.setAttribute('color',attribute(capacity*n));g.setDrawRange(0,0);
   const mesh=new THREE.LineSegments(g,this.material);mesh.position.copy(origin);mesh.updateMatrix();mesh.matrixAutoUpdate=false;mesh.userData.cadLinePage=true;this.root.add(mesh);
-  const page={origin,mesh,items:[],vertices:n,capacity};this.byMesh.set(mesh,page);this.pages.add(page);this.markAvailable(page,true);return page;
+  const page={origin,mesh,items:[],vertices:n,capacity,availability:this.pageAvailability.locate(origin,n,prepared.tolerance)};this.byMesh.set(mesh,page);this.pages.add(page);this.markAvailable(page,true);return page;
  }
  sourceAdd(e){const id=e.prim.sourceEntityId;let set=this.bySource.get(id);if(!set)this.bySource.set(id,set=new Set());set.add(e);}
  sourceRemove(e){const id=e.prim.sourceEntityId,set=this.bySource.get(id);set?.delete(e);if(!set?.size)this.bySource.delete(id);}
@@ -91,5 +94,5 @@ export class CadNativeLinePages {
  hit(intersection){const page=this.byMesh.get(intersection.object),i=intersection.index;if(!page||!Number.isInteger(i))return null;const e=page.items[Math.floor(i/page.vertices)];return e?{comp:e.comp,mesh:{cadBatchEntityId:e.prim.sourceEntityId,userData:e.comp}}:null;}
  select(ids){const previous=this.selected;this.selected=new Set(ids.filter(id=>this.bySource.has(id)));for(const id of changedSelection(previous,this.selected))for(const e of this.bySource.get(id)||[])this.color(e);return this.selected.size;}
  setHover(id){const old=this.hover;this.hover=this.bySource.has(id)?id:null;if(old===this.hover)return this.hover?1:0;for(const key of new Set([old,this.hover]))for(const e of this.bySource.get(key)||[])this.color(e);return this.hover?1:0;}
- clear(){for(const p of this.pages){this.root.remove(p.mesh);p.mesh.geometry.dispose();}this.material.dispose();this.root.removeFromParent();this.rayIndex.clear();this.pages.clear();this.available.clear();this.availableByVertices.clear();this.entries.clear();this.bySource.clear();this.dirty.clear();this.selected.clear();this.hover=null;}
+ clear(){for(const p of this.pages){this.root.remove(p.mesh);p.mesh.geometry.dispose();}this.material.dispose();this.root.removeFromParent();this.rayIndex.clear();this.pages.clear();this.available.clear();this.pageAvailability.clear();this.entries.clear();this.bySource.clear();this.dirty.clear();this.selected.clear();this.hover=null;}
 }
