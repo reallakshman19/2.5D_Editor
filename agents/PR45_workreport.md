@@ -7,11 +7,11 @@
 | PR | 45 draft |
 | Branch | fix/workspace-ui-authority-r01 |
 | Base | 428d3d19ccd25888c435a3690c8c6924afe17259 |
-| Current HEAD | Batch B palette authority candidate containing this report |
-| Stage | 5 U03/U05 consolidated closure batch B |
+| Current HEAD | Batch C main compatibility and extended overlay candidate containing this report |
+| Stage | 5 U03/U05 consolidated closure batch C |
 | Last completed | U01/U02 implementation; CAD CI passed |
 | Engineering status | U05 native selection regression correction; exact CI pending |
-| Exact next action | Recover actual A/B browser matrix receipts; complete overlay/runtime cases and reconcile branch integration |
+| Exact next action | Obtain exact candidate runtime receipts; challenge real prepared/unprepared catalogue; complete PR39/44 compatibility and engineering replay |
 Handover: PR43 parent and main tree identical; exact 62-file PR43 delta retained. PR39 is 106 commits behind; do not merge stale branch. PR44 untouched. U02 responsive shell changes implemented, not yet browser verified.
 ## 1. Engineering intent
 Preserve CAD and engineering source data while ensuring reachability and consistent responsive layouts. No new gates, no mocks.
@@ -57,3 +57,6 @@ Original Stage-2 report https://docs.google.com/document/d/1uRQHODuJxSFE8YwP7tv9
 
 ## 7. Closure batch B — controller-owned palette identity and browser matrix
 Predecessor 4e44aa8 has no attached pull_request or push workflow run and zero check runs at inspection. Do not infer A success. ISS-006: native draft/insert/annotation activation previously set palette independently of real controller; bridge now publishes actual live controller tool, including idle/refusal and direct keyboard or command-bar paths. Engineering HUD subscriber publishes normalized live tool, retires shared editor on external-mode exit. OCR alias canonicalized; aria-pressed follows active tool and per-command aria-busy records pending async actions without disabling commands. Native geometry-form Escape retires command without idle selection clear; Piping switch retires native command and resets stale CAD HUD after clearing source. Existing 41 palette entries unified through same dispatch. Added real browser 4x82=328 activation/cancel observations, per-state JSON with pass/fail, and eight responsive blank/loaded toolbar combinations; no force click or simulated controller. Matrix loaded conversion must restore original model through actual Undo if it commits. Local container inaccessible in this turn; no runtime execution claim. Existing B02 10/18 verified findings remain until exact receipts. 36 overlay/runtime cases and PR39/44/46 reconciliation remain. No new gate or merge.
+
+## 8. Closure batch C — current-main source compatibility and overlay lifecycle
+Live main 30b383b (PR46) vs old base 428d3d1: nine changed paths; eight are byte-identical to the old base in PR45 or new in main, copied by exact main blob reference (five production paths + three tests). Ninth workflow overlap reconciled by retaining PR45 tests and adding PR46 WT01 test; batch II advisory timeout 8->22 min and Windows job 65->85 min to accommodate 328 additional real UI cases. No new release gate. No merge or change to main. PR44 live 1a0077b has five path overlaps: workflow, renderer, coordinator, viewer-tab and inspector; no unfinished worker/performance source imported. PR39 semantic residual remains. ISS-007 delayed native details toggle can register settings after workspace switch: claim ownership on actual summary click, reject delayed acquisition outside active viewer. Extended overlay witness 18->36 transitions across nine actual controls, retaining four theme observations. Matrix now proves source population for blank/loaded states and persists per-case receipts rather than losing partial results after timeout. Prior A/B exact CI absent; 7 local module falsifiers reported in prior evidence, no new actual browser or 36/328 pass claim. Actual runtime prepared/unprepared replay still required. Existing 10/18 verified closure unchanged. Next: exact candidate CI/browser receipt, physical engineering roundtrips, PR39/44 semantic integration reconciliation.

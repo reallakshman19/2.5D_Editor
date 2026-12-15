@@ -1,4 +1,4 @@
-import {ownWorkspaceDialog,workspaceOverlays} from './workspace-overlay-lifecycle.js';
+import {ownWorkspaceDialog,workspaceOverlays,activeWorkspace} from './workspace-overlay-lifecycle.js';
 import {attachEquipmentWorkspace} from './equipment-3d-workspace.js';
 import {attachLafeaExport} from './engineering-lafea-export-dialog.js';
 import {attachMaterialRegistry} from './engineering-material-registry.js';
@@ -20,7 +20,11 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,status,o
  const disposeSettings=runtimeSettings?attachRuntimeSettings(piping,runtimeSettings,status):()=>{};
  const disposeProjectDefaults=attachProjectDefaults(piping,engine,status);
  const settings=document.createElement('details'),summary=document.createElement('summary'),menu=document.createElement('div'),anchor=document.createElement('span');summary.textContent='Project settings';summary.className='hifi-btn';settings.className='designer-project-settings';anchor.className='engineering-settings-anchor';menu.className='designer-project-settings-menu';menu.append(anchor);settings.append(summary,menu);piping.insertAdjacentElement('afterend',settings);menu.addEventListener('click',e=>{if(e.target.closest('button'))settings.open=false;});
- let releaseSettings;settings.addEventListener('toggle',()=>{releaseSettings?.();releaseSettings=null;if(settings.open)releaseSettings=workspaceOverlays.register('viewer',settings,{isOpen:()=>settings.open,contains:t=>settings.contains(t),close:()=>{settings.open=false;}});});
+ let releaseSettings;const claimSettings=()=>{releaseSettings?.();releaseSettings=workspaceOverlays.register('viewer',settings,{isOpen:()=>settings.open,contains:t=>settings.contains(t),close:()=>{settings.open=false;}});};
+ // Native details toggle is queued; claim ownership before the default click
+ // action, and never reacquire from a delayed event in an inactive workspace.
+ summary.addEventListener('click',()=>{if(!settings.open)claimSettings();});
+ settings.addEventListener('toggle',()=>{if(!settings.open||activeWorkspace()!=='viewer'){settings.open=false;releaseSettings?.();releaseSettings=null;}else claimSettings();});
  const disposePropertySchema=attachPropertySchema(anchor,engine,status,runtimeSettings),disposeMaterials=attachMaterialRegistry(anchor,engine,status);
  let active=false,closed=false,epoch=0;
  const client=new EngineeringProjectClient({deferWrites:true,scheduler,settings:runtimeSettings,onStatus:s=>{
