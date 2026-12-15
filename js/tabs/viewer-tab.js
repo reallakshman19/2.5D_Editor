@@ -191,8 +191,10 @@ function ensureCadWorkspace() {
   if (_cad.hasDocument()) return true;
   if (_engineeringWorkspace?.isPiping()) return false;
   const mode = _viewerUiStore?.getState?.()?.activeMode;
-  const hasRoutes = (_routeEngine?.getRoutes?.()?.length || 0) > 0;
-  if ([VIEWER_UI_MODES.draft2d,VIEWER_UI_MODES.mode3d].includes(mode)&&!_components.length&&!hasRoutes&&!_sceneRenderer?._glbReference?.root) {
+  // A visual profile must not silently replace authored guides or standalone equipment with a new DXF.
+  const model=_routeEngine?.getState?.()?.model;
+  const hasEngineeringSource=Boolean(model?.routes?.length||model?.components?.length||model?.guides?.length||model?.reference||model?.uxmlSource);
+  if ([VIEWER_UI_MODES.draft2d,VIEWER_UI_MODES.mode3d].includes(mode)&&!_components.length&&!hasEngineeringSource&&!_sceneRenderer?._glbReference?.root) {
     if (typeof window !== 'undefined' && window.__cegGraph) return false;
     return Boolean(_cad.newBlankDocument('drawing-2d.dxf',{preserveMode:mode===VIEWER_UI_MODES.mode3d}));
   }
