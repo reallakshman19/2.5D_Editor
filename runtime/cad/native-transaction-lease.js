@@ -6,6 +6,7 @@ import {encodeCommand} from './session-command-codec.js';
 import {RenderModel} from '../../formats/dxf/render/dxf-geometry-sampler.js';
 import {applyCheckpointUpdate,checkpointIdentity} from './native-checkpoint-delta.js';
 import {runCadSteps} from '../../core/cad-work-slices.js';
+import {projectAcknowledgedLines} from './acknowledged-line-projection.js';
 export const nativeTransactionWorker=()=>typeof Worker==='undefined'?null:new Worker(new URL('./document-worker.js',import.meta.url),{type:'module'});
 const retired=()=>Object.assign(Error('Native transaction superseded; unacknowledged work discarded'),{code:'CAD_TRANSACTION_SUPERSEDED'});
 function* renderFromViewSteps(view,prior,previous){
@@ -22,6 +23,31 @@ export class NativeTransactionLease {
  constructor(workerFactory=nativeTransactionWorker){this.workerFactory=workerFactory;this.owner=null;this.active=null;}
  get ownsSource(){return Boolean(this.owner&&!this.owner.client.transportError);}
  retire(){const owner=this.owner;this.owner=null;this.active=null;owner?.client.dispose();}
+ async save(authority,options,{isCurrent=()=>true,onWarning}={}){
+  const doc=authority.document,identity={documentId:doc.id,revision:doc.revision,contentStateId:doc.contentStateId};
+  let owner=this.owner,worker;
+  if(owner&&(owner.client.transportError||owner.documentId!==doc.id||owner.revision!==doc.revision||owner.contentStateId!==doc.contentStateId)){this.retire();owner=null;}
+  const current=()=>isCurrent()&&this.owner===owner,check=()=>{if(!current())throw retired();};
+  try{
+   if(!owner){worker=this.workerFactory();if(!worker)return null;
+    owner={client:new DocumentSessionClient({transport:new WorkerSessionTransport(worker)}),...identity,view:null,render:null,checkpoint:null};this.owner=owner;
+    const checkpoint=await runCadSteps(captureNativeCheckpointSteps(authority),{isCurrent:current});check();
+    const summary=await owner.client.openDocument({documentId:doc.id,checkpoint});check();
+    if(summary.sourceRevision!==identity.revision||summary.contentStateId!==identity.contentStateId)throw Error('Worker save opening checkpoint differs');
+    const {source:unused,...baseline}=checkpoint;owner.checkpoint=baseline;
+   }
+   const result=await owner.client.submitSave(options);check();
+   if(result.documentId!==identity.documentId||result.revision!==identity.revision||result.contentStateId!==identity.contentStateId||!(result.bytes instanceof Uint8Array))throw Error('Worker save acknowledgement differs');
+   return result;
+  }catch(error){
+   const superseded=!isCurrent()||this.owner!==owner&&Boolean(owner)||error.code==='CAD_LOAD_SUPERSEDED'||error.code==='CAD_TRANSACTION_SUPERSEDED';
+   const recoverable=!owner||owner.client.transportError||error.code==='CAD_CHECKPOINT_UNSUPPORTED';
+   if(this.owner===owner)this.retire();else if(!owner)worker?.terminate();
+   if(superseded)throw retired();
+   if(recoverable){onWarning?.('Native worker save unavailable; saving last acknowledged source locally: '+error.message);return null;}
+   throw error;
+  }
+ }
  async execute(authority,command,{kind='execute',isCurrent=()=>true,onWarning}={}){
   const doc=authority.document,identity={documentId:doc.id,revision:doc.revision,contentStateId:doc.contentStateId};
   let owner=this.owner,worker,checkpoint;
@@ -49,17 +75,19 @@ export class NativeTransactionLease {
    const checkpointStart=performance.now(),update=await client.query('CHECKPOINT_DELTA',{revision:result.sourceRevision,base:checkpointIdentity(owner.checkpoint)});check();
    const state=applyCheckpointUpdate(owner.checkpoint,update);mark('checkpointTransfer',checkpointStart);
    if(state.revision!==result.sourceRevision||state.contentStateId!==result.contentStateId||state.documentId!==identity.documentId)throw Error('Acknowledged checkpoint differs');
-   const renderStart=performance.now(),remoteView=await client.refreshRenderView();check();mark('renderTransfer',renderStart);
    const restoreStart=performance.now();candidate=new DocumentAuthority();candidate.adoptCheckpoint(await runCadSteps(restoreNativeCheckpointSteps(state,{stream:doc.tokenStream}),{isCurrent:current}));mark('restore',restoreStart);
-   const projectionStart=performance.now(),model=await runCadSteps(renderFromViewSteps(remoteView,owner.view,owner.render),{isCurrent:current});mark('renderAdoption',projectionStart);
+   const projectionStart=performance.now(),local=projectAcknowledgedLines(authority,candidate.document,result.changeSet);check();
+   let remoteView,model,publication,changedCount;
+   if(local){model=local.model;publication='patch';changedCount=local.changedCount;phases.renderTransfer=0;mark('renderAdoption',projectionStart);}
+   else{mark('sparseProjectionCheck',projectionStart);const renderStart=performance.now();remoteView=await client.refreshRenderView();check();mark('renderTransfer',renderStart);const adoptStart=performance.now();model=await runCadSteps(renderFromViewSteps(remoteView,owner.view,owner.render),{isCurrent:current});publication=remoteView.publication;changedCount=remoteView.changedCount;mark('renderAdoption',adoptStart);}
    if(model.sourceDocument.documentId!==state.documentId||model.sourceDocument.revision!==state.revision)throw Error('Acknowledged render differs');
    candidate._renderCache={revision:state.revision,model,canonical:true};
    let spatialPublication='rebuild';const spatialStart=performance.now();
-   if(remoteView.publication==='patch'){const prior=authority._spatialCache?.index;let index;try{if(prior)index=await runCadSteps(prior.forkStableLineSteps(candidate.document,result.changeSet),{isCurrent:current});}catch(error){check();/* full reconstruction is the safe fallback */}if(index){candidate._spatialCache={revision:state.revision,index};spatialPublication='stable-lines';}}
+   if(publication==='patch'){const prior=authority._spatialCache?.index;let index;try{if(prior)index=await runCadSteps(prior.forkStableLineSteps(candidate.document,result.changeSet),{isCurrent:current});}catch(error){check();/* full reconstruction is the safe fallback */}if(index){candidate._spatialCache={revision:state.revision,index};spatialPublication='stable-lines';}}
    mark('spatialFork',spatialStart);const viewStart=performance.now(),view=await runCadSteps(candidate.localViewSteps(),{isCurrent:current});check();mark('localView',viewStart);
    // Acknowledgement is not exposed until the complete native checkpoint and view exist.
-   owner.revision=state.revision;owner.contentStateId=state.contentStateId;owner.view=remoteView;owner.render=model;owner.checkpoint=state;this.active=null;
-   return {candidate,view,result,publication:remoteView.publication,changedCount:remoteView.changedCount,checkpointPublication:update.kind,checkpointNodes:state.nodes.length,transferredNodes:update.kind==='delta'?update.changed.length:state.nodes.length,spatialPublication,phaseMs:phases,isCurrent:()=>this.owner===owner&&owner.revision===state.revision};
+   owner.revision=state.revision;owner.contentStateId=state.contentStateId;owner.view=remoteView||null;owner.render=remoteView?model:null;owner.checkpoint=state;this.active=null;
+   return {candidate,view,result,publication,changedCount,checkpointPublication:update.kind,checkpointNodes:state.nodes.length,transferredNodes:update.kind==='delta'?update.changed.length:state.nodes.length,spatialPublication,phaseMs:phases,isCurrent:()=>this.owner===owner&&owner.revision===state.revision};
   }catch(error){candidate?.close();if(!current())throw retired();const recoverable=client.transportError||error.code==='CAD_CHECKPOINT_UNSUPPORTED';this.retire();if(recoverable){onWarning?.('Native worker transaction not acknowledged; last committed source retained: '+error.message);return null;}throw error;}
   finally{if(this.active===lease){this.active=null;this.retire();}}
  }
