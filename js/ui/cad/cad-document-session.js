@@ -1,3 +1,6 @@
+import {NativeRecoveryJournal,captureRecoveryRecord,restoreRecoveryAuthority,recoveryEnabled,recoveryKey} from '../../../runtime/cad/native-recovery-journal.js';
+import {NativeTransactionLease} from '../../../runtime/cad/native-transaction-lease.js';
+import {prepareSourceInWorker,nativeSourceWorker} from '../../../runtime/cad/source-preparation-client.js';
 /**
  * js/ui/cad/cad-document-session.js
  *
@@ -9,6 +12,7 @@
  * - Lossless byte-backed DXF export via DxfDocumentWriter
  */
 
+import {runCadSteps,cadLoadCancelled} from '../../../core/cad-work-slices.js';
 import {DocumentAuthority} from '../../../runtime/cad/document-authority.js';
 import {snapshotSubmission} from '../../../runtime/cad/session-command-identity.js';
 import { SelectionManager } from '../../../core/selection/selection-manager.js';
@@ -57,7 +61,9 @@ const MINIMAL_BLANK_DXF = [
 ].join('\n');
 
 export class CadDocumentSession {
-  constructor() {
+  constructor({transactionWorkerFactory}={}) {
+    this.transactionLease=new NativeTransactionLease(transactionWorkerFactory);
+    this.recoveryRecordKey=null;this.recoveryJournal=new NativeRecoveryJournal({onStatus:receipt=>{if(receipt.key===this.recoveryRecordKey)this._notify('recovery-status',receipt);}});
     this.authority=new DocumentAuthority();
     this.document = null;
     this.renderModel = null;
@@ -71,7 +77,7 @@ export class CadDocumentSession {
     this._lastBlockCount = 0;
     this._lastLayerCount = 0;
     this._listeners = new Set();
-    this._generation=0;this._editTail=Promise.resolve();
+    this._generation=0;this._editTail=Promise.resolve();this._loadTicket=0;
   }
 
   isDirty() {
@@ -97,19 +103,52 @@ export class CadDocumentSession {
    * Existing synchronous tool controllers remain compatible until migrated.
    */
   _enqueueLocal(run){
-    const generation=this._generation,doc=this.document;
-    if(!doc)return Promise.reject(Error('No active CAD document'));
+    const generation=this._generation,docId=this.document?.id;
+    if(!docId)return Promise.reject(Error('No active CAD document'));
     const pending=this._editTail.then(()=>{
-      if(generation!==this._generation||doc!==this.document)throw Error('CAD submission superseded by document change');
+      if(generation!==this._generation||docId!==this.document?.id)throw Error('CAD submission superseded by document change');
       return run();
     });
     this._editTail=pending.catch(()=>{});
     return pending;
   }
-  submitCommand(command){const captured=snapshotSubmission(command);return this._enqueueLocal(()=>this.executeCommand(captured));}
-  submitUndo(){return this._enqueueLocal(()=>this.undo());}
-  submitRedo(){return this._enqueueLocal(()=>this.redo());}
-  submitSave(fileName,options={}){const captured=snapshotSubmission(options);return this._enqueueLocal(()=>this.saveDxf(fileName,captured));}
+  submitCommand(command,context={}){
+    const captured=snapshotSubmission(command),expected=snapshotSubmission(context);
+    return this._enqueueLocal(()=>{
+      if((expected.documentId!==undefined&&expected.documentId!==this.document.id)||(expected.baseRevision!==undefined&&expected.baseRevision!==this.document.revision)){
+        throw Object.assign(Error('Displayed source changed; refresh selection and apply again'),{code:'STALE_REVISION'});
+      }
+      return this._submitNativeTransaction(captured);
+    });
+  }
+  submitUndo(){return this._enqueueLocal(()=>this._submitNativeTransaction(null,'undo'));}
+  submitRedo(){return this._enqueueLocal(()=>this._submitNativeTransaction(null,'redo'));}
+  async _submitNativeTransaction(command,kind='execute'){
+    const old=this.authority,doc=this.document,revision=doc.revision,generation=this._generation;
+    const current=()=>this.authority===old&&this.document===doc&&doc.revision===revision&&generation===this._generation;
+    const wrapped=kind==='execute'?wrapWithImplicitLayerClosure(doc,command,this.activeLayer):null;
+    const output=await this.transactionLease.execute(old,wrapped,{kind,isCurrent:current,onWarning:warning=>{appLogger.warn('CAD_TRANSACTION_WORKER_FALLBACK',{warning});this._notify('worker-warning',{warning});}});
+    if(!current()||output?.isCurrent&&!output.isCurrent()){output?.candidate?.close();this.transactionLease.retire();throw Object.assign(Error('CAD transaction superseded'),{code:'CAD_TRANSACTION_SUPERSEDED'});}
+    if(!output)return kind==='execute'?this.executeCommand(command):kind==='undo'?this.undo():this.redo();
+    if(output.result.sourceRevision===revision){if(output.candidate)this.authority.committedTransactions=new Map(output.candidate.committedTransactions);output.candidate?.close();return {changeSet:output.result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:'unchanged'};}
+    const {candidate,view,result}=output;
+    candidate.commandHistory._listeners=old.commandHistory._listeners;
+    this.authority=candidate;this.document=candidate.document;this.commandHistory=candidate.commandHistory;this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
+    old.close();
+    for(const id of this.selectionManager?.getIds?.()||[])if(!this.document.entityIndex.has(id)||this.document.entityIndex.get(id).state?.deleted)this.selectionManager.remove(id);
+    this._lastBlockCount=this.document.blockRecords?.length||0;this._lastLayerCount=this.document.layerRecords?.length||0;this._syncDirtyFlag();
+    this._notify(kind,{changeSet:result.changeSet,dirty:this.dirty,execution:'worker-lease',publication:output.publication});
+    return {changeSet:result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:output.publication,changedCount:output.changedCount,checkpointPublication:output.checkpointPublication,checkpointNodes:output.checkpointNodes,transferredNodes:output.transferredNodes,spatialPublication:output.spatialPublication,phaseMs:output.phaseMs};
+  }
+  submitSave(fileName,options={}){const captured=snapshotSubmission(options);return this._enqueueLocal(()=>this._submitNativeSave(fileName,captured));}
+  async _submitNativeSave(fileName,options){
+    const authority=this.authority,doc=this.document,revision=doc.revision,generation=this._generation;
+    const current=()=>this.authority===authority&&this.document===doc&&doc.revision===revision&&this._generation===generation;
+    const result=await this.transactionLease.save(authority,options,{isCurrent:current,onWarning:warning=>{appLogger.warn('CAD_SAVE_WORKER_FALLBACK',{warning});this._notify('worker-warning',{warning});}});
+    if(!current())throw Object.assign(Error('CAD save superseded'),{code:'CAD_TRANSACTION_SUPERSEDED'});
+    if(!result)return {...this.saveDxf(fileName,options),execution:'local'};
+    return {...this._deliverNativeSave(result,fileName,options,doc),execution:'worker-lease'};
+  }
   whenIdle(){return this._editTail;}
 
   setActiveLayer(layerName) {
@@ -127,6 +166,9 @@ export class CadDocumentSession {
   }
 
   _notify(reason, detail = {}) {
+    if(this.recoveryJournal.factory&&recoveryEnabled()&&this.document&&(['execute','undo','redo','recovery-restored'].includes(reason)||reason==='save'&&this.recoveryRecordKey)){
+      try{this.recoveryRecordKey??=recoveryKey();this.recoveryJournal.enqueue(captureRecoveryRecord(this,this.recoveryRecordKey));}catch(error){this._notify('recovery-status',{status:'warning',warning:'Native recovery not captured: '+error.message});}
+    }
     this._listeners.forEach((fn) => {
       try { fn({ reason, document: this.document, renderModel: this.renderModel, ...detail }); } catch (_) {}
     });
@@ -143,11 +185,42 @@ export class CadDocumentSession {
 
   loadDxf(input, fileName = 'untitled.dxf') {
     appLogger.info('CAD_SESSION_LOAD_START', { fileName });
-    this.sourceName = fileName;
+    this.transactionLease.retire();
+    this.cancelPendingLoad();
     this.authority.open({source:input,options:{fileName}});
+    return this._publishLoad(this.authority,this.authority.getLocalView(),fileName);
+  }
+
+  cancelPendingLoad(){this._loadTicket++;this._sourcePreparation?.abort();this._sourcePreparation=null;}
+  async loadDxfAsync(input,fileName='untitled.dxf',{onProgress,yieldControl,clock,prepareView,sourceWorkerFactory=nativeSourceWorker,isCurrent:sourceCurrent=()=>true}={}){
+    this.cancelPendingLoad();
+    const ticket=this._loadTicket,previous=this.document,revision=previous?.revision;
+    const abort=new AbortController();this._sourcePreparation=abort;
+    const source=typeof input==='string'?input:input instanceof Uint8Array?new Uint8Array(input):input.slice(0);
+    const candidate=new DocumentAuthority();
+    const sameRequest=()=>ticket===this._loadTicket;
+    const isCurrent=()=>sameRequest()&&sourceCurrent()&&this.document===previous&&previous?.revision===revision;
+    const self=this;
+    let preparedSource=null;
+    function* prepare(){yield* candidate.openSteps({source,options:{fileName,preparedSource}});return yield* candidate.localViewSteps();}
+    let prepared;
+    try{
+      try{preparedSource=await prepareSourceInWorker(source,{signal:abort.signal,onProgress,workerFactory:sourceWorkerFactory});}
+      catch(error){if(!isCurrent()||abort.signal.aborted)throw cadLoadCancelled();onProgress?.({phase:'Worker unavailable — cooperative source preparation',warning:error.message});}
+      if(!isCurrent())throw cadLoadCancelled();
+      const view=await runCadSteps(prepare(),{isCurrent,onProgress,yieldControl,clock});
+      if(prepareView)prepared=await prepareView(view.renderModel,{isCurrent,onProgress,yieldControl,clock});
+      if(!isCurrent())throw cadLoadCancelled();
+      return {...self._publishLoad(candidate,view,fileName),prepared};
+    }catch(error){prepared?.dispose?.();candidate.close();if(error.code==='CAD_LOAD_SUPERSEDED'&&sameRequest()){const e=new Error('Import cancelled because the active document changed during preparation; existing edits retained');e.code='CAD_LOAD_SOURCE_CHANGED';throw e;}throw error;}finally{if(this._sourcePreparation===abort)this._sourcePreparation=null;}
+  }
+  _publishLoad(authority,view,fileName){
+    this.transactionLease.retire();
+    const old=this.authority;this.authority=authority;if(old!==authority)old.close();
+    this.sourceName=fileName;this.recoveryRecordKey=null;
     this._generation++;this._editTail=Promise.resolve();
-    this.document=this.authority.document;
-    const view=this.authority.getLocalView();this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
+    this.document=authority.document;
+    this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
     this.commandHistory=this.authority.commandHistory;
     this.selectionManager = new SelectionManager();
     this.activeLayer = '0';
@@ -171,11 +244,26 @@ export class CadDocumentSession {
     };
   }
 
+  async restoreRecovery(record,{isCurrent=()=>true}={}){
+    const previous=this.document,generation=this._generation,revision=previous?.revision;
+    const current=()=>isCurrent()&&this.document===previous&&this._generation===generation&&previous?.revision===revision;
+    const candidate=restoreRecoveryAuthority(record);
+    try{const view=await runCadSteps(candidate.localViewSteps(),{isCurrent:current});if(!current())throw Object.assign(Error('Native recovery superseded'),{code:'CAD_LOAD_SUPERSEDED'});
+      this.cancelPendingLoad();const result=this._publishLoad(candidate,view,record.sourceName);
+      this._savedContentStateId=record.mode==='checkpoint'?record.savedContentStateId:(record.dirty?null:this.document.contentStateId);
+      if(hasDocumentLayerOrImplicit(this.document,record.activeLayer))this.activeLayer=record.activeLayer;
+      if(record.mode==='checkpoint')this.selectionManager.select((record.selection||[]).filter(id=>this.getEntity(id)&&!this.getEntity(id).state?.deleted));
+      this._syncDirtyFlag();this._notify('recovery-restored',{dirty:this.dirty,warning:record.warning});return result;
+    }catch(error){if(this.authority!==candidate)candidate.close();throw error;}
+  }
+
   saveDxf(fileName = null, options = {}) {
     if (!this.document) throw new Error('No active CAD document to save');
+    return this._deliverNativeSave(this.authority.save(options),fileName,options,this.document);
+  }
+  _deliverNativeSave(save,fileName,options,sourceDocument){
     const name = fileName || this.sourceName || 'document.dxf';
-    const sourceDocument=this.document, checkpoint=sourceDocument.contentStateId;
-    const save=this.authority.save(options),bytes=save.bytes;
+    const checkpoint=sourceDocument.contentStateId,bytes=save.bytes;
     let delivery='bytes-returned', error=null;
     if(typeof window!=='undefined' && typeof document!=='undefined' && typeof document.createElement==='function'){
       let url=null;
@@ -204,6 +292,7 @@ export class CadDocumentSession {
   }
 
   executeCommand(command) {
+    this.transactionLease.retire();
     if (!this.document) throw new Error('No active CAD document');
     const wrapped = wrapWithImplicitLayerClosure(this.document, command, this.activeLayer);
     const changeSet = this.authority.executeLocalCommand(wrapped);
@@ -213,6 +302,7 @@ export class CadDocumentSession {
   }
 
   undo() {
+    this.transactionLease.retire();
     if (!this.document || !this.commandHistory?.canUndo) return null;
     const changeSet = this.authority.undo(this.document.revision).changeSet;
     if (changeSet) {
@@ -223,6 +313,7 @@ export class CadDocumentSession {
   }
 
   redo() {
+    this.transactionLease.retire();
     if (!this.document || !this.commandHistory?.canRedo) return null;
     const changeSet = this.authority.redo(this.document.revision).changeSet;
     if (changeSet) {
@@ -258,6 +349,8 @@ export class CadDocumentSession {
   }
 
   clear() {
+    this.transactionLease.retire();
+    this.cancelPendingLoad();
     this._generation++;this._editTail=Promise.resolve();
     this.authority.close();
     this.document = null;
@@ -266,6 +359,7 @@ export class CadDocumentSession {
     this.commandHistory = null;
     this.selectionManager = null;
     this.sourceName = null;
+    this.recoveryRecordKey=null;
     this.activeLayer = '0';
     this.dirty = false;
     this._savedContentStateId = null;

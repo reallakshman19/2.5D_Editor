@@ -1,3 +1,4 @@
+import {ownWorkspaceDialog} from './workspace-overlay-lifecycle.js';
 import {buildLafeaModel} from '../../formats/engineering/export-lafea.js';
 // Scope preview is advisory and comes from the same export adapter as the file.
 export function attachLafeaExport(button,{getModel,getSelectedId,download,status}){
@@ -13,7 +14,7 @@ export function attachLafeaExport(button,{getModel,getSelectedId,download,status
   const render=result=>{summary.textContent=result.exported.length+' source records · '+result.document.features.length+' native features';warnings.replaceChildren(...result.warnings.map(w=>el('li',w)));};
   const refresh=()=>{try{render(compute());}catch(error){summary.textContent=error.message;warnings.replaceChildren();}};
   scope.onchange=refresh;cancel.onclick=close;go.onclick=()=>{try{const result=compute();render(result);download(JSON.stringify(result.document,null,2),'lafea-local-stress.json');status([result.exported.length+' equipment/pipe records exported',...result.warnings].join('; '),'active');close();}catch(error){summary.textContent=error.message;status(error.message,'error');}};
-  d.append(title,scope,summary,warnings,go,cancel);document.body.append(d);d.addEventListener('close',()=>{d.remove();if(dialog===d)dialog=null;},{once:true});refresh();d.showModal();
+  d.append(title,scope,summary,warnings,go,cancel);document.body.append(d);d.addEventListener('close',()=>{d.remove();if(dialog===d)dialog=null;},{once:true});refresh();ownWorkspaceDialog(d,close);d.showModal();
  }
  const onClick=()=>open();button.addEventListener('click',onClick);const dispose=()=>{button.removeEventListener('click',onClick);close();};dispose.openForSelection=id=>open(id);return dispose;
 }

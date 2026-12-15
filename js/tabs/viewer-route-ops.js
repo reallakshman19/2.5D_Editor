@@ -119,10 +119,11 @@ export function deleteSelectedRouteComponentOp({ cad, routeEngine, selectedCompo
   return false;
 }
 
-export async function openSjsonModelOp(textOrBytes, sourceName, shell, getSceneComponents, setViewerStatus, appLogger) {
+export async function openSjsonModelOp(textOrBytes, sourceName, shell, getSceneComponents, setViewerStatus, appLogger,current=()=>true) {
   const text = textOrBytes instanceof Blob ? await textOrBytes.text() : (typeof textOrBytes === 'string' ? textOrBytes : new TextDecoder('utf-8').decode(textOrBytes));
+  if(!current())return [];
   const hydrated = readStagedSjson(text, sourceName);
-  if (!await shell?.restoreThreeEditProject?.(hydrated, sourceName)) return [];
+  if (!await shell?.restoreThreeEditProject?.(hydrated, sourceName,current)||!current()) return [];
   emitBus('three-edit-project-restored', { sourceWarnings: hydrated.warnings || [], sourceName });
   setViewerStatus(`Loaded ${hydrated.inventory.count} source records · ${hydrated.inventory.branches} branches · ${hydrated.warnings.length} source warnings`, hydrated.warnings.length ? 'active' : 'ok');
   appLogger?.info('VIEWER_TAB_SJSON_IMPORT', { sourceName, ...hydrated.inventory });

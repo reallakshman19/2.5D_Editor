@@ -8,7 +8,7 @@ test('BM1 dashboard panel exposes a toolbar-safe toggle API', () => {
   assert.match(panelSource, /toggle: toggleVisible/);
   assert.match(panelSource, /isHidden/);
   assert.match(panelSource, /const toggleVisible = \(\) =>/);
-  assert.match(panelSource, /if \(isHidden\(\)\) show\(\); else hide\(\)/);
+  assert.match(panelSource, /if \(isHidden\(\)\s*\|\|\s*panel\.classList\.contains\('collapsed'\)\) show\(\); else hide\(\)/);
 });
 
 test('BM1 dashboard toolbar toggle is injected by app bootstrap', () => {

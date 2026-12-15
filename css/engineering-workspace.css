@@ -22,14 +22,9 @@
   margin-left: 3px;
 }
 .designer-project-settings[open] > summary::after { transform: rotate(225deg); }
-.designer-project-settings[open] {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.designer-project-settings > button { white-space: nowrap; }
-.designer-project-settings:not([open]) > button { display: none; }
+.designer-project-settings-menu {position:absolute;top:calc(100% + 4px);left:0;z-index:40;display:grid;gap:4px;width:max-content;max-width:min(240px,calc(100vw - 16px));padding:6px;background:var(--bg-1);border:1px solid var(--steel);border-radius:5px;box-shadow:var(--shadow);}
+.designer-project-settings-menu > button {white-space:normal;height:auto;min-height:26px;}
+.designer-project-settings:not([open]) > .designer-project-settings-menu {display:none;}
 .engineering-settings-anchor { display: none; }
 .engineering-cancel-export[hidden] { display: none !important; }
 
@@ -162,7 +157,7 @@ dialog.engineering-dialog--diagnostics[open] {
 .engineering-contact-results { max-width: 100%; overflow: auto; }
 #hifi-viewer-inspector .panel-section :is(button,input,select,textarea),
 #hifi-viewer-inspector .designer-properties :is(button,input,select,textarea),
-.designer-catalogue :is(button,input,select,textarea) {
+.designer-catalogue :is(button,input:not([type=checkbox]):not([type=radio]),select,textarea) {
   box-sizing: border-box; max-width: 100%; min-height: 26px;
   border: 1px solid var(--steel); border-radius: 4px;
   background: var(--bg-2); color: var(--text-primary); font: inherit; padding: 4px 6px;

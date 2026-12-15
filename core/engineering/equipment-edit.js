@@ -17,10 +17,12 @@ export function editEquipmentRecords(rows,p){
  const sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z}),add=(a,b)=>({x:a.x+b.x,y:a.y+b.y,z:a.z+b.z}),scale=(a,k)=>({x:a.x*k,y:a.y*k,z:a.z*k}),dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z,mag=a=>Math.hypot(a.x,a.y,a.z),unit=a=>scale(a,1/mag(a));
  const changed=new Map(),warnings=[],selected=rows.find(c=>c.id===p.id);
  if(!selected||!['NOZZLE','EQUIPMENT-SHELL'].includes(selected.type)||selected.fixed!==true)throw Error('Select authored fixed equipment');
+ if(selected.locked===true)throw Error('Selected equipment is locked; unlock it before an explicit edit');
  const bound=c=>Object.keys(c.metadata?.portRefs||{}).length>0;
  const children=c=>rows.filter(n=>n.type==='NOZZLE'&&n.metadata?.shellJoint?.shellId===c.id);
  const valid=g=>finite(g.ep1)&&finite(g.ep2)&&mag(sub(g.ep2,g.ep1))>1e-6&&Number.isFinite(g.odMm)&&g.odMm>0&&(g.wallThicknessMm==null||Number.isFinite(g.wallThicknessMm)&&g.wallThicknessMm>0&&g.wallThicknessMm<g.odMm/2);
  function record(c,g,detach=false){
+  if(c.locked===true){warnings.push('Locked equipment '+c.id+' retained; review physical connection after host edit');return;}
   if(!valid(g))throw Error('Enter distinct finite XYZ, actual OD and valid wall or leave wall unresolved');
   const geometry={...g,origin:c.type==='NOZZLE'?{...g.ep2}:scale(add(g.ep1,g.ep2),.5)};
   delete geometry.equipmentJoint;delete geometry.equipmentJoints;

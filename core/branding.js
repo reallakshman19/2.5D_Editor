@@ -7,3 +7,6 @@ export function readBrandStorage(storage,key){
  const oldKey=LEGACY_KEYS[key];if(!oldKey)return current;
  const old=storage.getItem(oldKey);if(old!==null&&old!==undefined)try{storage.setItem(key,old);}catch{}return old;
 }
+
+// New preference has no legacy storage counterpart.
+export const APP_THEME_LINK_KEY='editor-25d-theme-link';

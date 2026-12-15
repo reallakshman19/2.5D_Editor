@@ -1,3 +1,4 @@
+import {ownWorkspaceDialog} from './workspace-overlay-lifecycle.js';
 import {engineeringTableViewport,engineeringDisclosure} from './engineering-ui-layout.js';
 import {MTO_COLUMNS,OCCURRENCE_COLUMNS,inventoryCsv} from '../../formats/engineering/export-mto-csv.js';
 import {engineeringTablePages} from './engineering-table-pages.js';
@@ -17,10 +18,10 @@ export function attachInventoryPanel(button,engine,scheduler,status,settings){
  const open=async()=>{
   if(dialog?.open)return;
   const id=++epoch,snapshot=engine.getState().model,controller=new AbortController();reportController=controller;
-  dialog=el('dialog');dialog.className='engineering-dialog engineering-dialog--wide engineering-dialog--report';
+  const d=dialog=el('dialog');dialog.className='engineering-dialog engineering-dialog--wide engineering-dialog--report';
   const heading=el('h3','Authored piping material and support inventory'),message=el('p','Calculating snapshot in independent worker…'),body=el('div');body.className='engineering-report-body';
   const close=el('button','Close'),actions=el('footer');actions.className='engineering-dialog-actions';message.className='engineering-report-summary';close.onclick=()=>dialog?.close();actions.append(close);dialog.append(heading,message,body,actions);document.body.append(dialog);
-  dialog.addEventListener('close',()=>{epoch++;reportController?.abort();reportController=null;exportController?.abort();exportController=null;dialog?.remove();dialog=null;},{once:true});dialog.show();
+  const retire=()=>{if(dialog!==d)return;dialog=null;epoch++;reportController?.abort();reportController=null;exportController?.abort();exportController=null;if(d.open)d.close();d.remove();};d.addEventListener('close',retire,{once:true});ownWorkspaceDialog(d,retire);d.show();
   try{
    const result=await client.report(snapshot,{signal:controller.signal});if(closed||id!==epoch)return;
    message.textContent=result.componentCount+' items · '+(result.pipeLengthMm/1000).toFixed(3)+' m pipe · '+result.unresolved+' warnings · '+result.source+(result.warning?' · '+result.warning:'')+(engine.getState().model!==snapshot?' · Snapshot: model has since changed':'');

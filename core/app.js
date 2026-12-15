@@ -1,4 +1,6 @@
-import {APP_NAME,APP_STORAGE_KEYS,readBrandStorage} from './branding.js';
+import {workspaceOverlays,activeWorkspace} from '../js/ui/workspace-overlay-lifecycle.js';
+import {bindWorkspaceTheme} from '../js/ui/workspace-theme-link.js';
+import {APP_NAME,APP_STORAGE_KEYS,APP_THEME_LINK_KEY,readBrandStorage} from './branding.js';
 ﻿/**
  * Application bootstrap.
  * Registers the piping domain, wires tab routing, and initializes active tabs.
@@ -30,6 +32,7 @@ function switchTab(target) {
   if (target === _activeTab) return;
   const outgoing=_activeTab==='viewer'?window.__viewerShell:_activeTab==='threeEdit'?threeEdit:null;
   if(outgoing)editTransfer.capture(_activeTab,outgoing.captureGeometryDraft?.(),window.__viewerShell?.getGeometryDraftContext?.());
+  if(_activeTab){const receipt=workspaceOverlays.closeOwner(_activeTab);for(const item of receipt.errors)console.warn('Workspace overlay cleanup',item.error);}
 
   if (typeof _destroyFn === 'function') {
     try {
@@ -62,6 +65,7 @@ function initTabRouter() {
     document.getElementById(TAB_IDS[id])?.addEventListener('click', () => switchTab(id));
   });
 
+  window.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!ev.defaultPrevented&&workspaceOverlays.closeFocused(activeWorkspace(),ev.target)){ev.preventDefault();ev.stopImmediatePropagation();}},true);
   const designBtn = document.getElementById(TAB_IDS.design);
   if (designBtn) {
     designBtn.classList.add('disabled');
@@ -74,12 +78,13 @@ function initTheme() {
   const stored = readBrandStorage(localStorage,APP_STORAGE_KEYS.theme) || 'dark';
   document.documentElement.setAttribute('data-theme', stored);
 
+  const applyShell=next=>{document.documentElement.setAttribute('data-theme',next);localStorage.setItem(APP_STORAGE_KEYS.theme,next);};
+  const linked=bindWorkspaceTheme({shell:()=>document.documentElement.getAttribute('data-theme'),canvas:document.getElementById('hifi-select-theme'),link:document.getElementById('hifi-link-canvas-theme'),storage:localStorage,key:APP_THEME_LINK_KEY,applyShell});
   document.getElementById('hifi-theme-toggle')?.addEventListener('click', () => {
-    const current = document.documentElement.getAttribute('data-theme');
-    const next = current === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', next);
-    localStorage.setItem(APP_STORAGE_KEYS.theme, next);
+    applyShell(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark');
+    linked?.syncFromShell();
   });
+  if(linked)linked.syncFromShell();
 }
 
 function syncBm1DashboardToggle(visible) {

@@ -12,7 +12,7 @@ export async function runNativeEditExchanges(context,address){
  const controls=view=>panel(view).locator('fieldset.common-native-wcs');
  const load=async(bytes,name)=>{await page.locator('#hifi-input-pcf').setInputFiles({name,mimeType:'application/dxf',buffer:Buffer.from(bytes)});await page.waitForFunction(name=>window.__viewerShell.getCadSession().sourceName===name&&window.__viewerShell.getCadSession().hasDocument(),name);};
  const snapshot=()=>page.evaluate(()=>{const d=window.__viewerShell.getCadSession().document;return {revision:d.revision,rows:d.entities.filter(e=>!e.state?.deleted&&e.type==='LINE').map(e=>({id:e.id,start:e.geometry.start,end:e.geometry.end}))};});
- const history=async(view,label)=>{if(view==='3D')await panel(view).getByRole('button',{name:label,exact:true}).click();else await page.locator('#hifi-btn-'+label.toLowerCase()).click();};
+ const history=async(view,label)=>{const rev=(await snapshot()).revision;if(view==='3D')await panel(view).getByRole('button',{name:label,exact:true}).click();else await page.locator('#hifi-btn-'+label.toLowerCase()).click();await page.waitForFunction(r=>window.__viewerShell.getCadSession().document.revision>r,rev);};
  await mkdir('artifacts/three-edit',{recursive:true});
  try{for(const c of nativeEditCases()){
   try{
@@ -27,7 +27,7 @@ export async function runNativeEditExchanges(context,address){
    const to=c.from==='3D'?'Viewer':'3D';await tab(to);const resumed=controls(to);await resumed.waitFor({state:'visible'});assert.deepEqual(await snapshot(),before);assert.deepEqual(await page.evaluate(()=>window.__viewerShell.getSharedSelection()),ids);
    if(c.op==='move'||c.op==='copy')assert.equal(await resumed.getByLabel('Δ'+c.axis.toUpperCase(),{exact:true}).inputValue(),String(c.delta));
    if(c.op==='rotate'){assert.equal(await resumed.getByLabel('Rotation axis').inputValue(),c.axis.toUpperCase());assert.equal(await resumed.getByLabel('Angle (deg)').inputValue(),String(c.angle));}
-   await resumed.getByRole('button',{name:'Apply',exact:true}).click();const after=await snapshot();assert.ok(after.revision>before.revision,'Apply must create a native revision');verifyNativeLines(after.rows,expectedNativeLines(c));
+   await resumed.getByRole('button',{name:'Apply',exact:true}).click();await page.waitForFunction(r=>window.__viewerShell.getCadSession().document.revision>r,before.revision);const after=await snapshot();assert.ok(after.revision>before.revision,'Apply must create a native revision');verifyNativeLines(after.rows,expectedNativeLines(c));
    await tab(c.from);await history(c.from,'Undo');verifyNativeLines((await snapshot()).rows,original);await history(c.from,'Redo');verifyNativeLines((await snapshot()).rows,expectedNativeLines(c));
    await tab('3D');const [download]=await Promise.all([page.waitForEvent('download'),panel('3D').getByRole('button',{name:'Save DXF',exact:true}).click()]);const bytes=await readFile(await download.path()),raw=readNativeLines(bytes.toString('utf8'));assert.equal(raw.insunits,4,'Native millimetre unit');verifyNativeLines(raw.rows,expectedNativeLines(c),{handles:true});
    await load(bytes,c.label+'-reopened.dxf');const reopened=await snapshot();verifyNativeLines(reopened.rows,expectedNativeLines(c));

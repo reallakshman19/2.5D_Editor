@@ -52,11 +52,8 @@ jobs:
           cp benchmarks/*.js _site/benchmarks/
           touch _site/.nojekyll
 
-      - name: Generate source-backed catalogue snapshot
-        run: node tools/sync-pcd-catalogue.mjs .pcd-upstream _site/data/catalogue/snapshot
-
-      - name: Build browser-safe UXML worker from public API
-        run: npx --yes esbuild@0.25.12 formats/engineering/export-uxml.js --bundle --format=esm --platform=browser --minify --alias:node:assert/strict=./vendor/shims/node-assert.js --alias:node:assert=./vendor/shims/node-assert.js --outfile=_site/runtime/engineering/generated-uxml-export.js
+      - name: Prepare source-backed browser runtime
+        run: node tools/prepare-browser-runtime.mjs --source .pcd-upstream --target _site
 
       - name: Validate deployable site and excluded fixtures
         run: node tools/verify-pages-site.mjs _site

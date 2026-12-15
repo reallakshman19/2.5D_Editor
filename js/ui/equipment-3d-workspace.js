@@ -1,3 +1,4 @@
+import {ownWorkspaceDialog} from './workspace-overlay-lifecycle.js';
 import {appendEquipmentShellAuthoring,appendNozzleAuthoring} from './designer-nozzle-authoring.js';
 import {appendEquipmentEditor} from './designer-equipment-editor.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -46,7 +47,7 @@ export function attachEquipmentWorkspace(trigger,engine,{activate,isCurrent,getS
   footer.append(button('Fit 3D view',()=>fit?.()),button('Show in canvas',()=>{if(selected)select?.(selected);close();}),button('Export LAFEA JSON',()=>{const sourceId=selected;if(sourceId)select?.(sourceId);close();exportLafea?.(sourceId);}),button('Close',close));
   d.append(heading,description,nav,listLabel,body,message,footer);
   d.addEventListener('close',()=>{if(dialog===d)close();},{once:true});
-  document.body.append(d);d.show();trigger.setAttribute('aria-expanded','true');render();d.focus();
+  document.body.append(d);ownWorkspaceDialog(d,close);d.show();trigger.setAttribute('aria-expanded','true');render();d.focus();
   unsubscribe=engine.subscribe(state=>{if(state.model===renderedModel)return;clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{if(dialog!==d)return;if(!isCurrent()){close();return;}if(engine.getState().model===renderedModel)return;if(mode==='edit'){render();notify('Equipment properties refreshed after model change');}else{refreshList();body.querySelector('details')?.refreshShellChoices?.();renderedModel=engine.getState().model;notify('Equipment list refreshed; existing form inputs retained.');}},0);});
  }
  trigger.addEventListener('click',open);

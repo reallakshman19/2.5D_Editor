@@ -1,3 +1,4 @@
+import {runNativeControllerAction,retireNativeAction,nativeActionPending} from './cad-interactive-transaction.js';
 import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-insert-controller.js
@@ -149,7 +150,7 @@ export class CadInsertController {
     return Boolean(this.activeComponent || this.activeBlockName);
   }
 
-  activateTool(componentType = 'VALVE') {
+  activateTool(componentType = 'VALVE') {retireNativeAction(this);
     const comp = String(componentType || 'VALVE').toUpperCase();
     const defs = getStandardSymbolDefinitions();
     if (!defs[comp]) {
@@ -168,7 +169,7 @@ export class CadInsertController {
     return true;
   }
 
-  activateBlockTool(blockName, options = {}) {
+  activateBlockTool(blockName, options = {}) {retireNativeAction(this);
     const doc = this.cadSession?.document;
     const block = doc?.getBlock?.(String(blockName || '').trim());
     if (!block) {
@@ -185,7 +186,7 @@ export class CadInsertController {
     return true;
   }
 
-  deactivateTool() {
+  deactivateTool() {retireNativeAction(this);
     this.activeComponent = null;
     this.activeBlockName = null;
     this.activeScale = 1;
@@ -351,7 +352,8 @@ export class CadInsertController {
     }
   }
 
-  insertBlock(blockName, insertionPoint, rotationDeg = 0, scale = 1) {
+  insertBlock(blockName, insertionPoint, rotationDeg = 0, scale = 1) {return runNativeControllerAction(this,this._insertBlockSteps(blockName,insertionPoint,rotationDeg,scale));}
+  *_insertBlockSteps(blockName, insertionPoint, rotationDeg = 0, scale = 1) {
     const doc = this.cadSession?.document;
     if (!doc) return null;
     const block = doc.getBlock?.(String(blockName || '').trim());
@@ -359,7 +361,7 @@ export class CadInsertController {
 
     const s = Number.isFinite(Number(scale)) && Number(scale) > 0 ? Number(scale) : 1;
     const activeLayer = this.cadSession.activeLayer || '0';
-    const insertEntity = new DxfEntity({
+    let insertEntity = new DxfEntity({
       type: 'INSERT',
       layerId: activeLayer,
       geometry: {
@@ -371,8 +373,8 @@ export class CadInsertController {
         blockName: block.name,
       },
     });
-    const res = this.cadSession.executeCommand(new AddEntityCommand(insertEntity));
-    this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+    const res = yield new AddEntityCommand(insertEntity);
+    insertEntity=res.createdEntities[0]||insertEntity;
     this.cadSession.selectionManager?.select?.([insertEntity.id]);
     this.emit('cad:component-inserted', {
       blockName: block.name,
@@ -385,7 +387,8 @@ export class CadInsertController {
     return insertEntity;
   }
 
-  insertComponent(componentType, insertionPoint, rotationDeg = 0) {
+  insertComponent(componentType, insertionPoint, rotationDeg = 0) {return runNativeControllerAction(this,this._insertComponentSteps(componentType,insertionPoint,rotationDeg));}
+  *_insertComponentSteps(componentType, insertionPoint, rotationDeg = 0) {
     if (!this.cadSession?.hasDocument?.()) return null;
     const comp = String(componentType || 'VALVE').toUpperCase();
     const defs = getStandardSymbolDefinitions();
@@ -394,7 +397,7 @@ export class CadInsertController {
     const blockName = def.blockName;
 
     const activeLayer = this.cadSession.activeLayer || '0';
-    const insertEntity = new DxfEntity({
+    let insertEntity = new DxfEntity({
       type: 'INSERT',
       layerId: activeLayer,
       geometry: {
@@ -409,10 +412,10 @@ export class CadInsertController {
     });
 
     const cmd = new AddEntityCommand(insertEntity, {
-      ensureBlock: { name: blockName, create: () => this._buildSymbolBlock(comp) },
+      ensureBlock: { name: blockName, block: this._buildSymbolBlock(comp) },
     });
-    const res = this.cadSession.executeCommand(cmd);
-    this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+    const res = yield cmd;
+    insertEntity=res.createdEntities[0]||insertEntity;
 
     // Select the newly inserted component
     if (this.cadSession.selectionManager) {

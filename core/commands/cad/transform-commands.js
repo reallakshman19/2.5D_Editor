@@ -544,7 +544,7 @@ export class CopyEntitiesCommand extends CadCommand {
         },
       });
 
-      clone.source.copiedRawTags=src.source.rawTags.slice();
+      clone.source.copiedRawTags=(src.source.rawTags.length?src.source.rawTags:src.source.copiedRawTags||[]).slice();
       applyTranslation(clone, this.dx, this.dy, this.dz);
       document.addEntity(clone);
 

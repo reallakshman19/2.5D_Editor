@@ -1,3 +1,4 @@
+import {remapEquipmentGeometry,remapEquipmentAttributes} from '../engineering/export-equipment-identity.js';
 // Source graph is provenance only: current live occurrences own geometry.
 import {reconcileUnprojectedAnchors} from './source-anchor-fidelity.js';
 import {splitSourceAnchorBindings} from './source-split-anchor-identity.js';
@@ -39,7 +40,8 @@ export function reconcileEditableUxml(live,source,model={}){
   for(const aid of c.anchorIds||[]){const a=live.anchors[aid];if(!a)continue;const currentRole=role(a.role,c.type),splitId=split.bindings.get(JSON.stringify([id,currentRole])),oldId=splitId||queues.get(currentRole)?.shift();let next=oldId||aid,n=0;if(!oldId)while(sourceAnchors.has(next)||usedAnchors.has(next))next=aid+':new:'+ ++n;
    if(usedAnchors.has(next))throw Error('Duplicate editable UXML anchor '+next);usedAnchors.add(next);anchorRename.set(aid,next);ids.push(next);const prior=oldId?original.anchors[oldId]:null;if(prior)matched.push({before:prior.point,after:a.point});anchors.push([next,{...prior,...a,id:next,role:splitId?a.role:prior?.role||a.role,connectedTo:[]}]);
   }
-  const record=mergeRecord(old,c),unresolved=reconcileUnprojectedAnchors({old,live:c,original,matched:split.splitSources.has(target)?[]:matched,used:usedAnchors,keep:a=>{usedAnchors.add(a.id);ids.push(a.id);anchors.push([a.id,a]);}});
+  const current={...c,attributes:remapEquipmentAttributes(c.attributes,renames),derived:c.derived?.engineeringGeometry?{...c.derived,engineeringGeometry:remapEquipmentGeometry(c.derived.engineeringGeometry,renames)}:c.derived};
+  const record=mergeRecord(old,current),unresolved=reconcileUnprojectedAnchors({old,live:c,original,matched:split.splitSources.has(target)?[]:matched,used:usedAnchors,keep:a=>{usedAnchors.add(a.id);ids.push(a.id);anchors.push([a.id,a]);}});
   if(unresolved.length){record.derived={...record.derived,uxmlUnresolvedAnchors:[...(record.derived?.uxmlUnresolvedAnchors||[]).filter(a=>!unresolved.some(u=>u.id===a.id)),...unresolved]};record.diagnostics=[...(record.diagnostics||[]),'UXML_SOURCE_ANCHORS_UNRESOLVED'];}
   components.push([target,{...record,id:target,anchorIds:ids}]);
  }

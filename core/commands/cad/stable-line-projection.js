@@ -14,6 +14,16 @@ function slots(model){
  for(const [k,rows] of model.primitivesByLayer)for(let i=0;i<rows.length;i++)layerPositions.set(rows[i].id,{k,i});
  s={rows:model.primitives,entityIndex:model.primitivesByEntityId,layerIndex:model.primitivesByLayer,positions,layerPositions,global,bounds:null};cache.set(model,s);return s;
 }
+/** Seed an isolated acknowledged successor from the prior canonical projection.
+ * Slot maps are immutable after construction; the bounds tree forks its slots.
+ * Only identical source rows and a separately owned entity map are eligible. */
+export function forkStableLineProjection(prior,next){
+ if(!prior||!next||prior===next||prior.primitives!==next.primitives||prior.primitivesByEntityId===next.primitivesByEntityId||prior.primitivesByLayer===next.primitivesByLayer)return false;
+ const s=slots(prior);if(s.global)return false;
+ const bounds=s.bounds??=new PrimitiveBoundsIndex(prior.primitives);
+ cache.set(next,{...s,rows:next.primitives,entityIndex:next.primitivesByEntityId,layerIndex:next.primitivesByLayer,bounds:bounds.fork()});
+ return true;
+}
 export function tryStableLineProjection(model,partial,ids){
  if(!model||!ids.size||partial.primitives.length!==ids.size||partial.diagnostics.length||model.diagnostics?.some(d=>ids.has(d.entityId)))return false;
  const s=slots(model);if(s.global)return false;

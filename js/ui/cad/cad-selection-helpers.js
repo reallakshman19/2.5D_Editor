@@ -1,3 +1,4 @@
+import {submitWorkspaceCommand,finishWorkspaceAction,createdWorkspaceEntities,sameSelection} from './native-workspace-action.js';
 /**
  * js/ui/cad/cad-selection-helpers.js
  *
@@ -68,7 +69,7 @@ export function copySelectionOp(coord) {
     return false;
   }
   coord._clipboardCutSnapshots = [];
-  coord._clipboardIds = [...ids];
+  coord._clipboardIds = [...ids];coord._clipboardDocumentId=coord.session.document.id;
   coord._pasteCount = 0;
   coord._ctx?.setViewerStatus?.(`Copied ${ids.length} entity(s) to clipboard`, 'ok');
   return true;
@@ -82,14 +83,10 @@ export function pasteClipboardOp(coord, pasteCutFn) {
     return e && !e.state?.deleted;
   });
   if (!validIds.length) return false;
-  const offset = (++coord._pasteCount) * 250;
+  const session=coord.session;if(coord._clipboardDocumentId!==session.document.id){coord._ctx?.setViewerStatus?.('Clipboard belongs to another native source; original clipboard retained','active');return false;}
+  const count=coord._pasteCount+1,offset=count*250,selection=session.selectionManager.getIds();
   const cmd = new CopyEntitiesCommand(validIds, offset, offset);
-  const res = coord.session.executeCommand(cmd);
-  coord._ctx?.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-  const clones = cmd.createdEntities || [];
-  if (clones.length) applySelectionOp(coord, clones, `Pasted ${clones.length} entity(s)`);
-  else coord._ctx?.setViewerStatus?.('Nothing pasted', 'idle');
-  return clones;
+  return finishWorkspaceAction(submitWorkspaceCommand(session,cmd),res=>{coord._pasteCount=count;coord._ctx?.renderer?.renderCadModel?.(res.renderModel,{autoFit:false});const clones=createdWorkspaceEntities(session,res);if(clones.length&&sameSelection(session,selection))applySelectionOp(coord,clones,`Pasted ${clones.length} entity(s)`);else if(!clones.length)coord._ctx?.setViewerStatus?.('Nothing pasted','idle');return clones;},error=>{coord._ctx?.setViewerStatus?.(error.message,'error');return false;});
 }
 
 export function selectAllVisibleOp(coord) {

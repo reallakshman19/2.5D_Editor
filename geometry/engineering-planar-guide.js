@@ -1,7 +1,9 @@
+import {localDefinition,framePoint} from './construction-plane.js';
 import {buildRegularPolygonVertices} from '../core/geometry/cad-primitive-generators.js';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 export function createClosedPlanarGuide(kind,points,options={}){
  if(!['RECTANGLE','POLYGON'].includes(kind)||points.length!==2||!points.every(finite))throw Error('Select two finite definition points');
+ if(options.plane&&options.plane!=='XY'){const {frame,local}=localDefinition(points,options.plane),g=createClosedPlanarGuide(kind,local,{...options,plane:'XY'});return {...g,definition:points.map(p=>({...p})),vertices:g.vertices.map(p=>framePoint(frame,p))};}
  const [a,b]=points;
  if(a.z!==b.z)throw Error('Guide points must share the active XY plane');
  if(kind==='RECTANGLE'){

@@ -9,6 +9,7 @@
  * Invariant: Does NOT import Three.js, DOM APIs, or CEG.
  */
 
+import {drainCadSteps} from '../../../core/cad-work-slices.js';
 import { resolveEntityStyle, resolveLayerStyle } from './dxf-style-resolver.js';
 import { projectBlockInstance, transformPoint } from './dxf-block-renderer.js';
 import { projectTextPrimitive } from './dxf-text-renderer.js';
@@ -36,7 +37,8 @@ export class DxfRenderAdapter {
    * @param {number} [options.maxBlockDepth=16]
    * @returns {RenderModel}
    */
-  static buildRenderModel(document, options = {}) {
+  static buildRenderModel(document,options={}){return drainCadSteps(this.buildRenderSteps(document,options));}
+  static *buildRenderSteps(document, options = {}) {
     if (!document) {
       return new RenderModel();
     }
@@ -137,7 +139,9 @@ export class DxfRenderAdapter {
     // Process all authoritative model entities in order
     const entities = Array.isArray(document.entities) ? document.entities : [];
 
+    let processed=0;
     for (const entity of entities) {
+      yield {phase:'Projecting native geometry',completed:processed++,total:entities.length};
       if (!entity) continue;
 
       // Filter paper space entities if requested
