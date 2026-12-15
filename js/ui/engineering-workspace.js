@@ -13,7 +13,7 @@ const download=(text,name,mime='application/json')=>{
  const url=URL.createObjectURL(text instanceof Blob?text:new Blob(Array.isArray(text)?text:[text],{type:mime})),a=document.createElement('a');
  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
-export function attachEngineeringWorkspace({engine,activate,isCadActive,status,onRestore,restoreReference,scheduler,getExportSnapshot,getSolidSnapshot,runtimeSettings,getSelectedId,onSelectContactSource,onEquipmentView,onEquipmentSelect,onEquipmentFit}){
+export function attachEngineeringWorkspace({engine,activate,isCadActive,onSourceIntent,status,onRestore,restoreReference,scheduler,getExportSnapshot,getSolidSnapshot,runtimeSettings,getSelectedId,onSelectContactSource,onEquipmentView,onEquipmentSelect,onEquipmentFit}){
  const nodes=['hifi-btn-piping','hifi-btn-project-save','hifi-btn-project-open','hifi-btn-project-recover','hifi-input-project','hifi-project-state'].map(id=>document.getElementById(id));
  const [piping,save,open,recover,file,label]=nodes;
  if(nodes.some(n=>!n))return {dispose(){},isPiping:()=>false};
@@ -35,6 +35,7 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,status,o
  const on=(n,event,fn)=>{n.addEventListener(event,fn);listeners.push(()=>n.removeEventListener(event,fn));};
  const switchPiping=()=>{
   if(isCadActive()&&!activate())return false;
+  onSourceIntent?.();
   active=true;piping.classList.add('active');piping.setAttribute('aria-pressed','true');return true;
  };
  const restore=async({project,warnings=[],recovery,takeUxmlSourceOwnership=false,takeFreshUxmlModelOwnership=false,restoreMeta=null},resume=false)=>{

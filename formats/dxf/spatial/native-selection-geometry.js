@@ -1,7 +1,8 @@
 import {polylineStroke} from '../../../geometry/cad/native-polyline-stroke.js';
 import {constructionDistance,clipConstructionLine} from '../../../geometry/cad/native-construction-line.js';
 import {isMeshEntity,meshTopology} from '../../../geometry/cad/native-mesh.js';
-import {sampleHatchBoundary} from '../../../geometry/cad/native-hatch.js';
+import {nativeSplineBoundsPoints} from '../../../geometry/cad/native-spline-projection.js';
+import {sampleHatchBoundary,hatchBoundaryBoundsPoints} from '../../../geometry/cad/native-hatch.js';
 import {faceTopology} from '../../../geometry/cad/native-face.js';
 import {identityAffine, multiplyAffine, affinePoint, affineVector, ocsAffine, conicBasis, conicExtremaPoints} from '../../../geometry/cad/affine3d.js';
 import {projectBlockInstance,occurrenceWorldMatrix} from '../render/dxf-block-renderer.js';
@@ -26,6 +27,10 @@ export function nativeTextCorners(e) {
     return p(anchor.x+offset.x, anchor.y+offset.y, (anchor.z??0)+offset.z);
   });
 }
+/** Dense engineering samples are generated only when a refined query actually needs them.
+ * Keep no unbounded per-entity sample cache; broad phase uses native extrema.
+ */
+function deferredPath(fields,boundsPoints,makePoints){return {...fields,boundsPoints,get points(){return makePoints();}};}
 /** Source-only occurrence geometry; renderer tessellation and caches are never consulted. */
 export function sourcePaths(e,doc,m=identityAffine(),ancestors=[],inheritedLayer='0',stack=new Set(),occurrence=null) {
   if(e.state?.deleted)return [];
@@ -90,11 +95,18 @@ export function sourcePaths(e,doc,m=identityAffine(),ancestors=[],inheritedLayer
     }
     case 'ATTRIB':case 'ATTDEF':case 'TEXT':case 'MTEXT':return [{kind:'polygon',points:nativeTextCorners(e).map(toWorld),approximate:true,meta}];
     case 'SPLINE': {
-      try {const spline={...g,controlPoints:g.controlPoints.map(toWorld)};return [{kind:'polyline',points:adaptiveNativeSpline(spline),spline,approximate:true,meta}];}catch{return [];}
+      try {const spline={...g,controlPoints:g.controlPoints.map(toWorld)},fields={kind:'polyline',spline,approximate:true,meta};
+        try{return [deferredPath(fields,nativeSplineBoundsPoints(spline),()=>adaptiveNativeSpline(spline))];}
+        catch{return [{...fields,points:adaptiveNativeSpline(spline)}];}
+      }catch{return [];}
     }
     case 'SOLID':case 'TRACE':case '3DFACE':return [{kind:'polygon',points:faceTopology(e.type,g.points).boundary.map(q=>affinePoint(q,e.type==='3DFACE'?m:plane)),meta}];
     case 'LEADER':return [{kind:'polyline',points:(g.vertices || []).map(toWorld),meta}];
-    case 'HATCH':return (g.boundaries||[]).flatMap(b=>{try{const points=sampleHatchBoundary(b).map(q=>affinePoint({...q,z:g.elevation??q.z??0},plane));return points.length>=2?[{kind:b.closed===false?'polyline':'polygon',points,approximate:true,meta}]:[];}catch{return [];}});
+    case 'HATCH':return (g.boundaries||[]).flatMap(b=>{
+      const world=q=>affinePoint({...q,z:g.elevation??q.z??0},plane),make=()=>sampleHatchBoundary(b).map(world),fields={kind:b.closed===false?'polyline':'polygon',approximate:true,meta};
+      try{const bounds=hatchBoundaryBoundsPoints(b,world);if(bounds.length>=2)return [deferredPath(fields,bounds,make)];}catch{/* retain legacy native selection fallback */}
+      try{const points=make();return points.length>=2?[{...fields,points}]:[];}catch{return [];}
+    });
     default:return [];
   }
 }
@@ -110,6 +122,7 @@ export function pathVisible(path,doc,options={}) {
 export function pathBoundsPoints(path) {
   if(path.kind==='unbounded')return [path.origin]; // finite anchor, not a geometric extent
   if(path.kind==='line')return [path.a,path.b];
+  if(path.boundsPoints)return path.boundsPoints;
   if(path.kind!=='conic')return path.points || [];
   return conicExtremaPoints(path);
 }
@@ -131,9 +144,10 @@ export function pathDistance(q,path) {
   if(path.kind==='conic') {
     return projectNativeConic(path,q,{projectXY:true}).distance;
   }
-  if(path.kind==='polygon' && inPolygon(q,path.points))return 0;
-  let min=Infinity;for(let i=0;i<path.points.length-1;i++)min=Math.min(min,segmentDistance(q,path.points[i],path.points[i+1]));
-  if(path.kind==='polygon' && path.points.length)min=Math.min(min,segmentDistance(q,path.points.at(-1),path.points[0]));return min;
+  const points=path.points||[];
+  if(path.kind==='polygon' && inPolygon(q,points))return 0;
+  let min=Infinity;for(let i=0;i<points.length-1;i++)min=Math.min(min,segmentDistance(q,points[i],points[i+1]));
+  if(path.kind==='polygon' && points.length)min=Math.min(min,segmentDistance(q,points.at(-1),points[0]));return min;
 }
 const inBox=(p,b)=>p.x>=b.minX-1e-10&&p.x<=b.maxX+1e-10&&p.y>=b.minY-1e-10&&p.y<=b.maxY+1e-10;
 function segmentCrosses(a,b,box) {
@@ -154,6 +168,7 @@ export function pathCrosses(path,box) {
       for(const angle of [phase-offset,phase+offset])if(inside(angle,path.start,path.sweep)&&inBox(curvePoint(path,angle),box))return true;
     }return false;
   }
-  for(let i=0;i<path.points.length-1;i++)if(segmentCrosses(path.points[i],path.points[i+1],box))return true;
-  return path.kind==='polygon' && (segmentCrosses(path.points.at(-1),path.points[0],box)||inPolygon(p(box.minX,box.minY),path.points));
+  const points=path.points||[];
+  for(let i=0;i<points.length-1;i++)if(segmentCrosses(points[i],points[i+1],box))return true;
+  return path.kind==='polygon' && points.length>0 && (segmentCrosses(points.at(-1),points[0],box)||inPolygon(p(box.minX,box.minY),points));
 }

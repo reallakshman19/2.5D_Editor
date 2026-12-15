@@ -43,10 +43,8 @@ function euclideanH(h){
  if(!(h[3]>0))throw Error('Invalid spline homogeneous weight');
  return {x:h[0]/h[3],y:h[1]/h[3],z:h[2]/h[3]};
 }
-export function evaluateSpline(g,u){
- const s=homogeneousSpline(g);
- return euclideanH(deBoorHomogeneous(s.p,s.k,s.h,Math.max(s.lo,Math.min(s.hi,u))));
-}
+function evaluatePreparedSpline(s,u){return euclideanH(deBoorHomogeneous(s.p,s.k,s.h,Math.max(s.lo,Math.min(s.hi,u))));}
+export function evaluateSpline(g,u){return evaluatePreparedSpline(homogeneousSpline(g),u);}
 /** Rational first derivative via the homogeneous derivative control polygon. */
 export function evaluateSplineDerivative(g,u){
  const s=homogeneousSpline(g),{p,k,h}=s,t=Math.max(s.lo,Math.min(s.hi,u));
@@ -132,21 +130,22 @@ export function projectNativeSpline(g,q,{projectXY=false,tolerance=1e-8,maxNodes
  return {...best,errorBound,converged:errorBound<=tolerance};
 }
 export function sampleNativeSpline(g,segments=64) {
-  const p=g.degree,n=g.controlPoints.length,lo=g.knots[p],hi=g.knots[n],out=[];
+  const s=homogeneousSpline(g),{lo,hi}=s,out=[];
   const count=Math.max(4,segments);
-  for(let i=0;i<=count;i++)out.push(evaluateSpline(g,lo+(hi-lo)*i/count));return out;
+  for(let i=0;i<=count;i++)out.push(evaluatePreparedSpline(s,lo+(hi-lo)*i/count));return out;
 }
 
 /** Refine native rational spline samples against chord-length error, per knot span. */
 export function adaptiveNativeSpline(g, relativeTolerance=1e-7, maxDepth=14) {
-  const lo=g.knots[g.degree], hi=g.knots[g.controlPoints.length];
-  const first=evaluateSpline(g,lo), last=evaluateSpline(g,hi);
+  const prepared=homogeneousSpline(g),{lo,hi}=prepared;
+  const evaluate=u=>evaluatePreparedSpline(prepared,u);
+  const first=evaluate(lo), last=evaluate(hi);
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,(a.z??0)-(b.z??0));
   const hull=g.controlPoints.reduce((s,q,j)=>j?s+dist(q,g.controlPoints[j-1]):s,0);
   const eps=Math.max(1e-12,hull*relativeTolerance),out=[first];
   function subdiv(a,pa,b,pb,depth) {
     const mid=(a+b)/2;
-    const p1=evaluateSpline(g,a+(b-a)*0.25),pm=evaluateSpline(g,mid),p3=evaluateSpline(g,a+(b-a)*0.75);
+    const p1=evaluate(a+(b-a)*0.25),pm=evaluate(mid),p3=evaluate(a+(b-a)*0.75);
     const fine=dist(pa,p1)+dist(p1,pm)+dist(pm,p3)+dist(p3,pb);
     const coarse=dist(pa,pm)+dist(pm,pb);
     const budget=eps*(b-a)/(hi-lo);
@@ -156,7 +155,7 @@ export function adaptiveNativeSpline(g, relativeTolerance=1e-7, maxDepth=14) {
     subdiv(a,pa,mid,pm,depth+1);subdiv(mid,pm,b,pb,depth+1);
   }
   const breaks=[lo,...new Set(g.knots.filter(t=>t>lo&&t<hi)),hi];
-  for(let j=1;j<breaks.length;j++)subdiv(breaks[j-1],j===1?first:evaluateSpline(g,breaks[j-1]),breaks[j],j===breaks.length-1?last:evaluateSpline(g,breaks[j]),0);
+  for(let j=1;j<breaks.length;j++)subdiv(breaks[j-1],j===1?first:evaluate(breaks[j-1]),breaks[j],j===breaks.length-1?last:evaluate(breaks[j]),0);
   return out;
 }
 
