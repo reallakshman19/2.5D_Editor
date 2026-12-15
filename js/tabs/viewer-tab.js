@@ -137,6 +137,7 @@ function showInspector(){_viewerUiStore?.dispatch({type:VIEWER_UI_ACTIONS.setPan
 function canDesignerPick(){if(!_viewerActive||_sharedEdit?.isAcquiring())return false;const mode=_hudApi?.getState?.()?.mode;return Boolean(_sceneRenderer&&!_cad.hasDocument()&&!_cad.isAnyToolActive()&&!_cad.shouldSuppressCanvasClick?.()&&(!mode||mode==='idle'));}
 function pickDesigner(ev){const rect=_sceneRenderer?._renderer?.domElement?.getBoundingClientRect();if(!rect?.width||!rect.height)return null;return _sceneRenderer?.pick(((ev.clientX-rect.left)/rect.width)*2-1,1-((ev.clientY-rect.top)/rect.height)*2);}
 async function openTextModel(textOrBytes, sourceName = 'text-model') {
+  _cad.session?.cancelPendingLoad?.();
   const domain = getDomain();
   if (!domain) throw new Error('No active domain registered');
   setViewerStatus(`Loading ${sourceName}...`, 'active');
@@ -146,7 +147,8 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
     if (lowerName.endsWith('.json') || lowerName.endsWith('.sjson')) return openSjsonModelOp(textOrBytes, sourceName, getViewerShellApi(), getSceneComponents, setViewerStatus, appLogger);
     const isDxf = lowerName.endsWith('.dxf');
     if (isDxf) {
-      const { document: cadDoc, renderModel } = _cad.openDxf(textOrBytes, sourceName);
+      const opened=await _cad.openDxfAsync(textOrBytes,sourceName);if(!opened)return [];
+      const {document:cadDoc,renderModel}=opened;
       appLogger.info('VIEWER_TAB_OPEN_DXF_NATIVE_DONE', { sourceName, entityCount: cadDoc.entities.length, primitiveCount: renderModel.primitives.length });
       return [];
     }
@@ -173,12 +175,14 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
     appLogger.info('VIEWER_TAB_OPEN_TEXT_DONE', { sourceName, componentCount: components.length });
     return components;
   } catch (err) {
+    if(err?.code==='CAD_LOAD_SUPERSEDED')return [];
     setViewerStatus(`Load failed: ${sourceName}`, 'error');
     appLogger.error('VIEWER_TAB_OPEN_TEXT_FAIL', { sourceName, message: String(err?.message || err) });
     throw err;
   }
 }
 async function openGLBFile(file) {
+  _cad.session?.cancelPendingLoad?.();
   if (!_sceneRenderer) throw new Error('SceneRenderer not initialized');
   if (!file) throw new Error('No GLB file provided');
   const url = URL.createObjectURL(file);

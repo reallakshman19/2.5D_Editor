@@ -37,7 +37,7 @@ export function pickSceneComponent(renderer,ndcX,ndcY,options={}) {
     const hits = raycaster.intersectObjects([...roots, ...symbolRoots], true);
     const intersects = renderer._isCadMode?hits.filter(visible):hits;
     const resolve=first=>{
-      const cadHit=cadPages?.hit(first);if(cadHit)return cadHit;
+      const cadHit=cadPages?.hit(first)||renderer._cadPlanarPages?.hit(first);if(cadHit)return cadHit;
       const instance=renderer._pipeBatches.hit(first);if(instance)return instance;
       for(let node=first.object;node;node=node.parent){
         if(node.userData&&(node.userData.compId||node.userData.sourceEntityId)){
