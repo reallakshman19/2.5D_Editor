@@ -121,6 +121,7 @@ export function entityOverlays(before, doc, newline, patches, validateReferences
   }
   function validateDeletionClosure() {
     const removed=new Set(deleted.flatMap(collectHandles));
+    if(!removed.size)return; // no removed handle can invalidate a source reference
     const spans=deleted.map(e=>e.source.sequenceSpan || e.source.span);
     for(const record of before.raw.records) {
       if(spans.some(s=>record.span.start>=s.start && record.span.end<=s.end))continue;
