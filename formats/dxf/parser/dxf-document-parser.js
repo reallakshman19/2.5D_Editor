@@ -8,8 +8,8 @@ import { parseHeaderSection, parseTablesSection, parseBlocksSection, parseEntiti
 export class DxfDocumentParser {
   static parse(input, options = {}) {return drainCadSteps(this.parseSteps(input,options));}
   static *parseSteps(input, options = {}) {
-    const stream = new DxfTokenStream(input,{defer:true});
-    yield* stream.prepareSteps();
+    const stream = options.preparedSource?yield* DxfTokenStream.restorePreparedSteps(input,options.preparedSource):new DxfTokenStream(input,{defer:true});
+    if(!options.preparedSource)yield* stream.prepareSteps();
     const doc = new DxfDocument({
       id: options.documentId,
       tokenStream: stream,

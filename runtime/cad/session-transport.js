@@ -237,6 +237,7 @@ export class WorkerSessionTransport {
     this.failureListeners=new Set();this.failure=null;
     this._onWorkerError=event=>{if(this.terminated||this.failure)return;this.failure=Object.assign(new Error(event?.message||'CAD worker transport failed'),{code:SessionErrorCode.EXECUTION_FAILED});for(const f of this.failureListeners)f(this.failure);};
 
+    this._onWorkerExit=code=>this._onWorkerError(Error('CAD worker exited: '+code));
     this._onWorkerMessage = (event) => {
       const data = this._usesEventTarget ? event.data : event;
       if (!this.terminated && data) {
@@ -251,7 +252,7 @@ export class WorkerSessionTransport {
       this.worker.addEventListener('message', this._onWorkerMessage);
       this.worker.addEventListener('error',this._onWorkerError);this.worker.addEventListener('messageerror',this._onWorkerError);
     } else if (this.worker.on) {
-      this.worker.on('message', this._onWorkerMessage);this.worker.on('error',this._onWorkerError);this.worker.on('messageerror',this._onWorkerError);
+      this.worker.on('message', this._onWorkerMessage);this.worker.on('error',this._onWorkerError);this.worker.on('messageerror',this._onWorkerError);this.worker.on('exit',this._onWorkerExit);
     }
   }
 
@@ -276,7 +277,7 @@ export class WorkerSessionTransport {
     this.terminated = true;
     this.messageListeners.clear();this.failureListeners.clear();
     if (this._usesEventTarget){this.worker.removeEventListener?.('message',this._onWorkerMessage);this.worker.removeEventListener?.('error',this._onWorkerError);this.worker.removeEventListener?.('messageerror',this._onWorkerError);}
-    else{this.worker.off?.('message',this._onWorkerMessage);this.worker.off?.('error',this._onWorkerError);this.worker.off?.('messageerror',this._onWorkerError);}
+    else{this.worker.off?.('message',this._onWorkerMessage);this.worker.off?.('error',this._onWorkerError);this.worker.off?.('messageerror',this._onWorkerError);this.worker.off?.('exit',this._onWorkerExit);}
     if (typeof this.worker.terminate === 'function') {
       this.worker.terminate();
     }

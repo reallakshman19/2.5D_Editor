@@ -1,3 +1,4 @@
+import {prepareSourceInWorker,nativeSourceWorker} from '../../../runtime/cad/source-preparation-client.js';
 /**
  * js/ui/cad/cad-document-session.js
  *
@@ -149,21 +150,28 @@ export class CadDocumentSession {
     return this._publishLoad(this.authority,this.authority.getLocalView(),fileName);
   }
 
-  cancelPendingLoad(){this._loadTicket++;}
-  async loadDxfAsync(input,fileName='untitled.dxf',{onProgress,yieldControl,clock,prepareView}={}){
-    const ticket=++this._loadTicket,previous=this.document,revision=previous?.revision;
+  cancelPendingLoad(){this._loadTicket++;this._sourcePreparation?.abort();this._sourcePreparation=null;}
+  async loadDxfAsync(input,fileName='untitled.dxf',{onProgress,yieldControl,clock,prepareView,sourceWorkerFactory=nativeSourceWorker}={}){
+    this.cancelPendingLoad();
+    const ticket=this._loadTicket,previous=this.document,revision=previous?.revision;
+    const abort=new AbortController();this._sourcePreparation=abort;
+    const source=typeof input==='string'?input:input instanceof Uint8Array?new Uint8Array(input):input.slice(0);
     const candidate=new DocumentAuthority();
     const sameRequest=()=>ticket===this._loadTicket;
     const isCurrent=()=>sameRequest()&&this.document===previous&&previous?.revision===revision;
     const self=this;
-    function* prepare(){yield* candidate.openSteps({source:input,options:{fileName}});return yield* candidate.localViewSteps();}
+    let preparedSource=null;
+    function* prepare(){yield* candidate.openSteps({source,options:{fileName,preparedSource}});return yield* candidate.localViewSteps();}
     let prepared;
     try{
+      try{preparedSource=await prepareSourceInWorker(source,{signal:abort.signal,onProgress,workerFactory:sourceWorkerFactory});}
+      catch(error){if(!isCurrent()||abort.signal.aborted)throw cadLoadCancelled();onProgress?.({phase:'Worker unavailable — cooperative source preparation',warning:error.message});}
+      if(!isCurrent())throw cadLoadCancelled();
       const view=await runCadSteps(prepare(),{isCurrent,onProgress,yieldControl,clock});
       if(prepareView)prepared=await prepareView(view.renderModel,{isCurrent,onProgress,yieldControl,clock});
       if(!isCurrent())throw cadLoadCancelled();
       return {...self._publishLoad(candidate,view,fileName),prepared};
-    }catch(error){prepared?.dispose?.();candidate.close();if(error.code==='CAD_LOAD_SUPERSEDED'&&sameRequest()){const e=new Error('Import cancelled because the active document changed during preparation; existing edits retained');e.code='CAD_LOAD_SOURCE_CHANGED';throw e;}throw error;}
+    }catch(error){prepared?.dispose?.();candidate.close();if(error.code==='CAD_LOAD_SUPERSEDED'&&sameRequest()){const e=new Error('Import cancelled because the active document changed during preparation; existing edits retained');e.code='CAD_LOAD_SOURCE_CHANGED';throw e;}throw error;}finally{if(this._sourcePreparation===abort)this._sourcePreparation=null;}
   }
   _publishLoad(authority,view,fileName){
     const old=this.authority;this.authority=authority;if(old!==authority)old.close();

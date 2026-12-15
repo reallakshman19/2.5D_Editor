@@ -49,6 +49,42 @@ export class DxfTokenStream {
     else yield* this._tokenize();
     yield* this._encoding();
   }
+  /** Compact, lossless token custody for the preparation worker. No entity model is duplicated. */
+  preparedPacket() {
+    const Word=this.#bytes.length>0xffffffff?Float64Array:Uint32Array;
+    const spans=new Word(this.tokens.length*7);
+    for(let i=0;i<this.tokens.length;i++){
+      const t=this.tokens[i],at=i*7;
+      spans[at]=t.code===null?0:t.code+6;spans[at+1]=t.line;spans[at+2]=t.start;
+      spans[at+3]=t.codeEnd;spans[at+4]=t.valueStart;spans[at+5]=t.valueEnd;spans[at+6]=t.end;
+    }
+    return {schema:'dxf-token-custody/v1',bytes:this.#bytes.slice(),spans,
+      metadata:{inputKind:this.inputKind,encoding:this.encoding,declaredCodepage:this.declaredCodepage,acadVersion:this.acadVersion,newline:this.newline,binary:this.binary,binaryCodeWidth:this.binaryCodeWidth,bomLength:this.bomLength},
+      diagnostics:this.diagnostics,reportedDecodeOffsets:[...this.#reportedDecodeOffsets]};
+  }
+  static *restorePreparedSteps(input,packet) {
+    const source=typeof input==='string'?new TextEncoder().encode(input):input instanceof ArrayBuffer?new Uint8Array(input):input;
+    if(packet?.schema!=='dxf-token-custody/v1'||!(packet.bytes instanceof Uint8Array)||!(packet.spans instanceof Uint32Array||packet.spans instanceof Float64Array)||packet.spans.length%7||source.length!==packet.bytes.length)throw Error('Invalid prepared DXF custody');
+    for(let i=0;i<source.length;i++){
+      if((i&65535)===0)yield {phase:'Verifying prepared source',completed:i,total:source.length};
+      if(source[i]!==packet.bytes[i])throw Error('Prepared DXF source bytes differ');
+    }
+    const stream=new DxfTokenStream(packet.bytes,{defer:true}),m=packet.metadata;
+    if(m.inputKind!==(typeof input==='string'?'text':'bytes')||m.binary!==stream.binary)throw Error('Prepared DXF format differs');
+    for(const k of ['inputKind','encoding','declaredCodepage','acadVersion','newline','binary','binaryCodeWidth','bomLength'])stream[k]=m[k];
+    stream.#decoder=new TextDecoder(stream.encoding,{fatal:true});
+    stream.diagnostics=packet.diagnostics;stream.#reportedDecodeOffsets=new Set(packet.reportedDecodeOffsets);
+    const a=packet.spans;
+    let previousEnd=0;
+    for(let i=0;i<a.length;i+=7){
+      if((i/7&1023)===0)yield {phase:'Adopting prepared tokens',completed:i/7,total:a.length/7};
+      const [code,line,start,codeEnd,valueStart,valueEnd,end]=a.subarray(i,i+7);
+      if(![code,line,start,codeEnd,valueStart,valueEnd,end].every(Number.isSafeInteger)||code>1077||start<previousEnd||start>codeEnd||codeEnd>valueStart||valueStart>valueEnd||valueEnd>end||end>source.length)throw Error('Invalid prepared DXF token span');
+      const c=code===0?null:code-6,lexeme=stream.binary?binaryValue(stream.#bytes,valueStart,binaryGroupType(c)).value:null;
+      stream.tokens.push(new DxfToken(stream,c,line,start,codeEnd,valueStart,valueEnd,end,lexeme));previousEnd=end;
+    }
+    return stream;
+  }
   get originalBytes() { return this.#bytes.slice(); }
   get byteLength() { return this.#bytes.length; }
   get text() { return this.binary?this.tokens.map(t=>t.code+'\n'+t.value+'\n').join(''):this.decodeSpan(0, this.#bytes.length); }
