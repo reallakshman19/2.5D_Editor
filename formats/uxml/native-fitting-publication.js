@@ -53,7 +53,7 @@ export function publishNativeFittings(adapter,ceg){
    if(!(a>0&&b>0&&Math.abs(a-b)<=1e-6*Math.max(a,b))||!(Number(g.odMm)>0))continue;
    const angle=Math.acos(Math.max(-1,Math.min(1,dot(u,w)/(a*b)))),radius=(a+b)/2/Math.tan(angle/2);
    if(!(angle>1e-8&&angle<Math.PI-1e-8&&Number.isFinite(radius)&&radius>Number(g.odMm)/2))continue;
-   const d={...c.derived?.dimensions,centerlineRadiusMm:radius,bendRadiusMm:radius,angleDeg:angle*180/Math.PI,arcLengthMm:radius*angle,developedLengthMm:radius*angle};
+   const d={...c.derived?.dimensions,centerlineRadiusMm:radius,bendRadiusMm:Math.round(radius*1e9)/1e9,angleDeg:Math.round(angle*180/Math.PI*1e9)/1e9,arcLengthMm:radius*angle,developedLengthMm:radius*angle};
    // Explicitly dimensioned derived bend uses arc-based metal mass once.
    if(attrs['ENGINEERING-BEND-BASIS']==='EXPLICIT_ROUTE_RADIUS'){
     const od=Number(g.odMm),wall=Number(g.wallThicknessMm),rho=Number(attrs['MATERIAL-DENSITY-KG-M3']),w=Number(attrs['DRY-MASS-KG']??attrs.WEIGHT??attrs.dryMassKg);

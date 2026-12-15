@@ -27,6 +27,9 @@ export class PrimitiveBoundsIndex{
   for(let i=0;i<this.chunks;i++)this.nodes[this.base+i]=leaf(rows,i);
   for(let i=this.base-1;i>0;i--)this.nodes[i]=merge(this.nodes[i*2],this.nodes[i*2+1]);
  }
+ // An acknowledged successor owns its mutable tree slots; leaf boxes are
+ // replaced, never modified. A fork cannot corrupt a retained old revision.
+ fork(){const next=Object.create(PrimitiveBoundsIndex.prototype);Object.assign(next,this,{nodes:this.nodes.slice(),lastTouchedChunks:0});return next;}
  update(rows,positions){
   if(rows.length!==this.length)throw Error('Projection cardinality changed');
   const chunks=new Set(positions.map(i=>Math.floor(i/CHUNK)));this.lastTouchedChunks=chunks.size;

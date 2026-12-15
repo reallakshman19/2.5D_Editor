@@ -15,7 +15,9 @@ const names=new Map([...classes].map(([name,p])=>[p,name]));
 const unsupported=message=>Object.assign(Error(message),{code:'CAD_CHECKPOINT_UNSUPPORTED'});
 /** Lossless graph transport, not JSON serialization or command replay. Token
  * references are source offsets; shared entity aliases and history images stay shared.
- * Executable closures and unrecognized prototypes never cross the boundary. */
+ * Executable closures and unrecognized prototypes never cross the boundary.
+ * Plain records use alternating key/value slots rather than nested pair arrays;
+ * older object/null records remain readable for persisted recovery. */
 export function captureNativeCheckpoint(authority,options={}){return drainCadSteps(captureNativeCheckpointSteps(authority,options));}
 export function* captureNativeCheckpointSteps(authority,{includeSource=true}={}){
  const doc=authority.document,history=authority.commandHistory,stream=doc?.tokenStream;
@@ -35,7 +37,7 @@ export function* captureNativeCheckpointSteps(authority,{includeSource=true}={})
   else if(value instanceof Map){kind='map';iterator=value.entries();}
   else if(value instanceof Set){kind='set';iterator=value.values();}
   else if(ArrayBuffer.isView(value)||value instanceof ArrayBuffer){kind='buffer';payload=structuredClone(value);}
-  else{const p=Object.getPrototypeOf(value);kind=p===Object.prototype?'object':p===null?'null':names.get(p);if(!kind)throw unsupported('Nontransferable native prototype '+(p?.constructor?.name||'unknown'));iterator=Object.keys(value).values();}
+  else{const p=Object.getPrototypeOf(value);kind=p===Object.prototype?'record':p===null?'null-record':names.get(p);if(!kind)throw unsupported('Nontransferable native prototype '+(p?.constructor?.name||'unknown'));iterator=Object.keys(value).values();}
   nodes[index]={kind,payload,frozen:Object.isFrozen(value)};
   if(iterator)stack.push({kind,value,payload,iterator,pending:null});return ['ref',index];
  }
@@ -49,7 +51,7 @@ export function* captureNativeCheckpointSteps(authority,{includeSource=true}={})
   const v=step.value;
   if(frame.kind==='array'||frame.kind==='set'){frame.payload.push(encode(v));continue;}
   if(frame.kind==='map'){const row=[encode(v[0])];frame.payload.push(row);frame.pending={row,value:v[1]};continue;}
-  const d=Object.getOwnPropertyDescriptor(frame.value,v);if(!d||!('value' in d))throw unsupported('Nontransferable native accessor '+v);frame.payload.push([v,encode(d.value)]);
+  const d=Object.getOwnPropertyDescriptor(frame.value,v);if(!d||!('value' in d))throw unsupported('Nontransferable native accessor '+v);const encoded=encode(d.value);if(frame.kind==='record'||frame.kind==='null-record')frame.payload.push(v,encoded);else frame.payload.push([v,encoded]);
  }
 
  return {schema,documentId:doc.id,revision:doc.revision,contentStateId:doc.contentStateId,tokenCount:stream.tokens.length,byteLength:stream.byteLength,diagnostics:structuredClone(stream.diagnostics),root,nodes,...(includeSource?{source:yield* stream.preparedPacketSteps()}:{})};
@@ -62,11 +64,11 @@ export function* restoreNativeCheckpointSteps(packet,{stream=null}={}){
  if(JSON.stringify(stream.diagnostics)!==JSON.stringify(packet.diagnostics))throw unsupported('Source diagnostics changed during worker preparation');
  let tokenMap=tokenMaps.get(stream);if(!tokenMap){tokenMap=new Map();let i=0;for(const t of stream.tokens){if((i++&1023)===0)yield {phase:'Indexing checkpoint tokens',completed:i,total:stream.tokens.length};tokenMap.set(t.start,t);}tokenMaps.set(stream,tokenMap); }
  const values=[];let slot=0;
- function allocate(n){switch(n.kind){case 'array':return [];case 'map':return new Map();case 'set':return new Set();case 'buffer':return structuredClone(n.payload);case 'object':return {};case 'null':return Object.create(null);default:if(!classes.has(n.kind))throw Error('Unknown native checkpoint type '+n.kind);return Object.create(classes.get(n.kind));}}
+ function allocate(n){switch(n.kind){case 'array':return [];case 'map':return new Map();case 'set':return new Set();case 'buffer':return structuredClone(n.payload);case 'record':case 'object':return {};case 'null-record':case 'null':return Object.create(null);default:if(!classes.has(n.kind))throw Error('Unknown native checkpoint type '+n.kind);return Object.create(classes.get(n.kind));}}
  for(const n of packet.nodes){if((slot++&255)===0)yield {phase:'Allocating checkpoint graph',completed:slot,total:packet.nodes.length};values.push(allocate(n));}
  function decode(v){if(!Array.isArray(v))return v;switch(v[0]){case 'stream':return stream;case 'tokens':return stream.tokens;case 'diagnostics':return stream.diagnostics;case 'token':if(!tokenMap.has(v[1]))throw Error('Missing native token offset');return tokenMap.get(v[1]);case 'ref':if(!Number.isSafeInteger(v[1])||v[1]<0||v[1]>=values.length)throw Error('Invalid checkpoint reference');return values[v[1]];default:throw Error('Invalid checkpoint value');}}
  let work=0;
- for(let i=0;i<packet.nodes.length;i++){const n=packet.nodes[i],value=values[i];if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};switch(n.kind){case 'array':for(const v of n.payload){if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};value.push(decode(v));}break;case 'map':for(const [k,v] of n.payload){if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};value.set(decode(k),decode(v));}break;case 'set':for(const v of n.payload){if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};value.add(decode(v));}break;case 'buffer':break;default:for(const [k,v] of n.payload){if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};Object.defineProperty(value,k,{value:decode(v),enumerable:true,writable:true,configurable:true});}}}
+ for(let i=0;i<packet.nodes.length;i++){const n=packet.nodes[i],value=values[i];if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};switch(n.kind){case 'array':for(const v of n.payload){if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};value.push(decode(v));}break;case 'map':for(const [k,v] of n.payload){if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};value.set(decode(k),decode(v));}break;case 'set':for(const v of n.payload){if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};value.add(decode(v));}break;case 'buffer':break;case 'record':case 'null-record':{if(!Array.isArray(n.payload)||n.payload.length%2)throw Error('Invalid compact checkpoint record');for(let j=0;j<n.payload.length;j+=2){if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};const k=n.payload[j];if(typeof k!=='string')throw Error('Invalid compact checkpoint key');const decoded=decode(n.payload[j+1]);if(n.kind==='null-record'||!(k in Object.prototype))value[k]=decoded;else Object.defineProperty(value,k,{value:decoded,enumerable:true,writable:true,configurable:true});}break;}default:for(const [k,v] of n.payload){if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};const decoded=decode(v);if(n.kind==='null'||n.kind==='object'&&typeof k==='string'&&!(k in Object.prototype))value[k]=decoded;else Object.defineProperty(value,k,{value:decoded,enumerable:true,writable:true,configurable:true});}}}
  for(let i=0;i<packet.nodes.length;i++){if((i&255)===0)yield {phase:'Finalizing checkpoint graph',completed:i,total:packet.nodes.length};if(packet.nodes[i].frozen&&!ArrayBuffer.isView(values[i]))Object.freeze(values[i]);}
 
  const {document,history:h,transactions}=decode(packet.root);
