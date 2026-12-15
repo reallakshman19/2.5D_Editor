@@ -34,6 +34,16 @@ test('diagnostics distinguishes real 3D clearance, connected ends, and unknown O
  const result=await inv.result();assert.equal(result.counts.PIPE_OVERLAP,1);assert.equal(result.counts.CENTERLINE_INTERSECTION,1);assert.equal(result.missingOD,1);assert.equal(result.counts.OPEN_END,8);
  const limited=await inv.result({maxComparisons:0});assert.equal(limited.partial,true);
 });
+test('diagnostics ties an anchored OLET outlet and its branch pipe to the host run',async()=>{
+ const route={id:'r',nodes:[{id:'a',x:0,y:0,z:0},{id:'b',x:1000,y:0,z:0},{id:'f',x:500,y:0,z:-150},{id:'d',x:500,y:0,z:-300}],
+  segments:[{id:'run',from:'a',to:'b',kind:'PIPE'},{id:'drain',from:'f',to:'d',kind:'PIPE'}],
+  engineering:[{id:'o',type:'OLET',anchor:{segmentId:'run',fraction:.5},ports:{runOut:'f'}}]};
+ const inv=new EngineeringDiagnostics();inv.updateRoute(route);
+ const r=await inv.result();assert.equal(r.networkCount,1);assert.equal(r.counts.OPEN_END,3);
+ assert.equal(r.rows.some(x=>x.code==='OPEN_END'&&x.entityId==='f'),false);
+ const loose={...route,engineering:[{id:'o',type:'OLET',anchor:{segmentId:'gone',fraction:.5},ports:{runOut:'f'}}]};
+ inv.updateRoute(loose);const u=await inv.result();assert.equal(u.networkCount,2);assert.equal(u.counts.OPEN_END,4);
+});
 test('real diagnostics worker updates changed routes and connections',async()=>{
  const c=new EngineeringInventoryClient({service:'diagnostics',createLocal:()=>new EngineeringDiagnostics(),workerFactory:()=>{
  const w=new Worker(new URL('./engineering-worker-thread.mjs',import.meta.url),{workerData:{module:new URL('../runtime/engineering/diagnostics-worker.js',import.meta.url).href}});

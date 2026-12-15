@@ -49,6 +49,13 @@ export class EngineeringDiagnostics{
      const ports=Object.values(e.ports).map(n=>key(route.id,n));
      for(let i=1;i<ports.length;i++){if(!join(ports[0],ports[i]))note('MISSING_FITTING_PORT',route.id,e.id,'Fitting port reference missing');else links.add(pair(ports[0],ports[i]));}
      for(let i=0;i<ports.length;i++)for(let j=i+1;j<ports.length;j++)links.add(pair(ports[i],ports[j]));
+     // A branch outlet (OLET) owns only its outlet-face port; its body is
+     // welded to the host run pipe at the anchor station. Tie the outlet to
+     // the host network so the branch is not reported as a separate network
+     // or an open end. The host node's degree is unchanged, so a real open
+     // end of the run pipe is still reported.
+     const host=e.anchor&&ids.has(e.anchor.segmentId)?(route.segments||[]).find(s=>s.id===e.anchor.segmentId):null,hk=host&&key(route.id,host.from);
+     if(hk&&ports.length&&nodes.has(hk)&&nodes.has(ports[0])){const x=root(hk),y=root(ports[0]);if(x!==y)parent.set(y,x);degree.set(ports[0],degree.get(ports[0])+1);links.add(pair(hk,ports[0]));}
     }else if(!e.anchor||!ids.has(e.anchor.segmentId)||!Number.isFinite(e.anchor.fraction)||e.anchor.fraction<0||e.anchor.fraction>1)note('UNRESOLVED_ATTACHMENT',route.id,e.id,e.warning||'Pipe station unavailable');
     else if(e.warning)note('ATTACHMENT_WARNING',route.id,e.id,e.warning);
    }
