@@ -420,10 +420,14 @@ export class CadModifyController {
     try {
       const cmd = new DeleteEntitiesCommand(ids);
       const res = yield cmd;
-      this.cadSession.selectionManager?.clear();
-      this.renderer?.highlightEntityIds?.([]);
+      // The session prunes deleted IDs at acknowledgement. Preserve any
+      // newer selection made while the worker was executing the deletion.
+      const remaining=(this.cadSession.selectionManager?.getIds()||[]).filter(id=>!ids.includes(id)&&this.cadSession.getEntity(id));
+      this.cadSession.selectionManager?.select(remaining);
+      this.renderer?.highlightEntityIds?.(remaining);
       this.renderer?.clearSnapGlyph?.();
-      this.gripController?.clearSelection();
+      if(remaining.length)this.gripController?.setSelectedEntities?.(remaining.map(id=>this.cadSession.getEntity(id)),this.cadSession.document);
+      else this.gripController?.clearSelection();
       this.emit('debug:trace', {
         scope: 'cad-modify',
         event: 'DELETE_SELECTION_COMMIT',

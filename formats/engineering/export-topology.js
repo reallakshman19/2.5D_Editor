@@ -4,7 +4,12 @@ export function appendAuthoredTopology(graph,model,entries){
  const index=createAuthoredPortIndex(model);
  const byNode=new Map();
  function bind(c,role,routeId,nodeId){
-  if(typeof routeId!=='string'||typeof nodeId!=='string')return;
+  if(!index.hasNode(routeId,nodeId)){
+   graph.diagnostics ||= [];
+   graph.diagnostics.push({code:'ENGINEERING_PORT_NODE_UNRESOLVED',componentId:c.id,role,routeId,nodeId});
+   const record=graph.components[c.id];if(record)record.diagnostics=[...new Set([...(record.diagnostics||[]),'ENGINEERING_PORT_NODE_UNRESOLVED'])];
+   return;
+  }
   const record=graph.components[c.id],anchorId=record?.anchorIds.find(id=>graph.anchors[id]?.role===role);
   if(!anchorId)return;
   const key=nodeKey(routeId,nodeId);let ids=byNode.get(key);if(!ids)byNode.set(key,ids=new Set());ids.add(anchorId);
