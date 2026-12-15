@@ -120,15 +120,16 @@ export class DxfSpatialIndex {
    * The old index stays untouched until the candidate is acknowledged. Rebind all
    * path source metadata to the new checkpoint; lazy geometric getters are preserved.
    */
-  forkStableLines(doc,change){
+  forkStableLines(doc,change){return drainCadSteps(this.forkStableLineSteps(doc,change));}
+  *forkStableLineSteps(doc,change){
     const ids=change?.affectedIds||[];
     if(!this.document||this.document.id!==doc.id||this.document.revision+1!==doc.revision||!ids.length||change.resources?.length||change.added?.length||change.deleted?.length||!(this.tree instanceof SpatialIndex2D)||this.document.entities.length!==doc.entities.length||ids.some(id=>this.document.entityIndex.get(id)?.type!=='LINE'||doc.entityIndex.get(id)?.type!=='LINE'||doc.entityIndex.get(id)?.state?.deleted))return null;
     const next=new DxfSpatialIndex(),rebind=e=>e?.id?doc.entityIndex.get(e.id)||e:e;
     next.document=doc;next.options={...this.options};next.diagnostics=this.diagnostics.slice();next.entityMetaMap=new Map(this.entityMetaMap);next.entityBoundsMap=new Map(this.entityBoundsMap);
-    for(const [id,item] of this.itemMap){const paths=item.paths.map(p=>{if(!p.meta)return p;const copy=Object.create(Object.getPrototypeOf(p),Object.getOwnPropertyDescriptors(p));copy.meta={...p.meta,entity:rebind(p.meta.entity),ancestors:(p.meta.ancestors||[]).map(a=>({...a,entity:rebind(a.entity)}))};return copy;});next.itemMap.set(id,{...item,entity:rebind(item.entity),paths});}
+    let processed=0;for(const [id,item] of this.itemMap){if((processed++&127)===0)yield {phase:'Rebinding native selection',completed:processed,total:this.itemMap.size};const paths=item.paths.map(p=>{if(!p.meta)return p;const copy=Object.create(Object.getPrototypeOf(p),Object.getOwnPropertyDescriptors(p));copy.meta={...p.meta,entity:rebind(p.meta.entity),ancestors:(p.meta.ancestors||[]).map(a=>({...a,entity:rebind(a.entity)}))};return copy;});next.itemMap.set(id,{...item,entity:rebind(item.entity),paths});}
     for(const id of this.unboundedItems.keys())next.unboundedItems.set(id,next.itemMap.get(id));
-    const clone=node=>({...node,children:node.leaf?node.children.map(item=>next.itemMap.get(item.id)):node.children.map(clone)});
-    next.tree.maxEntries=this.tree.maxEntries;next.tree.minEntries=this.tree.minEntries;next.tree.root=clone(this.tree.root);next.tree._size=this.tree.size;
+    let treeWork=0;function* clone(node){if((treeWork++&127)===0)yield {phase:'Copying spatial tree',completed:treeWork};const children=[];for(const child of node.children)children.push(node.leaf?next.itemMap.get(child.id):yield* clone(child));return {...node,children};}
+    next.tree.maxEntries=this.tree.maxEntries;next.tree.minEntries=this.tree.minEntries;next.tree.root=yield* clone(this.tree.root);next.tree._size=this.tree.size;
     for(const id of ids)next.insertFromEntity(doc.entityIndex.get(id),doc);
     return next;
   }

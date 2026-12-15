@@ -78,7 +78,7 @@ jobs:
           if-no-files-found: warn
       - name: Cooperative native acquisition and real worker authority regressions
         continue-on-error: true
-        run: node --test tests/dxf/r01-runtime-cooperative.test.mjs tests/cad/A04/revisioned-render-view.test.mjs tests/cad/A04/worker-authority-real.test.mjs tests/pr45-source-intent.test.mjs tests/cad/A04/native-transaction-lease.test.mjs tests/cad/A04/native-checkpoint-delta.test.mjs tests/cad/A04/native-recovery.test.mjs tests/cad/A04/native-controller-transactions.test.mjs tests/p3b-physical-exchange.test.mjs
+        run: node --test tests/dxf/r01-runtime-cooperative.test.mjs tests/cad/A04/revisioned-render-view.test.mjs tests/cad/A04/worker-authority-real.test.mjs tests/pr45-source-intent.test.mjs tests/cad/A04/native-transaction-lease.test.mjs tests/cad/A04/native-checkpoint-delta.test.mjs tests/cad/A04/native-recovery.test.mjs tests/cad/A04/native-controller-transactions.test.mjs tests/p3b-physical-exchange.test.mjs tests/cad/A04/native-checkpoint-slices.test.mjs
       - name: Chromium R01–R03 actual workspace recovery (advisory)
         continue-on-error: true
         timeout-minutes: 30

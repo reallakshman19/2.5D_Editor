@@ -16,10 +16,13 @@ const unsupported=message=>Object.assign(Error(message),{code:'CAD_CHECKPOINT_UN
 /** Lossless graph transport, not JSON serialization or command replay. Token
  * references are source offsets; shared entity aliases and history images stay shared.
  * Executable closures and unrecognized prototypes never cross the boundary. */
-export function captureNativeCheckpoint(authority,{includeSource=true}={}){
+export function captureNativeCheckpoint(authority,options={}){return drainCadSteps(captureNativeCheckpointSteps(authority,options));}
+export function* captureNativeCheckpointSteps(authority,{includeSource=true}={}){
  const doc=authority.document,history=authority.commandHistory,stream=doc?.tokenStream;
  if(!stream||history._batch)throw unsupported('Native source or open history batch cannot be transferred');
- const nodes=[],seen=new Map();
+ const nodes=[],seen=new Map(),stack=[];let visited=0;
+ // Iterative depth-first traversal retains the previous graph slot ordering without
+ // allocating a generator for every primitive value or recursing into native history.
  function encode(value){
   if(typeof value==='function'||typeof value==='symbol')throw unsupported('Native checkpoint contains nontransferable command closure');
   if(value===null||typeof value!=='object')return value;
@@ -27,29 +30,45 @@ export function captureNativeCheckpoint(authority,{includeSource=true}={}){
   if(value.stream===stream&&Object.isFrozen(value)&&Number.isSafeInteger(value.start))return ['token',value.start];
   if(seen.has(value))return ['ref',seen.get(value)];
   const index=nodes.length;seen.set(value,index);nodes.push(null);
-  let kind,payload;
-  if(Array.isArray(value)){kind='array';payload=value.map(encode);}
-  else if(value instanceof Map){kind='map';payload=[...value].map(([k,v])=>[encode(k),encode(v)]);}
-  else if(value instanceof Set){kind='set';payload=[...value].map(encode);}
+  let kind,payload=[],iterator;
+  if(Array.isArray(value)){kind='array';iterator=value.values();}
+  else if(value instanceof Map){kind='map';iterator=value.entries();}
+  else if(value instanceof Set){kind='set';iterator=value.values();}
   else if(ArrayBuffer.isView(value)||value instanceof ArrayBuffer){kind='buffer';payload=structuredClone(value);}
-  else{const p=Object.getPrototypeOf(value);kind=p===Object.prototype?'object':p===null?'null':names.get(p);if(!kind)throw unsupported('Nontransferable native prototype '+(p?.constructor?.name||'unknown'));
-   payload=Object.keys(value).map(k=>{const d=Object.getOwnPropertyDescriptor(value,k);if(!('value' in d))throw unsupported('Nontransferable native accessor '+k);return [k,encode(d.value)];});}
-  nodes[index]={kind,payload,frozen:Object.isFrozen(value)};return ['ref',index];
+  else{const p=Object.getPrototypeOf(value);kind=p===Object.prototype?'object':p===null?'null':names.get(p);if(!kind)throw unsupported('Nontransferable native prototype '+(p?.constructor?.name||'unknown'));iterator=Object.keys(value).values();}
+  nodes[index]={kind,payload,frozen:Object.isFrozen(value)};
+  if(iterator)stack.push({kind,value,payload,iterator,pending:null});return ['ref',index];
  }
  const historyState={maxHistory:history.maxHistory,undoStack:history.undoStack,redoStack:history.redoStack,document:history._document,ledger:history._ledger,serial:history._serial,states:[...history.undoStack,...history.redoStack].map(c=>[c,history._states.get(c)])};
  const root=encode({document:doc,history:historyState,transactions:authority.committedTransactions});
- return {schema,documentId:doc.id,revision:doc.revision,contentStateId:doc.contentStateId,tokenCount:stream.tokens.length,byteLength:stream.byteLength,diagnostics:structuredClone(stream.diagnostics),root,nodes,...(includeSource?{source:stream.preparedPacket()}:{})};
+ while(stack.length){
+  if((visited++&255)===0)yield {phase:'Capturing native checkpoint',completed:visited};
+  const frame=stack.at(-1);
+  if(frame.pending){const pending=frame.pending;frame.pending=null;pending.row.push(encode(pending.value));continue;}
+  const step=frame.iterator.next();if(step.done){stack.pop();continue;}
+  const v=step.value;
+  if(frame.kind==='array'||frame.kind==='set'){frame.payload.push(encode(v));continue;}
+  if(frame.kind==='map'){const row=[encode(v[0])];frame.payload.push(row);frame.pending={row,value:v[1]};continue;}
+  const d=Object.getOwnPropertyDescriptor(frame.value,v);if(!d||!('value' in d))throw unsupported('Nontransferable native accessor '+v);frame.payload.push([v,encode(d.value)]);
+ }
+
+ return {schema,documentId:doc.id,revision:doc.revision,contentStateId:doc.contentStateId,tokenCount:stream.tokens.length,byteLength:stream.byteLength,diagnostics:structuredClone(stream.diagnostics),root,nodes,...(includeSource?{source:yield* stream.preparedPacketSteps()}:{})};
 }
-export function restoreNativeCheckpoint(packet,{stream=null}={}){
+export function restoreNativeCheckpoint(packet,options={}){return drainCadSteps(restoreNativeCheckpointSteps(packet,options));}
+export function* restoreNativeCheckpointSteps(packet,{stream=null}={}){
  if(packet?.schema!==schema||!Array.isArray(packet.nodes))throw Error('Invalid native checkpoint');
- if(!stream){const source=packet.source;if(!source)throw Error('Checkpoint source custody missing');const input=source.metadata.inputKind==='text'?new TextDecoder('utf-8',{ignoreBOM:true}).decode(source.bytes):source.bytes;stream=drainCadSteps(DxfTokenStream.restorePreparedSteps(input,source));}
+ if(!stream){const source=packet.source;if(!source)throw Error('Checkpoint source custody missing');const input=source.metadata.inputKind==='text'?new TextDecoder('utf-8',{ignoreBOM:true}).decode(source.bytes):source.bytes;stream=yield* DxfTokenStream.restorePreparedSteps(input,source);}
  if(stream.tokens.length!==packet.tokenCount||stream.byteLength!==packet.byteLength)throw Error('Checkpoint source custody differs');
  if(JSON.stringify(stream.diagnostics)!==JSON.stringify(packet.diagnostics))throw unsupported('Source diagnostics changed during worker preparation');
- let tokenMap=tokenMaps.get(stream);if(!tokenMap){tokenMap=new Map(stream.tokens.map(t=>[t.start,t]));tokenMaps.set(stream,tokenMap);}
- const values=packet.nodes.map(n=>{switch(n.kind){case 'array':return [];case 'map':return new Map();case 'set':return new Set();case 'buffer':return structuredClone(n.payload);case 'object':return {};case 'null':return Object.create(null);default:if(!classes.has(n.kind))throw Error('Unknown native checkpoint type '+n.kind);return Object.create(classes.get(n.kind));}});
+ let tokenMap=tokenMaps.get(stream);if(!tokenMap){tokenMap=new Map();let i=0;for(const t of stream.tokens){if((i++&1023)===0)yield {phase:'Indexing checkpoint tokens',completed:i,total:stream.tokens.length};tokenMap.set(t.start,t);}tokenMaps.set(stream,tokenMap); }
+ const values=[];let slot=0;
+ function allocate(n){switch(n.kind){case 'array':return [];case 'map':return new Map();case 'set':return new Set();case 'buffer':return structuredClone(n.payload);case 'object':return {};case 'null':return Object.create(null);default:if(!classes.has(n.kind))throw Error('Unknown native checkpoint type '+n.kind);return Object.create(classes.get(n.kind));}}
+ for(const n of packet.nodes){if((slot++&255)===0)yield {phase:'Allocating checkpoint graph',completed:slot,total:packet.nodes.length};values.push(allocate(n));}
  function decode(v){if(!Array.isArray(v))return v;switch(v[0]){case 'stream':return stream;case 'tokens':return stream.tokens;case 'diagnostics':return stream.diagnostics;case 'token':if(!tokenMap.has(v[1]))throw Error('Missing native token offset');return tokenMap.get(v[1]);case 'ref':if(!Number.isSafeInteger(v[1])||v[1]<0||v[1]>=values.length)throw Error('Invalid checkpoint reference');return values[v[1]];default:throw Error('Invalid checkpoint value');}}
- packet.nodes.forEach((n,i)=>{const value=values[i];switch(n.kind){case 'array':for(const v of n.payload)value.push(decode(v));break;case 'map':for(const [k,v] of n.payload)value.set(decode(k),decode(v));break;case 'set':for(const v of n.payload)value.add(decode(v));break;case 'buffer':break;default:for(const [k,v] of n.payload)Object.defineProperty(value,k,{value:decode(v),enumerable:true,writable:true,configurable:true});}});
- packet.nodes.forEach((n,i)=>{if(n.frozen&&!ArrayBuffer.isView(values[i]))Object.freeze(values[i]);});
+ let work=0;
+ for(let i=0;i<packet.nodes.length;i++){const n=packet.nodes[i],value=values[i];if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};switch(n.kind){case 'array':for(const v of n.payload){if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};value.push(decode(v));}break;case 'map':for(const [k,v] of n.payload){if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};value.set(decode(k),decode(v));}break;case 'set':for(const v of n.payload){if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};value.add(decode(v));}break;case 'buffer':break;default:for(const [k,v] of n.payload){if((work++&255)===0)yield {phase:'Linking checkpoint graph',completed:i,total:packet.nodes.length};Object.defineProperty(value,k,{value:decode(v),enumerable:true,writable:true,configurable:true});}}}
+ for(let i=0;i<packet.nodes.length;i++){if((i&255)===0)yield {phase:'Finalizing checkpoint graph',completed:i,total:packet.nodes.length};if(packet.nodes[i].frozen&&!ArrayBuffer.isView(values[i]))Object.freeze(values[i]);}
+
  const {document,history:h,transactions}=decode(packet.root);
  if(!(document instanceof DxfDocument)||document.id!==packet.documentId||document.revision!==packet.revision||document.contentStateId!==packet.contentStateId||document.tokenStream!==stream||document.entityIndex!==document.entitiesById||!(transactions instanceof Map))throw Error('Native checkpoint identity mismatch');
  const history=new C.CommandHistory({maxHistory:h.maxHistory});history.undoStack=h.undoStack;history.redoStack=h.redoStack;history._document=h.document;history._ledger=h.ledger;history._serial=h.serial;history._states=new WeakMap(h.states);
