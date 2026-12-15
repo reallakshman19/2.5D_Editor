@@ -1,5 +1,6 @@
 import {PCD_REVISION} from '../../data/catalogue/source-pin.js';
 import {replaceFixedRecords} from '../../editor/fixed-collection-change.js';
+import {nominalSizeToDn} from './nominal-size.js';
 const positive=v=>typeof v==='number'&&Number.isFinite(v)&&v>0;
 export function isPinnedCatalogueRow(row,component){
  return !!(row&&row.component===component&&row.id&&row.source&&row.revision===PCD_REVISION);
@@ -34,9 +35,28 @@ export function applyCataloguePipeRow(route,segmentId,row,options={}){
  if(i<0)throw Error('Selected pipe span no longer exists');
  const original=route.segments[i],properties=pipeCatalogueProperties(original.properties,row,options),warnings=[];
  if(properties.odMm===null||properties.wallThicknessMm===null)warnings.push('Source pipe has unresolved physical dimensions; previous wall/OD not reused');
- const priorSize=original.properties?.size??route.spec?.size;
- if(priorSize&&String(priorSize).replace(/^DN\s*/i,'')!==String(row.size))warnings.push('Pipe nominal size changed; review adjacent fittings and transitions');
+ const priorSize=original.properties?.size??route.spec?.size,priorDn=spanNominalDn(route,original);
+ // WT-01 SP-05: compare nominal sizes, not text ('NPS8' and '200' are the same size).
+ if(priorSize&&(priorDn!==null?priorDn!==Number(String(row.size).replace(/^DN\s*/i,'')):String(priorSize).replace(/^DN\s*/i,'')!==String(row.size)))warnings.push('Pipe nominal size changed; review adjacent fittings and transitions');
  return {route:{...route,segments:replaceFixedRecords(route.segments,[[i,{...original,properties}]])},warnings};
+}
+
+// WT-01 SP-05 (E-16): apply one exact pipe record to every PIPE span of the line (route)
+// with the same nominal size, in one transaction. Spans of another size (after a reducer)
+// and spans already on this exact record are left alone.
+export function spanNominalDn(route,segment){
+ const size=segment?.properties?.size??route?.spec?.size;if(size===undefined||size===null||size==='')return null;
+ const dn=nominalSizeToDn(size);if(dn!==null)return dn;const n=Number(String(size).replace(/^DN\s*/i,''));return Number.isFinite(n)&&n>0?n:null;
+}
+export function lineCataloguePipeSpans(route,row){
+ const dn=Number(String(row?.size??'').replace(/^DN\s*/i,''));
+ return (route?.segments||[]).filter(s=>(!s.kind||s.kind==='PIPE')&&spanNominalDn(route,s)===dn&&s.properties?.custom?.['CATALOGUE-RECORD-ID']!==row.id).map(s=>s.id);
+}
+export function applyCataloguePipeRowToLine(route,row){
+ const ids=lineCataloguePipeSpans(route,row);if(!ids.length)throw Error('No '+row.size+' pipe span on this line needs this record');
+ let current=route;const warnings=[];
+ for(const id of ids){const next=applyCataloguePipeRow(current,id,row);current=next.route;warnings.push(...next.warnings);}
+ return {route:current,warnings:[ids.length+' span(s) on this line set to '+row.id,...new Set(warnings)],count:ids.length};
 }
 
 // Explicit model-space endpoints, no implicit coordinates or geometry.
