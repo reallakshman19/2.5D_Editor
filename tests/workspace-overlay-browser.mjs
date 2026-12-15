@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-export async function verifyWorkspaceOverlays(context,address){
- const page=await context.newPage(),rows=[],errors=[];page.on('pageerror',e=>errors.push(e.message));
+export async function verifyWorkspaceOverlays(page){
+ const rows=[],errors=[],onError=e=>errors.push(e.message);page.on('pageerror',onError);
  try{
- await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell&&!!window.__threeEdit);
+ await page.setViewportSize({width:1440,height:900});
  const click=id=>page.locator('#'+id).click(),source=()=>page.evaluate(()=>JSON.stringify(window.__viewerShell.getRouteEngine().getState().model));
  await click('hifi-btn-piping');const original=await source();
  for(const [id,selector] of [['hifi-btn-equipment-3d','dialog.equipment-3d-dialog[open]'],['hifi-btn-masterdb','dialog.designer-catalogue[open]'],['hifi-btn-engineering-inventory','dialog.engineering-dialog--report[open]'],['hifi-btn-engineering-diagnostics','dialog.engineering-dialog--diagnostics[open]']]){
@@ -19,5 +19,5 @@ export async function verifyWorkspaceOverlays(context,address){
  await link.check();await theme.selectOption('DraftLight');assert.equal(await shell(),'light');rows.push({theme:'linked-light'});
  await click('hifi-theme-toggle');assert.equal(await shell(),'dark');assert.equal(await theme.inputValue(),'NavisDark');rows.push({theme:'linked-shell-dark'});
  await link.uncheck();assert.equal(await source(),original);assert.equal(errors.length,0);return rows;
- }finally{await page.close();}
+ }finally{page.off('pageerror',onError);}
 }

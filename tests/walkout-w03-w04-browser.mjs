@@ -58,6 +58,10 @@ export async function runWalkoutBatchTwo(context,address){
   });
   await run('F4 BM1 explicit reopen '+width,async()=>{const bm1=page.getByRole('button',{name:'BM1',exact:true});const dash=page.locator('.hifi-bm1-dashboard-panel');if(!await dash.isVisible()||await dash.evaluate(e=>e.classList.contains('collapsed')))await bm1.click();await dash.waitFor({state:'visible'});await click('#hifi-tool-rectangle');await page.keyboard.press('Escape');assert.ok(await dash.evaluate(e=>e.classList.contains('collapsed')));await bm1.click();assert.equal(await dash.evaluate(e=>e.classList.contains('collapsed')),false);const action=dash.locator('[data-bm1-action]').first(),toggle=dash.locator('[data-bm1-panel-toggle]');await action.waitFor({state:'visible'});await hit(action);assert.equal(await toggle.getAttribute('aria-expanded'),'true');assert.ok(await bm1.evaluate(e=>e.classList.contains('active')));await toggle.click();assert.equal(await toggle.getAttribute('aria-expanded'),'false');await bm1.click();assert.equal(await toggle.getAttribute('aria-expanded'),'true');await bm1.click();await dash.waitFor({state:'hidden'});assert.equal(await bm1.evaluate(e=>e.classList.contains('active')),false);return {expanded:true,explicitCollapse:true,reopen:true,toolbarVisibility:true};});
  }
+ // Reuse the already booted engineering workspace: a second full WebGL app
+ // timed out on the D-drive runner before any U03 observations.
+ await run('U03 engineering command lifecycle across piping and line diagram',async()=>await verifyWorkspaceCommandLifecycle(page));
+ await run('U04 overlay retirement and theme link',async()=>await verifyWorkspaceOverlays(page));
  await run('F11 and F13 actual rack WCS slots and XYZ fields',async()=>{
   await viewer();const name='benchmark-piping-rack.dxf',bytes=await readFile('test/'+name);await page.locator('#hifi-input-pcf').setInputFiles({name,mimeType:'application/dxf',buffer:bytes});await page.waitForFunction(n=>window.__viewerShell.getCadSession().hasDocument()&&window.__viewerShell.getCadSession().sourceName===n,name);await click('#hifi-btn-mode-draft2d');await click('[data-view="plan"]');await frames();
   const picked=await findNativeLinePick(page);assert.ok(picked);await page.mouse.click(picked.x,picked.y);await frames();assert.deepEqual(await page.evaluate(()=>window.__viewerShell.getCadSession().selectionManager.getIds()),[picked.id]);
@@ -66,9 +70,14 @@ export async function runWalkoutBatchTwo(context,address){
   for(const [width,height] of [[1440,900],[1920,1080],[1100,800]]){await page.setViewportSize({width,height});await frames();for(const show of [false,true]){if(await cube.isVisible()!==show)await click('#hifi-btn-view-cube');await frames();assert.equal(overlap(await visible(badge),await visible(host)),0);if(show)assert.equal(overlap(await visible(cube),await visible(host)),0);for(const name of ['WCS Move','WCS Rotate','WCS Delete'])await hit(host.getByRole('button',{name,exact:true}));results.push({width,cube:show});}for(const key of ['start.x','start.y','start.z','end.x','end.y','end.z']){const loc=page.locator('[data-cad-field="'+key+'"]');const b=await visible(loc);assert.ok(b.width>=45,key+' width '+b.width);}await evidence.capture('W04-rack-'+width);}
   return {layouts:results,fields:18};
  });
+ await run('U05 native selection survives twenty real workspace transfers',async()=>{
+  await viewer();const before=await page.evaluate(()=>{const s=window.__viewerShell.getCadSession();return {revision:s.document.revision,ids:s.selectionManager.getIds(),count:s.document.entities.length};});
+  assert.ok(before.ids.length,'Actual rack selection required');
+  const observations=[];for(let i=0;i<10;i++){await three();await frames();assert.deepEqual(await page.evaluate(()=>window.__threeEdit.getSelection()),before.ids);await viewer();await frames();const after=await page.evaluate(()=>{const s=window.__viewerShell.getCadSession();return {revision:s.document.revision,ids:s.selectionManager.getIds(),count:s.document.entities.length};});assert.deepEqual(after,before);observations.push({cycle:i+1,transfers:2,selection:after.ids.length,sourceUnchanged:true});}
+  return observations;
+ });
  await run('U02 responsive palette, compact command inventory and catalogue',async()=>await verifyWorkspaceUiResponsive(page));
- await run('U03 engineering command lifecycle across piping and line diagram',async()=>await verifyWorkspaceCommandLifecycle(context,address));
- await run('U04 overlay retirement and theme link',async()=>await verifyWorkspaceOverlays(context,address));
+
  }finally{await persist();await page.close();}
  return {rows,errors,passed:rows.filter(r=>r.status==='PASS').length,failed:rows.filter(r=>r.status==='FAIL').length};
 }

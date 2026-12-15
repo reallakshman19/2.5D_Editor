@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import {COMMON_PALETTE} from '../js/ui/shared-palette-intents.js';
-export async function verifyWorkspaceCommandLifecycle(context,address){
- const page=await context.newPage(),rows=[],errors=[];page.on('pageerror',e=>errors.push(e.message));
+export async function verifyWorkspaceCommandLifecycle(page){
+ const rows=[],errors=[],onError=e=>errors.push(e.message);page.on('pageerror',onError);
  try{
- await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>!!window.__viewerShell&&!!window.__hudApi);
+ await page.setViewportSize({width:1440,height:900});
  const click=id=>page.locator('#'+id).click(),active=()=>page.locator('#hifi-left-palette button.active[data-hifi-tool]').evaluateAll(nodes=>nodes.map(n=>n.id));
  const idle=async()=>{await page.waitForFunction(()=>window.__hudApi.getState().mode==='idle');assert.deepEqual(await active(),[]);};
  const icon=()=>page.locator('.hud-header-icon svg[data-command-icon]').getAttribute('data-command-icon');
+ await click('hifi-btn-piping');
  for(const mode of ['piping','toggle-stick']){
   await click('hifi-btn-'+mode);
   for(const id of ['hifi-tool-block','hifi-btn-convert-ocr']){await click(id);await idle();rows.push({mode,id,accepted:false});}
@@ -20,5 +20,5 @@ export async function verifyWorkspaceCommandLifecycle(context,address){
   rows.push({mode,closeButton:true,hudCancel:true});
  }
  assert.equal(errors.length,0);return rows;
- }finally{await page.close();}
+ }finally{page.off('pageerror',onError);}
 }

@@ -8,10 +8,10 @@
 | Branch | fix/workspace-ui-authority-r01 |
 | Base | 428d3d19ccd25888c435a3690c8c6924afe17259 |
 | Current HEAD | Candidate containing this report |
-| Stage | 4 U04 |
+| Stage | 5 U05 |
 | Last completed | U01/U02 implementation; CAD CI passed |
-| Engineering status | U04 candidate; browser evidence pending |
-| Exact next action | U03 CI, actual U02/U03 browser, U04 overlay lifecycle |
+| Engineering status | U05 native selection regression correction; exact CI pending |
+| Exact next action | Retrieve per-case browser receipts and rerun native exchanges; resolve remaining overlap before review |
 Handover: PR43 parent and main tree identical; exact 62-file PR43 delta retained. PR39 is 106 commits behind; do not merge stale branch. PR44 untouched. U02 responsive shell changes implemented, not yet browser verified.
 ## 1. Engineering intent
 Preserve CAD and engineering source data while ensuring reachability and consistent responsive layouts. No new gates, no mocks.
@@ -20,10 +20,10 @@ Preserve CAD and engineering source data while ensuring reachability and consist
 |---|---|---|---|---|
 | U01 PR43 source custody | P0 | IMPLEMENTED | 2 | exact tree comparison |
 | U01 PR39 semantic review | P0 | INVESTIGATING | 2 | old patch inspection; residual review pending |
-| U02 responsive shell | P0 | IMPLEMENTED | 2 | catalogue, rail, compact strip, grouped sync, settings popup |
+| U02 responsive shell | P0 | VALIDATED | 2 | catalogue, rail, compact strip, grouped sync, settings popup |
 | U03 command lifecycle | P0 | IMPLEMENTED | 3 | IR-08/09/10/14 |
 | U04 overlay/runtime | P1 | IMPLEMENTED | 4 | IR-16/17/18 |
-| U05 integration | P0 | NOT_STARTED | 5 | PR44 coexistence |
+| U05 integration | P0 | IN_PROGRESS | 5 | PR44 coexistence |
 ## 3. Engineering item register
 | ID | Type | Priority | Status | Summary | Current PR? |
 |---|---|---|---|---|---|
@@ -49,3 +49,5 @@ U04: scoped registry retires owned modeless/modal dialogs at workspace switch; f
 U04 validation: seven registry/theme contract falsifiers and actual app browser witness wired into existing walkout batch II. Modal catalogue uses native dismiss; switch checks use modeless dialogs. Four theme states and model JSON invariance. 36 complete overlay transitions not yet demonstrated. Prior U03 exact CAD contracts and Linux runtime succeeded; Windows walkout I/II/III steps completed. Exact case receipts still to inspect. Theme initialization follows stored shell when linked. Catalogue close invokes native dialog close before removal.
 
 U04 CI reconciliation: d750a84 new U04 walkout/unit group passed on both Linux and Windows; CAD contracts, Phase Gates and deployment passed. Wider Linux branding/engineering step failed; exact log not available during run. Source inspection established new themeLink key must not be included in legacy migration map (editor-branding test iterates every legacy key); separated it as APP_THEME_LINK_KEY without changing stored value. Latest candidate full CI pending.
+
+U05 independent receipt reconciliation (artifact 16831268204, exact predecessor 5f23f7e): W01/W02 18 PASS, W03/W04 17 PASS + 1 FAIL, W05 6 PASS. U02: 82 palette reachability observations, 4 toolbar states with 49 commands each, checkbox 13x13, centered catalogue, unchanged toolbar height. U03 failed at page.goto timeout before observations; advisory workflow success was not proof. Artifact 16833107698 also reveals native transfer regression: R14 selection [] after switching, hidden/missing WCS form, independent preview continuity assertion. RCA: U03 public HUD cancel invokes normal Escape (idle selection clear) from workspace switch and pre-palette callback. ISS-004 P0: separate command retirement from Escape; preserve native selection. U05 adds 20 actual transfers on rack, reuses already loaded production app for U03/U04; rerun R14 native exchange. PR44 2d31ab1 overlap three paths: workflow, scene-renderer, viewer-tab; no merge. PR39 inspected support indexing/translation, copy semantics, SJSON, valve geometry, camera, debug, command bar, editor support preview; newer authority retained rather than stale patch. Residual review not fully closed. No 328/36/30/10 completion claimed.

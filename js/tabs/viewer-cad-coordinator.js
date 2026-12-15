@@ -371,6 +371,13 @@ export class ViewerCadCoordinator {
     if (!except) this._ctx?.clearActiveToolUi?.();
   }
 
+  // Lifecycle retirement is not keyboard Escape: preserve native selection for
+  // palette replacement and cross-workspace draft transfer.
+  retireCommand() {
+    this._deactivateAllTools();
+    this._ctx?.syncCadHud?.('', null, {collapse:true});
+  }
+
   newBlankDocument(fileName = 'drawing-2d.dxf',options={}) {
     const ctx = this._ctx;
     if (!ctx) return null;
