@@ -1,3 +1,4 @@
+import {NativeRecoveryJournal,captureRecoveryRecord,restoreRecoveryAuthority,recoveryEnabled,recoveryKey} from '../../../runtime/cad/native-recovery-journal.js';
 import {NativeTransactionLease} from '../../../runtime/cad/native-transaction-lease.js';
 import {prepareSourceInWorker,nativeSourceWorker} from '../../../runtime/cad/source-preparation-client.js';
 /**
@@ -62,6 +63,7 @@ const MINIMAL_BLANK_DXF = [
 export class CadDocumentSession {
   constructor({transactionWorkerFactory}={}) {
     this.transactionLease=new NativeTransactionLease(transactionWorkerFactory);
+    this.recoveryRecordKey=null;this.recoveryJournal=new NativeRecoveryJournal({onStatus:receipt=>{if(receipt.key===this.recoveryRecordKey)this._notify('recovery-status',receipt);}});
     this.authority=new DocumentAuthority();
     this.document = null;
     this.renderModel = null;
@@ -156,6 +158,9 @@ export class CadDocumentSession {
   }
 
   _notify(reason, detail = {}) {
+    if(this.recoveryJournal.factory&&recoveryEnabled()&&this.document&&(['execute','undo','redo','recovery-restored'].includes(reason)||reason==='save'&&this.recoveryRecordKey)){
+      try{this.recoveryRecordKey??=recoveryKey();this.recoveryJournal.enqueue(captureRecoveryRecord(this,this.recoveryRecordKey));}catch(error){this._notify('recovery-status',{status:'warning',warning:'Native recovery not captured: '+error.message});}
+    }
     this._listeners.forEach((fn) => {
       try { fn({ reason, document: this.document, renderModel: this.renderModel, ...detail }); } catch (_) {}
     });
@@ -204,7 +209,7 @@ export class CadDocumentSession {
   _publishLoad(authority,view,fileName){
     this.transactionLease.retire();
     const old=this.authority;this.authority=authority;if(old!==authority)old.close();
-    this.sourceName=fileName;
+    this.sourceName=fileName;this.recoveryRecordKey=null;
     this._generation++;this._editTail=Promise.resolve();
     this.document=authority.document;
     this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
@@ -229,6 +234,19 @@ export class CadDocumentSession {
       renderModel: this.renderModel,
       stats: this.renderModel.stats,
     };
+  }
+
+  async restoreRecovery(record,{isCurrent=()=>true}={}){
+    const previous=this.document,generation=this._generation,revision=previous?.revision;
+    const current=()=>isCurrent()&&this.document===previous&&this._generation===generation&&previous?.revision===revision;
+    const candidate=restoreRecoveryAuthority(record);
+    try{const view=await runCadSteps(candidate.localViewSteps(),{isCurrent:current});if(!current())throw Object.assign(Error('Native recovery superseded'),{code:'CAD_LOAD_SUPERSEDED'});
+      this.cancelPendingLoad();const result=this._publishLoad(candidate,view,record.sourceName);
+      this._savedContentStateId=record.mode==='checkpoint'?record.savedContentStateId:(record.dirty?null:this.document.contentStateId);
+      if(hasDocumentLayerOrImplicit(this.document,record.activeLayer))this.activeLayer=record.activeLayer;
+      if(record.mode==='checkpoint')this.selectionManager.select((record.selection||[]).filter(id=>this.getEntity(id)&&!this.getEntity(id).state?.deleted));
+      this._syncDirtyFlag();this._notify('recovery-restored',{dirty:this.dirty,warning:record.warning});return result;
+    }catch(error){if(this.authority!==candidate)candidate.close();throw error;}
   }
 
   saveDxf(fileName = null, options = {}) {
@@ -331,6 +349,7 @@ export class CadDocumentSession {
     this.commandHistory = null;
     this.selectionManager = null;
     this.sourceName = null;
+    this.recoveryRecordKey=null;
     this.activeLayer = '0';
     this.dirty = false;
     this._savedContentStateId = null;
