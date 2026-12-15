@@ -75,7 +75,7 @@ export class CadPlanarMeshPages{
   this.stats.entities+=rows.length;this.stats.pages++;this.stats.triangles+=first/3;
  }
  hit(intersection){
-  const entries=this.byMesh.get(intersection.object),v=intersection.faceIndex*3;if(!entries||!Number.isInteger(v))return null;
+  const entries=this.byMesh.get(intersection.object);if(!entries||!Number.isInteger(intersection.faceIndex)||intersection.faceIndex<0)return null;const v=intersection.faceIndex*3;
   let lo=0,hi=entries.length;while(lo<hi){const m=(lo+hi)>>1,e=entries[m];if(v<e.first)hi=m;else if(v>=e.first+e.count)lo=m+1;else return {comp:e.info,mesh:{cadPlanarEntityId:e.info.sourceEntityId,userData:e.info}};}return null;
  }
  paint(id){const c=this.selected.has(id)?selectedColor:this.hover===id?hoverColor:white;for(const e of this.bySource.get(id)||[]){const a=e.mesh.geometry.attributes.color;for(let i=e.first;i<e.first+e.count;i++)a.setXYZ(i,c.r,c.g,c.b);a.needsUpdate=true;}}

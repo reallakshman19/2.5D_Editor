@@ -44,6 +44,33 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/engineering-render-deps" --no-save --ignore-scripts --no-audit --no-fund three@0.160.0
           mkdir -p node_modules
           ln -s "$RUNNER_TEMP/engineering-render-deps/node_modules/three" node_modules/three
+      - name: Native planar CAD page fidelity observations
+        run: node --test tests/cad-b02-planar-pages.test.mjs
+      - name: Advisory offline PEFS replay source custody
+        continue-on-error: true
+        run: |
+          python - <<'PY'
+          import os, pathlib, subprocess, zipfile
+          dest=pathlib.Path(os.environ['RUNNER_TEMP'])/'pefs-replay-source.zip'
+          ext={'.js','.mjs','.cjs','.json','.html','.css','.wasm','.svg','.woff','.woff2','.txt'}
+          with zipfile.ZipFile(dest,'w',zipfile.ZIP_DEFLATED,compresslevel=3) as z:
+              for raw in subprocess.check_output(['git','ls-files','-z']).split(b'\0'):
+                  if not raw: continue
+                  p=pathlib.Path(os.fsdecode(raw))
+                  if p.suffix.lower() in ext and p.is_file() and not str(p).startswith(('Comments/','reports/','artifacts/','agents/')):
+                      z.write(p,str(p))
+              dep=pathlib.Path(os.environ['RUNNER_TEMP'])/'engineering-render-deps'/'node_modules'/'three'
+              for p in dep.rglob('*'):
+                  if p.is_file(): z.write(p,'node_modules/three/'+str(p.relative_to(dep)))
+              z.writestr('PEFS_REPLAY_HEAD.txt',subprocess.check_output(['git','rev-parse','HEAD']).decode())
+          PY
+      - name: Preserve offline PEFS replay source
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: pefs-replay-source
+          path: ${{ runner.temp }}/pefs-replay-source.zip
+          if-no-files-found: warn
       - name: 3D Edit connected endpoint observations
         continue-on-error: true
         run: node --test tests/three-edit-engineering-r02.test.mjs tests/three-edit-engineering-r03.test.mjs tests/three-edit-gizmo-screen-pick.test.mjs tests/three-edit-command-plane.test.mjs tests/shared-preview-intent.test.mjs tests/shared-palette-intents.test.mjs tests/shared-edit-transfer.test.mjs tests/source-endpoint-search.test.mjs tests/designer-right-gesture.test.mjs tests/catalogue-source-custody.test.mjs tests/native-edit-exchange-witness.test.mjs tests/asim-physical-exchange-witness.test.mjs tests/geometry-source-custody.test.mjs
@@ -154,8 +181,6 @@ jobs:
         continue-on-error: true
         run: node tests/engineering-s2-scale-benchmark.mjs
 
-      - name: Native planar CAD page fidelity observations
-        run: node --test tests/cad-b02-planar-pages.test.mjs
       - name: Solid pipe instance regressions
         run: node --test tests/engineering-pipe-batches.test.mjs tests/engineering-line-batches.test.mjs tests/engineering-fitting-walls.test.mjs tests/engineering-ir17-spatial-draft.test.mjs
 

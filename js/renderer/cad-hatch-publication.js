@@ -6,7 +6,7 @@ export function* partitionCadWithHatches(rows){
   if((n++&127)===0)yield {phase:'Preparing hatch outlines',completed:n,total:rows.length};
   const b=p?.boundaries?.[0],pts=b?.points;
   const id=p?.id+':display:hatch-outline';
-  if(p?.type==='hatch'&&p.isSolid&&p.boundaries.length===1&&b.closed!==false&&pts?.length>=3&&p.style?.visible!==false&&!p.style?.lineTypePattern?.isDashed&&p.id&&p.sourceEntityId&&!ids.has(id)){
+  if(p?.type==='hatch'&&p.isSolid&&p.boundaries?.length===1&&b.closed!==false&&pts?.length>=3&&p.style?.visible!==false&&!p.style?.lineTypePattern?.isDashed&&p.id&&p.sourceEntityId&&!ids.has(id)){
    const outline={...p,id,type:'line',nativeType:'hatch',points:[...pts,pts[0]],boundaries:undefined};owners.set(outline,p);expanded.push(outline);
   }
   expanded.push(p);

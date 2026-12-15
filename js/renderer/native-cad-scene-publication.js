@@ -4,7 +4,7 @@ import {drainCadSteps,runCadSteps} from '../../core/cad-work-slices.js';
 import {CadTextAtlas} from './cad-text-atlas.js';
 import {CadPlanarMeshPages} from './cad-planar-mesh-pages.js';
 import {partitionCadWithHatches} from './cad-hatch-publication.js';
-import {CadNativeLinePages,partitionCadLines} from './cad-native-line-pages.js';
+import {CadNativeLinePages} from './cad-native-line-pages.js';
 import {buildCadScene,buildCadSceneSteps} from './cad-scene-builder.js';
 import {reconcileCadScene} from './cad-scene-reconcile.js';
 import {applyCadHeatmap} from '../ui/heatmap.js';

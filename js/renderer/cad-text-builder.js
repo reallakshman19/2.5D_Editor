@@ -174,7 +174,9 @@ export function buildCadPlanarText(prim, THREE, options = {}) {
     } catch {
       uvMismatch = true;
     }
-    // Atlas capacity is not a semantic limit: use real standalone text when full.
+    if (!uvMismatch) {
+      return buildFallbackTextOutline(prim, height, THREE);
+    }
   }
 
   // Standalone / DOM Canvas Path (bounded to MAX_STANDALONE_DIM with mipmaps disabled)
