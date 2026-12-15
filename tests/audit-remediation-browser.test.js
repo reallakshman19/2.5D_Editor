@@ -385,7 +385,7 @@ test('F-A39 valve schematic world vertex projection meets source ports across 18
 
 // R03A: reuse actual warning ownership and public camera interface, not a duplicate modal or render engine.
 test('GF1 warning modal retires on explicit close, Escape and actual workspace deactivation; source unchanged',async({page})=>{
- await openFreshApp(page);await page.click('#hifi-tab-three-edit');const panel=page.locator('#hifi-panel-three-edit'),b=panel.getByRole('button',{name:/^Warnings \\(\\d+\\)$/}),d=panel.getByRole('dialog',{name:'Source and operation warnings'});
+ await openFreshApp(page);await page.click('#hifi-tab-three-edit');const panel=page.locator('#hifi-panel-three-edit'),b=panel.getByRole('button',{name:/^Warnings \(\d+\)$/}),d=panel.getByRole('dialog',{name:'Source and operation warnings'});
  const witness=()=>page.evaluate(()=>{const e=window.__viewerShell.getRouteEngine();return {model:JSON.stringify(e.getState().model),revision:e.getModelRevision(),undo:e.getState().history.undoStack.length};});const before=await witness();
  for(const close of ['button','escape','deactivate']){await b.click();await expect(d).toBeVisible();if(close==='button')await d.getByRole('button',{name:'Close',exact:true}).click();else if(close==='escape')await page.keyboard.press('Escape');else{await page.evaluate(()=>window.__threeEdit.setActive(false));await expect(d).toBeHidden();await page.evaluate(()=>window.__threeEdit.setActive(true));}await expect(d).toBeHidden();expect(await witness()).toEqual(before);}
  await b.click();await expect(d).toBeVisible();await d.getByRole('button',{name:'Close',exact:true}).click();await page.click('#hifi-tab-viewer');expect(await witness()).toEqual(before);
