@@ -25,6 +25,14 @@ export function nominalSizeToDn(value){
 }
 const FRACTIONS={0.125:'1/8',0.25:'1/4',0.375:'3/8',0.5:'1/2',0.75:'3/4'};
 function npsText(nps){const whole=Math.floor(nps),part=Math.round((nps-whole)*1000)/1000;return part?(whole?whole+'-':'')+FRACTIONS[part]:String(whole);}
+// WT-01 E-06/E-07: say how a typed size is read. A bare number is DN (mm);
+// returns {label, bare} or null for empty or unrecognised text.
+export function nominalSizeReading(value){
+  const text=String(value??'').trim();if(!text)return null;
+  const bare=/^\d+(?:\.\d+)?$/.test(text),label=nominalSizeLabel(text);
+  if(label===text&&!bare)return null;
+  return {label,bare,message:bare?`"${text}" read as ${label}; a bare number is DN (mm). Write NPS${text} for inches.`:`read as ${label}`};
+}
 // E-33: one display format for a nominal size, "NPS 8 (DN 200)". A bare number
 // is the editor's DN convention. Unrecognised text is returned unchanged.
 export function nominalSizeLabel(value){

@@ -1,3 +1,4 @@
+import {nominalSizeReading} from '../../core/engineering/nominal-size.js';
 import {captureCatalogueSource} from '../../editor/catalogue-source-custody.js';
 import {renderTerminalPreview,physicalTerminalPreview} from './designer-terminal-preview.js';
 import {appendCataloguePipeAuthoring} from './catalogue-pipe-authoring.js';
@@ -15,7 +16,8 @@ import {PCD_FAMILIES,familyForComponent} from '../../data/catalogue/source-pin.j
 const node=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
 const option=(value,label=value)=>{const e=node('option',label);e.value=value;return e;};
 const insertable=new Set(['ELBOW','TEE','VALVE','FLANGE','REDUCER','SUPPORT']);
-const label=r=>[r.component,r.subtype,r.size?'DN '+r.size:'',r.nominalNps?'NPS '+r.nominalNps:'',r.branchSize?'× DN '+r.branchSize:'',r.angle!=null?r.angle+'°':'',r.rating?'CL '+r.rating:'',r.schedule?'SCH '+r.schedule:'',r.smallSchedule?'Small-end SCH '+r.smallSchedule:'',r.facing,r.endType,r.materialGrade].filter(Boolean).join(' · ');
+// WT-01 E-20: olet rows name the outlet size and its schedule or class.
+const label=r=>r.component==='OLET'?[r.component,r.subtype,'outlet '+[r.nominalNps?'NPS '+r.nominalNps:'',r.size?'(DN '+r.size+')':''].filter(Boolean).join(' '),(r.schedule||r.scheduleOrRating||r.rating)?'SCH/class '+(r.schedule||r.scheduleOrRating||r.rating):'',r.materialGrade].filter(Boolean).join(' · '):[r.component,r.subtype,r.size?'DN '+r.size:'',r.nominalNps?'NPS '+r.nominalNps:'',r.branchSize?'× DN '+r.branchSize:'',r.angle!=null?r.angle+'°':'',r.rating?'CL '+r.rating:'',r.schedule?'SCH '+r.schedule:'',r.smallSchedule?'Small-end SCH '+r.smallSchedule:'',r.facing,r.endType,r.materialGrade].filter(Boolean).join(' · ');
 export function createDesignerCatalogue({library,getSelected,getSourceContext,onInsert,onApplyPipe,onCreatePipe,getCatalogueClasses,onAssembly,onBranchOutlet,onPreviewBranchPipe,openOverrides,onPreviewReplacement,onReplace,onStageReplacement}){
  let dialog=null,epoch=0;
  const previewQueue=createLatestPreviewQueue();
@@ -25,13 +27,17 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
   const title=node('h2','Component catalogue'),note=node('p','PipeComponentData · source-backed records. Select a record to inspect its real dimensions.');
   const family=node('select'),search=node('input'),size=node('input'),subtype=node('select'),results=node('div'),source=node('div'),pager=node('div'),status=node('p');
   const selection=getSelected?.(),contextSize=selection?.attributes?.SIZE,sourceCurrent=captureCatalogueSource(getSourceContext);
-  const requireSource=()=>{if(dialog===d&&sourceCurrent())return true;status.textContent='Source model or selection changed — reopen catalogue to apply to the current geometry. Browsing remains available.';return false;};
+  const staleMessage='Source model or selection changed — reopen catalogue to apply to the current geometry. Browsing remains available.';
+  // WT-01 E-17: show the stale message beside the pressed button and disable the apply actions.
+  const requireSource=()=>{if(dialog===d&&sourceCurrent())return true;status.textContent=staleMessage;const pressed=document.activeElement;
+   if(pressed&&source.contains(pressed)){let m=pressed.nextElementSibling?.classList?.contains('designer-catalogue-stale')?pressed.nextElementSibling:null;if(!m){m=node('p');m.className='designer-catalogue-stale';m.setAttribute('role','alert');pressed.after(m);}m.textContent=staleMessage;}
+   for(const b of source.querySelectorAll('button'))b.disabled=true;return false;};
   family.setAttribute('aria-label','Catalogue family');family.append(...PCD_FAMILIES.map(x=>option(x)));
   family.value=familyForComponent(component||selection?.type)||'PIPE';
   search.type='search';search.placeholder='Search type, alias, schedule, class';search.setAttribute('aria-label','Catalogue search');
-  size.placeholder='DN or NPS 6';size.setAttribute('aria-label','Catalogue nominal size');size.value=contextSize??'';
+  size.placeholder='DN200 or NPS8';size.setAttribute('aria-label','Catalogue nominal size');size.value=contextSize??'';
   subtype.setAttribute('aria-label','Catalogue type');status.setAttribute('aria-live','polite');
-  const controls=node('div');controls.className='designer-catalogue-controls';const compatToggle=node('input');compatToggle.type='checkbox';compatToggle.setAttribute('aria-label','Hide conflicting catalogue records');const compatLabel=node('label','Hide conflicting records ');compatLabel.append(compatToggle);controls.append(family,size,subtype,search,compatLabel);
+  const controls=node('div');controls.className='designer-catalogue-controls';const compatToggle=node('input');compatToggle.type='checkbox';compatToggle.setAttribute('aria-label','Hide conflicting catalogue records');const compatLabel=node('label','Hide conflicting records ');compatLabel.append(compatToggle);const sizeHint=node('span');sizeHint.setAttribute('data-testid','catalogue-size-reading');sizeHint.className='designer-catalogue-size-reading';controls.append(family,size,sizeHint,subtype,search,compatLabel);
   const facets=node('div');facets.className='designer-catalogue-controls';
   const facetInputs=new Map();for(const [key,label] of [['rating','Class'],['schedule','Schedule'],['smallSchedule','Small-end schedule'],['endType','End type'],['facing','Facing'],['branchSize','Branch size'],['angle','Angle'],['materialGrade','Material grade']]){const sel=node('select');sel.setAttribute('aria-label','Catalogue '+label);sel.append(option('','All '+label));facetInputs.set(key,{sel,label});facets.append(sel);}
   const useContext=node('button','Use selected pipe context'),clearFacets=node('button','Clear filters');useContext.type=clearFacets.type='button';facets.append(useContext,clearFacets);
@@ -77,6 +83,7 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
    }else source.append(node('p',r.component==='GASKET'?'Use this source family in a flanged valve assembly; select the valve and mating gasket.':'Reference catalogue only for this component family; existing modelling tools remain available.'));
   }
   function render(){
+   const reading=nominalSizeReading(size.value);sizeHint.textContent=reading?reading.message:'';
    const filtered=index({text:search.value,size:size.value,subtype:subtype.value,context:selection?.attributes,compatibleOnly:compatToggle.checked,facets:Object.fromEntries([...facetInputs].map(([k,{sel}])=>[k,sel.value]))}),n=Number(limit.value),pages=Math.max(1,Math.ceil(filtered.length/n));page=Math.min(page,pages-1);results.replaceChildren();
    for(const {row,compatibility:c} of filtered.slice(page*n,(page+1)*n)){const suffix=c.conflicts.length?' · Context differs':c.unknown.length?' · Source incomplete':c.matches.length?' · Context matches':'';const b=node('button',label(row)+suffix);b.type='button';b.className='designer-catalogue-row';b.dataset.recordId=row.id;b.onclick=()=>inspect(row);results.append(b);}
    if(!filtered.length)results.append(node('p','No matching records. Clear filters or use manual modelling.'));
@@ -91,7 +98,9 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
   useContext.onclick=()=>{const a=selection?.attributes||{};size.value=a.SIZE??'';for(const [k,attr] of [['rating','RATING'],['schedule','SCHEDULE'],['smallSchedule','SMALL-SCHEDULE'],['endType','END-TYPE'],['facing','FACING'],['branchSize','BRANCH-SIZE'],['materialGrade','MATERIAL-GRADE']]){const sel=facetInputs.get(k).sel,v=String(a[attr]??'');sel.value=[...sel.options].some(o=>o.value===v)?v:'';}compatToggle.checked=true;page=0;source.replaceChildren();selected=null;previewQueue.clear();render();};
   clearFacets.onclick=()=>{size.value=search.value=subtype.value='';for(const {sel} of facetInputs.values())sel.value='';compatToggle.checked=false;page=0;source.replaceChildren();selected=null;previewQueue.clear();render();};
   prev.onclick=()=>{page--;render();};next.onclick=()=>{page++;render();};
-  d.append(title,note,controls,facets,status,cols,pager,overrides,closeButton);document.body.append(d);d.addEventListener('close',()=>{if(dialog===d)close();});d.showModal();load();
+  // WT-01 E-14: Close stays visible at the bottom of the dialog; Esc also closes.
+  const footer=node('div');footer.className='designer-catalogue-footer';footer.append(overrides,closeButton,node('span','Esc closes'));
+  d.append(title,note,controls,facets,status,cols,pager,footer);document.body.append(d);d.addEventListener('close',()=>{if(dialog===d)close();});d.showModal();load();
  }
  return {open,close,isOpen:()=>Boolean(dialog?.open),destroy:close};
 }

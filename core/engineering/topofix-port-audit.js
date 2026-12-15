@@ -59,7 +59,8 @@ export function topofixPortModel(model){
 export function portCompatibility(a,b){
  if(a.ownerId===b.ownerId)return 'same physical owner';
  if(a.closed||b.closed)return 'closed or protected terminal';
- if(!(a.od>0&&b.od>0))return 'unknown mating outside diameter';
+ // WT-01 E-46: name the port without an OD and how to give it one.
+ if(!(a.od>0&&b.od>0))return 'unknown mating outside diameter: '+[a,b].filter(p=>!(p.od>0)).map(p=>(p.type||'part')+' '+(p.sourceId||p.ownerId||'')+(p.role?' '+p.role:'')).join(' and ')+' has no OD; apply a Catalogue record or set its OD (tee branch: BRANCH_OD_MM) with REPLACE_FITTING';
  if(Math.abs(a.od-b.od)>.5)return 'outside diameter mismatch';
  if(a.wall>0&&b.wall>0&&Math.abs((a.od-2*a.wall)-(b.od-2*b.wall))>.5)return 'wall-derived bore mismatch';
  if(!a.normal||!b.normal||a.normal.length!==3||b.normal.length!==3||!a.normal.every(Number.isFinite)||!b.normal.every(Number.isFinite)||Math.abs(Math.hypot(...a.normal)-1)>.001||Math.abs(Math.hypot(...b.normal)-1)>.001||a.normal.reduce((s,n,i)=>s+n*b.normal[i],0)>-.9)return 'facing direction mismatch or unknown';

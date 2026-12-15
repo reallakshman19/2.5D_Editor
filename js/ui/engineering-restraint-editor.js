@@ -12,7 +12,9 @@ export function appendRestraintEditor(root,rows,pipeAxis,run,{type=CommandTypes.
    const wrap=el('label',label+' '),c=el(options?'select':'input');if(options)for(const v of options){const o=el('option',v||'Not specified');o.value=v;c.append(o);}
    c.setAttribute('aria-label',label);c.style.width='100%';wrap.append(c);details.append(wrap);fields[k]={wrap,c};return c;
   }
-  control('kind','Kind').value=record?.kind||'';
+  // WT-01 E-41: suggest the standard kinds; free text stays allowed for source kinds.
+  const kind=control('kind','Kind');kind.value=record?.kind||'';kind.setAttribute('list','engineering-restraint-kinds');
+  if(!document.getElementById('engineering-restraint-kinds')){const list=el('datalist');list.id='engineering-restraint-kinds';for(const v of ['REST','GUIDE','LINESTOP','LIMITSTOP','ANCHOR','SPRING','HANGER'])list.append(Object.assign(el('option'),{value:v}));document.body.append(list);}
   control('frame','Frame',['','GLOBAL','PIPE']).value=record?.frame||'';
   control('direction','Direction',['',...RESTRAINT_DIRECTIONS]).value=record?.direction||'';
   control('vector','Global custom XYZ').value=textVector(record?.vector);
@@ -27,7 +29,7 @@ export function appendRestraintEditor(root,rows,pipeAxis,run,{type=CommandTypes.
   const status=el('div');status.setAttribute('aria-live','polite');
   if(record){const d=resolveRestraint(record,pipeAxis);status.textContent=d.resolvedAxis?'Resolved XYZ: '+textVector(d.resolvedAxis):d.directionWarning||'';}
   details.append(button(record?'Apply restraint':'Add restraint',()=>{
-   const payload={kind:fields.kind.c.value.trim(),frame:fields.frame.c.value,direction:fields.direction.c.value||null};
+   const payload={kind:fields.kind.c.value.trim().toUpperCase(),frame:fields.frame.c.value,direction:fields.direction.c.value||null};
    if(!payload.kind||!payload.frame){status.textContent='Enter kind and frame';return;}
    for(const k of ['vector','reference'])if(!fields[k].wrap.hidden)payload[k]=fields[k].c.value.trim()||null;
    for(const [k] of RESTRAINT_NUMERIC_FIELDS){const c=fields[k].c;payload[k]=c.value.trim()===''?null:c.valueAsNumber;}
