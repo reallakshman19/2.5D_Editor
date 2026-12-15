@@ -10,7 +10,7 @@ export function readNativeSourceMetadata(adapter,graph){
   // only an explicitly self-describing row; retain other source data as provenance.
   if(object(s.restraint)&&Object.keys(s.restraint).length){
    const r=s.restraint;c.derived={...c.derived,uxmlNativeRestraint:structuredClone(r)};
-   if(!Object.hasOwn(a,'ENGINEERING-RESTRAINTS')&&typeof r.kind==='string'&&['GLOBAL','PIPE'].includes(r.frame))a['ENGINEERING-RESTRAINTS']=JSON.stringify([r]);
+   if(!Object.hasOwn(a,'ENGINEERING-RESTRAINTS')&&typeof r.kind==='string'&&['GLOBAL','PIPE'].includes(r.frame)){const {additionalRestraints:more,...primary}=r,extra=Array.isArray(more)?more.filter(x=>object(x)&&typeof x.kind==='string'&&['GLOBAL','PIPE'].includes(x.frame)):[];a['ENGINEERING-RESTRAINTS']=JSON.stringify([primary,...extra]);}
   }
  }
  return graph;
@@ -25,7 +25,10 @@ export function writeNativeSourceMetadata(adapter,graph){
   let rows;try{rows=JSON.parse(a['ENGINEERING-RESTRAINTS']);}catch{}
   if(Array.isArray(rows)){
    if(rows.length===1)s.restraint=structuredClone(rows[0]);
-   // Multiple rows remain authoritative in engineeringAttributes, not an arbitrary native row.
+   // Multiple rows stay authoritative in engineeringAttributes. Publish the
+   // first authored row as the native restraint so single-row readers keep the
+   // primary action, and the rest as additionalRestraints so none is lost.
+   else if(rows.length>1&&rows.every(object))s.restraint={...structuredClone(rows[0]),additionalRestraints:structuredClone(rows.slice(1))};
   }else if(object(prior)&&!(typeof prior.kind==='string'&&['GLOBAL','PIPE'].includes(prior.frame)))s.restraint=structuredClone(prior);
  }
  return adapter;

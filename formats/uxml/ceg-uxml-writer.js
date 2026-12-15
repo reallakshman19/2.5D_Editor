@@ -7,6 +7,7 @@ import {writeNativeSupportHosts} from './native-support-hosts.js';
 import {writeNativeSourceMetadata} from './native-source-metadata.js';
 import {publishNativeDocumentMetadata} from './native-unit-authority.js';
 import {liveNativeProcessAttributes} from './native-process-publication.js';
+import {nativeDimensions} from './native-dimension-publication.js';
 export function prepareNativeUxmlAdapter(ceg) {
   if (!ceg) throw new Error('cegToUxmlXml: no CEG provided');
   const adapter=publishNativeDocumentMetadata(indexedNativeAdapter(ceg),ceg),byAnchor=new Map(adapter.anchors.map(a=>[a.id,a.componentId])),byComponent=new Map(adapter.components.map(c=>[c.id,c]));
@@ -28,6 +29,10 @@ export function prepareNativeUxmlAdapter(ceg) {
       // The vendored adapter may carry an older imported Derived envelope.
       // The current canonical geometry, not that source snapshot, owns edits.
       c.derived={...c.derived,engineeringGeometry:original.derived.engineeringGeometry};
+    }
+    if(original){
+      const attrs={...original.derived?.engineeringAttributes,...original.attributes},dims=nativeDimensions(c.type,original.derived?.engineeringGeometry||{},attrs,c.derived?.dimensions||{});
+      if(Object.keys(dims).length)c.derived={...c.derived,dimensions:dims};
     }
     if(original?.type==='GUIDE'){
       c.derived={...c.derived,engineeringOriginalType:'GUIDE'};
