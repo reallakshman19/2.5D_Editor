@@ -18,7 +18,7 @@ import { classifySegmentOrientation, routeNodeIndex, routeMetrics } from './rout
 export const uid = (prefix) => globalThis.crypto?.randomUUID?.() || `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 export const clone = (value) => (typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
 export {npsToDn,nominalSizeToDn} from '../core/engineering/nominal-size.js';
-import {nominalSizeToDn} from '../core/engineering/nominal-size.js';
+import {nominalSizeToDn,nominalOutsideDiameterMm} from '../core/engineering/nominal-size.js';
 export function parseBore(spec = {}) {
   const candidate = spec.bore ?? spec.size ?? spec.nominalSize ?? 100;
   const nominal = nominalSizeToDn(candidate);
@@ -269,6 +269,15 @@ function teeRunSpec(route,record){
   if(!host?.properties?.size||parseBore({...route.spec,...host.properties})===parseBore(route.spec))return null;
   return {...route.spec,...host.properties,custom:{...route.spec?.custom,...host.properties?.custom}};
 }
+// WT-01 SP-03: a tee with a branch size but no catalogue record still has a known branch
+// OD (ASME B36.10M by NPS), so TopoFix can mate its branch port and the export carries a
+// branch bore. Typed or catalogue values always win. The run size is left alone: it
+// depends on the host span after any reducer (SP-04).
+function teeNominalSections(comp,values){
+  const g=comp.geometry||={},branchSize=values.branchSize??values.custom?.branchSize;
+  if(!(g.branchOdMm>0)&&branchSize){const od=nominalOutsideDiameterMm(branchSize);if(od){g.branchOdMm=od;comp.attributes['BRANCH-OD-SOURCE']='NPS_TABLE';}}
+  if(!(g.branchBore>0)&&branchSize){const dn=nominalSizeToDn(branchSize);if(dn)g.branchBore=dn;}
+}
 export function routeAttachmentToComponent(route,record,attachmentLookup){
   // WT-01 SP-04: a tee without its own size takes its run size (and section) from the span
   // it sits in, not from the route: after a reducer the route size is the large end.
@@ -280,6 +289,7 @@ export function routeAttachmentToComponent(route,record,attachmentLookup){
   comp.geometry.pipeAxis=g.axis||null;
   if(record.uxmlImported){const replaced=record.payload?.catalogueRecordId&&record.payload?.provenance!=='UXML',physical=comp.geometry;const pick=(value,prior,source)=>replaced||prior!==undefined&&(value??null)!==prior?value??null:source??null;physical.bore=pick(physical.odMm,record.uxmlSourceOdMm,record.uxmlSourceBore);physical.branchBore=pick(physical.branchOdMm,record.uxmlSourceBranchOdMm,record.uxmlSourceBranchBore);physical.outletBore=pick(physical.reducerSmallOdMm,record.uxmlSourceOutletOdMm,record.uxmlSourceOutletBore);}
   if(record.type==='OLET'&&record.payload?.outletProfile){if(g.equipmentJoint)comp.geometry.equipmentJoint=g.equipmentJoint;else delete comp.geometry.equipmentJoint;comp.attributes['ENGINEERING-HOST-SEGMENT']=record.anchor?.segmentId??'';comp.attributes['ENGINEERING-HOST-STATION-FRACTION']=record.anchor?.fraction??'';comp.attributes['ENGINEERING-OUTLET-PROFILE']=record.payload.outletProfile;}
+  if(/TEE/.test(record.type))teeNominalSections(comp,{...route.spec,...record.payload,...record.properties});
   comp.metadata.attachment=record.anchor;comp.metadata.ports=record.ports||null;comp.metadata.restraints=record.restraints||[];
   if(record.payload.assemblyId){comp.attributes['ASSEMBLY-ID']=record.payload.assemblyId;comp.attributes['ASSEMBLY-ROLE']=record.payload.assemblyRole;comp.metadata.assemblyId=record.payload.assemblyId;if(record.payload.assemblyKind)comp.attributes['ASSEMBLY-KIND']=record.payload.assemblyKind;}
   if(record.payload.lineBlankMode){comp.attributes['LINE-BLANK-MODE']=record.payload.lineBlankMode;comp.attributes['ENGINEERING-FLOW-STATE']=record.payload.lineBlankMode==='CLOSED'?'ISOLATED':'OPEN';}
