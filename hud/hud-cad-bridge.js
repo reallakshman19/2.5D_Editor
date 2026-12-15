@@ -1,3 +1,4 @@
+import {paletteToolId} from '../js/ui/palette-activation.js';
 import {listNamedBlockDefinitions} from '../formats/dxf/model/block-registry.js';
 import {resolveOcrArchiveName} from '../core/geometry/ocr-reconstruct/archive-layer-resource.js';
 /**
@@ -214,6 +215,9 @@ export function createHudCadBridge({
     const snap = getSnapshot();
     const toolKey = `${snap.family}:${snap.tool}`;
     const isTool = snap.tool !== 'idle';
+    // Controller state is authoritative, even after an immediate command,
+    // refusal, keyboard shortcut or a command-bar operation.
+    coordinator._ctx?.setActiveToolUi?.(paletteToolId(snap.tool));
 
     if (toolKey !== lastToolKey) {
       lastError = null;

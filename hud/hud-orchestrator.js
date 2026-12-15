@@ -1,3 +1,4 @@
+import {engineeringHudIntent} from '../js/ui/palette-activation.js';
 import {pointOnConstructionPlane} from '../geometry/construction-plane.js';
 import {engineeringModifyIntent} from '../js/ui/shared-palette-intents.js';
 import {cadPointerNdc} from '../js/renderer/cad-entity-pick.js';
@@ -325,9 +326,15 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   });
 
   const placement=createPlacementPreview({store,shellApi,isCadActive:()=>_isCadActive?.()});
-  let priorMode=store.getState().mode;
+  let priorMode=store.getState().mode,priorPalette=null;
   const unsubscribeRender = store.subscribe((state) => {
+    const leavingExternal=priorMode==='external-edit'&&state.mode!=='external-edit';
     if(state.mode!==priorMode){lineGeneration++;priorMode=state.mode;}
+    if(leavingExternal)shellApi?.closeExternalEdit?.();
+    if(!_isCadActive?.()){
+      const active=engineeringHudIntent(state);
+      if(active!==priorPalette){priorPalette=active;shellApi?.setActiveToolUi?.(active);}
+    }else priorPalette=null;
     overlay.render(state);placement.update();
   });
   overlay.render(store.getState());

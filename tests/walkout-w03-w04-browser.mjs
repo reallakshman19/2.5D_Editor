@@ -1,3 +1,4 @@
+import {verifyPaletteMatrix} from './workspace-palette-matrix-browser.mjs';
 import {verifyWorkspaceOverlays} from './workspace-overlay-browser.mjs';
 import {verifyWorkspaceCommandLifecycle} from './workspace-command-lifecycle-browser.mjs';
 import {verifyWorkspaceUiResponsive} from './workspace-ui-responsive-browser.mjs';
@@ -20,6 +21,9 @@ export async function runWalkoutBatchTwo(context,address){
  try{
  await page.setViewportSize({width:1440,height:900});await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell&&!!window.__threeEdit&&!!window.__hudApi);
  await click('#hifi-btn-piping');await click('#hifi-btn-mode-draft2d');await frames();
+ const matrix=async(native,loaded)=>{const result=await verifyPaletteMatrix(page,{native,loaded});await writeFile(dir+'/palette-matrix-'+(native?'native':'engineering')+'-'+(loaded?'loaded':'blank')+'.json',JSON.stringify(result,null,2));assert.equal(result.errors.length,0);assert.equal(result.failed,0,result.rows.filter(x=>x.status==='FAIL').map(x=>x.mode+'/'+x.command+': '+x.error).join('\n'));return {passed:result.passed,failed:result.failed};};
+ await run('U03-B engineering blank palette authority (82)',async()=>await matrix(false,false));
+ await click('#hifi-btn-mode-draft2d');
  await run('F8 command-bar PLINE source transaction',async()=>{
   const before=await read(),cmd=page.locator('#hifi-cad-cmd-input');await cmd.fill('PLINE 0,0,0 1000,0,250 1000,2000,500 OD=100');await cmd.press('Enter');
   await page.waitForFunction(n=>window.__viewerShell.getRouteEngine().getState().model.routes.length===n,before.routes.length+1,{timeout:10000});const after=await read(),route=after.routes.find(r=>!before.routes.some(x=>x.id===r.id));assert.deepEqual(route.nodes.map(({x,y,z})=>({x,y,z})),[{x:0,y:0,z:0},{x:1000,y:0,z:250},{x:1000,y:2000,z:500}]);assert.equal(route.segments.length,2);return {route:route.id,nodes:3,segments:2};
@@ -62,6 +66,7 @@ export async function runWalkoutBatchTwo(context,address){
  // timed out on the D-drive runner before any U03 observations.
  await run('U03 engineering command lifecycle across piping and line diagram',async()=>await verifyWorkspaceCommandLifecycle(page));
  await run('U04 overlay retirement and theme link',async()=>await verifyWorkspaceOverlays(page));
+ await run('U03-B engineering loaded palette authority (82)',async()=>await matrix(false,true));
  await run('F11 and F13 actual rack WCS slots and XYZ fields',async()=>{
   await viewer();const name='benchmark-piping-rack.dxf',bytes=await readFile('test/'+name);await page.locator('#hifi-input-pcf').setInputFiles({name,mimeType:'application/dxf',buffer:bytes});await page.waitForFunction(n=>window.__viewerShell.getCadSession().hasDocument()&&window.__viewerShell.getCadSession().sourceName===n,name);await click('#hifi-btn-mode-draft2d');await click('[data-view="plan"]');await frames();
   const picked=await findNativeLinePick(page);assert.ok(picked);await page.mouse.click(picked.x,picked.y);await frames();assert.deepEqual(await page.evaluate(()=>window.__viewerShell.getCadSession().selectionManager.getIds()),[picked.id]);
@@ -76,7 +81,11 @@ export async function runWalkoutBatchTwo(context,address){
   const observations=[];for(let i=0;i<10;i++){await three();await frames();assert.deepEqual(await page.evaluate(()=>window.__threeEdit.getSelection()),before.ids);await viewer();await frames();const after=await page.evaluate(()=>{const s=window.__viewerShell.getCadSession();return {revision:s.document.revision,ids:s.selectionManager.getIds(),count:s.document.entities.length};});assert.deepEqual(after,before);observations.push({cycle:i+1,transfers:2,selection:after.ids.length,sourceUnchanged:true});}
   return observations;
  });
- await run('U02 responsive palette, compact command inventory and catalogue',async()=>await verifyWorkspaceUiResponsive(page));
+ await run('U02 responsive palette, compact command inventory and catalogue (loaded)',async()=>await verifyWorkspaceUiResponsive(page));
+ await run('U03-B native loaded palette authority (82)',async()=>await matrix(true,true));
+ await click('#hifi-btn-new-dxf');await page.waitForFunction(()=>window.__viewerShell.getCadSession().hasDocument()&&window.__viewerShell.getCadSession().document.entities.length===0);
+ await run('U02 responsive palette, compact command inventory and catalogue (blank)',async()=>await verifyWorkspaceUiResponsive(page));
+ await run('U03-B native blank palette authority (82)',async()=>await matrix(true,false));
 
  }finally{await persist();await page.close();}
  return {rows,errors,passed:rows.filter(r=>r.status==='PASS').length,failed:rows.filter(r=>r.status==='FAIL').length};

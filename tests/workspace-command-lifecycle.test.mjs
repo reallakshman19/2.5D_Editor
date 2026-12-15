@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {engineeringHudIntent,activatePaletteCommand} from '../js/ui/palette-activation.js';
+import {engineeringHudIntent,activatePaletteCommand,paletteToolId} from '../js/ui/palette-activation.js';
 import {hudIconKey,hudIconSvg} from '../hud/hud-command-icons.js';
 import {COMMON_PALETTE} from '../js/ui/shared-palette-intents.js';
 import {buildCadToolViewSpec} from '../hud/hud-cad-schema.js';
@@ -10,3 +10,5 @@ test('CF4 native CAD and engineering icon identity agree',()=>{for(const d of CO
 test('CF5 icon injection is impossible through arbitrary command strings',()=>{assert.equal(hudIconKey('<script>'),'idle');assert.ok(!hudIconSvg('<script>').includes('<script>'));});
 test('GF1 non-CAD annotation/modify external form intent is canonical',()=>{for(const k of ['dim-linear','dim-aligned','dim-radius','mtext','hatch','leader','copy'])assert.equal(engineeringHudIntent({mode:'external-edit',activeTool:k}),k);});
 test('GF2 idle, elbow and reducer retain unique paths',()=>{assert.equal(new Set(['idle','ELBOW','REDUCER',...COMMON_PALETTE.map(d=>d.id)].map(x=>hudIconSvg(x).match(/<path d="([^"]+)"/)[1])).size,44);});
+
+test('CF6 canonical command identity handles native, engineering and OCR aliases',()=>{for(const d of COMMON_PALETTE){assert.equal(paletteToolId(hudIconKey(d.id)),paletteToolId(d.id));}assert.equal(paletteToolId('OCR'),'ocr-convert');assert.equal(paletteToolId('dim_linear'),'dim-linear');assert.equal(paletteToolId('idle'),null);});
