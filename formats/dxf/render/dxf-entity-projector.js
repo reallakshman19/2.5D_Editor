@@ -276,7 +276,7 @@ export function projectEntity(entity, style, transform, blockContext, ctx) {
         case 'HATCH': {
           stats.hatches++;
           const boundaries=[];
-          for(const b of entity.geometry?.boundaries||[]){try{const points=sampleHatchBoundary(b).map(q=>ocsWorld({...q,z:entity.geometry.elevation??q.z??0}));if(points.length>=2)boundaries.push({...b,points});}catch{ctx.diagnostics?.push({entityId:entity.id,code:'HATCH_BOUNDARY_UNSUPPORTED'});}}
+          for(const b of entity.geometry?.boundaries||[]){try{const points=sampleHatchBoundary(b,128,{splineDisplayQuality:splineSegments}).map(q=>ocsWorld({...q,z:entity.geometry.elevation??q.z??0}));if(points.length>=2)boundaries.push({...b,points});}catch{ctx.diagnostics?.push({entityId:entity.id,code:'HATCH_BOUNDARY_UNSUPPORTED'});}}
           const boundaryPoints=boundaries.flatMap(b=>b.points);
           if (!boundaryPoints.length) { ctx.diagnostics?.push({entityId:entity.id,code:'HATCH_BOUNDARY_UNSUPPORTED'}); break; }
           addPrimitive({

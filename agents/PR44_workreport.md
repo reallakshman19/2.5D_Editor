@@ -7,13 +7,13 @@
 | PR | 44 (draft) |
 | Branch | feat/unified-cad-runtime-r01 |
 | Base commit | 428d3d19ccd25888c435a3690c8c6924afe17259 |
-| Current HEAD | Candidate commit containing this report |
+| Current HEAD | Candidate commit containing this report; predecessor 7adca5f |
 | PR status | OPEN DRAFT |
 | Stage | 2 cooperative runtime implementation |
 | Last completed | Stage 1 initial report |
 | Engineering status | Candidate, validation pending |
 | Exact next action | Run candidate falsifiers, actual PEFS phase profile, then reuse line pages for hatch/text batches |
-Handover: one staged candidate authority, same native parser and geometry, cancellable cooperative parsing/projection/indexing. Existing production native line pages already batch eligible splines/lines; do not reinvent. No true worker migration yet: legacy controllers still directly read native class instances. GPU scene construction and bulk tree build remain synchronous. PR43 branch 10 ahead/1 behind main; reconcile later, do not merge.
+Handover: one staged candidate authority, same native parser and geometry, cancellable cooperative parsing/projection/indexing. Existing production native line pages already batch eligible splines/lines; do not reinvent. No true worker migration yet: legacy controllers still directly read native class instances. GPU scene construction and bulk tree build remain synchronous. Actual-source 200-curve replay found 263,940 legacy adaptive points; 0 point-coordinate differences after prepared-basis reuse. Native spline/hatch extrema and deferred selection samples avoid retaining those dense arrays; hatch display chord tessellation is separated from engineering measurement. PR43 branch 10 ahead/1 behind main; reconcile later, do not merge.
 ## 1. Mission and Engineering Intent
 No source flattening, no file limit, no new parser or CAD kernel. Preserve original raw bytes, mathematical curves, selection and editing. Cooperative execution is transitional toward worker authority and progressive GPU publication, not proof of fully responsive application.
 ## 2. Mission Status
@@ -36,9 +36,9 @@ No source flattening, no file limit, no new parser or CAD kernel. Preserve origi
 | DEC-001 | decision | P0 | ACCEPTED | Same native generator plan for synchronous and cooperative paths | yes |
 | DEC-002 | decision | P0 | ACCEPTED | Reuse existing line-page batching; no parallel writable model | yes |
 ## 4. Validation
-Seven candidate tests authored but not executed; real PEFS replay harness authored, not run on candidate. No claims of performance gains until observed. No merge without explicit Approved.
+Nine candidate tests authored and wired to existing integrated DXF test glob; actual full PEFS candidate replay harness authored, not run. Independent original-source sample: 100 standalone and 100 hatch splines, zero coordinate mismatches; estimated 16.9M standalone samples + 12.8M per hatch pass; estimates not measured full-model allocations. No claims of performance gains until observed. No merge without explicit Approved.
 ## 5. Next packages
-1. Run seven critical/general tests and actual PEFS profile (six phase groups).
+1. Run nine critical/general tests and actual PEFS profile (six phase groups).
 2. Progressive scene construction and existing page allocation/selection profiling.
 3. Hatch/text batching with exact ID and order mapping.
 4. Worker-backed authority migration and cancellation/revision tests.

@@ -147,8 +147,7 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
     if (lowerName.endsWith('.json') || lowerName.endsWith('.sjson')) return openSjsonModelOp(textOrBytes, sourceName, getViewerShellApi(), getSceneComponents, setViewerStatus, appLogger);
     const isDxf = lowerName.endsWith('.dxf');
     if (isDxf) {
-      const opened=await _cad.openDxfAsync(textOrBytes,sourceName);
-      if(!opened)return [];
+      const opened=await _cad.openDxfAsync(textOrBytes,sourceName);if(!opened)return [];
       const {document:cadDoc,renderModel}=opened;
       appLogger.info('VIEWER_TAB_OPEN_DXF_NATIVE_DONE', { sourceName, entityCount: cadDoc.entities.length, primitiveCount: renderModel.primitives.length });
       return [];
