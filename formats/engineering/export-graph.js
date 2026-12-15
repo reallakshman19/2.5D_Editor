@@ -10,7 +10,9 @@ import {reconcileEditableUxml} from '../uxml/editable-uxml-export.js';
 // mutating the source graph or replacing it with a lossy generic projection.
 export function buildEngineeringExportGraph({sourceGraph=null,sourceComponents=[],model={},mirrorEngineeringAttributes=true}={}){
  if(model.uxmlSource){const {uxmlSource,...editable}=model;return reconcileEditableUxml(buildEngineeringExportGraph({model:editable,mirrorEngineeringAttributes}),uxmlSource,editable);}
- const authored=routeModelToComponents(model.routes||[],model.components||[],model.guides||[]);
+ const protectedNodes=new Map();for(const l of model.connections||[])for(const end of [l.a,l.b]){if(!end?.routeId)continue;if(!protectedNodes.has(end.routeId))protectedNodes.set(end.routeId,new Set());protectedNodes.get(end.routeId).add(end.nodeId);}
+ for(const c of model.components||[])for(const end of Object.values(c.metadata?.portRefs||{})){if(!end?.routeId)continue;if(!protectedNodes.has(end.routeId))protectedNodes.set(end.routeId,new Set());protectedNodes.get(end.routeId).add(end.nodeId);}
+ const authored=routeModelToComponents(model.routes||[],model.components||[],model.guides||[],null,{trimAtElbows:true,protectedNodes});
  const extras=sourceComponents.filter(c=>!sourceGraph?.components?.[c.id]);
  const graph=sourceGraph?structuredClone(sourceGraph):null;
  const used=new Set(Object.keys(graph?.components||{}));
