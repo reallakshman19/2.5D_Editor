@@ -50,10 +50,12 @@ export class DxfTokenStream {
     yield* this._encoding();
   }
   /** Compact, lossless token custody for the preparation worker. No entity model is duplicated. */
-  preparedPacket() {
+  preparedPacket(){return drainCadSteps(this.preparedPacketSteps());}
+  *preparedPacketSteps() {
     const Word=this.#bytes.length>0xffffffff?Float64Array:Uint32Array;
     const spans=new Word(this.tokens.length*7);
     for(let i=0;i<this.tokens.length;i++){
+      if((i&1023)===0)yield {phase:'Packing source custody',completed:i,total:this.tokens.length};
       const t=this.tokens[i],at=i*7;
       spans[at]=t.code===null?0:t.code+6;spans[at+1]=t.line;spans[at+2]=t.start;
       spans[at+3]=t.codeEnd;spans[at+4]=t.valueStart;spans[at+5]=t.valueEnd;spans[at+6]=t.end;

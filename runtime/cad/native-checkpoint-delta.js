@@ -7,7 +7,10 @@ function same(a,b){
  if(Object.is(a,b))return true;
  if(!a||!b||typeof a!=='object'||typeof b!=='object'||a.constructor!==b.constructor)return false;
  if(ArrayBuffer.isView(a)||a instanceof ArrayBuffer){const bytes=v=>v instanceof ArrayBuffer?new Uint8Array(v):new Uint8Array(v.buffer,v.byteOffset,v.byteLength),x=bytes(a),y=bytes(b);return x.length===y.length&&x.every((v,i)=>v===y[i]);}
- const ka=Object.keys(a),kb=Object.keys(b);return ka.length===kb.length&&ka.every((k,i)=>k===kb[i]&&same(a[k],b[k]));
+ // Graph transport arrays have indexed payloads. Fast-path their common dense
+ // representation, retaining exact value comparison and sparse-slot identity.
+ if(Array.isArray(a)){if(a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(Object.hasOwn(a,i)!==Object.hasOwn(b,i)||!same(a[i],b[i]))return false;return true;}
+ const ka=Object.keys(a),kb=Object.keys(b);if(ka.length!==kb.length)return false;for(let i=0;i<ka.length;i++){const k=ka[i];if(k!==kb[i]||!same(a[k],b[k]))return false;}return true;
 }
 const identity=p=>p&&({documentId:p.documentId,revision:p.revision,contentStateId:p.contentStateId});
 export const checkpointIdentity=identity;
