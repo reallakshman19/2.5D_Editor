@@ -8,8 +8,10 @@ export function solveAxisSpanDisplacements({keys,graph,records,links,components,
  function find(d,i){const p=parents[d];while(p[i]!==i){p[i]=p[p[i]];i=p[i];}return i;}
  function union(d,a,b){if(!index.has(a)||!index.has(b))return;let i=find(d,index.get(a)),j=find(d,index.get(b));if(i===j)return;const rank=ranks[d];if(rank[i]<rank[j])[i,j]=[j,i];parents[d][j]=i;if(rank[i]===rank[j])rank[i]++;}
  const rigid=(a,b)=>{for(let d=0;d<3;d++)union(d,a,b);};
- const pin=k=>{if(index.has(k))fixed.add(k);};
- for(const k of ids){const [rid,nid]=JSON.parse(k);if(protectedItem(graph.resolve(k))||(rid===rootId&&protectedPorts.includes(nid)))pin(k);for(const other of graph.adj.get(k)||[])rigid(k,other);}
+ // WT-01 SP-10: remember why each node is held, so a refusal can name it.
+ const reasons=new Map(),describe=e=>{const t=String(e?.type||'item'),n=e?.payload?.name||e?.payload?.tag||e?.payload?.supportTag||e?.name||e?.id||'';return (/SUPPORT/i.test(t)?'support':/ANCHOR|NOZZLE|EQUIPMENT/i.test(t)?t.toLowerCase():e?.fixed||e?.locked||e?.payload?.fixed||e?.payload?.locked?'locked '+t.toLowerCase():t.toLowerCase())+(n?' '+n:'');};
+ const pin=(k,why)=>{if(index.has(k)){fixed.add(k);if(why&&!reasons.has(k))reasons.set(k,why);}};
+ for(const k of ids){const [rid,nid]=JSON.parse(k);if(protectedItem(graph.resolve(k))||(rid===rootId&&protectedPorts.includes(nid)))pin(k,protectedItem(graph.resolve(k))?'locked node '+nid:'protected port '+nid);for(const other of graph.adj.get(k)||[])rigid(k,other);}
  // Explicit endpoint connections must already be coincident. Fitting port offsets are rigid, not zero.
  for(const l of links||[]){const a=key(l.a.routeId,l.a.nodeId),b=key(l.b.routeId,l.b.nodeId);if(!index.has(a)&&!index.has(b))continue;if(!index.has(a)||!index.has(b))return fail('Unresolved explicit connection '+l.id);const p=graph.resolve(a),q=graph.resolve(b);if(Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)>eps)return fail('Existing loop or endpoint connection gap: '+l.id);}
  const spans=[],oblique=[],routeIds=new Set(ids.map(k=>JSON.parse(k)[0]));
@@ -17,18 +19,19 @@ export function solveAxisSpanDisplacements({keys,graph,records,links,components,
   for(const s of r.segments){const a=key(rid,s.from),b=key(rid,s.to);if(!index.has(a)&&!index.has(b))continue;if(!index.has(a)||!index.has(b))return fail('Unresolved pipe span '+s.id);const p=graph.resolve(a),q=graph.resolve(b),v=axes.map(k=>q[k]-p[k]),length=Math.hypot(...v);if(!(length>eps))return fail('Degenerate connected span '+s.id);
    const axis=v.findIndex(x=>Math.abs(x)>eps),adjustable=(!s.kind||s.kind==='PIPE')&&!protectedItem(s),orthogonal=v.every((x,i)=>i===axis||Math.abs(x)<=eps);
    if(adjustable&&!orthogonal)oblique.push({a,b,v,length});else for(let d=0;d<3;d++)if(!adjustable||d!==axis)union(d,a,b);
-   if(protectedItem(s)){pin(a);pin(b);}
+   if(protectedItem(s)){pin(a,describe(s));pin(b,describe(s));}
    spans.push({a,b,v,length});
   }
   for(const e of r.engineering||[]){if(rid===rootId&&e.id===oldId||excludeFittings?.has(key(rid,e.id)))continue;const s=segmentIndex.get(e.anchor?.segmentId),refs=Object.values(e.ports||{}),ports=(refs.length?refs:s?[s.from,s.to]:[]).map(n=>key(rid,n));
-   for(let i=1;i<ports.length;i++)rigid(ports[0],ports[i]);if(protectedItem(e))for(const k of ports)pin(k);
+   for(let i=1;i<ports.length;i++)rigid(ports[0],ports[i]);if(protectedItem(e))for(const k of ports)pin(k,describe(e));
   }
  }
- for(const c of components||[])if(protectedItem(c))for(const r of fittingRefs(c))pin(key(r.routeId,r.nodeId));
+ for(const c of components||[])if(protectedItem(c))for(const r of fittingRefs(c))pin(key(r.routeId,r.nodeId),describe(c));
  const assigned=axes.map(()=>new Map());
  function assign(k,v){const i=index.get(k);if(i===undefined)return false;for(let d=0;d<3;d++){const group=find(d,i),x=v[axes[d]],prior=assigned[d].get(group);if(prior!==undefined&&Math.abs(prior-x)>eps)return false;assigned[d].set(group,x);}return true;}
  for(const k of fixed)if(!assign(k,{x:0,y:0,z:0}))return fail('Protected network constraint conflict');
- for(const [k,v] of prescribed)if(!assign(k,v))return fail('Protected or loop constraints cannot absorb reducer displacement along authored pipe axes');
+ const holding=k=>{const i=index.get(k),names=new Set();for(const f of fixed){const j=index.get(f);for(let d=0;d<3;d++)if(find(d,i)===find(d,j)){if(reasons.get(f))names.add(reasons.get(f));break;}}return [...names];};
+ for(const [k,v] of prescribed)if(!assign(k,v)){const names=holding(k);return fail('Protected or loop constraints block the move along the pipe axes'+(names.length?': held by '+names.slice(0,4).join(', ')+(names.length>4?' and '+(names.length-4)+' more':''):''));}
  const group=(k,d)=>d+':'+find(d,index.get(k));let solution=null;
  if(oblique.length||relative.length){const fixedValues=new Map();for(let d=0;d<3;d++)for(const [g,v] of assigned[d])fixedValues.set(d+':'+g,v);const rows=[];
   for(const {a,b,v,length} of oblique){const u=v.map(x=>x/length),j=u.reduce((best,x,i)=>Math.abs(x)>Math.abs(u[best])?i:best,0);for(let d=0;d<3;d++)if(d!==j){const row=new Map();for(const [k,axis,c] of [[b,d,u[j]],[a,d,-u[j]],[b,j,-u[d]],[a,j,u[d]]]){const g=group(k,axis);row.set(g,(row.get(g)||0)+c);}rows.push([...row].filter(([,v])=>Math.abs(v)>1e-12));}}
