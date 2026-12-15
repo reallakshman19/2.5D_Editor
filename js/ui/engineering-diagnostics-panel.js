@@ -2,6 +2,7 @@ import {engineeringTableViewport} from './engineering-ui-layout.js';
 import {attachSolidContactAction} from './engineering-solid-contact-panel.js';
 import {EngineeringInventoryClient} from '../../runtime/engineering/inventory-client.js';
 import {EngineeringDiagnostics} from '../../core/engineering/network-diagnostics.js';
+import {endFittingControl} from './end-fitting-action.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 export function attachDiagnosticsPanel(button,engine,scheduler,getSolidSnapshot,runtimeSettings,onSelectSource){
  if(!button)return ()=>{};
@@ -22,7 +23,7 @@ export function attachDiagnosticsPanel(button,engine,scheduler,getSolidSnapshot,
    const counts=el('p',Object.entries(result.counts).map(([k,v])=>k+': '+v).join(' · ')||'No listed findings in checked geometry');
    body.append(counts,el('p','Pipe envelope screening only; finite flat-ended cylinder witnesses distinguish separated envelopes and boundary contact from possible positive overlap. Fitting and material clash checks are separate. Open ends can be intentional.'));const envelope=result.pipeEnvelopeAssessment;if(envelope)body.append(el('p','Capsule candidates: '+envelope.capsuleCandidates+' · '+Object.entries(envelope.counts).map(([k,n])=>k+': '+n).join(' · ')));
    const table=el('table'),head=el('tr');for(const key of ['Finding','Route','Entity','Detail'])head.append(el('th',key));const thead=el('thead');thead.append(head);table.append(thead);body.append(engineeringTableViewport(table,'Engineering connectivity findings'));
-   let offset=0;const more=el('button','Show next 100');function add(){for(const row of result.rows.slice(offset,offset+100)){const tr=el('tr');for(const k of ['code','routeId','entityId','detail'])tr.append(el('td',String(row[k]??'')));table.append(tr);}offset+=100;more.hidden=offset>=result.rows.length;}
+   let offset=0;const more=el('button','Show next 100');function add(){for(const row of result.rows.slice(offset,offset+100)){const tr=el('tr');for(const k of ['code','routeId','entityId','detail'])tr.append(el('td',String(row[k]??'')));if(row.code==='OPEN_END')tr.lastChild.append(endFittingControl(engine,row));table.append(tr);}offset+=100;more.hidden=offset>=result.rows.length;}
    more.onclick=add;add();body.append(more);if(result.omittedRows)body.append(el('p',result.omittedRows+' additional findings not listed'));
   }catch(e){if(!closed&&id===epoch&&e.name!=='AbortError')summary.textContent=e.message;}
  }

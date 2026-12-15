@@ -7,6 +7,7 @@ import {insertPipeAttachment,extendTeeBranch,removePipeAttachment,resolvePipeAtt
 import {replaceCatalogueAssembly} from '../core/engineering/catalogue-assembly-replacement.js';
 import {removeCatalogueAssembly} from '../core/engineering/catalogue-assembly-removal.js';
 import {insertFlangedAssembly} from '../core/engineering/catalogue-assembly-insertion.js';
+import {insertEndFitting} from '../core/engineering/end-fitting.js';
 import {routeDependencies} from '../core/engineering/route-dependencies.js';
 import {createRouteNode,createRouteSegment} from './route-contract.js';
 import {classifySegmentOrientation} from './route-metrics.js';
@@ -59,6 +60,8 @@ export function editTopologyRecord(route,command,lookup=null){
  if(type===CommandTypes.INSERT_PIPE_ATTACHMENT){
   const next=cloneAffected(route,access,[p.segmentId]);
   if(p.assembly){const result=insertFlangedAssembly(next,p,access);return {route:result.records?.length?next:route,warnings:result.warnings};}
+  // WT-01 SP-09: cap, blind or flange flush at an open route end.
+  if(p.endFitting){const result=insertEndFitting(next,p,access);return {route:result.records.length?next:route,warnings:result.warnings};}
   const record=insertPipeAttachment(next,p,access);return {route:next,warnings:record.warning?[record.warning]:[]};
  }
  if(type===CommandTypes.EXTEND_TEE_BRANCH){
