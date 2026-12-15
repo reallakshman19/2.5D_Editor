@@ -5,7 +5,7 @@ import {buildEngineeringExportGraph} from '../formats/engineering/export-graph.j
 import {prepareNativeUxmlAdapter} from '../formats/uxml/ceg-uxml-writer.js';
 import {routeModelToComponents} from '../editor/route-engine-utils.js';
 
-const model=()=>({routes:[{id:'r',spec:{size:'NPS8',odMm:219.1,wallThicknessMm:8.18},
+const model=()=>({routes:[{id:'r',spec:{size:'NPS8',odMm:219.1,wallThicknessMm:8.18,materialDensityKgM3:7850},
  nodes:[{id:'a',x:0,y:0,z:0},{id:'b',x:3000,y:0,z:0},{id:'c',x:3000,y:2000,z:0}],
  segments:[{id:'s1',from:'a',to:'b',kind:'PIPE'},{id:'s2',from:'b',to:'c',kind:'PIPE'}]}],components:[],guides:[]});
 const dist=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z);
@@ -37,4 +37,6 @@ test('SP-01: export wires pipe -> elbow -> pipe and the pipes no longer meet dir
  assert.ok(elbowPorts.every(p=>p.connectsTo&&ports.find(q=>q.id===p.connectsTo)?.componentId!==elbowId),'both elbow ports connect to a pipe');
  const dims=adapter.components.find(c=>c.type==='ELBOW').derived?.dimensions||{};
  assert.equal(dims.odMm,219.1);assert.equal(dims.wallMm,8.18);assert.equal(dims.bendRadiusMm,250);assert.equal(dims.angleDeg,90);
+ // Steel along the arc: 42.55 kg/m x (250 x pi/2) mm = 16.7 kg.
+ assert.equal(dims.weightBasis,'ARC_ESTIMATE');assert.ok(Math.abs(dims.weightKg-16.71)<0.05,'elbow mass '+dims.weightKg);
 });
