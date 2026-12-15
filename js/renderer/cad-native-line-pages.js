@@ -1,6 +1,7 @@
 // Native CAD display projection, not a second mutable document.
 // Reuses the existing engineering page BVH and bounded buffer upload policy.
 import * as THREE from 'three';
+import {drainCadSteps} from '../../core/cad-work-slices.js';
 import {EngineeringPageRayIndex,hasIdentityWorld} from './engineering-page-ray-index.js';
 import {upload} from './buffer-update-ranges.js';
 import {resolveColor} from './cad-scene-builder.js';
@@ -13,28 +14,32 @@ export function fitsCadPage(p,origin){const pts=points(p);let shortest=Infinity;
 const curveTypes=new Set(['arc','circle','ellipse','spline','polyline','lwpolyline']);
 const validPoint=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z??0);
 function eligible(p){return p&&(p.type==='line'||curveTypes.has(p.type))&&p.id&&p.sourceEntityId&&p.style?.visible!==false&&!p.style?.lineTypePattern?.isDashed&&!p.unbounded&&!p.strokeTriangles?.length&&points(p).length>=2&&points(p).length<=513&&points(p).every(validPoint);}
-export function partitionCadLines(rows){
+export function partitionCadLines(rows){return drainCadSteps(partitionCadLineSteps(rows));}
+export function* partitionCadLineSteps(rows){
  const lines=[],other=[],seen=new Set(),duplicate=new Set();
- for(const p of rows||[]){if(!p?.id)continue;if(seen.has(p.id))duplicate.add(p.id);seen.add(p.id);}
- const counts=new Map(),admitted=new Map();for(const p of rows||[])if(eligible(p)&&!duplicate.has(p.id)&&fitsCadPage(p,{...points(p)[0],z:points(p)[0].z??0})){const n=vertices(p);admitted.set(p,n);counts.set(n,(counts.get(n)||0)+1);}
+ let processed=0;for(const p of rows||[]){if((processed++&255)===0)yield {phase:'Classifying GPU identities',completed:processed,total:rows.length};if(!p?.id)continue;if(seen.has(p.id))duplicate.add(p.id);seen.add(p.id);}
+ const counts=new Map(),admitted=new Map();processed=0;for(const p of rows||[]){if((processed++&127)===0)yield {phase:'Checking GPU precision',completed:processed,total:rows.length};if(eligible(p)&&!duplicate.has(p.id)&&fitsCadPage(p,{...points(p)[0],z:points(p)[0].z??0})){const n=vertices(p);admitted.set(p,n);counts.set(n,(counts.get(n)||0)+1);}}
  // Use the actual vertex budget: dense curves reach useful page occupancy
  // with fewer entities than short lines. Preserve singleton exact path.
- for(const p of rows||[]){const n=admitted.get(p),count=counts.get(n)||0,limit=Math.min(CAPACITY,Math.max(2,Math.floor(8192/n)));(count>1&&count>=limit?lines:other).push(p);}
+ processed=0;for(const p of rows||[]){if((processed++&255)===0)yield {phase:'Partitioning GPU pages',completed:processed,total:rows.length};const n=admitted.get(p),count=counts.get(n)||0,limit=Math.min(CAPACITY,Math.max(2,Math.floor(8192/n)));(count>1&&count>=limit?lines:other).push(p);}
  return {lines,other};
 }
 export function canBatchCadLines(rows){return partitionCadLines(rows).lines.length>0;}
 const attribute=(n)=>new THREE.BufferAttribute(new Float32Array(n*3),3).setUsage(THREE.DynamicDrawUsage);
-const info=p=>({compId:p.sourceEntityId,sourceEntityId:p.sourceEntityId,primitiveId:p.id,type:p.type,layer:p.layer,style:p.style,length:p.length,radius:p.radius,position:p.position,start:p.start,end:p.end});
+const info=p=>({compId:p.sourceEntityId,sourceEntityId:p.sourceEntityId,primitiveId:p.id,type:p.nativeType||p.type,layer:p.layer,style:p.style,length:p.length,radius:p.radius,position:p.position,start:p.start,end:p.end});
 export class CadNativeLinePages {
- constructor(rows,theme,capacity=CAPACITY){
+ constructor(rows,theme,capacity=CAPACITY,{defer=false}={}){
   this.capacity=capacity;
   this.theme=theme;this.root=new THREE.Group();this.root.name='cad-scene-root';this.pages=new Set();this.available=new Set();this.availableByVertices=new Map();this.entries=new Map();this.bySource=new Map();this.byMesh=new WeakMap();this.dirty=new Set();this.selected=new Set();this.hover=null;this.rayIndex=new EngineeringPageRayIndex();this.material=new THREE.LineBasicMaterial({vertexColors:true});this.colorScratch=new THREE.Color();
   this.publicationStats={full:1,sparse:0,lastTouched:rows.length};
   // Newly allocated GPU buffers upload once in full on first use. Do not
   // create thousands of redundant update versions/ranges during construction.
-  this.initializing=true;for(const p of rows)this.add(p);this.initializing=false;
-  for(const page of this.pages){this.ranges(page);page.mesh.geometry.getAttribute('position').needsUpdate=true;page.mesh.geometry.getAttribute('color').needsUpdate=true;}
-  this.flushBounds();
+  if(!defer)drainCadSteps(this.initializeSteps(rows));
+ }
+ *initializeSteps(rows){
+  this.initializing=true;let n=0;try{for(const p of rows){yield {phase:'Preparing line GPU pages',completed:n++,total:rows.length};this.add(p);}}finally{this.initializing=false;}
+  n=0;for(const page of this.pages){yield {phase:'Finalizing line GPU buffers',completed:n++,total:this.pages.size};this.ranges(page);page.mesh.geometry.getAttribute('position').needsUpdate=true;page.mesh.geometry.getAttribute('color').needsUpdate=true;}
+  yield* this.flushBoundsSteps();
  }
  markAvailable(page,available){let group=this.availableByVertices.get(page.vertices);if(available){if(!group)this.availableByVertices.set(page.vertices,group=new Set());group.add(page);this.available.add(page);}else{group?.delete(page);if(group?.size===0)this.availableByVertices.delete(page.vertices);this.available.delete(page);}}
  makePage(p){
@@ -76,8 +81,9 @@ export class CadNativeLinePages {
   for(const [e,p] of changes){if(e.prim===p)continue;e.prim=p;e.comp=info(p);this.write(e);}
   this.flushBounds();this.publicationStats.sparse++;this.publicationStats.lastTouched=changes.length;return true;
  }
- flushBounds(){
-  for(const p of this.dirty){const g=p.mesh.geometry,a=g.getAttribute('position').array,box=new THREE.Box3(),lo=box.min,hi=box.max,end=p.items.length*p.vertices*3;for(let i=0;i<end;i+=3){const x=a[i],y=a[i+1],z=a[i+2];if(x<lo.x)lo.x=x;if(y<lo.y)lo.y=y;if(z<lo.z)lo.z=z;if(x>hi.x)hi.x=x;if(y>hi.y)hi.y=y;if(z>hi.z)hi.z=z;}g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());this.rayIndex.set(p,box.clone().translate(p.origin));}
+ flushBounds(){return drainCadSteps(this.flushBoundsSteps());}
+ *flushBoundsSteps(){
+  let n=0;for(const p of this.dirty){yield {phase:'Indexing GPU page bounds',completed:n++,total:this.dirty.size};const g=p.mesh.geometry,a=g.getAttribute('position').array,box=new THREE.Box3(),lo=box.min,hi=box.max,end=p.items.length*p.vertices*3;for(let i=0;i<end;i+=3){const x=a[i],y=a[i+1],z=a[i+2];if(x<lo.x)lo.x=x;if(y<lo.y)lo.y=y;if(z<lo.z)lo.z=z;if(x>hi.x)hi.x=x;if(y>hi.y)hi.y=y;if(z>hi.z)hi.z=z;}g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());this.rayIndex.set(p,box.clone().translate(p.origin));}
   this.dirty.clear();
  }
  bounds(){this.flushBounds();return hasIdentityWorld(this.root)?this.rayIndex.bounds():null;}

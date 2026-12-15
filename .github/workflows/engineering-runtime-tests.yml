@@ -154,6 +154,8 @@ jobs:
         continue-on-error: true
         run: node tests/engineering-s2-scale-benchmark.mjs
 
+      - name: Native planar CAD page fidelity observations
+        run: node --test tests/cad-b02-planar-pages.test.mjs
       - name: Solid pipe instance regressions
         run: node --test tests/engineering-pipe-batches.test.mjs tests/engineering-line-batches.test.mjs tests/engineering-fitting-walls.test.mjs tests/engineering-ir17-spatial-draft.test.mjs
 

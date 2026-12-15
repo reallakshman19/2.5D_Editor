@@ -407,17 +407,17 @@ export class ViewerCadCoordinator {
   async openDxfAsync(text,sourceName){
     const ctx=this._ctx;if(!ctx)return null;
     this._deactivateAllTools();
-    const result=await this.session.loadDxfAsync(text,sourceName,{onProgress:({phase,completed,total})=>{
+    const result=await this.session.loadDxfAsync(text,sourceName,{prepareView:ctx.renderer?.prepareCadModel?.bind(ctx.renderer),onProgress:({phase,completed,total})=>{
       const progress=Number.isFinite(completed)&&total>0?' '+Math.min(100,Math.floor(completed*100/total))+'%':'';
       ctx.setViewerStatus(phase+progress+' — '+sourceName,'active');
     }});
-    return this._publishOpenedDxf(result,sourceName);
+    try{return this._publishOpenedDxf(result,sourceName);}finally{result.prepared?.dispose?.();}
   }
-  _publishOpenedDxf({document:cadDoc,renderModel},sourceName){
+  _publishOpenedDxf({document:cadDoc,renderModel,prepared},sourceName){
     const ctx=this._ctx;if(!ctx)return null;
     ctx.resetNonCadModel();
     ctx.setViewerMode(VIEWER_UI_MODES.draft2d);
-    ctx.renderer?.renderCadModel(renderModel, { autoFit: true });
+    ctx.renderer?.renderCadModel(renderModel, { autoFit: true,prepared });
     ctx.setActiveViewPresetUi?.('plan');
     ctx.selectComponent(null, null, 'file-import');
     ctx.syncCadHud?.('', null);

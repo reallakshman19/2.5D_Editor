@@ -150,18 +150,20 @@ export class CadDocumentSession {
   }
 
   cancelPendingLoad(){this._loadTicket++;}
-  async loadDxfAsync(input,fileName='untitled.dxf',{onProgress,yieldControl,clock}={}){
+  async loadDxfAsync(input,fileName='untitled.dxf',{onProgress,yieldControl,clock,prepareView}={}){
     const ticket=++this._loadTicket,previous=this.document,revision=previous?.revision;
     const candidate=new DocumentAuthority();
     const sameRequest=()=>ticket===this._loadTicket;
     const isCurrent=()=>sameRequest()&&this.document===previous&&previous?.revision===revision;
     const self=this;
     function* prepare(){yield* candidate.openSteps({source:input,options:{fileName}});return yield* candidate.localViewSteps();}
+    let prepared;
     try{
       const view=await runCadSteps(prepare(),{isCurrent,onProgress,yieldControl,clock});
+      if(prepareView)prepared=await prepareView(view.renderModel,{isCurrent,onProgress,yieldControl,clock});
       if(!isCurrent())throw cadLoadCancelled();
-      return self._publishLoad(candidate,view,fileName);
-    }catch(error){candidate.close();if(error.code==='CAD_LOAD_SUPERSEDED'&&sameRequest()){const e=new Error('Import cancelled because the active document changed during preparation; existing edits retained');e.code='CAD_LOAD_SOURCE_CHANGED';throw e;}throw error;}
+      return {...self._publishLoad(candidate,view,fileName),prepared};
+    }catch(error){prepared?.dispose?.();candidate.close();if(error.code==='CAD_LOAD_SUPERSEDED'&&sameRequest()){const e=new Error('Import cancelled because the active document changed during preparation; existing edits retained');e.code='CAD_LOAD_SOURCE_CHANGED';throw e;}throw error;}
   }
   _publishLoad(authority,view,fileName){
     const old=this.authority;this.authority=authority;if(old!==authority)old.close();
