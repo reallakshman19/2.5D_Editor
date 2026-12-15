@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.CAD_TEST_PORT || 3098);
+const localThree=process.env.ENGINEERING_TEST_DEPS?path.resolve(process.env.ENGINEERING_TEST_DEPS,'node_modules','three'):null;
+const html=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
+const app=localThree?html.replace(/<script type="importmap">([\s\S]*?)<\/script>/,(_,raw)=>{const map=JSON.parse(raw);map.imports.three='/__three/build/three.module.js';map.imports['three/addons/']='/__three/examples/jsm/';return '<script type="importmap">'+JSON.stringify(map)+'</script>';}):html;
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
@@ -19,8 +22,10 @@ const MIME = {
 
 const server = http.createServer((req, res) => {
   const urlPath = decodeURIComponent(String(req.url || '/').split('?')[0]);
-  let filePath = path.resolve(ROOT, '.' + (urlPath === '/' ? '/index.html' : urlPath));
-  if (!filePath.startsWith(ROOT)) { res.writeHead(403); res.end('Forbidden'); return; }
+  if(urlPath==='/'||urlPath==='/index.html'){res.writeHead(200,{'Content-Type':MIME['.html']});res.end(app);return;}
+  const isThree=Boolean(localThree&&urlPath.startsWith('/__three/')),base=isThree?localThree:ROOT;
+  const filePath=path.resolve(base,isThree?urlPath.slice(9):'.'+urlPath),relative=path.relative(base,filePath);
+  if(relative.startsWith('..')||path.isAbsolute(relative)){res.writeHead(403);res.end('Forbidden');return;}
   fs.stat(filePath, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404); res.end('Not Found'); return; }
     const ext = path.extname(filePath).toLowerCase();

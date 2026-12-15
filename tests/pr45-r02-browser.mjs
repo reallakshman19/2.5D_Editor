@@ -4,7 +4,7 @@ import {resolve,join} from 'node:path';
 const source=page=>page.evaluate(()=>{const s=window.__viewerShell,e=s.getRouteEngine(),cad=s.getCadSession();return {model:JSON.stringify(e.getState().model),revision:e.getModelRevision(),history:e.getState().history.undoStack.length,native:cad.hasDocument(),drawing:cad.document?JSON.stringify(cad.document.entities):null,cadRevision:cad.document?.revision,selected:cad.selectionManager?.getIds()||[]};});
 const frame=page=>page.evaluate(()=>new Promise(requestAnimationFrame));
 const active=page=>page.locator('#hifi-left-palette button.active[data-hifi-tool]').evaluateAll(nodes=>nodes.map(n=>n.dataset.hifiTool));
-async function idle(page){await page.waitForFunction(()=>window.__hudApi.getState().mode==='idle');assert.deepEqual(await active(page),[]);}
+async function idle(page){await page.waitForFunction(()=>{const h=window.__hudApi.getState();return window.__viewerShell.getCadSession().hasDocument()?h.mode==='cad-tool'&&h.cadToolState?.family==='idle':h.mode==='idle';});assert.deepEqual(await active(page),[]);}
 const click=(page,id)=>page.locator('#'+id).click();
 async function boot(page,address){await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>Boolean(window.__viewerShell?.getRouteEngine?.()&&window.__hudApi));}
 export async function runPr45R02(context,address){

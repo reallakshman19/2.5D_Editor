@@ -18,6 +18,7 @@ export default defineConfig({
   timeout: 180000,
   use: {
     headless: true,
+    launchOptions: { args: ['--use-angle=swiftshader','--enable-unsafe-swiftshader'], ...(process.env.CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.CHROMIUM_EXECUTABLE_PATH}:{}) },
     viewport: { width: 1440, height: 900 },
     deviceScaleFactor: 1,
     screenshot: 'only-on-failure',
@@ -26,7 +27,7 @@ export default defineConfig({
   webServer: {
     command: 'node cad-test-server.mjs',
     url: 'http://127.0.0.1:3098/index.html',
-    reuseExistingServer: true,
+    reuseExistingServer: false,
     timeout: 30000,
   },
 });

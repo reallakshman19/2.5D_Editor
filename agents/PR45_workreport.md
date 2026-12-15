@@ -7,11 +7,11 @@
 | PR | 45 draft |
 | Branch | fix/workspace-ui-authority-r01 |
 | Base | 428d3d19ccd25888c435a3690c8c6924afe17259 |
-| Current HEAD | Batch C main compatibility and extended overlay candidate containing this report |
-| Stage | 5 U03/U05 consolidated closure batch C |
-| Last completed | U01/U02 implementation; CAD CI passed |
-| Engineering status | U05 native selection regression correction; exact CI pending |
-| Exact next action | Obtain exact candidate runtime receipts; challenge real prepared/unprepared catalogue; complete PR39/44 compatibility and engineering replay |
+| Current HEAD | R03-A PR39 source reconciliation candidate containing this report; previous verified 32f6966 |
+| Stage | R03-A semantic PR39 reconciliation |
+| Last completed | R02 production implementation; R01 actual walkout 49/49 and Linux runtime completed |
+| Engineering status | R03-A source inventory 26/26; runtime replay pending; R02 Ubuntu incompatibility corrected |
+| Exact next action | Inspect R01/R02/R03 raw Chromium receipts, reconcile PR44 scalable CAD runtime in one batch |
 Handover: PR43 parent and main tree identical; exact 62-file PR43 delta retained. PR39 is 106 commits behind; do not merge stale branch. PR44 untouched. U02 responsive shell changes implemented, not yet browser verified.
 ## 1. Engineering intent
 Preserve CAD and engineering source data while ensuring reachability and consistent responsive layouts. No new gates, no mocks.
@@ -19,7 +19,7 @@ Preserve CAD and engineering source data while ensuring reachability and consist
 | Work | Priority | Status | Stage | Evidence |
 |---|---|---|---|---|
 | U01 PR43 source custody | P0 | IMPLEMENTED | 2 | exact tree comparison |
-| U01 PR39 semantic review | P0 | INVESTIGATING | 2 | old patch inspection; residual review pending |
+| U01 PR39 semantic review | P0 | IMPLEMENTED | R03-A | 26/26 file dispositions; actual replay pending |
 | U02 responsive shell | P0 | VALIDATED | 2 | catalogue, rail, compact strip, grouped sync, settings popup |
 | U03 command lifecycle | P0 | IMPLEMENTED | 3 | IR-08/09/10/14 |
 | U04 overlay/runtime | P1 | IMPLEMENTED | 4 | IR-16/17/18 |
@@ -30,7 +30,7 @@ Preserve CAD and engineering source data while ensuring reachability and consist
 | ISS-001 | defect | P0 | IMPLEMENTED | IR-01 missing PR43 | yes |
 | ISS-002 | defect | P0 | IMPLEMENTED | IR-02–07,12,13 responsive layout | yes |
 | ISS-003 | defect | P0 | IMPLEMENTED | command HUD/cancel | yes |
-| RISK-001 | risk | P0 | INVESTIGATING | stale PR39 semantic overlap | yes |
+| RISK-001 | risk | P0 | IMPLEMENTED | stale PR39 patch superseded; browser replay pending | yes |
 | RISK-002 | risk | P0 | ACCEPTED | PR44 overlaps viewer/renderer | yes |
 | DEC-001 | decision | P0 | ACCEPTED | exact source delta without branch merge | yes |
 | DEC-002 | decision | P1 | ACCEPTED | compact retains all commands, scroll if required | yes |
@@ -75,3 +75,36 @@ Latest main 3e6836e (13 paths) incorporated in candidate: eight non-overlap main
 
 ## 11. R02 consolidated remaining IR lifecycle cases
 Owner explicitly directed Chromium fallback when D: unavailable. R01 candidate 742d5f7 / 056fca1, exact tree 160c70e. R01 live run 49518454014 at inspection: CAD contracts, compact browser, phase/deploy success; Linux engineering unit groups success; Windows D-drive Chromium in progress through real ASIM owner journeys; raw final receipts not available. R02 production: catalogue render state loading/ready/unavailable prevents filter/context/pagination overwriting real failure/retry warning; source-backed retry remains available; engineering guides/standalone components/reference protect against implicit blank native DXF creation; view/sync tools grouped without internal wrap. Added seven actual Chromium falsifiers: direct startup Line diagram, real missing snapshot HTTP 404 and persistent warning, restore same pinned filesystem snapshot/retry, direct engineering FL→CH, actual rack loaded sync at 3 widths, direct native FL→CH, prepared PIPE/VALVE/FLANGE inventory. No intercepted or fabricated catalogue. Linux runner supports Chromium independent of D-drive; existing Windows full suite unchanged; Linux R02 step advisory and logs each case. Local chromium exists, network DNS prevented full Git checkout. No new runtime pass claim. Next R01 raw receipts and R02 exact browser evidence then PR39/44 source reconciliation. No merge.
+
+## 12. R03-A — PR39 source-level reconciliation
+Live PR39 24b7dc71bae8fddf290830bca893fc98e32d1560, PR45 predecessor 32f6966. Reviewed all 26 changed paths against current candidate, including every production hunk and expanded test suites. No stale PR39 merge. The PR39 fixes are present or superseded by stronger source-aware/current UI contracts; reinforce warning ownership and public fit. Source disposition is not runtime acceptance.
+| Path | Disposition | Engineering rationale |
+|---|---|---|
+| `core/engineering/branch-translation.js` | Retained | Exact PR39 association hunk plus newer source scope. |
+| `core/engineering/copy-connected-network.js` | Superseded | Strict ownership precedes advisory host; exact station/segment remap and unresolved support warning. |
+| `core/engineering/network-record-index.js` | Retained | Advisory support participates in scope, not protection topology. |
+| `css/app.css` | Retained | Debug table layout retained. |
+| `css/engineering-workspace.css` | Retained | Stable gutter and box sizing present. |
+| `css/three-edit-tab.css` | Superseded | Warning modal, sticky headers, bounded HUD and pick controls retained; newer command-strip layout preferred. |
+| `formats/sjson/staged-sjson-import.js` | Superseded | Managed envelope and unique source support candidates, exact host segment/fraction rather than route-only mapping. |
+| `hud/hud-orchestrator.js` | Retained | Clear active command UI on non-CAD cancel. |
+| `index.html` | Retained | Toolbar wrapping and SJSON input accept list; R02 grouped sync retained. |
+| `js/renderer/cad-camera-fit.js` | Retained | Camera up vector reset and preserve orientation. |
+| `js/renderer/scene-renderer.js` | Superseded | FitAll preserve orientation and fitting publication retained; no stale renderer replacement. |
+| `js/tabs/debug-tab.js` | Retained | Clipboard fallback and accessible table headers retained. |
+| `js/tabs/three-edit-tab.js` | Reinforced | Retain PR39 fit, warning, double-click and gesture fixes; add warning overlay owner and source-switch retirement; public fit orientation. |
+| `js/tabs/viewer-cad-coordinator.js` | Superseded | Current centralized retireCommand and controller-derived active UI replace old isolated clears. |
+| `js/tabs/viewer-cad-esc.js` | Superseded | Two-step Escape and command input priority preserved. |
+| `js/tabs/viewer-route-ops.js` | Retained | Actual staged SJSON hydration and warning publication. |
+| `js/tabs/viewer-tab.js` | Superseded | SJSON open, preserve camera and active tool authority retained with current shared edit architecture. |
+| `js/ui/cad/cad-command-bar.js` | Superseded | Active draft fallback preserved via current _submitMacro. |
+| `js/ui/three-edit-engineering-editor.js` | Superseded | Physical support preview and scoped geometry warnings retained alongside newer edit handoff. |
+| `js/ui/three-edit-workspace.js` | Retained | Directional chevrons retained, newer responsive controls preserved. |
+| `js/ui/viewport-endpoint-editor.js` | Superseded | Current revision-aware preview status and draft restoration preserve original reportStatus correction. |
+| `js/vendor/buildDraftingScene.js` | Superseded | Port-span authority, conflict warning, finite checks, actual world-axis geometry retained. |
+| `tests/audit-remediation-browser.test.js` | Reinforced | Original seven audit categories plus 18 valve conflict cases preserved, add 2 actual general tests. |
+| `tests/camera-presets-fit.smoke.mjs` | Retained | Exact PR39 blob. |
+| `tests/playwright.audit-remediation.config.js` | Reinforced | Portable executable override, WebGL args, explicit fresh server. |
+| `tests/staged-sjson-envelope.test.mjs` | Superseded | Expanded real-engine split/join, delete, move, copy, rotation, save/reopen and advisory provenance tests. |
+
+ISS-010: R02 actual Linux run 49521036045 job 152460304163 logs `Playwright does not support chromium on ubuntu26.04-x64` before any R02 cases. Pin Linux runtime to ubuntu-24.04, keep Windows D-drive run. Reuse one Chromium install for actual OCR, R02 and existing PR39 suite. Allow explicitly configured CHROMIUM_EXECUTABLE_PATH (no hidden default); test server uses real installed Three.js. ISS-011: native idle is mode=cad-tool with family=idle, not mode=idle; corrected R01 OCR retired assertion and R02 native idle helper from exact HUD source. AUD-06 stronger native palette witness: full entity, block, layer content plus content state and undo/redo counts. ISS-012 warning dialog lacks common owner; close on source replacement, workspace deactivation and disposal; keep advisory warnings, no additional gate. PR39 replay now includes 5 existing groups plus 2 general actual browser groups for warnings retirement and 6 camera directions. Existing R01 exact artifact 16868850927 independently re-read: 18/18 + 25/25 + 6/6, errors empty; R01 Linux full runtime succeeded. No new R02 or R03 browser pass claimed. R03-B PR44 remains next, source integration only. No merge.
