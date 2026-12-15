@@ -9,6 +9,9 @@ export function nativeDimensions(type,geometry={},attrs={},existing={}){
  if(od!==null&&od>0)out.odMm=od;
  if(wall!==null&&wall>0){out.wallMm=wall;out.wallThicknessMm=wall;}
  if(od!==null&&wall!==null&&od>2*wall&&wall>0)out.boreMm=Math.round((od-2*wall)*1000)/1000;
+ // WT-01 SP-01: a bend publishes its radius and angle when the editor knows them.
+ const radius=num(geometry?.bendRadiusMm??attrs?.['BEND-RADIUS-MM']),angle=num(attrs?.ANGLE);
+ if(/ELBOW|BEND/.test(String(type))){if(radius!==null&&radius>0)out.bendRadiusMm=radius;if(angle!==null&&angle>0)out.angleDeg=angle;}
  if(type==='PIPE'){
   // Pipe metal mass comes from the annulus; it needs the steel density.
   const rho=num(attrs?.['MATERIAL-DENSITY-KG-M3']);if(rho!==null&&rho>0)out.materialDensityKgM3=rho;
