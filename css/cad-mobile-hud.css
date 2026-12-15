@@ -48,3 +48,14 @@
     border-left: 1px solid var(--steel);
   }
 }
+
+/* External editing retains HUD and form in one flow, even at narrow widths.
+ * The floating mobile CAD HUD is only used for independent CAD commands. */
+@media (max-width: 760px) {
+  #hifi-viewer-stage #hifi-stage-top-left > .hud-overlay.is-active[data-hud-mode="external-edit"] {
+    position: relative !important;
+    inset: auto !important;
+    width: min(216px,100%) !important;
+    max-width: 100%; max-height: none;
+  }
+}

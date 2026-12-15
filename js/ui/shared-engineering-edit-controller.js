@@ -12,6 +12,8 @@ import {appendThreeEditProfileEditor} from './three-edit-profile-editor.js';
 // Common engineering command UI adapter. Each view supplies its renderer and
 // selected source owner; all commits use the existing ordered route engine.
 export function createSharedEngineeringEditController({stage,renderer,getEngine,getSelected,getSourceContext,active,status,onChange,onClose,onAttachmentChange,querySpatial,getReferenceRoot,getVisibleComponents,onCatalogue}){
+ // Viewer owns a shared layout slot; independent 3D retains its own viewport host.
+ const dock=stage.closest('#hifi-viewer-stage')?.querySelector('#hifi-stage-top-left')||null,formHost=dock||stage;
  let endpoint=null,dispose=null,box=null,current=null,scopeSession=null,attachmentOpen=false;
  const isOpen=()=>Boolean(current||scopeSession||box||dispose);
  const close=()=>{const wasOpen=isOpen(),wasAttachment=attachmentOpen;attachmentOpen=false;scopeSession=null;current=null;dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();if(wasAttachment)onAttachmentChange?.();if(wasOpen)onClose?.();};
@@ -20,10 +22,10 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
   close();if((!component&&!['topofix','guide-create','annotation-create'].includes(operation))||!active())throw Error('Select an editable engineering component');
   const e=getEngine(),base=e.getState().model,modelWide=operation==='topofix',basis=captureGeometrySource(getSourceContext),isCurrent=()=>active()&&getEngine()===e&&(modelWide||basis?.isCurrent()&&getSelected()?.id===component?.id&&e.getState().model===base);
   current=isCurrent;const result=r=>status(r.message,r.kind),changed=()=>{close();onChange?.();};
-  endpoint??=createIndependentEngineeringEditor({host:stage,stage,renderer,getEngine,getSelected,getSourceContext,active,status,onChange:changed,getReferenceRoot,getVisibleComponents});
+  endpoint??=createIndependentEngineeringEditor({host:formHost,stage,renderer,getEngine,getSelected,getSourceContext,active,status,onChange:changed,onClose:close,getReferenceRoot,getVisibleComponents});
   if(operation==='move')operation=component.type==='SUPPORT'?'attachment':'connected';
   if(['endpoint','connected','branch','rotate','reroute'].includes(operation)){dispose=endpoint.open(component,operation,initialIntent);return;}
-  box=document.createElement('div');box.className='designer-context-menu shared-engineering-edit-panel';box.dataset.geometryControls='true';box.setAttribute('aria-label','Shared geometry edit');Object.assign(box.style,{top:'12px',left:'12px',maxHeight:'calc(100% - 24px)',overflow:'auto'});stage.append(box);
+  box=document.createElement('div');box.className='designer-context-menu shared-engineering-edit-panel';box.dataset.geometryControls='true';box.setAttribute('aria-label','Shared geometry edit');if(!dock)Object.assign(box.style,{top:'12px',left:'12px',maxHeight:'calc(100% - 24px)',overflow:'auto'});formHost.append(box);
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Close geometry edit';cancel.onclick=close;box.append(cancel);
   const host=document.createElement('div');box.append(host);
   const onPreview=(before,prepared,routeId)=>endpoint.previewNetwork(before,prepared,routeId),onClear=()=>endpoint.clearNetworkPreview();

@@ -219,9 +219,12 @@ export function createHudOverlay(container, handlers = {}) {
   const stage = container?.closest?.('#hifi-viewer-stage') || container?.parentElement?.closest?.('#hifi-viewer-stage') || container;
   const root = document.createElement('section');
   root.className = 'hud-overlay';
+  const dockRoot=()=>{
+    Object.assign(root.style,{position:'relative',left:'auto',top:'auto',right:'auto',bottom:'auto'});
+    if(root.parentElement!==dock)dock.appendChild(root);
+  };
   if (dock) {
-    Object.assign(root.style, { position: 'relative', left: 'auto', top: 'auto', right: 'auto', bottom: 'auto' });
-    dock.appendChild(root);
+    dockRoot();
   } else {
     Object.assign(root.style, { left: '12px', top: '44px', right: 'auto', bottom: 'auto' });
     container.appendChild(root);
@@ -246,7 +249,7 @@ export function createHudOverlay(container, handlers = {}) {
   document.addEventListener('pointerup', onPointerUp);
 
   root.addEventListener('pointerdown', (ev) => {
-    if (!ev.target.closest('[data-drag]')) return;
+    if (!ev.target.closest('[data-drag]')||root.dataset.hudMode==='external-edit') return;
     const r = root.getBoundingClientRect();
     const s = stage?.getBoundingClientRect?.() || { left: 0, top: 0 };
     drag = { startX: ev.clientX, startY: ev.clientY, baseLeft: r.left - s.left, baseTop: r.top - s.top };
@@ -304,6 +307,10 @@ export function createHudOverlay(container, handlers = {}) {
 
   function render(state) {
     const mode = state.mode || 'idle';
+    root.dataset.hudMode=mode;
+    // An external form and its command HUD occupy the same flow layout.
+    // Retire a previous floating/dragged position on entry to that command.
+    if(mode==='external-edit'&&dock){drag=null;dockRoot();}
     const visible = state.visible !== false;
     const isCad = mode === 'cad-tool' && Boolean(state.cadToolState);
     const cadTool = state.cadToolState?.tool || 'idle';

@@ -7,11 +7,11 @@
 | PR | 45 draft |
 | Branch | fix/workspace-ui-authority-r01 |
 | Base | 428d3d19ccd25888c435a3690c8c6924afe17259 |
-| Current HEAD | Candidate containing this report |
-| Stage | 5 U05 |
+| Current HEAD | Batch A shared command dock candidate containing this report |
+| Stage | 5 U03/U05 consolidated closure batch A |
 | Last completed | U01/U02 implementation; CAD CI passed |
 | Engineering status | U05 native selection regression correction; exact CI pending |
-| Exact next action | Retrieve per-case browser receipts and rerun native exchanges; resolve remaining overlap before review |
+| Exact next action | Inspect actual batch A Chromium receipts; continue batch B full icon/layout parity and then batch C integration |
 Handover: PR43 parent and main tree identical; exact 62-file PR43 delta retained. PR39 is 106 commits behind; do not merge stale branch. PR44 untouched. U02 responsive shell changes implemented, not yet browser verified.
 ## 1. Engineering intent
 Preserve CAD and engineering source data while ensuring reachability and consistent responsive layouts. No new gates, no mocks.
@@ -51,3 +51,6 @@ U04 validation: seven registry/theme contract falsifiers and actual app browser 
 U04 CI reconciliation: d750a84 new U04 walkout/unit group passed on both Linux and Windows; CAD contracts, Phase Gates and deployment passed. Wider Linux branding/engineering step failed; exact log not available during run. Source inspection established new themeLink key must not be included in legacy migration map (editor-branding test iterates every legacy key); separated it as APP_THEME_LINK_KEY without changing stored value. Latest candidate full CI pending.
 
 U05 independent receipt reconciliation (artifact 16831268204, exact predecessor 5f23f7e): W01/W02 18 PASS, W03/W04 17 PASS + 1 FAIL, W05 6 PASS. U02: 82 palette reachability observations, 4 toolbar states with 49 commands each, checkbox 13x13, centered catalogue, unchanged toolbar height. U03 failed at page.goto timeout before observations; advisory workflow success was not proof. Artifact 16833107698 also reveals native transfer regression: R14 selection [] after switching, hidden/missing WCS form, independent preview continuity assertion. RCA: U03 public HUD cancel invokes normal Escape (idle selection clear) from workspace switch and pre-palette callback. ISS-004 P0: separate command retirement from Escape; preserve native selection. U05 adds 20 actual transfers on rack, reuses already loaded production app for U03/U04; rerun R14 native exchange. PR44 2d31ab1 overlap three paths: workflow, scene-renderer, viewer-tab; no merge. PR39 inspected support indexing/translation, copy semantics, SJSON, valve geometry, camera, debug, command bar, editor support preview; newer authority retained rather than stale patch. Residual review not fully closed. No 328/36/30/10 completion claimed.
+
+## 6. Closure batch A — shared command viewport layout
+Original Stage-2 report https://docs.google.com/document/d/1uRQHODuJxSFE8YwP7tv99GYRzZf5tTTlzxTR54u-P98/edit ; owner requested batches. Exact predecessor 5fad688 all four workflows green; actual walkout 43/44, U03 failed because annotation XYZ textarea intercepts HUD cancel. Exact previous R14 native exchanges 12/12 per retrieved receipt; 20/20 rack transfers, 18/18 overlay transitions, 4/4 theme states, 82 palette reachability. Main advanced to PR46 30b383b; branch reconciliation reserved for batch C. ISS-005: independent absolute shared form overlays existing HUD dock. Batch A places shared forms/endpoint editor in same flow dock, scrolls it, keeps canvas/gizmo stage unchanged, external HUD returns to dock instead of retaining a conflicting drag location; mobile external HUD uses shared flow, independent CAD retains floating behavior. Endpoint local close now retires owning shared controller. No new geometry parameters or changes to engineering data. Added actual mouse/focus/hit-test checks in existing U03 across both engineering modes and 1440/1100 widths: 36 rows planned (8 refusal,24 annotation keyboard cancel,4 combined close/click cancellation), including dragged HUD redock, source unchanged. Tests pending exact CI; no claims of passed runtime. Remaining full 328 parity, 8 layout,36 overlay, 2 runtime cases and PR39/44/46 reconciliation. No merge. 
