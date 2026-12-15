@@ -9,7 +9,7 @@ import {reconcileEditableUxml} from '../uxml/editable-uxml-export.js';
 // mutating the source graph or replacing it with a lossy generic projection.
 export function buildEngineeringExportGraph({sourceGraph=null,sourceComponents=[],model={},mirrorEngineeringAttributes=true}={}){
  if(model.uxmlSource){const {uxmlSource,...editable}=model;return reconcileEditableUxml(buildEngineeringExportGraph({model:editable,mirrorEngineeringAttributes}),uxmlSource,editable);}
- const authored=routeModelToComponents(model.routes||[],model.components||[],model.guides||[]);
+ const authored=routeModelToComponents(model.routes||[],model.components||[],model.guides||[],null,{trimAtElbows:true});
  const extras=sourceComponents.filter(c=>!sourceGraph?.components?.[c.id]);
  const graph=sourceGraph?structuredClone(sourceGraph):null;
  const used=new Set(Object.keys(graph?.components||{}));
