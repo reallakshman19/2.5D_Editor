@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {engineeringEditCapabilities} from '../editor/engineering-edit-capabilities.js';
+const evaluate=c=>engineeringEditCapabilities({components:[c],routes:[],guides:[]},c);
+test('CF1 bound source fitting with absent fixed flag has strict false equipment capability',()=>{for(const type of ['GASKET','ELBOW','OLET','INSTRUMENT','VALVE','FLANGE','TEE']){const c={id:type,type,metadata:{portRefs:{ep1:{routeId:'R',nodeId:'N'}}}};const result=evaluate(c);assert.equal(result.owner.inline,c);assert.equal(result.equipment,false);assert.equal(result.placement,false);assert.deepEqual(result.profileFields,[]);}});
+test('CF2 authored shell and nozzle alone are equipment editors',()=>{for(const type of ['EQUIPMENT-SHELL','NOZZLE']){const r=evaluate({id:type,type,fixed:true});assert.equal(r.equipment,true);assert.equal(r.placement,false);}});
+test('CF3 unfixed equipment geometry is not implicitly given physical editor authority',()=>{for(const fixed of [undefined,null,false])assert.equal(evaluate({id:'S',type:'EQUIPMENT-SHELL',fixed}).equipment,false);});
+test('CF4 standalone fitting retains explicit placement without equipment authority',()=>{const c={id:'V',type:'VALVE'},r=evaluate(c);assert.equal(r.placement,true);assert.equal(r.equipment,false);});
+test('CF5 locked source cannot gain placement or equipment capability',()=>{const r=evaluate({id:'V',type:'VALVE',locked:true});assert.equal(r.placement,false);assert.equal(r.equipment,false);});
+test('GF1 absent source returns explicit false booleans',()=>{const r=engineeringEditCapabilities({components:[],routes:[],guides:[]},{id:'missing',type:'NOZZLE'});assert.equal(r.owner,null);assert.equal(r.equipment,false);assert.equal(r.placement,false);});
+test('GF2 capability projection does not modify source data',()=>{const c={id:'S',type:'EQUIPMENT-SHELL',fixed:true,geometry:{ep1:{x:0,y:0,z:0},ep2:{x:0,y:0,z:3000},odMm:1000,wallThicknessMm:20}};const model={components:[c],routes:[],guides:[]},before=structuredClone(model);engineeringEditCapabilities(model,c);assert.deepEqual(model,before);});
