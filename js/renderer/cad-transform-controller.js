@@ -1,3 +1,4 @@
+import {runNativeControllerAction,retireNativeAction,nativeActionPending} from './cad-interactive-transaction.js';
 import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-transform-controller.js
@@ -118,7 +119,7 @@ export class CadTransformController {
     this._boundPointerHandler = null;
   }
 
-  activateTool(toolName, options = {}) {
+  activateTool(toolName, options = {}) {retireNativeAction(this);
     if (!Object.values(CadTransformTool).includes(toolName)) {
       console.warn(`[CadTransformController] Unknown tool: ${toolName}`);
       return false;
@@ -143,7 +144,7 @@ export class CadTransformController {
     return true;
   }
 
-  cancelTool() {
+  cancelTool() {retireNativeAction(this);
     const wasActive = this.activeTool;
     this.activeTool = null;
     this.step = 0;
@@ -248,6 +249,7 @@ export class CadTransformController {
   }
 
   processAction(hitEntity, clickPoint, options = {}) {
+    if(nativeActionPending(this))return null;
     const shiftKey = Boolean(options?.shiftKey);
     const shouldResolve = this.snapController?.shouldResolvePoint?.(shiftKey) ?? this.snapController?.isSnapEnabled?.();
 
@@ -333,7 +335,8 @@ export class CadTransformController {
     }
   }
 
-  _executeActiveTool(targetPt) {
+  _executeActiveTool(targetPt) {return runNativeControllerAction(this,this._executeActiveToolSteps(targetPt));}
+  *_executeActiveToolSteps(targetPt) {
     const dx = targetPt.x - this.basePoint.x;
     const dy = targetPt.y - this.basePoint.y;
     const dz = (targetPt.z || 0) - (this.basePoint.z || 0);
@@ -351,33 +354,33 @@ export class CadTransformController {
 
     switch (this.activeTool) {
       case CadTransformTool.MOVE:
-        result = this._executeMove(ids, dx, dy, dz);
+        result = yield* this._executeMoveSteps(ids, dx, dy, dz);
         break;
 
       case CadTransformTool.COPY:
-        result = this._executeCopy(ids, dx, dy, dz);
+        result = yield* this._executeCopySteps(ids, dx, dy, dz);
         break;
 
       case CadTransformTool.ROTATE: {
         let angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
         if (angleDeg < 0) angleDeg += 360;
-        result = this._executeRotate(ids, this.basePoint, angleDeg);
+        result = yield* this._executeRotateSteps(ids, this.basePoint, angleDeg);
         break;
       }
 
       case CadTransformTool.SCALE: {
         const dist = Math.hypot(dx, dy);
         const ref=this.scaleReferenceLength;if(!(ref>0&&dist>0)){this._updatePrompt('Enter a positive reference length and choose a distinct target point, or enter a factor.');return null;}
-        result = this._executeScale(ids, this.basePoint, dist/ref);
+        result = yield* this._executeScaleSteps(ids, this.basePoint, dist/ref);
         break;
       }
 
       case CadTransformTool.STRETCH:
-        result = this._executeStretch(ids, dx, dy, dz);
+        result = yield* this._executeStretchSteps(ids, dx, dy, dz);
         break;
 
       case CadTransformTool.MIRROR:
-        result = this._executeMirror(ids, this.basePoint, targetPt);
+        result = yield* this._executeMirrorSteps(ids, this.basePoint, targetPt);
         break;
     }
 
@@ -385,7 +388,8 @@ export class CadTransformController {
     return result;
   }
 
-  executeScalarParam(val) {
+  executeScalarParam(val) {return runNativeControllerAction(this,this._executeScalarParamSteps(val));}
+  *_executeScalarParamSteps(val) {
     if (!this.activeTool || this.step !== 2 || !this.basePoint) return null;
     const xyz=this.activeTool===CadTransformTool.SCALE&&val&&typeof val==='object';
     if(xyz){if(![val.x,val.y,val.z].every(v=>Number.isFinite(v)&&v>0))return null;}
@@ -393,17 +397,17 @@ export class CadTransformController {
     const ids = this.targetEntityIds.length ? this.targetEntityIds : (this.cadSession.selectionManager?.getIds() || []);
     if (!ids.length) { this.cancelTool(); return null; }
     let res = null;
-    if (this.activeTool === CadTransformTool.ROTATE) res = this._executeRotate(ids, this.basePoint, Number(val));
-    else if (this.activeTool === CadTransformTool.SCALE) res = this._executeScale(ids,this.basePoint,typeof val==='object'?val:Number(val));
+    if (this.activeTool === CadTransformTool.ROTATE) res = yield* this._executeRotateSteps(ids, this.basePoint, Number(val));
+    else if (this.activeTool === CadTransformTool.SCALE) res = yield* this._executeScaleSteps(ids,this.basePoint,typeof val==='object'?val:Number(val));
     if (res) this.cancelTool();
     return res;
   }
 
-  _executeMove(ids, dx, dy, dz = 0) {
+  _executeMove(ids, dx, dy, dz = 0) {return runNativeControllerAction(this,this._executeMoveSteps(ids, dx, dy, dz));}
+  *_executeMoveSteps(ids, dx, dy, dz = 0) {
     if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4 && Math.abs(dz) < 1e-4) return null;
     const cmd = new MoveEntitiesCommand(ids, dx, dy, dz);
-    const res = this.cadSession.executeCommand(cmd);
-    this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+    const res = yield cmd;
 
     const moved = ids.map((id) => this.cadSession.getEntity(id)).filter(Boolean);
     this.gripController?.setSelectedEntities(moved, this.cadSession.document);
@@ -411,13 +415,13 @@ export class CadTransformController {
     return res;
   }
 
-  _executeCopy(ids, dx, dy, dz = 0) {
+  _executeCopy(ids, dx, dy, dz = 0) {return runNativeControllerAction(this,this._executeCopySteps(ids, dx, dy, dz));}
+  *_executeCopySteps(ids, dx, dy, dz = 0) {
     const cmd = new CopyEntitiesCommand(ids, dx, dy, dz);
-    const res = this.cadSession.executeCommand(cmd);
-    this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+    const res = yield cmd;
 
     // Select the newly copied entities
-    const newEntities = cmd.createdEntities || [];
+    const newEntities = res.createdEntities;
     if (newEntities.length) {
       this.cadSession.selectionManager?.select(newEntities.map((e) => e.id));
       this.gripController?.setSelectedEntities(newEntities, this.cadSession.document);
@@ -426,11 +430,11 @@ export class CadTransformController {
     return res;
   }
 
-  _executeRotate(ids, basePoint, angleDeg) {
+  _executeRotate(ids, basePoint, angleDeg) {return runNativeControllerAction(this,this._executeRotateSteps(ids, basePoint, angleDeg));}
+  *_executeRotateSteps(ids, basePoint, angleDeg) {
     if (Math.abs(angleDeg) < 1e-4) return null;
     const cmd = new RotateEntitiesCommand(ids, basePoint, angleDeg);
-    const res = this.cadSession.executeCommand(cmd);
-    this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+    const res = yield cmd;
 
     const rotated = ids.map((id) => this.cadSession.getEntity(id)).filter(Boolean);
     this.gripController?.setSelectedEntities(rotated, this.cadSession.document);
@@ -438,12 +442,12 @@ export class CadTransformController {
     return res;
   }
 
-  _executeScale(ids, basePoint, scaleFactor) {
+  _executeScale(ids, basePoint, scaleFactor) {return runNativeControllerAction(this,this._executeScaleSteps(ids, basePoint, scaleFactor));}
+  *_executeScaleSteps(ids, basePoint, scaleFactor) {
     const factors=typeof scaleFactor==='number'?[scaleFactor,scaleFactor,scaleFactor]:[scaleFactor.x,scaleFactor.y,scaleFactor.z??1];
     if(factors.some(x=>!Number.isFinite(x)||x<=0)||factors.every(x=>Math.abs(x-1)<1e-4))return null;
     const cmd = new ScaleEntitiesCommand(ids, basePoint, scaleFactor);
-    const res = this.cadSession.executeCommand(cmd);
-    this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+    const res = yield cmd;
 
     const scaled = ids.map((id) => this.cadSession.getEntity(id)).filter(Boolean);
     this.gripController?.setSelectedEntities(scaled, this.cadSession.document);
@@ -451,13 +455,13 @@ export class CadTransformController {
     return res;
   }
 
-  _executeMirror(ids, point1, point2) {
+  _executeMirror(ids, point1, point2) {return runNativeControllerAction(this,this._executeMirrorSteps(ids, point1, point2));}
+  *_executeMirrorSteps(ids, point1, point2) {
     if (Math.hypot((point2?.x || 0) - (point1?.x || 0), (point2?.y || 0) - (point1?.y || 0)) < 1e-4) return null;
     const cmd = new MirrorEntitiesCommand(ids, point1, point2);
-    const res = this.cadSession.executeCommand(cmd);
-    this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+    const res = yield cmd;
 
-    const created = cmd.createdEntities || [];
+    const created = res.createdEntities;
     if (created.length) {
       this.cadSession.selectionManager?.select(created.map((e) => e.id));
       this.gripController?.setSelectedEntities(created, this.cadSession.document);
@@ -466,7 +470,8 @@ export class CadTransformController {
     return res;
   }
 
-  _executeStretch(ids, dx, dy, dz = 0) {
+  _executeStretch(ids, dx, dy, dz = 0) {return runNativeControllerAction(this,this._executeStretchSteps(ids, dx, dy, dz));}
+  *_executeStretchSteps(ids, dx, dy, dz = 0) {
     if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4 && Math.abs(dz) < 1e-4) return null;
     const doc = this.cadSession.document;
     const box = this.crossingBox;
@@ -546,8 +551,7 @@ export class CadTransformController {
     if (!commands.length) return null;
 
     const compositeCmd = new CompositeCadCommand(commands, 'STRETCH');
-    const res = this.cadSession.executeCommand(compositeCmd);
-    this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+    const res = yield compositeCmd;
 
     const affected = ids.map((id) => this.cadSession.getEntity(id)).filter(Boolean);
     this.gripController?.setSelectedEntities(affected, this.cadSession.document);

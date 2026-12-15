@@ -1,3 +1,4 @@
+import {runNativeControllerAction,retireNativeAction,nativeActionPending} from './cad-interactive-transaction.js';
 import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-break-join-controller.js
@@ -98,7 +99,8 @@ export class CadBreakJoinController {
     return Boolean(this.activeTool);
   }
 
-  activateTool(toolName, options = {}) {
+  activateTool(toolName, options = {}) {retireNativeAction(this);return runNativeControllerAction(this,this._activateToolSteps(toolName,options));}
+  *_activateToolSteps(toolName, options = {}) {
     const upper = String(toolName || '').toUpperCase();
     if (!Object.values(CadBreakJoinTool).includes(upper)) {
       this.cancelTool();
@@ -111,7 +113,7 @@ export class CadBreakJoinController {
         return ent && JOINABLE_TYPES.has(String(ent.type).toUpperCase());
       });
       if (preIds.length >= 2 && !options.interactivePick) {
-        const res = this.executeJoin(preIds);
+        const res = yield* this._executeJoinSteps(preIds);
         if (res?.ok) return res;
       }
       this.activeTool = CadBreakJoinTool.JOIN;
@@ -140,7 +142,7 @@ export class CadBreakJoinController {
     return true;
   }
 
-  cancelTool() {
+  cancelTool() {retireNativeAction(this);
     if (!this.activeTool) return;
     const prior = this.activeTool;
     this.activeTool = null;
@@ -256,6 +258,7 @@ export class CadBreakJoinController {
   }
 
   processAction(hitEntity, clickPoint) {
+    if(nativeActionPending(this))return null;
     if (!this.activeTool || !this.cadSession?.hasDocument?.()) return null;
     if (this.activeTool === CadBreakJoinTool.BREAK) return this._processBreak(hitEntity, clickPoint);
     if (this.activeTool === CadBreakJoinTool.JOIN) return this._processJoinPick(hitEntity, clickPoint);
@@ -294,13 +297,13 @@ export class CadBreakJoinController {
     return null;
   }
 
-  _commitBreak(target, point1, point2 = null) {
+  _commitBreak(target, point1, point2 = null) {return runNativeControllerAction(this,this._commitBreakSteps(target,point1,point2));}
+  *_commitBreakSteps(target, point1, point2 = null) {
     try {
       const cmd = new BreakEntityCommand({ entityId: target.id, point1, point2 });
-      const res = this.cadSession.executeCommand(cmd);
-      this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+      const res = yield cmd;
 
-      const activeIds = [target.id, ...(cmd.createdEntities || []).map((e) => e.id)].filter((id) => this.cadSession.getEntity(id));
+      const activeIds = [target.id, ...(res.createdEntities || []).map((e) => e.id)].filter((id) => this.cadSession.getEntity(id));
       if (activeIds.length) {
         this.cadSession.selectionManager?.select(activeIds);
         const entities = activeIds.map((id) => this.cadSession.getEntity(id)).filter(Boolean);
@@ -313,7 +316,7 @@ export class CadBreakJoinController {
         event: 'BREAK_COMMIT',
         ok: true,
         timestamp: Date.now(),
-        details: { entityId: target.id, mode, createdCount: cmd.createdEntities?.length || 0 },
+        details: { entityId: target.id, mode, createdCount: res.createdEntities?.length || 0 },
       });
 
       this.targetEntity = null;
@@ -321,7 +324,7 @@ export class CadBreakJoinController {
       this.step = 1;
       this._clearMarkers();
       this.onPromptChange(`BREAK (${mode}): Completed. Click next entity to break [Esc: Cancel]`);
-      return { ok: true, mode, entityId: target.id, createdEntities: cmd.createdEntities, renderModel: res.renderModel };
+      return { ok: true, mode, entityId: target.id, createdEntities: res.createdEntities, renderModel: res.renderModel };
     } catch (err) {
       this.targetEntity = null;
       this.breakPoint1 = null;
@@ -350,7 +353,8 @@ export class CadBreakJoinController {
     return { pickedIds: [...this.pickedIds] };
   }
 
-  executeJoin(entityIds = this.pickedIds) {
+  executeJoin(entityIds = this.pickedIds) {return runNativeControllerAction(this,this._executeJoinSteps(entityIds));}
+  *_executeJoinSteps(entityIds = this.pickedIds) {
     if (!this.cadSession?.hasDocument?.()) return null;
     const ids = Array.isArray(entityIds) ? entityIds : [];
     if (ids.length < 2) {
@@ -359,12 +363,11 @@ export class CadBreakJoinController {
     }
     try {
       const cmd = new JoinCommand(ids);
-      const res = this.cadSession.executeCommand(cmd);
-      this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+      const res = yield cmd;
 
-      if (cmd.createdPolyline) {
-        this.cadSession.selectionManager?.select([cmd.createdPolyline.id]);
-        this.gripController?.setSelectedEntities?.([cmd.createdPolyline], this.cadSession.document);
+      if (res.committedCommand.createdPolyline) {
+        this.cadSession.selectionManager?.select([res.committedCommand.createdPolyline.id]);
+        this.gripController?.setSelectedEntities?.([res.committedCommand.createdPolyline], this.cadSession.document);
       }
 
       this.emit('debug:trace', {
@@ -372,12 +375,12 @@ export class CadBreakJoinController {
         event: 'JOIN_COMMIT',
         ok: true,
         timestamp: Date.now(),
-        details: { mergedCount: ids.length, createdId: cmd.createdPolyline?.id || null },
+        details: { mergedCount: ids.length, createdId: res.committedCommand.createdPolyline?.id || null },
       });
 
       this.cancelTool();
       this.onPromptChange(`JOIN: Merged ${ids.length} entities into LWPOLYLINE.`);
-      return { ok: true, createdPolyline: cmd.createdPolyline, renderModel: res.renderModel };
+      return { ok: true, createdPolyline: res.committedCommand.createdPolyline, renderModel: res.renderModel };
     } catch (err) {
       this.onPromptChange(`JOIN error: ${err.message}`);
       return { ok: false, error: err.message };

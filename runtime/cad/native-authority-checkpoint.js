@@ -1,3 +1,4 @@
+import {GripEditCommand as PointerGripEditCommand} from '../../core/grips/grip-edit-command.js';
 import {DxfDocument} from '../../formats/dxf/model/dxf-document.js';
 import {DxfEntity} from '../../formats/dxf/model/dxf-entity.js';
 import {DxfBlock} from '../../formats/dxf/model/dxf-block.js';
@@ -9,6 +10,7 @@ import {drainCadSteps} from '../../core/cad-work-slices.js';
 import * as C from '../../core/commands/cad/index.js';
 const schema='native-authority-checkpoint/v1',tokenMaps=new WeakMap();
 const classes=new Map([DxfDocument,DxfEntity,DxfBlock,DxfLayer,DxfTable,DxfTableRecord,DxfHandleRegistry,C.ChangeSet,C.CadCommand,...Object.values(C).filter(x=>typeof x==='function'&&x.prototype instanceof C.CadCommand)].map(x=>[x.name,x.prototype]));
+classes.set('PointerGripEditCommand',PointerGripEditCommand.prototype);
 const names=new Map([...classes].map(([name,p])=>[p,name]));
 const unsupported=message=>Object.assign(Error(message),{code:'CAD_CHECKPOINT_UNSUPPORTED'});
 /** Lossless graph transport, not JSON serialization or command replay. Token

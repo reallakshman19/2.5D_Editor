@@ -1,3 +1,4 @@
+import {runNativeControllerAction,retireNativeAction,nativeActionPending} from './cad-interactive-transaction.js';
 import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-annotate-controller.js
@@ -115,7 +116,7 @@ export class CadAnnotateController {
     this._updatePrompt();
   }
 
-  activateTool(toolName, options = {}) {
+  activateTool(toolName, options = {}) {retireNativeAction(this);
     const upper = String(toolName || '').toUpperCase();
     if (!Object.values(CadAnnotateTool).includes(upper)) {
       this.cancelTool();
@@ -135,7 +136,7 @@ export class CadAnnotateController {
     return true;
   }
 
-  cancelTool() {
+  cancelTool() {retireNativeAction(this);
     this._textPrompt?.close?.();
     if (!this.activeTool) return;
     const prior = this.activeTool;
@@ -252,14 +253,15 @@ export class CadAnnotateController {
     ev.stopPropagation();
   }
 
-  processAction(point, hitEntity = null, options = {}) {
+  processAction(point, hitEntity = null, options = {}) {return runNativeControllerAction(this,this._processActionSteps(point,hitEntity,options));}
+  *_processActionSteps(point, hitEntity = null, options = {}) {
     if (!this.activeTool || !this.cadSession?.hasDocument?.()) return null;
     const p = { x: point.x, y: point.y, z: point.z ?? 0 };
 
     if (this.activeTool === CadAnnotateTool.MTEXT) {
       const text = options.text || this.mtextText;
       const height = options.height || this.textHeight;
-      return this._commitMText(p, text, height);
+      return yield* this._commitMText(p, text, height);
     }
 
     if (this.activeTool === CadAnnotateTool.LEADER) {
@@ -269,7 +271,7 @@ export class CadAnnotateController {
         return { step: 2, point: p };
       }
       const [tip, landing] = this.points;
-      const res = this._commitLeader(tip, landing, options.text || this.leaderText, options.height || this.textHeight);
+      const res = yield* this._commitLeader(tip, landing, options.text || this.leaderText, options.height || this.textHeight);
       this.points = [];
       this._clearPreview();
       return res;
@@ -281,7 +283,7 @@ export class CadAnnotateController {
         this.onPromptChange('HATCH: No closed Circle or Polyline boundary found at cursor.');
         return { ok: false, error: 'No closed boundary found' };
       }
-      return this._commitHatchFromEntity(boundaryEnt, options);
+      return yield* this._commitHatchFromEntity(boundaryEnt, options);
     }
 
     if (this.activeTool === CadAnnotateTool.DIM_RADIUS) {
@@ -295,7 +297,7 @@ export class CadAnnotateController {
         this._updatePrompt();
         return { step: 2, entityId: curve.id };
       }
-      const res = this._commitRadiusDim(this.targetCurve, p);
+      const res = yield* this._commitRadiusDim(this.targetCurve, p);
       this.targetCurve = null;
       this._clearPreview();
       return res;
@@ -308,7 +310,7 @@ export class CadAnnotateController {
       return { step: this.points.length + 1, point: p };
     }
     const [p1, p2, p3] = this.points;
-    const res = this._commitLinearOrAlignedDim(this.activeTool, p1, p2, p3);
+    const res = yield* this._commitLinearOrAlignedDim(this.activeTool, p1, p2, p3);
     this.points = [];
     this._clearPreview();
     return res;
@@ -394,7 +396,7 @@ export class CadAnnotateController {
     return { center: c, r, pEdge, pOut, h, text: `R${this._dimensionText(r)}` };
   }
 
-  _commitLinearOrAlignedDim(mode, p1, p2, p3) {
+  *_commitLinearOrAlignedDim(mode, p1, p2, p3) {
     const g = this._computeDimGeometry(mode, p1, p2, p3);
     if (!g) {
       this.onPromptChange(`${mode}: Zero-length measurement skipped.`);
@@ -408,10 +410,10 @@ export class CadAnnotateController {
       attributes: { dimType: mode === CadAnnotateTool.DIM_ALIGNED ? 1 : 0, text: g.text },
       state: { generated: true, modified: true },
     });
-    return this._commitEntity(dim, 'DIM_COMMIT', { mode, text: g.text, value: g.value, rotDeg: g.rotDeg });
+    return yield* this._commitEntity(dim, 'DIM_COMMIT', { mode, text: g.text, value: g.value, rotDeg: g.rotDeg });
   }
 
-  _commitRadiusDim(curve, p3) {
+  *_commitRadiusDim(curve, p3) {
     const g = this._computeRadiusDimGeometry(curve, p3);
     const layerId = this.cadSession.activeLayer || '0';
     const dim = new DxfEntity({
@@ -421,10 +423,10 @@ export class CadAnnotateController {
       attributes: { dimType: 4, text: g.text },
       state: { generated: true, modified: true },
     });
-    return this._commitEntity(dim, 'DIM_RADIUS_COMMIT', { text: g.text, radius: g.r });
+    return yield* this._commitEntity(dim, 'DIM_RADIUS_COMMIT', { text: g.text, radius: g.r });
   }
 
-  _commitMText(pt, text, height) {
+  *_commitMText(pt, text, height) {
     const layerId = this.cadSession.activeLayer || '0';
     const mtext = new DxfEntity({
       type: 'MTEXT',
@@ -440,12 +442,12 @@ export class CadAnnotateController {
       },
       state: { generated: true, modified: true },
     });
-    return this._commitEntity(mtext, 'MTEXT_COMMIT', { text: mtext.attributes.text, height: mtext.attributes.height });
+    return yield* this._commitEntity(mtext, 'MTEXT_COMMIT', { text: mtext.attributes.text, height: mtext.attributes.height });
   }
 
   _findNearbyBoundary(pt){return findHatchBoundary(pt,this.cadSession,this.snapController,this.renderer,this.container);}
 
-  _commitLeader(tip, landing, text, height) {
+  *_commitLeader(tip, landing, text, height) {
     const layerId = this.cadSession.activeLayer || '0';
     const cleanText = String(text || 'NOTE');
     const leader = new DxfEntity({
@@ -466,19 +468,19 @@ export class CadAnnotateController {
     });
     try {
       const cmd = new CompositeCadCommand([new AddEntityCommand(leader), new AddEntityCommand(mtext)], 'ADD_LEADER', 'Create Leader Callout');
-      const res = this.cadSession.executeCommand(cmd);
-      this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-      this.cadSession.selectionManager?.select?.([leader.id, mtext.id]);
-      this.gripController?.setSelectedEntities?.([leader, mtext], this.cadSession.document);
+      const res = yield cmd;
+      const [createdLeader,createdText]=res.createdEntities;
+      this.cadSession.selectionManager?.select?.([createdLeader.id, createdText.id]);
+      this.gripController?.setSelectedEntities?.([createdLeader, createdText], this.cadSession.document);
       this.onPromptChange(`LEADER created ("${cleanText}"). Click arrow tip for next [Esc: Cancel]`);
-      return { ok: true, entity: leader, textEntity: mtext, entities: [leader, mtext], renderModel: res.renderModel };
+      return { ok: true, entity: createdLeader, textEntity: createdText, entities: [createdLeader, createdText], renderModel: res.renderModel };
     } catch (err) {
       this.onPromptChange(`Leader error: ${err.message}`);
       return { ok: false, error: err.message };
     }
   }
 
-  _commitHatchFromEntity(entity, options = {}) {
+  *_commitHatchFromEntity(entity, options = {}) {
     const layerId = this.cadSession.activeLayer || entity.layerId || '0';
     const g = entity.geometry || {};
     const native=nativeHatchBoundary(entity);if(!native){this.onPromptChange('Choose a valid closed planar boundary.');return {ok:false,error:'No closed planar boundary'};}
@@ -491,13 +493,13 @@ export class CadAnnotateController {
       attributes: { patternName, isSolid, scale: Number(options.scale ?? this.hatchScale ?? 1) || 1, angle: Number(options.angle ?? this.hatchAngle ?? 45) },
       state: { generated: true, modified: true },
     });
-    return this._commitEntity(hatch, 'HATCH_COMMIT', { patternName, isSolid });
+    return yield* this._commitEntity(hatch, 'HATCH_COMMIT', { patternName, isSolid });
   }
 
-  _commitEntity(entity, eventName, details) {
+  *_commitEntity(entity, eventName, details) {
     try {
-      const res = this.cadSession.executeCommand(new AddEntityCommand(entity));
-      this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+      const res = yield new AddEntityCommand(entity);
+      entity=res.createdEntities[0]||entity;
       if (this.cadSession.selectionManager) {
         this.cadSession.selectionManager.select([entity.id]);
         this.gripController?.setSelectedEntities?.([entity], this.cadSession.document);
