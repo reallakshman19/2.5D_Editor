@@ -40,3 +40,11 @@ export function nominalSizeLabel(value){
   const dn=nominalSizeToDn(text)??(/^\d+(?:\.\d+)?$/.test(text)?Number(text):null),nps=dn===null?null:dnToNps(dn);
   return nps===null?text:'NPS '+npsText(nps)+' (DN '+dn+')';
 }
+
+// ASME B36.10M outside diameter (mm) by NPS. Used only where a fitting gives its nominal
+// size but no OD (WT-01 SP-03: a tee branch with no catalogue record).
+const NPS_TO_OD_MM={0.125:10.3,0.25:13.7,0.375:17.1,0.5:21.3,0.75:26.7,1:33.4,1.25:42.2,1.5:48.3,2:60.3,2.5:73,3:88.9,3.5:101.6,4:114.3,5:141.3,6:168.3,8:219.1,10:273,12:323.8,14:355.6,16:406.4,18:457,20:508,22:559,24:610,26:660,28:711,30:762,32:813,34:864,36:914,42:1067,48:1219};
+export function nominalOutsideDiameterMm(value){
+  const dn=nominalSizeToDn(value),nps=dn===null?null:dnToNps(dn);
+  return nps!==null&&Object.hasOwn(NPS_TO_OD_MM,nps)?NPS_TO_OD_MM[nps]:null;
+}
