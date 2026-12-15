@@ -6,11 +6,11 @@ const draw=new Set(['line','polyline','rectangle','polygon','spline','circle','a
 const annotations=new Set(['dim-linear','dim-aligned','dim-radius','mtext','leader','hatch']);
 const frame=page=>page.evaluate(()=>new Promise(requestAnimationFrame));
 async function read(page){
- return page.evaluate(()=>{
+ return page.evaluate(async()=>{
   const shell=window.__viewerShell,s=shell.getCadSession(),h=window.__hudApi.getState();
   const native=s.hasDocument(),doc=s.document;
   const model=shell.getRouteEngine().getState().model;
-  return {native,count:native?doc.entities.length:(model.routes?.length||0)+(model.guides?.length||0)+(model.components?.length||0),source:native?{revision:doc.revision,contentStateId:doc.contentStateId,id:doc.id,entities:JSON.stringify(doc.entities),layers:JSON.stringify(doc.layers),blocks:JSON.stringify(doc.blockRecords),undo:s.commandHistory.undoCount,redo:s.commandHistory.redoCount}:JSON.stringify(model),
+  return {native,count:native?doc.entities.length:(model.routes?.length||0)+(model.guides?.length||0)+(model.components?.length||0),source:native?await (await import('/tests/native-source-witness.mjs')).nativeSourceWitness(s,{selection:false}):JSON.stringify(model),
    hudMode:h.mode,tool:h.cadToolState?.tool||null,active:h.activeTool||null,guide:h.guideType||null,insert:h.insertContext?.component||null,
    pills:[...document.querySelectorAll('#hifi-left-palette button.active[data-hifi-tool]')].map(e=>e.dataset.hifiTool),
    icons:[...document.querySelectorAll('.hud-header-icon svg[data-command-icon]')].map(e=>e.dataset.commandIcon),

@@ -26,10 +26,10 @@ export class GlbReferenceScene{
   const r=this.renderer;this.root.traverse(n=>{r._meshIndex.delete(n.uuid);if(n.userData?.glbReference)r._compIndex.delete(n.userData.compId);});
   this.detach();r._disposeObjectTree(this.root);this.root=null;r._renderDirty=true;
  }
- async load(ref){
+ async load(ref,{isCurrent=()=>true}={}){
   const epoch=++this.epoch,bytes=glbReferenceBytes(ref);
   const scene=await new Promise((resolve,reject)=>new GLTFLoader().parse(bytes.buffer,'',gltf=>resolve(gltf.scene),reject));
-  if(epoch!==this.epoch){this.renderer._disposeObjectTree(scene);return false;}
+  if(epoch!==this.epoch||!isCurrent()){this.renderer._disposeObjectTree(scene);return false;}
   this.clear();this.root=scene;this.root.name=ref.name;this.root.userData.engineeringReference=true;
   this.attach();this.renderer._renderDirty=true;return true;
  }

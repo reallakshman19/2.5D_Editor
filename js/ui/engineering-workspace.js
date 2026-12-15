@@ -33,22 +33,24 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,onSource
  }});
  const listeners=[];
  const on=(n,event,fn)=>{n.addEventListener(event,fn);listeners.push(()=>n.removeEventListener(event,fn));};
- const switchPiping=()=>{
+ const switchPiping=(current)=>{
+  if(current&&!current())return false;
   if(isCadActive()&&!activate())return false;
-  onSourceIntent?.();
+  if(!current)onSourceIntent?.();
   active=true;piping.classList.add('active');piping.setAttribute('aria-pressed','true');return true;
  };
- const restore=async({project,warnings=[],recovery,takeUxmlSourceOwnership=false,takeFreshUxmlModelOwnership=false,restoreMeta=null},resume=false)=>{
-  if(closed)return false;
+ const restore=async({project,warnings=[],recovery,takeUxmlSourceOwnership=false,takeFreshUxmlModelOwnership=false,restoreMeta=null,sourceCurrent},resume=false)=>{
+  const current=sourceCurrent||onSourceIntent?.()||(()=>true);
+  if(closed||!current())return false;
   const model=engine.getState().model;
   if((model.routes?.length||model.components?.length||model.guides?.length)&&!globalThis.confirm('Replace current authored engineering model? Save a project copy first if needed.'))return false;
-  if(!switchPiping())return false;
-  const restoring=++epoch;if(resume&&recovery)client.resume({project,recovery});else client.fork(project.name,recovery);engine.replaceProject(project,{takeUxmlSourceOwnership,takeFreshUxmlModelOwnership:takeFreshUxmlModelOwnership&&!resume});client.sync(engine.getState());let notes=[...warnings];try{await restoreReference?.(project.model.reference||null);}catch(e){notes.push('Reference rendering unavailable; source retained: '+e.message);}if(!closed&&restoring===epoch)onRestore?.(notes,restoreMeta);return !closed&&restoring===epoch;
+  if(!switchPiping(current)||!current())return false;
+  const restoring=++epoch;if(resume&&recovery)client.resume({project,recovery});else client.fork(project.name,recovery);engine.replaceProject(project,{takeUxmlSourceOwnership,takeFreshUxmlModelOwnership:takeFreshUxmlModelOwnership&&!resume});client.sync(engine.getState());let notes=[...warnings];try{await restoreReference?.(project.model.reference||null,current);}catch(e){notes.push('Reference rendering unavailable; source retained: '+e.message);}if(!closed&&restoring===epoch&&current())onRestore?.(notes,restoreMeta);return !closed&&restoring===epoch&&current();
  };
  on(piping,'click',()=>{if(switchPiping())status('Piping 2.5D mode — plan input creates engineering pipes','ok');});
  on(save,'click',async()=>{try{const text=await client.serialize(engine.getState());if(!closed)download(text,'piping-project.eng25d');client.retry();}catch(e){status(e.message,'error');}});
  on(open,'click',()=>file.click());
- on(file,'change',async()=>{const f=file.files?.[0],id=++epoch;file.value='';if(!f)return;try{const text=await f.text(),result=/\.dxf$/i.test(f.name)?readEngineeringDxfProject(text):await client.parse(text);if(!closed&&id===epoch){if(result.project)await restore(result);else status(result.warnings.join('; '),'active');}}catch(e){status(e.message,'error');}});
+ on(file,'change',async()=>{const f=file.files?.[0],id=++epoch;file.value='';if(!f)return;const current=onSourceIntent?.()||(()=>true);try{const text=await f.text(),result=/\.dxf$/i.test(f.name)?readEngineeringDxfProject(text):await client.parse(text);if(!closed&&id===epoch&&current()){if(result.project)await restore({...result,sourceCurrent:current});else status(result.warnings.join('; '),'active');}}catch(e){if(current())status(e.message,'error');}});
  on(recover,'click',async()=>{
   try{
    const rows=await client.list();if(closed)return;
@@ -58,7 +60,7 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,onSource
    for(const r of rows){const o=document.createElement('option');o.value=r.id;o.textContent=r.name+' · '+new Date(r.updatedAt).toLocaleString()+' · r'+r.revision+(r.recoveryLineage?' · recovered copy':'');select.append(o);}
    const load=document.createElement('button'),resume=document.createElement('button'),cancel=document.createElement('button');load.textContent='Restore copy';resume.textContent='Resume recovery';cancel.textContent='Cancel';dialog.append(select,load,resume,cancel);
    document.body.append(dialog);ownWorkspaceDialog(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});cancel.onclick=()=>dialog.close();
-   const recoverSelected=async resume=>{try{const result=await client.load(select.value);dialog.close();if(!closed)await restore(result,resume);}catch(e){status(e.message,'error');}};
+   const recoverSelected=async resume=>{const current=onSourceIntent?.()||(()=>true);try{const result=await client.load(select.value);dialog.close();if(!closed&&current())await restore({...result,sourceCurrent:current},resume);}catch(e){if(current())status(e.message,'error');}};
    load.onclick=()=>recoverSelected(false);resume.onclick=()=>recoverSelected(true);
    dialog.showModal();
   }catch(e){status('Recovery unavailable: '+e.message,'error');}

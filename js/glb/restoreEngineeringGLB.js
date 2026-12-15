@@ -5,5 +5,5 @@ export async function restoreEngineeringGLB(file,workspace,isCurrent=()=>true){
  if(!embedded||!isCurrent())return false;
  if(!globalThis.confirm('Open editable piping and saved reference geometry from GLB?'))return false;
  if(!isCurrent())return false;
- return workspace.restoreProject(embedded);
+ return workspace.restoreProject({...embedded,sourceCurrent:isCurrent});
 }

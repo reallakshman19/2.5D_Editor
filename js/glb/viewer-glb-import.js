@@ -18,12 +18,12 @@ export function createViewerGlbImport(){
     if(restored){const receipt={sourceName:file.name,sourceType:'glb',editable:true,bytes:file.size};context.complete(receipt);return receipt;}
     const reference=await captureGlbReference(file);
     if(!current())return {cancelled:true};
-    const loaded=await context.renderer.loadReferenceGLB(reference);
+    const loaded=await context.renderer.loadReferenceGLB(reference,{isCurrent:current});
     if(!current()||loaded===false)return {cancelled:true};
     await context.commitReference(reference,file.name);
     if(!current())return {cancelled:true};
     const receipt={sourceName:file.name,sourceType:'glb',editable:false,bytes:file.size};context.complete(receipt);return receipt;
-   }catch(e){if(current())context.status('GLB load failed: '+file.name+' — '+e.message,'error');throw e;}
+   }catch(e){if(!current())return {cancelled:true};context.status('GLB load failed: '+file.name+' — '+e.message,'error');throw e;}
   };
   const result=tail.then(task,task);tail=result.catch(()=>{});return result;
  }};
