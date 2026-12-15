@@ -1,4 +1,5 @@
 import {appendInlineEditor} from './designer-inline-editor.js';
+import {nominalSizeLabel} from '../../core/engineering/nominal-size.js';
 import {appendNativeCopyPorts} from './designer-native-copy-ports.js';
 import {appendElbowEditor} from './designer-elbow-editor.js';
 import {appendSceneOverview} from './designer-scene-overview.js';
@@ -24,7 +25,7 @@ export function renderDesignerProperties(container,component,engine,{isCurrent,o
  root.className='designer-properties';root.dataset.componentId=component.id;
  root.append(el('h3',component.type||'Component'),el('small',component.label||component.id));
  const general=el('dl');general.className='designer-property-summary';
- const summary=[['Line',a['PIPELINE-REFERENCE']],['Nominal size',a.SIZE??t?.route.spec?.size],['Schedule',a.SCHEDULE??t?.route.spec?.schedule],['Rating',a.RATING],['Actual OD (mm)',g.odMm??a.odMm??a['OUTSIDE-DIAMETER']],['Elevation authority',a['ENGINEERING-ELEVATION-STATUS']==='UNRESOLVED'?'Unresolved datum (provisional XYZ)':null],['Source',a['CATALOGUE-SOURCE']??t?.record.payload?.catalogueSource]];
+ const summary=[['Line',a['PIPELINE-REFERENCE']],['Nominal size',(v=>v==null||v===''?v:nominalSizeLabel(v))(a.SIZE??t?.route.spec?.size)],['Schedule',a.SCHEDULE??t?.route.spec?.schedule],['Rating',a.RATING],['Actual OD (mm)',g.odMm??a.odMm??a['OUTSIDE-DIAMETER']],['Elevation authority',a['ENGINEERING-ELEVATION-STATUS']==='UNRESOLVED'?'Unresolved datum (provisional XYZ)':null],['Source',a['CATALOGUE-SOURCE']??t?.record.payload?.catalogueSource]];
  if(t?.record.kind==='PIPE'&&t.record.from&&t.record.to){
   const p=routeNode(t.route,t.record.from),q=routeNode(t.route,t.record.to);
   if(p&&q&&[p.x,p.y,p.z,q.x,q.y,q.z].every(Number.isFinite)){

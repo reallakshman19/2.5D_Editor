@@ -32,7 +32,10 @@ export function copyConnectedNetwork(capture){
    if(e.anchor)e.anchor={...e.anchor,segmentId:segment(m,e.anchor.segmentId)};
    if(e.ports)e.ports=Object.fromEntries(Object.entries(e.ports).map(([role,n])=>[role,node(m,n)]));
    if(e.sourceSegmentId)e.sourceSegmentId=segment(m,e.sourceSegmentId);
+   // WT-01 E-39: a copied support keeps its tag with a copy suffix (S-07 -> S-07-C1).
+   const tag=e.type==='SUPPORT'?(e.payload?.supportName||e.payload?.name||(e.payload?.id===oldId&&!/^attachment-/.test(oldId)?oldId:null)):null;
    remapPayload(e.payload,m,e.id);
+   if(tag&&e.payload){const n=String(tag).match(/^(.*)-C(\d+)$/);e.payload.supportName=n?n[1]+'-C'+(Number(n[2])+1):tag+'-C'+(Number(command.copyNumber)>0?Number(command.copyNumber):1);}
   }
   return r;
  });

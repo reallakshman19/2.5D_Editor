@@ -86,3 +86,7 @@
 #hifi-viewer-canvas>.viewport-endpoint-editor{box-sizing:border-box;top:10px;left:10px;right:auto;bottom:auto;width:min(340px,calc(100% - 20px));max-height:calc(100% - 110px);overflow:auto;display:flex;flex-direction:column;gap:5px}
 #hifi-viewer-canvas>.viewport-endpoint-editor label{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}#hifi-viewer-canvas>.viewport-endpoint-editor input,#hifi-viewer-canvas>.viewport-endpoint-editor select{max-width:100%;min-width:0;box-sizing:border-box}#hifi-viewer-canvas>.viewport-endpoint-editor select{width:100%}
 .viewport-endpoint-editor.geometry-pick-suspended{display:none!important}.shared-source-pick-banner{position:absolute;top:8px;right:8px;z-index:12;max-width:calc(100% - 16px);display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px 8px;border:1px solid var(--steel,#3a4255);border-radius:5px;background:var(--bg-1,#141720);color:var(--text-primary,#e2e8f0);font-size:12px}.shared-source-pick-banner button{padding:5px;border-radius:4px;background:var(--bg-2,#1c2030);color:inherit;border:1px solid var(--steel,#3a4255)}
+
+/* WT-01 E-35: wrapped command strip */
+.three-edit-toolbar.command-wrap{flex-wrap:wrap;overflow-x:visible;overflow-y:visible;row-gap:3px}
+.three-edit-toolbar.command-wrap .three-edit-tool-group{flex-wrap:wrap;flex:0 1 auto;max-width:100%}

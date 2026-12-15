@@ -103,7 +103,14 @@ export function insertPipeAttachment(route,payload,access=null){
   // engineering object. Never invent a dimension or cut the host pipe.
   if(!(length>EPS)||station-length/2<=EPS||station+length/2>=f.length-EPS||
      (type==='TEE'&&(!(branchLength>EPS)||!branch))||(type==='FLANGE'&&String(payload.subtype).toUpperCase()==='BLIND')){
-    record.warning='Unresolved fitting dimensions, branch direction or available pipe length; pipe not cut';
+    // WT-01 E-08: name the check that failed instead of one combined message.
+    const why=[];
+    if(type==='FLANGE'&&String(payload.subtype).toUpperCase()==='BLIND')why.push('a blind flange closes an end and cannot sit inside a pipe');
+    if(!(length>EPS))why.push('fitting length missing');
+    else if(station-length/2<=EPS||station+length/2>=f.length-EPS)why.push(`not enough pipe: the ${length.toFixed(1)} mm fitting at station ${station.toFixed(1)} mm needs to fit inside the ${f.length.toFixed(1)} mm span`);
+    if(type==='TEE'&&!(branchLength>EPS))why.push('tee branch length (centre to end) missing');
+    if(type==='TEE'&&!branch)why.push(`branch direction "${payload.branchDirection??payload.facing??''}" not understood; use X+, -Y, AUTO or x,y,z across the pipe`);
+    record.warning='Unresolved fitting: '+why.join('; ')+'; pipe not cut';
     route.engineering.push(record);return record;
   }
   if(type==='TEE'&&isObliqueBranch(f.axis,branch)){
