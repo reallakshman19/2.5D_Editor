@@ -140,7 +140,15 @@ export class CadDocumentSession {
     this._notify(kind,{changeSet:result.changeSet,dirty:this.dirty,execution:'worker-lease',publication:output.publication});
     return {changeSet:result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:output.publication,changedCount:output.changedCount,checkpointPublication:output.checkpointPublication,checkpointNodes:output.checkpointNodes,transferredNodes:output.transferredNodes,spatialPublication:output.spatialPublication,phaseMs:output.phaseMs};
   }
-  submitSave(fileName,options={}){const captured=snapshotSubmission(options);return this._enqueueLocal(()=>this.saveDxf(fileName,captured));}
+  submitSave(fileName,options={}){const captured=snapshotSubmission(options);return this._enqueueLocal(()=>this._submitNativeSave(fileName,captured));}
+  async _submitNativeSave(fileName,options){
+    const authority=this.authority,doc=this.document,revision=doc.revision,generation=this._generation;
+    const current=()=>this.authority===authority&&this.document===doc&&doc.revision===revision&&this._generation===generation;
+    const result=await this.transactionLease.save(authority,options,{isCurrent:current,onWarning:warning=>{appLogger.warn('CAD_SAVE_WORKER_FALLBACK',{warning});this._notify('worker-warning',{warning});}});
+    if(!current())throw Object.assign(Error('CAD save superseded'),{code:'CAD_TRANSACTION_SUPERSEDED'});
+    if(!result)return {...this.saveDxf(fileName,options),execution:'local'};
+    return {...this._deliverNativeSave(result,fileName,options,doc),execution:'worker-lease'};
+  }
   whenIdle(){return this._editTail;}
 
   setActiveLayer(layerName) {
@@ -251,9 +259,11 @@ export class CadDocumentSession {
 
   saveDxf(fileName = null, options = {}) {
     if (!this.document) throw new Error('No active CAD document to save');
+    return this._deliverNativeSave(this.authority.save(options),fileName,options,this.document);
+  }
+  _deliverNativeSave(save,fileName,options,sourceDocument){
     const name = fileName || this.sourceName || 'document.dxf';
-    const sourceDocument=this.document, checkpoint=sourceDocument.contentStateId;
-    const save=this.authority.save(options),bytes=save.bytes;
+    const checkpoint=sourceDocument.contentStateId,bytes=save.bytes;
     let delivery='bytes-returned', error=null;
     if(typeof window!=='undefined' && typeof document!=='undefined' && typeof document.createElement==='function'){
       let url=null;

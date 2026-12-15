@@ -1,3 +1,4 @@
+import {nativeBarAction,committedBarCommand,nativeBarSave} from './cad-command-bar-native-action.js';
 import {finishNativeAction} from '../../renderer/cad-interactive-transaction.js';
 import {submitCommandBarMacro} from './cad-command-macro-dispatch.js';
 import {BooleanRegionCommand,EditInsertAttributesCommand} from '../../../core/commands/cad/index.js';
@@ -199,7 +200,7 @@ export class CadCommandBar {
       this.historyIndex = -1;
       this.inputEl.value = '';
     }
-    this.submit(raw);
+    const result=this.submit(raw);if(result?.catch)void result.catch(error=>this.setViewerStatus(error.message,'error'));
   }
 
   _submitMacro(raw){return submitCommandBarMacro(this.getMacroTerminal?.(),raw,this.setViewerStatus);}
@@ -481,8 +482,7 @@ export class CadCommandBar {
       const session=coord.session||coord.cadSession,selected=coord.inspectorController?.selectedEntities||[];
       try{if(selected.length!==1||selected[0].type!=='INSERT')throw Error('Select one INSERT');
         const value=tokens.slice(1).join(' '),at=value.indexOf('=');if(at<1)throw Error('ATTEDIT TAG=value');
-        const res=session.executeCommand(new EditInsertAttributesCommand(selected[0].id,{[value.slice(0,at)]:value.slice(at+1)}));
-        coord._ctx?.renderer?.renderCadModel?.(res.renderModel,{autoFit:false});this.setViewerStatus('Attribute updated','ok');return {ok:true,mode:'cad-attribute-edit'};
+        return nativeBarAction(session,new EditInsertAttributesCommand(selected[0].id,{[value.slice(0,at)]:value.slice(at+1)}),res=>{coord._ctx?.renderer?.renderCadModel?.(res.renderModel,{autoFit:false});this.setViewerStatus('Attribute updated','ok');return {ok:true,mode:'cad-attribute-edit'};},err=>{this.setViewerStatus(err.message,'info');return {ok:false,error:err.message};});
       }catch(err){this.setViewerStatus(err.message,'info');return {ok:false,error:err.message};}
     }
     if(cmd==='BOOLEAN'||['UNION','INTERSECT','SUBTRACT','XOR'].includes(cmd)){
@@ -492,11 +492,12 @@ export class CadCommandBar {
       try{
         if(selected.length!==2)throw Error('Select two closed source entities; for subtraction select the retained region first');
         const command=new BooleanRegionCommand([selected[0].id],[selected[1].id],op);
-        const res=session.executeCommand(command),out=command.createdEntities;
-        coord._ctx?.renderer?.renderCadModel?.(res.renderModel,{autoFit:false});
-        if(out.length)coord._applySelection?.(out,'Boolean '+op+': '+out.length+' native boundary entities');
-        this.setViewerStatus('Boolean '+op+': area '+command.result.area.toPrecision(8)+' (drawing units²); original operands retained','ok');
-        return {ok:true,mode:'cad-boolean',result:command.result,entityIds:out.map(e=>e.id)};
+        const selection=session.selectionManager.getIds();
+        return nativeBarAction(session,command,res=>{const out=(res.changeSet?.added||[]).map(e=>session.getEntity(e.entityId)).filter(Boolean);if(!out.length){this.setViewerStatus('Boolean '+op+': no boundary generated; original operands retained','info');return {ok:true,mode:'cad-boolean',result:null,entityIds:[]};}const committed=committedBarCommand(session,command);
+          coord._ctx?.renderer?.renderCadModel?.(res.renderModel,{autoFit:false});
+          if(out.length&&JSON.stringify(session.selectionManager.getIds())===JSON.stringify(selection))coord._applySelection?.(out,'Boolean '+op+': '+out.length+' native boundary entities');
+          this.setViewerStatus('Boolean '+op+': area '+committed.result.area.toPrecision(8)+' (drawing units²); original operands retained','ok');
+          return {ok:true,mode:'cad-boolean',result:committed.result,entityIds:out.map(e=>e.id)};},err=>{this.setViewerStatus(err.message,'info');return {ok:false,error:err.message};});
       }catch(err){this.setViewerStatus(err.message,'info');return {ok:false,error:err.message};}
     }
     if(cmd==='SAVEASR12'||cmd==='SAVEASVERSION'){
@@ -504,16 +505,15 @@ export class CadCommandBar {
       try{
         const version=cmd==='SAVEASR12'?'AC1009':String(tokens[1]||'').toUpperCase(),format=String(tokens[cmd==='SAVEASR12'?1:2]||'ascii').toLowerCase();
         const name=String(session.sourceName||'drawing.dxf').replace(/\.dxf$/i,'')+'-'+version+'.dxf';
-        const result=session.saveDxf(name,{version,format});
-        if(result.versionReport){const report=result.versionReport;downloadBlob(JSON.stringify(report,null,2),name.replace(/\.dxf$/i,'')+'-conversion-report.json','application/json');this.setViewerStatus('R12 compatibility export: '+report.converted+' converted, '+report.omitted+' omitted, '+report.issues.length+' notices; see conversion report',result.error?'error':'info');}
+        return nativeBarSave(session,name,{version,format},result=>{if(result.versionReport){const report=result.versionReport;downloadBlob(JSON.stringify(report,null,2),name.replace(/\.dxf$/i,'')+'-conversion-report.json','application/json');this.setViewerStatus('R12 compatibility export: '+report.converted+' converted, '+report.omitted+' omitted, '+report.issues.length+' notices; see conversion report',result.error?'error':'info');}
         else this.setViewerStatus(result.error||('Compatible version upgrade '+version+' — '+result.delivery),result.error?'error':'ok');
-        return {ok:!result.error,mode:'cad-save-version',result};
+        return {ok:!result.error,mode:'cad-save-version',result};},err=>{this.setViewerStatus(err.message,'error');return {ok:false,error:err.message};});
       }catch(err){this.setViewerStatus(err.message,'error');return {ok:false,error:err.message};}
     }
     if(cmd==='SAVEASASCII'||cmd==='SAVEASBINARY'){
       const session=coord.session||coord.cadSession,format=cmd==='SAVEASBINARY'?'binary':'ascii';
       try{const name=tokens.slice(1).join(' ')||String(session.sourceName||'drawing.dxf').replace(/\.dxf$/i,'')+'-'+format+'.dxf';
-        const result=session.saveDxf(name,{format});this.setViewerStatus(result.error||('Save As '+format+' — '+result.delivery),result.error?'error':'ok');return {ok:!result.error,mode:'cad-save-as',result};
+        return nativeBarSave(session,name,{format},result=>{this.setViewerStatus(result.error||('Save As '+format+' — '+result.delivery),result.error?'error':'ok');return {ok:!result.error,mode:'cad-save-as',result};},err=>{this.setViewerStatus(err.message,'error');return {ok:false,error:err.message};});
       }catch(err){this.setViewerStatus(err.message,'error');return {ok:false,error:err.message};}
     }
     if(['SECTIONPROPS','SECTIONCSV','SECTIONJSON'].includes(cmd)){
