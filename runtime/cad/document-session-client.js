@@ -1,3 +1,4 @@
+import {RevisionedRenderView} from './revisioned-render-view.js';
 /** Revisioned client: lifecycle generations prevent stale replies from restoring old sessions. */
 import {snapshotSubmission} from './session-command-identity.js';
 import {DirectSessionTransport} from './session-transport.js';
@@ -16,6 +17,7 @@ export class DocumentSessionClient {
     this._latestViews = new Map();
     this.maxPendingRequests = options.maxPendingRequests ?? 256;
     this._editTail = Promise.resolve();
+    this.renderView=new RevisionedRenderView(this);
     this._unsubscribeTransport = this.transport.onMessage(envelope => this._handleInboundEnvelope(envelope));
     this._unsubscribeFailure=this.transport.onFailure?.(err=>{this._invalidate(SessionErrorCode.EXECUTION_FAILED);this._openingDocumentId=null;this.transportError=err;});
   }
@@ -26,6 +28,7 @@ export class DocumentSessionClient {
     for (const pending of this.pendingRequests.values()) pending.reject(error(code, 'Session lifecycle superseded'));
     this.pendingRequests.clear();
     this._latestViews.clear();
+    this.renderView.invalidate();
     this.documentId = null;
     this.currentRevision = 0;
     this.latestSummary = null;
@@ -75,15 +78,17 @@ export class DocumentSessionClient {
   submitUndo(){return this._enqueueEdit(()=>this.undo());}
   submitRedo(){return this._enqueueEdit(()=>this.redo());}
   submitSave(options={}){const captured=snapshotSubmission(options);return this._enqueueEdit(()=>this.saveDocument(captured));}
+  refreshRenderView(limit){this._ensureReady();return this.renderView.refresh(limit);}
   /** Yield bounded render payloads of a single committed revision. */
   async *renderPages(limit=2048){
     this._ensureReady();
-    const documentId=this.documentId,revision=this.currentRevision;
+    const documentId=this.documentId,revision=this.currentRevision,generation=this.generation;
     let offset=0;
     for(;;){
-      if(documentId!==this.documentId||revision!==this.currentRevision)throw error(SessionErrorCode.STALE_REVISION,'Render paging superseded');
+      if(generation!==this.generation||documentId!==this.documentId||revision!==this.currentRevision)throw error(SessionErrorCode.STALE_REVISION,'Render paging superseded');
       const page=await this.query('RENDER_PAGE',{offset,limit,revision});
-      if(page.documentId!==documentId||page.sourceRevision!==revision)throw error(SessionErrorCode.STALE_REVISION,'Render paging superseded');
+      if(generation!==this.generation||this.currentRevision!==revision||page.documentId!==documentId||page.sourceRevision!==revision)throw error(SessionErrorCode.STALE_REVISION,'Render paging superseded');
+      if(page.offset!==offset||!Array.isArray(page.primitives)||!Number.isSafeInteger(page.total)||page.total<offset||offset+page.primitives.length>page.total||page.nextOffset!==(offset+page.primitives.length<page.total?offset+page.primitives.length:null)||page.nextOffset===offset)throw error(SessionErrorCode.INVALID_ENVELOPE,'Invalid render page continuity');
       yield page;
       if(page.nextOffset===null)return;
       offset=page.nextOffset;
@@ -92,7 +97,7 @@ export class DocumentSessionClient {
   async executeCommand(command, options = {}) {
     this._ensureReady();
     const result = await this._sendRequest(createRequestEnvelope({type:EnvelopeType.COMMAND_REQUEST,
-      documentId:this.documentId, baseRevision:this.currentRevision,
+      documentId:this.documentId, baseRevision:options.baseRevision??this.currentRevision,
       payload:{command, transactionId:options.transactionId || null, payloadDigest:options.payloadDigest || null}}));
     // Replays return the historical commit checkpoint; they must not rewind live revision.
     this.currentRevision = Math.max(this.currentRevision, result.sourceRevision);

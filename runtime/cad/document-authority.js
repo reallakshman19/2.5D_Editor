@@ -163,7 +163,9 @@ export class DocumentAuthority {
     try{
       if(this._lastChange.full||render&&render.revision!==from||spatial&&spatial.revision!==from){this._renderCache=null;this._spatialCache=null;return;}
       if(render||spatial){
-        IncrementalUpdater.reconcile(changeSet,render?.model||null,spatial?.index||null,this.document);
+        const report=IncrementalUpdater.reconcile(changeSet,render?.model||null,spatial?.index||null,this.document);
+        this._lastChange.patchable=Boolean(render&&render.canonical!==false&&report.stableSlots);
+        if(render&&!report.stableSlots)render.canonical=false;
         if(render){render.revision=this.sourceRevision;render.model.sourceDocument.revision=this.sourceRevision;render.model.sourceDocument.entityCount=this.document.entities.length;}
         if(spatial)spatial.revision=this.sourceRevision;
       }
@@ -253,7 +255,7 @@ export class DocumentAuthority {
   getLocalView(){return drainCadSteps(this.localViewSteps());}
   *localViewSteps(){
     this._ensureReady();
-    if(!this._renderCache||this._renderCache.revision!==this.sourceRevision){const model=yield* DxfRenderAdapter.buildRenderSteps(this.document);this._renderCache={revision:this.sourceRevision,model};}
+    if(!this._renderCache||this._renderCache.revision!==this.sourceRevision){const model=yield* DxfRenderAdapter.buildRenderSteps(this.document);this._renderCache={revision:this.sourceRevision,model,canonical:true};}
     if(!this._spatialCache||this._spatialCache.revision!==this.sourceRevision){const index=new DxfSpatialIndex();yield* index.loadDocumentSteps(this.document);this._spatialCache={revision:this.sourceRevision,index};}
     return {renderModel:this._renderCache.model,spatialIndex:this._spatialCache.index,sourceRevision:this.sourceRevision};
   }
@@ -266,13 +268,14 @@ export class DocumentAuthority {
    */
   query(queryType, params = {}) {
     this._ensureReady();
+    if(params.revision!==undefined&&params.revision!==this.sourceRevision){const error=new Error('Read projection revision superseded');error.code=SessionErrorCode.STALE_REVISION;throw error;}
 
     switch (queryType) {
       case 'SUMMARY':
         return this.getSummary();
 
       case 'RENDER': {
-        if(!this._renderCache||this._renderCache.revision!==this.sourceRevision)this._renderCache={revision:this.sourceRevision,model:DxfRenderAdapter.buildRenderModel(this.document)};
+        if(!this._renderCache||this._renderCache.revision!==this.sourceRevision||this._renderCache.canonical===false)this._renderCache={revision:this.sourceRevision,model:DxfRenderAdapter.buildRenderModel(this.document),canonical:true};
         const renderModel=this._renderCache.model;
         return {
           documentId: this.documentId,
@@ -290,7 +293,18 @@ export class DocumentAuthority {
         const limit=Math.min(8192,Math.max(1,Math.trunc(Number(params.limit)||2048)));
         const total=renderModel.primitives.length, end=Math.min(total,offset+limit);
         return {documentId:this.documentId,sourceRevision:this.sourceRevision,total,offset,nextOffset:end<total?end:null,
-          primitives:renderModel.primitives.slice(offset,end),...(offset===0?{bounds:renderModel.bounds,stats:renderModel.stats,diagnostics:renderModel.diagnostics}:{})};
+          primitives:renderModel.primitives.slice(offset,end),...(offset===0?this._renderHeader(renderModel):{})};
+      }
+      // Stable LINE slots permit an exact small patch. Structural/resource
+      // edits and missed revisions resynchronize via bounded pages, never a
+      // speculative partial rebuild or an implicit full-document transfer.
+      case 'RENDER_PATCH':{
+        const from=params.fromRevision,change=this._lastChange;
+        const identity={documentId:this.documentId,sourceRevision:this.sourceRevision};
+        if(from===this.sourceRevision)return {...identity,full:false,unchanged:true,primitives:[]};
+        if(!change||change.fromRevision!==from||!change.patchable||!this._renderCache||this._renderCache.revision!==this.sourceRevision||this._renderCache.canonical===false)return {...identity,full:true};
+        const model=this._renderCache.model;
+        return {...identity,full:false,primitives:change.affectedIds.flatMap(id=>model.primitivesByEntityId.get(id)||[]),...this._renderHeader(model)};
       }
       case 'RENDER_DELTA':{
         const from=Number(params.fromRevision),change=this._lastChange;
@@ -335,6 +349,8 @@ export class DocumentAuthority {
   /**
    * Produce lightweight read-only summary for main thread.
    */
+  _renderHeader(model){return {sourceDocument:model.sourceDocument,bounds:model.bounds,stats:model.stats,layers:model.layers,diagnostics:model.diagnostics};}
+
   getSummary() {
     if (!this.document) {
       return {

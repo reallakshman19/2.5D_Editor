@@ -24,6 +24,7 @@ export class DirectSessionTransport {
   constructor(options = {}) {
     this.mode = 'direct';
     this.degradedPerformance = true;
+    this.cloneQueryReplies=options.cloneQueryReplies!==false;
     this.maxPendingRequests = options.maxPendingRequests ?? 256;
     this.authority = new DocumentAuthority(options);
     this.queue = new RevisionQueue();
@@ -211,6 +212,9 @@ export class DirectSessionTransport {
 
   _emit(responseEnvelope) {
     if (this.terminated) return;
+    // Match worker structured-clone isolation even for direct transport. Capture
+    // the reply before subsequent mutations can alter cached projections.
+    if(this.cloneQueryReplies&&responseEnvelope.type===EnvelopeType.QUERY_RESPONSE)responseEnvelope=structuredClone(responseEnvelope);
     // Asynchronous dispatch simulating message channel
     queueMicrotask(() => {
       if (this.terminated) return;

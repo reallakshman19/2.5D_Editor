@@ -3,7 +3,7 @@ import {decodeCommand} from './session-command-codec.js';
 import {EnvelopeType,createErrorEnvelope,SessionErrorCode} from './session-envelope.js';
 /** The same authority and command codec run on Web Workers and real worker-thread tests. */
 export function attachDocumentWorkerHost({listen,post}){
- const host=new DirectSessionTransport();
+ const host=new DirectSessionTransport({cloneQueryReplies:false}); // postMessage already clones once
  host.onMessage(response=>{
   const cs=response.data?.changeSet;if(cs)response={...response,data:{...response.data,changeSet:{...cs,affectedIds:cs.affectedIds}}};
   const bytes=response.type===EnvelopeType.SAVE_RESPONSE?response.data?.bytes:null;

@@ -108,7 +108,15 @@ export class CadDocumentSession {
     this._editTail=pending.catch(()=>{});
     return pending;
   }
-  submitCommand(command){const captured=snapshotSubmission(command);return this._enqueueLocal(()=>this.executeCommand(captured));}
+  submitCommand(command,context={}){
+    const captured=snapshotSubmission(command),expected=snapshotSubmission(context);
+    return this._enqueueLocal(()=>{
+      if((expected.documentId!==undefined&&expected.documentId!==this.document.id)||(expected.baseRevision!==undefined&&expected.baseRevision!==this.document.revision)){
+        throw Object.assign(Error('Displayed source changed; refresh selection and apply again'),{code:'STALE_REVISION'});
+      }
+      return this.executeCommand(captured);
+    });
+  }
   submitUndo(){return this._enqueueLocal(()=>this.undo());}
   submitRedo(){return this._enqueueLocal(()=>this.redo());}
   submitSave(fileName,options={}){const captured=snapshotSubmission(options);return this._enqueueLocal(()=>this.saveDxf(fileName,captured));}
