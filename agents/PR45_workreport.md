@@ -8,10 +8,10 @@
 | Branch | fix/workspace-ui-authority-r01 |
 | Base | 428d3d19ccd25888c435a3690c8c6924afe17259 |
 | Current HEAD | Candidate containing this report |
-| Stage | 2 U01/U02 |
-| Last completed | Stage 1 initial report |
-| Engineering status | Candidate CI pending |
-| Exact next action | PR39 semantic reconciliation and actual browser evidence |
+| Stage | 3 U03 |
+| Last completed | U01/U02 implementation; CAD CI passed |
+| Engineering status | U03 candidate, browser evidence pending |
+| Exact next action | U03 CI, actual U02/U03 browser, U04 overlay lifecycle |
 Handover: PR43 parent and main tree identical; exact 62-file PR43 delta retained. PR39 is 106 commits behind; do not merge stale branch. PR44 untouched. U02 responsive shell changes implemented, not yet browser verified.
 ## 1. Engineering intent
 Preserve CAD and engineering source data while ensuring reachability and consistent responsive layouts. No new gates, no mocks.
@@ -21,7 +21,7 @@ Preserve CAD and engineering source data while ensuring reachability and consist
 | U01 PR43 source custody | P0 | IMPLEMENTED | 2 | exact tree comparison |
 | U01 PR39 semantic review | P0 | INVESTIGATING | 2 | old patch inspection; residual review pending |
 | U02 responsive shell | P0 | IMPLEMENTED | 2 | catalogue, rail, compact strip, grouped sync, settings popup |
-| U03 command lifecycle | P0 | NOT_STARTED | 3 | IR-08/09/10/14 |
+| U03 command lifecycle | P0 | IMPLEMENTED | 3 | IR-08/09/10/14 |
 | U04 overlay/runtime | P1 | NOT_STARTED | 4 | IR-16/17/18 |
 | U05 integration | P0 | NOT_STARTED | 5 | PR44 coexistence |
 ## 3. Engineering item register
@@ -29,7 +29,7 @@ Preserve CAD and engineering source data while ensuring reachability and consist
 |---|---|---|---|---|---|
 | ISS-001 | defect | P0 | IMPLEMENTED | IR-01 missing PR43 | yes |
 | ISS-002 | defect | P0 | IMPLEMENTED | IR-02–07,12,13 responsive layout | yes |
-| ISS-003 | defect | P0 | NOT_STARTED | command HUD/cancel | yes |
+| ISS-003 | defect | P0 | IMPLEMENTED | command HUD/cancel | yes |
 | RISK-001 | risk | P0 | INVESTIGATING | stale PR39 semantic overlap | yes |
 | RISK-002 | risk | P0 | ACCEPTED | PR44 overlaps viewer/renderer | yes |
 | DEC-001 | decision | P0 | ACCEPTED | exact source delta without branch merge | yes |
@@ -39,3 +39,5 @@ Actual browser witness integrated in inherited W03/W04. Five critical: inventory
 ## 5. Next five
 PR39 per-hunk semantic inventory; actual 82 palette observations/8 states; U03 328 capability observations/20 cancels; U04 36 overlay transitions; U05 30 edits/20 switches/10 save/reopens. No merge without Approved.
 Concept https://docs.google.com/document/d/182dCZ00BEkes-Nfib9gJN9O8d_wWQKosRRv3PKjBiZs/edit
+
+U03: actual-controller activation outcome, explicit unavailable BL/OCR, shared form HUD mode and close synchronization, one monochrome path registry. 7 source contract falsifiers added. U02 previous CAD CI 465 passed, 1 skipped, 56 native 3D; Windows browser pending. Full 328 actual command observations not run.

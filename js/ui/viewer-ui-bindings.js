@@ -397,12 +397,11 @@ export function initViewerUiBindings(config) {
   toolMap.forEach(([id, tool, handler]) => {
     bindClick(id, () => {
       config.onBeforePaletteIntent?.(tool);
-      store.dispatch({ type: VIEWER_UI_ACTIONS.setActiveTool, tool });
-      const result=handler?.();if(result===false)store.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool:null});
+      return config.onPaletteActivation ? config.onPaletteActivation(tool,handler) : handler?.();
     }, unsubs);
   });
 
-  for(const d of COMMON_PALETTE.filter(d=>d.conversion))bindClick(d.elementId,()=>{config.onBeforePaletteIntent?.(d.id);return dispatchPaletteIntent(d.id,config);},unsubs);
+  for(const d of COMMON_PALETTE.filter(d=>d.conversion))bindClick(d.elementId,()=>{config.onBeforePaletteIntent?.(d.id);const run=()=>dispatchPaletteIntent(d.id,config);return config.onPaletteActivation?config.onPaletteActivation(d.id,run):run();},unsubs);
 
   bindClick(VIEWER_UI_IDS.macroToggle, () => {
     const current = store.getState();

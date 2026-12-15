@@ -11,10 +11,10 @@ import {openThreeEditReplacement} from './three-edit-replacement-preview.js';
 import {appendThreeEditProfileEditor} from './three-edit-profile-editor.js';
 // Common engineering command UI adapter. Each view supplies its renderer and
 // selected source owner; all commits use the existing ordered route engine.
-export function createSharedEngineeringEditController({stage,renderer,getEngine,getSelected,getSourceContext,active,status,onChange,onAttachmentChange,querySpatial,getReferenceRoot,getVisibleComponents,onCatalogue}){
+export function createSharedEngineeringEditController({stage,renderer,getEngine,getSelected,getSourceContext,active,status,onChange,onClose,onAttachmentChange,querySpatial,getReferenceRoot,getVisibleComponents,onCatalogue}){
  let endpoint=null,dispose=null,box=null,current=null,scopeSession=null,attachmentOpen=false;
  const isOpen=()=>Boolean(current||scopeSession||box||dispose);
- const close=()=>{const wasAttachment=attachmentOpen;attachmentOpen=false;scopeSession=null;current=null;dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();if(wasAttachment)onAttachmentChange?.();};
+ const close=()=>{const wasOpen=isOpen(),wasAttachment=attachmentOpen;attachmentOpen=false;scopeSession=null;current=null;dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();if(wasAttachment)onAttachmentChange?.();if(wasOpen)onClose?.();};
  const refresh=()=>{if(current&&!current()){close();return;}endpoint?.refresh();};
  function open(component,operation='endpoint',initialIntent=null){
   close();if((!component&&!['topofix','guide-create','annotation-create'].includes(operation))||!active())throw Error('Select an editable engineering component');

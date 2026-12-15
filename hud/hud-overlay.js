@@ -1,3 +1,4 @@
+import {hudIconKey} from './hud-command-icons.js';
 import {candidateOptions} from './engineering-elevation-selection.js';
 import { formatMm, formatPt, formatProvenanceLabel } from './hud-format.js';
 import { polylineSegmentTableRows } from './hud-polyline-professional.js';
@@ -40,19 +41,6 @@ const TOOL_TITLE = {
 };
 const INSERT_TITLE  = { VALVE:'VALVE', FLANGE:'FLANGE', ELBOW:'ELBOW', TEE:'TEE', REDUCER:'REDUCER', SUPPORT:'SUPPORT' };
 const MODIFY_TITLE  = { MOVE:'MOVE', STRETCH:'STRETCH', ROTATE:'ROTATE', BREAK:'BREAK', DELETE:'DELETE' };
-const TOOL_ICON = {
-  'line-draw':        '╱',
-  'polyline-draw':    '⌇',
-  'spline-draw':      '∿',
-  'circle-draw':      '○',
-  'arc-draw':         '⌒',
-  'planar-guide':'◇',
-  'insert-component': '⊕',
-  'modify-tool':      '⟐',
-  'idle':             '◈',
-};
-const INSERT_ICON  = { VALVE:'⊗', FLANGE:'⊞', ELBOW:'⌐', TEE:'⊤', REDUCER:'⊳', SUPPORT:'⊥' };
-const MODIFY_ICON  = { MOVE:'✛', STRETCH:'↔', ROTATE:'↻', BREAK:'✂', DELETE:'✕' };
 
 function legacyHeaderHtml(state) {
   const mode = state.mode || 'idle';
@@ -61,9 +49,10 @@ function legacyHeaderHtml(state) {
   const tool = state.activeTool;
 
   let title = TOOL_TITLE[mode] || 'HUD';
-  let icon  = TOOL_ICON[mode]  || '◈';
-  if (mode === 'insert-component' && ins) { title = INSERT_TITLE[ins] || ins; icon = INSERT_ICON[ins] || icon; }
-  if (mode === 'modify-tool'      && tool){ title = MODIFY_TITLE[tool] || tool; icon = MODIFY_ICON[tool] || icon; }
+  let icon=hudIconKey(mode.replace(/-draw$/,''));
+  if(mode==='planar-guide'){icon=hudIconKey(state.guideType);title=String(state.guideType||'PLANAR GUIDE');}
+  if(mode==='insert-component'&&ins){title=INSERT_TITLE[ins]||ins;icon=hudIconKey(ins);}
+  if((mode==='modify-tool'||mode==='external-edit')&&tool){title=String(MODIFY_TITLE[tool]||tool).replaceAll('-',' ').toUpperCase();icon=hudIconKey(tool);}
   return headerBarHtml(icon, title, ac, '');
 }
 
@@ -342,7 +331,7 @@ export function createHudOverlay(container, handlers = {}) {
       return;
     }
 
-    const sKey = `${mode}:${state.activeTool || ''}:${state.insertContext?.component || ''}:${Boolean(state.awaitingAnchorClick || !state.draft?.anchorPoint)}`;
+    const sKey = `${mode}:${state.activeTool || ''}:${state.guideType || ''}:${state.insertContext?.component || ''}:${Boolean(state.awaitingAnchorClick || !state.draft?.anchorPoint)}`;
     const errors = (state.errors || []).length ? `<div class="hud-errors" data-hud-slot="errors">${state.errors.map((m) => `<div>${esc(m)}</div>`).join('')}</div>` : '<div class="hud-errors" data-hud-slot="errors" hidden></div>';
     const buildLegacy = () => {
       let body = legacyHeaderHtml(state);
@@ -354,6 +343,7 @@ export function createHudOverlay(container, handlers = {}) {
       else if (mode === 'arc-draw') body += arcDraftHtml(state);
       else if(mode==='planar-guide')body+=planarGuideHtml(state);
       else if (mode === 'modify-tool') body += modifyToolHtml(state);
+      else if(mode==='external-edit')body+=infoStrip(['Edit','Use the shared geometry form'])+actionsBar([{label:'Esc',action:'cancel',danger:true}],'#10b981');
       else body += `<div class="hud-idle-msg">${esc(state.cadPrompt || 'Left-drag: Window/Crossing · Mid/Right/Space: Pan · Esc: Clear')}</div>`;
       return body + errors;
     };

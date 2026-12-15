@@ -141,7 +141,8 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     const state = store.getState();
     if (['polyline-draw', 'spline-draw', 'circle-draw', 'arc-draw','planar-guide'].includes(state.mode)) { store.patch({ draftPoints: [], errors: [], mode: 'idle' }); emitHudTrace('DRAFT_CANCELLED'); }
     else if (state.mode === 'modify-tool') { store.patch({ modifyDraft: null, activeTool: null, mode: 'idle', errors: [] }); emitHudTrace('MODIFY_CANCELLED'); }
-    store.patch({ mode: 'idle', draft: null, insertContext: null, errors: [], visible: state.visible });
+    store.patch({ mode: 'idle', activeTool:null, draft: null, insertContext: null, errors: [], visible: state.visible });
+    if(state.mode==='external-edit')shellApi?.closeExternalEdit?.();
     if (!_isCadActive?.()) shellApi?.clearActiveToolUi?.();
     emitHudTrace('HUD_CANCEL', {}, true);
   };
@@ -195,7 +196,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
 
   const overlay = createHudOverlay(container, {
     open: () => (_isCadActive?.() && _cadBridge ? _cadBridge.sync({ forceOpen: true }) : store.patch({ visible: true, errors: [] })),
-    hide: () => (_isCadActive?.() && _cadBridge ? _cadBridge.sync({ forceHide: true }) : store.patch({ visible: false, errors: [], mode: 'idle' })),
+    hide: () => (_isCadActive?.() && _cadBridge ? _cadBridge.sync({ forceHide: true }) : (cancelHud(),store.patch({visible:false}))),
     activateLine, activatePolyline, activateSpline, activateCircle, activateArc, activateInsert, activateModifyTool,
     activateConstruction:()=>activatePlanarGuide(store.getState().mode==='line-draw'?'LINE':'POLYLINE'),
     finishConstruction:async()=>{const state=store.getState();if(state.mode!=='planar-guide'||state.guideType!=='POLYLINE')return;try{await commitConic(state,'POLYLINE',state.draftPoints);}catch(e){store.patch({errors:[errMsg(e)]});}},
@@ -498,7 +499,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   }) || (() => {});
 
   const api = {
-    getState: () => store.getState(), showLineMode: activateLine, showPolylineMode: activatePolyline, showSplineMode: activateSpline,
+    getState: () => store.getState(), showExternalEdit:tool=>store.patch({visible:true,mode:'external-edit',activeTool:tool,errors:[]}), showLineMode: activateLine, showPolylineMode: activatePolyline, showSplineMode: activateSpline,
     showCircleMode: activateCircle, showArcMode: activateArc,showRectangleMode:()=>activatePlanarGuide('RECTANGLE'),showPolygonMode:()=>activatePlanarGuide('POLYGON'),showEllipseMode:()=>activatePlanarGuide('ELLIPSE'), activateModifyTool, showInsertMode: (component = 'VALVE',record=null) => activateInsert(component,record),
     getSnapController: () => snapController,
     setCadBridge: (bridge, cadCheckFn = null) => {
