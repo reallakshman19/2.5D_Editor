@@ -41,3 +41,5 @@ PR39 per-hunk semantic inventory; actual 82 palette observations/8 states; U03 3
 Concept https://docs.google.com/document/d/182dCZ00BEkes-Nfib9gJN9O8d_wWQKosRRv3PKjBiZs/edit
 
 U03: actual-controller activation outcome, explicit unavailable BL/OCR, shared form HUD mode and close synchronization, one monochrome path registry. 7 source contract falsifiers added. U02 previous CAD CI 465 passed, 1 skipped, 56 native 3D; Windows browser pending. Full 328 actual command observations not run.
+
+U03 follow-up source review: exposed existing HUD cancel through public API (previous caller optional-chained nonexistent method); added actual browser BL/OCR refusal and annotation Escape/Close/HUD cancel across Piping and Line diagram. Prior U02 Windows workflow walkout batch II step completed success; detailed per-case receipt not retrieved, do not infer all observations passed.

@@ -397,7 +397,8 @@ export function initViewerUiBindings(config) {
   toolMap.forEach(([id, tool, handler]) => {
     bindClick(id, () => {
       config.onBeforePaletteIntent?.(tool);
-      return config.onPaletteActivation ? config.onPaletteActivation(tool,handler) : handler?.();
+      if(config.onPaletteActivation)return config.onPaletteActivation(tool,handler);
+      store.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool});const result=handler?.();if(result===false)store.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool:null});return result;
     }, unsubs);
   });
 

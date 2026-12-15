@@ -1,3 +1,4 @@
+import {verifyWorkspaceCommandLifecycle} from './workspace-command-lifecycle-browser.mjs';
 import {verifyWorkspaceUiResponsive} from './workspace-ui-responsive-browser.mjs';
 import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
@@ -65,6 +66,7 @@ export async function runWalkoutBatchTwo(context,address){
   return {layouts:results,fields:18};
  });
  await run('U02 responsive palette, compact command inventory and catalogue',async()=>await verifyWorkspaceUiResponsive(page));
+ await run('U03 engineering command lifecycle across piping and line diagram',async()=>await verifyWorkspaceCommandLifecycle(context,address));
  }finally{await persist();await page.close();}
  return {rows,errors,passed:rows.filter(r=>r.status==='PASS').length,failed:rows.filter(r=>r.status==='FAIL').length};
 }
