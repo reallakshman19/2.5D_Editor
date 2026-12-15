@@ -1,4 +1,5 @@
 import {uid} from '../editor/route-engine-utils.js';
+import {nominalSizeReading} from '../core/engineering/nominal-size.js';
 import {canonicalRun} from './macro-canonical-run.js';
 import {liveEngineeringMacro,macroNominalBore,macroPhysicalFields,macroEngineeringAttributes,macroSpec,positiveMacroNumber,currentMacroLast} from './macro-physical-options.js';
 import {createCommand,CommandTypes} from '../editor/command-types.js';
@@ -369,7 +370,7 @@ export function registerBuiltinCommands() {
     const comps = base.map((comp) => withMirror(comp, plane, ctx));
     return registerCompsResult(comps, ctx, `MIRROR created: ${comps.length} mirrored component(s)`);
   });
-  register('ROUTE', (args, ctx) => { const opts = parseKV(args); beginRoute(ctx, opts); return { message: `ROUTE mode started${opts.PIPELINE ? ` (${opts.PIPELINE})` : ''}` }; });
+  register('ROUTE', (args, ctx) => { const opts = parseKV(args); beginRoute(ctx, opts); const size = nominalSizeReading(opts.SIZE); return { message: `ROUTE mode started${opts.PIPELINE ? ` (${opts.PIPELINE})` : ''}${size?.bare ? ` · Warning: SIZE ${size.message}` : ''}`, ...(size?.bare ? {warnings:[`SIZE ${size.message}`]} : {}) }; });
   register('START', (args, ctx) => { requireArgs(args, 1, 'START x,y,z'); const pt = parseXYZ(args[0], ctx); routeStart(ctx, pt); return { message: `ROUTE start set at ${pt.x},${pt.y},${pt.z}` }; });
   register('LINE', (args, ctx) => {
     const resolved = resolveMacroLine(args, ctx), routeEngine = routeEngineOrThrow(ctx), spec = buildPipelineSpec(resolved.opts, ctx);
