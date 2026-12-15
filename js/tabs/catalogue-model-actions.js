@@ -19,8 +19,8 @@ export function catalogueModelActions({getEngine,getSelected,getSelectionIds,isC
    const next=await engine.executePrepared(plan?.commands??[command],{isCurrent:()=>getEngine()===engine&&engine.getState().model===model&&!isCadActive()});
    if(next)status(['Source pipe route created',...(plan?.warnings||[]),...(engine.getState().diagnostics?.networkWarnings||[])].join('; '),'active');return Boolean(next);
   },
-  async onApplyPipe(row,target){
-   const c=context(target),result=await c.engine.executeNetwork({type:'applyCataloguePipe',routeId:c.routeId,segmentId:c.segmentId,row},{isCurrent:c.current});
+  async onApplyPipe(row,target,options={}){
+   const c=context(target),result=await c.engine.executeNetwork({type:'applyCataloguePipe',routeId:c.routeId,segmentId:c.segmentId,row,...(options.scope==='LINE'?{scope:'LINE'}:{})},{isCurrent:c.current});
    if(result)status(result.warnings?.join('; ')||'Exact catalogue pipe applied; review connected fitting dimensions','active');
    return Boolean(result);
   },
