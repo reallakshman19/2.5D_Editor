@@ -5,12 +5,12 @@
 |---|---|
 | Mission | Exact source custody, interactive industrial native editing, practical engineering workbench and release reconciliation |
 | Source task | Owner-approved five macro packages M01–M05 |
-| PR number | PENDING |
+| PR number | 68 |
 | Branch | feat/m05-integrated-engineering-workbench |
 | Base commit | f7c905a2fad2fce43604ae9d24eb9a7c59039e94 (PR56) |
-| Current HEAD | Published source commit will be recorded on PR creation |
-| PR status | Draft; no merge without owner Approved |
-| Current stage | Stage 1 integration implementation |
+| Current HEAD | 9348f205c869181ff5721830e55fccd6844ac67d (source commit; report-only successor) |
+| PR status | [Draft PR68](https://github.com/reallakshman19/GLB-PCF-2.5-Editor/pull/68); no merge without owner Approved |
+| Current stage | Stage 2 draft published; consolidated CI |
 | Last completed stage | 134 local integrated/engineering falsifiers and regression tests, 23 modified base hashes verified |
 | Engineering status | Implemented locally; actual mounted and industrial evidence pending |
 | Exact next action | Read exact integrated CI receipts, target native 50k/100k, browser workbench journeys |
