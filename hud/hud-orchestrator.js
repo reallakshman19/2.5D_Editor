@@ -14,6 +14,7 @@ import { createHudStore } from './hud-state.js';
 import { createHudOverlay } from './hud-overlay.js';
 import { installHudKeyboard } from './hud-keyboard.js';
 import { computePreviewPoint, getActiveRouteAnchor, commitLineDraft } from './hud-line-draw.js';
+import { parseTypedPoint } from './hud-typed-point.js';
 import { buildRepeatLineDraft, safeResolveLineDraftPreview, updateLineDraftField } from './hud-line-professional.js';
 import { addPolylineAbsolutePoint, addPolylineSegment, closePolylineDraft, createPolylineDraft, finishPolylineDraftPayload, setPolylinePreviewPoint, undoPolylineSegment, updatePolylineDraftField } from './hud-polyline-professional.js';
 import { addSplineAbsolutePoint, addSplinePoint, clearSplineDraft, createSplineDraft, finishSplineDraftPayload, setSplinePreviewPoint, undoSplinePoint, updateSplineDraftField } from './hud-spline-professional.js';
@@ -95,7 +96,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     autoCollapseBm1();
     const nextDraft = buildInitialLineDraft(shellApi, store.getState().draft || {});
     const awaitingAnchorClick = !nextDraft.anchorPoint;
-    store.patch({ visible: true, mode: 'line-draw', draft: nextDraft, awaitingAnchorClick, errors: [] });
+    store.patch({ visible: true, mode: 'line-draw', draft: nextDraft, awaitingAnchorClick, errors: [], notice: null });
     emitHudTrace('LINE_MODE_OPEN', { axis: nextDraft.axis, routeId: nextDraft.routeId || null, awaitingAnchorClick });
   };
   const activatePolyline = () => {
@@ -367,7 +368,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
       if (!worldPt) return;
       if (state.awaitingAnchorClick || !state.draft?.anchorPoint) {
         const draft = safeResolveLineDraftPreview({ ...(state.draft || {}), anchorPoint: worldPt });
-        store.patch({ draft, awaitingAnchorClick: false, errors: draft.errors || [] });
+        store.patch({ draft, awaitingAnchorClick: false, errors: draft.errors || [], notice: null });
         emitHudTrace('LINE_ANCHOR_SET', { point: worldPt, snapMode: snapResult?.mode });
         return;
       }
@@ -505,7 +506,27 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     placement.update();
   }) || (() => {});
 
+  // WT-01 SP-11: a typed x,y,z or @dx,dy,dz is the next Line point, the same as a click there.
+  const submitTypedPoint = (text) => {
+    const state = store.getState();
+    if (state.mode !== 'line-draw' || _isCadActive?.()) return null;
+    const anchor = state.awaitingAnchorClick ? null : state.draft?.anchorPoint || null;
+    const parsed = parseTypedPoint(text, anchor, Number(state.draft?.startElevationMm) || 0);
+    if (!parsed) return null;
+    if (parsed.error) { store.patch({ errors: [parsed.error] }); return { ok: false, error: parsed.error }; }
+    const p = parsed.point, label = [p.x, p.y, p.z].map((v) => Math.round(v * 100) / 100).join(', ');
+    if (!anchor) {
+      const draft = safeResolveLineDraftPreview({ ...(state.draft || {}), anchorPoint: p });
+      store.patch({ draft, awaitingAnchorClick: false, errors: draft.errors || [], notice: `Point accepted: start (${label})` });
+      emitHudTrace('LINE_ANCHOR_SET', { point: p, source: 'typed' });
+      return { ok: true, mode: 'line-start', point: p };
+    }
+    if (Math.hypot(p.x - anchor.x, p.y - anchor.y, p.z - anchor.z) <= 1) { store.patch({ errors: ['Point is the current anchor; enter a different point'] }); return { ok: false, error: 'same point' }; }
+    store.patch({ draft: { ...(state.draft || {}), commandText: `${p.x},${p.y},${p.z}`, anchorPoint: anchor }, notice: `Point accepted (${label})` });
+    return commitCurrentLine('LINE_COMMIT_TYPED').then(() => ({ ok: true, mode: 'line-point', point: p }));
+  };
   const api = {
+    submitTypedPoint,
     cancel: () => (_isCadActive?.() && _cadBridge ? _cadBridge.handleCancel() : cancelHud()),
     getState: () => store.getState(), showExternalEdit:tool=>store.patch({visible:true,mode:'external-edit',activeTool:tool,errors:[]}), showLineMode: activateLine, showPolylineMode: activatePolyline, showSplineMode: activateSpline,
     showCircleMode: activateCircle, showArcMode: activateArc,showRectangleMode:()=>activatePlanarGuide('RECTANGLE'),showPolygonMode:()=>activatePlanarGuide('POLYGON'),showEllipseMode:()=>activatePlanarGuide('ELLIPSE'), activateModifyTool, showInsertMode: (component = 'VALVE',record=null) => activateInsert(component,record),

@@ -1,5 +1,6 @@
 import {nativeBarAction,committedBarCommand,nativeBarSave} from './cad-command-bar-native-action.js';
 import {finishNativeAction} from '../../renderer/cad-interactive-transaction.js';
+import {isTypedPoint} from '../../../hud/hud-typed-point.js';
 import {submitCommandBarMacro} from './cad-command-macro-dispatch.js';
 import {BooleanRegionCommand,EditInsertAttributesCommand} from '../../../core/commands/cad/index.js';
 /**
@@ -115,6 +116,7 @@ export class CadCommandBar {
     coordinator = null,
     getMacroTerminal = null,
     setViewerStatus = null,
+    getHudApi = null,
   } = {}) {
     this.container = container;
     this.promptEl = promptEl;
@@ -122,6 +124,8 @@ export class CadCommandBar {
     this.coordinator = coordinator;
     this.getMacroTerminal = getMacroTerminal || (() => null);
     this.setViewerStatus = setViewerStatus || (() => {});
+    // WT-01 SP-11: the Piping 2.5D HUD route Line tool takes typed points from this bar.
+    this.getHudApi = getHudApi || (() => (typeof window !== 'undefined' ? window.__hudApi : null));
 
     this.history = [];
     this.historyIndex = -1;
@@ -404,6 +408,16 @@ export class CadCommandBar {
     }
 
     if (!raw) return null;
+
+    // 5b. HUD route Line tool (Piping 2.5D): x,y,z or @dx,dy,dz is its next point.
+    const hud = this.getHudApi?.();
+    if (hud?.getState?.()?.mode === 'line-draw' && isTypedPoint(raw)) {
+      return finishNativeAction(hud.submitTypedPoint(raw), res => {
+        if (res?.ok) { this.lastPoint = { ...res.point }; this.setViewerStatus(`Point accepted (${[res.point.x, res.point.y, res.point.z].map(v => Math.round(v * 100) / 100).join(', ')})`, 'active'); }
+        else if (res?.error) this.setViewerStatus(`Line point not accepted: ${res.error}`, 'error');
+        return { ok: Boolean(res?.ok), mode: 'hud-line-point', point: res?.point };
+      });
+    }
 
     // 6. Idle CAD Tool & Drafting Aid Launcher (single-keyword or aid toggle)
     const idleRes = this._tryIdleCadCommand(raw);
