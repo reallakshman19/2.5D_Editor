@@ -41,3 +41,10 @@ test('SP-13: the support label uses the same scene mapping as its mesh (no extra
   assert.ok(i>0);assert.ok(!/makeRotationX|axisConvention/.test(body),'support label must not turn for Z-up');
   assert.ok(!/position\.y\s*\+=/.test(body),'no fixed scene-unit lift');
 });
+
+test('WT-01 B: no label kind turns for Z-up or lifts by whole metres', async () => {
+  const {readFile}=await import('node:fs/promises');
+  const src=await readFile(new URL('../geometry/labels.js',import.meta.url),'utf8');
+  assert.ok(!/makeRotationX/.test(src),'labels use the meshes\' scene mapping');
+  for(const m of src.matchAll(/position\.y\s*\+=\s*([\d.]+)/g))assert.ok(Number(m[1])<1,'lift '+m[1]+' scene units is '+m[1]+' m');
+});
