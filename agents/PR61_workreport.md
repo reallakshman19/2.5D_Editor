@@ -44,3 +44,7 @@ Exact XYZ chain/end distance, rise/run, inclination and pipe endpoint datums in 
 ## Consolidated next-five checkpoint — 16 December 2026
 Actual prepared model composition includes new and removed route/inline owners; unresolved draft geometries and duplicate owners explicitly surfaced. Seven new falsifiers: 60 independently calculated axial separating-plane gaps on actual tessellated mixed component pairs, 20 changed-owner numerical contact isolation scans. Archived schematic elbows/tees with missing wall remain unresolved; no general mixed-overlap or viewport isolation proof.
 133/133 integrated local tests (35 new falsifiers). Local extracted CI merge source with prior overlays; not an isolated full branch checkout. Nine of nine existing changed blobs verified against live parents. Source https://drive.google.com/file/d/1_jd-wkH5vvaoZN4Eva_cvcrBXcO-dRDd/view . No main write or merge.
+
+## 16 December 2026 — Next-five evidence checkpoint
+60/60 actual physical mixed penetration volume comparisons using immutable source support plate and five pinned pipe/fitting geometries plus explicitly authored nozzle; independent oriented section integration across actual tessellation, not bounding-box approximation. Eight new tests (six critical, two general) passed; no unchecked volume for the controlled slab cases. General arbitrary relative orientation/overlap and viewport isolation remain. No production solver modification necessary.
+Source https://drive.google.com/file/d/1xnSqaAuRLvrhNRFOyXMrUcajDl1gfT7b/view . No main write or merge.
