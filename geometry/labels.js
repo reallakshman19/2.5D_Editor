@@ -145,8 +145,8 @@ export function createSupportLabel(text, pos) {
       p.applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
   }
 
+  // The caller places pos just above the pipe (support-label-placement.js); no extra lift.
   obj.position.copy(p);
-  obj.position.y += 6;
   obj.userData.type = 'support-label';
   return obj;
 }
