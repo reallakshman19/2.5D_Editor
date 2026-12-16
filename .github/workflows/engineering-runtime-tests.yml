@@ -43,12 +43,27 @@ jobs:
       - run: node --test tests/engineering-cat01-source.smoke.mjs tests/engineering-cat03-placement.smoke.mjs tests/engineering-ir-contract.smoke.mjs tests/engineering-ir-replacement.smoke.mjs tests/engineering-cat05-physical.smoke.mjs tests/engineering-cat06-connected.smoke.mjs tests/engineering-cat09-physical.smoke.mjs tests/engineering-cat10-authority.smoke.mjs tests/engineering-cat11-export.smoke.mjs tests/engineering-ir12-constraints-native.smoke.mjs tests/engineering-ir13-source.smoke.mjs tests/engineering-ir14-lifecycle.smoke.mjs tests/engineering-ir16-intelligent-dxf.smoke.mjs tests/engineering-ir18-elevation.smoke.mjs tests/engineering-ir19-datum.smoke.mjs tests/engineering-ir20-connected-datum.smoke.mjs tests/engineering-ir37-native-conversion.test.mjs tests/engineering-ir39-production.test.mjs tests/engineering-ir40-block-definition.test.mjs tests/engineering-ir45-overlap.test.mjs
       - run: node --test tests/staged-sjson-envelope.test.mjs tests/engineering-runtime.smoke.mjs tests/engineering-attachments.smoke.mjs tests/engineering-r04.smoke.mjs tests/engineering-project.smoke.mjs tests/engineering-r06.smoke.mjs tests/engineering-r07.smoke.mjs tests/engineering-r08.smoke.mjs tests/engineering-r10.smoke.mjs tests/engineering-batch-a.smoke.mjs tests/engineering-cat01-resolver.smoke.mjs
 
+      - name: Retrieve immutable PR41 catalogue and project benchmark
+        uses: actions/download-artifact@v4
+        with:
+          name: compact20-real-browser
+          run-id: 49130723963
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pr41-next5
+      - name: Actual pinned B04 engineering validation
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
+        run: node --test tests/b04-route-dimensions.test.mjs
       - name: Install browser-matched Three.js test dependency
         run: |
           npm install --prefix "$RUNNER_TEMP/engineering-render-deps" --no-save --ignore-scripts --no-audit --no-fund three@0.160.0
           mkdir -p node_modules
           rm -rf node_modules/three
           ln -s "$RUNNER_TEMP/engineering-render-deps/node_modules/three" node_modules/three
+      - name: Archived mixed-solid custody and isolation
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
+        run: node --test tests/b04-mixed-solid-custody.test.mjs tests/b04-mixed-penetration-witness.test.mjs tests/b04-oblique-penetration-witness.test.mjs tests/b04-contact-pair-projection.test.mjs tests/b04-coupled-contact-model.test.mjs
       - name: Native planar CAD page fidelity observations
         run: node --test tests/cad-b02-planar-pages.test.mjs tests/cad-r01-demand-pages.test.mjs
       - name: Advisory offline PEFS replay source custody
@@ -118,7 +133,7 @@ jobs:
           if-no-files-found: warn
       - name: 3D Edit connected endpoint observations
         continue-on-error: true
-        run: node --test tests/three-edit-engineering-r02.test.mjs tests/three-edit-engineering-r03.test.mjs tests/three-edit-gizmo-screen-pick.test.mjs tests/three-edit-command-plane.test.mjs tests/shared-preview-intent.test.mjs tests/shared-palette-intents.test.mjs tests/shared-edit-transfer.test.mjs tests/source-endpoint-search.test.mjs tests/designer-right-gesture.test.mjs tests/catalogue-source-custody.test.mjs tests/native-edit-exchange-witness.test.mjs tests/asim-physical-exchange-witness.test.mjs tests/geometry-source-custody.test.mjs
+        run: node --test tests/three-edit-engineering-r02.test.mjs tests/three-edit-engineering-r03.test.mjs tests/b04-support-capacity.test.mjs tests/b04-physical-clearance-matrix.test.mjs tests/b04-route-support-layout.test.mjs tests/three-edit-gizmo-screen-pick.test.mjs tests/three-edit-command-plane.test.mjs tests/shared-preview-intent.test.mjs tests/shared-palette-intents.test.mjs tests/shared-edit-transfer.test.mjs tests/source-endpoint-search.test.mjs tests/designer-right-gesture.test.mjs tests/catalogue-source-custody.test.mjs tests/native-edit-exchange-witness.test.mjs tests/asim-physical-exchange-witness.test.mjs tests/geometry-source-custody.test.mjs
 
       - name: Independent DXF physical mesh roundtrip
         run: |
