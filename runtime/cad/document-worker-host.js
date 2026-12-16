@@ -5,8 +5,14 @@ import {EnvelopeType,createErrorEnvelope,SessionErrorCode} from './session-envel
 /** The same authority and command codec run on Web Workers and real worker-thread tests. */
 export function attachDocumentWorkerHost({listen,post}){
  const progress=(requestId,progress)=>post({type:EnvelopeType.EVENT_NOTIFICATION,event:'native-open-progress',requestId,progress});
- let lastProgress=0,lastPhase=null,lastRequest=null;
- const host=new DirectSessionTransport({cloneQueryReplies:false,isolatedWorkerRequests:true,onOpenProgress:(request,p)=>{const now=performance.now();if(lastRequest!==request.requestId||lastPhase!==p.phase||now-lastProgress>=100){lastRequest=request.requestId;lastProgress=now;lastPhase=p.phase;progress(request.requestId,{phase:'worker-restore',detail:p.phase,completed:p.completed,total:p.total});}}}); // postMessage already clones once
+ let lastProgress=0,lastRequest=null;const reportedPhases=new Set();
+ // Graph and token-list linking interleave thousands of times. Emit the first
+ // occurrence of each phase and the existing 100 ms heartbeat, not every
+ // phase oscillation. Keep request-local custody and every real work slice.
+ const host=new DirectSessionTransport({cloneQueryReplies:false,isolatedWorkerRequests:true,onOpenProgress:(request,p)=>{
+  const now=performance.now();if(lastRequest!==request.requestId){lastRequest=request.requestId;reportedPhases.clear();lastProgress=0;}
+  if(!reportedPhases.has(p.phase)||now-lastProgress>=100){reportedPhases.add(p.phase);lastProgress=now;progress(request.requestId,{phase:'worker-restore',detail:p.phase,completed:p.completed,total:p.total});}
+ }}); // postMessage already clones once
  const receiver=new CheckpointWireReceiver();
  host.onMessage(response=>{
   const cs=response.data?.changeSet;if(cs)response={...response,data:{...response.data,changeSet:{...cs,affectedIds:cs.affectedIds}}};

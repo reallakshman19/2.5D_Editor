@@ -122,41 +122,49 @@ export class DxfTokenStream {
     }
   }
   *_tokenize() {
-    const lines = [];
-    let start = this.#bytes[0] === 239 && this.#bytes[1] === 187 && this.#bytes[2] === 191 ? 3 : 0;
-    this.bomLength = start;
-    let line = 1;
-    while (start < this.#bytes.length) {
-      let end = start;
-      while (end < this.#bytes.length && this.#bytes[end] !== 10 && this.#bytes[end] !== 13) end++;
-      let next = end;
-      if (next < this.#bytes.length) {
-        const newline = this.#bytes[next] === 13 && this.#bytes[next + 1] === 10 ? '\r\n' : this.#bytes[next] === 13 ? '\r' : '\n';
-        next += newline.length;
-        if (this.newline === null) this.newline = newline;
-        else if (this.newline !== newline) this.newline = 'mixed';
+    // Byte-backed two-line reader. Keep only the current group-code and value
+    // lines; a complete intermediate line inventory duplicates large drawings.
+    const bytes=this.#bytes,ascii=new TextDecoder('utf-8');
+    let at=bytes[0]===239&&bytes[1]===187&&bytes[2]===191?3:0,line=1;
+    this.bomLength=at;
+    const readLine=()=>{
+      if(at>=bytes.length)return null;
+      const start=at;let end=at;
+      while(end<bytes.length&&bytes[end]!==10&&bytes[end]!==13)end++;
+      at=end;
+      if(at<bytes.length){
+        const newline=bytes[at]===13&&bytes[at+1]===10?'\r\n':bytes[at]===13?'\r':'\n';
+        at+=newline.length;
+        if(this.newline===null)this.newline=newline;
+        else if(this.newline!==newline)this.newline='mixed';
       }
-      if((line&2047)===0)yield {phase:'Reading records',completed:start,total:this.#bytes.length};
-      lines.push({ start, end, next, line: line++ });
-      start = next;
-    }
-    const ascii = new TextDecoder('utf-8');
-    let eof = false;
-    for (let i = 0; i < lines.length; i += 2) {
-      if((i&2047)===0)yield {phase:'Tokenizing',completed:i,total:lines.length};
-      const a = lines[i], b = lines[i + 1];
-      if (eof && lines.slice(i).every(l => /^[\s]*$/.test(ascii.decode(this.#bytes.subarray(l.start, l.end))))) break;
-      if (!b) {
-        this.diagnostics.push({ code: 'MISSING_GROUP_VALUE', severity: 'error', line: a.line, offset: a.start });
-        break;
+      return {start,end,next:at,line:line++};
+    };
+    const decode=r=>ascii.decode(bytes.subarray(r.start,r.end));
+    let eof=false,lastNonblank=Infinity;
+    while(at<bytes.length){
+      if((this.tokens.length&1023)===0)yield {phase:'Tokenizing',completed:at,total:bytes.length};
+      const a=readLine();
+      if(eof&&a.start>lastNonblank)break;
+      const b=readLine();
+      if(!b){this.diagnostics.push({code:'MISSING_GROUP_VALUE',severity:'error',line:a.line,offset:a.start});break;}
+      const lexeme=decode(a).trim(),parsed=/^-?[0-9]+$/.test(lexeme)?Number(lexeme):NaN;
+      const code=Number.isInteger(parsed)&&parsed>=-5&&parsed<=1071?parsed:null;
+      if(code===null)this.diagnostics.push({code:'INVALID_GROUP_CODE',severity:'error',line:a.line,offset:a.start});
+      this.tokens.push(new DxfToken(this,code,a.line,a.start,a.end,b.start,b.end,b.next));
+      if(!eof&&code===0&&decode(b).trim().toUpperCase()==='EOF'){
+        eof=true;
+        // Preserve the old rule: ignore only an entirely whitespace suffix
+        // after EOF, but keep malformed trailing tags for structural diagnosis.
+        // Scan once, not once per post-EOF tag. The suffix still contributes
+        // to source newline metadata even when it has no native tokens.
+        const restart=at,restartLine=line;lastNonblank=-1;
+        while(at<bytes.length){
+          if((line&2047)===0)yield {phase:'Reading trailing records',completed:at,total:bytes.length};
+          const tail=readLine();if(!/^\s*$/.test(decode(tail)))lastNonblank=tail.start;
+        }
+        at=restart;line=restartLine;
       }
-      const lexeme = ascii.decode(this.#bytes.subarray(a.start, a.end)).trim();
-      const parsed = /^-?[0-9]+$/.test(lexeme) ? Number(lexeme) : NaN;
-      const code = Number.isInteger(parsed) && parsed >= -5 && parsed <= 1071 ? parsed : null;
-      if (code === null) this.diagnostics.push({ code: 'INVALID_GROUP_CODE', severity: 'error', line: a.line, offset: a.start });
-      const token = new DxfToken(this, code, a.line, a.start, a.end, b.start, b.end, b.next);
-      this.tokens.push(token);
-      eof ||= code === 0 && ascii.decode(this.#bytes.subarray(b.start, b.end)).trim().toUpperCase() === 'EOF';
     }
   }
   *_encoding() {

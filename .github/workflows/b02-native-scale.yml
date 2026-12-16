@@ -24,6 +24,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Matched streaming token preparation against pinned baseline
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/m01
+          git fetch --no-tags --depth=1 origin e5be7205465d2feddd1c699e5b5e7d9e4687dc0c
+          git show e5be7205465d2feddd1c699e5b5e7d9e4687dc0c:formats/dxf/parser/dxf-token-stream.js > formats/dxf/parser/.m01-baseline-token-stream.js
+          trap 'rm -f formats/dxf/parser/.m01-baseline-token-stream.js' EXIT
+          node tests/performance/m01-streaming-source-pairs.mjs ${{ matrix.entities }} 3 formats/dxf/parser/.m01-baseline-token-stream.js | tee artifacts/m01/streaming-${{ matrix.entities }}.jsonl
       - name: Real worker paired full and sparse transactions
         run: |
           set -o pipefail
