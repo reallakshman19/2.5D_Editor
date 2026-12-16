@@ -1,3 +1,4 @@
+import {useColdLocalDelete} from '../../../runtime/cad/native-cold-delete-policy.js';
 import {NativeRecoveryJournal,captureRecoveryRecord,restoreRecoveryAuthority,recoveryEnabled,recoveryKey} from '../../../runtime/cad/native-recovery-journal.js';
 import {NativeTransactionLease} from '../../../runtime/cad/native-transaction-lease.js';
 import {prepareSourceInWorker,nativeSourceWorker} from '../../../runtime/cad/source-preparation-client.js';
@@ -63,6 +64,7 @@ const MINIMAL_BLANK_DXF = [
 export class CadDocumentSession {
   constructor({transactionWorkerFactory,runtimeSettings}={}) {
     this.transactionLease=new NativeTransactionLease(transactionWorkerFactory);
+    this.coldDeleteWorkBudget=()=>0;
     if(runtimeSettings)this.setRuntimeSettings(runtimeSettings);
     this.recoveryRecordKey=null;this.recoveryJournal=new NativeRecoveryJournal({onStatus:receipt=>{if(receipt.key===this.recoveryRecordKey)this._notify('recovery-status',receipt);}});
     this.authority=new DocumentAuthority();
@@ -81,7 +83,7 @@ export class CadDocumentSession {
     this._generation=0;this._editTail=Promise.resolve();this._loadTicket=0;this._pendingEdits=0;this._lastNativeAcknowledgement=null;
   }
 
-  setRuntimeSettings(settings){this.transactionLease.openStallMs=()=>settings.get().nativeCadOpenStallMs;}
+  setRuntimeSettings(settings){this.transactionLease.openStallMs=()=>settings.get().nativeCadOpenStallMs;this.coldDeleteWorkBudget=()=>settings.get().nativeCadColdDeleteWorkBudget;}
 
   isDirty() {
     return Boolean(this.document && this.dirty);
@@ -132,6 +134,9 @@ export class CadDocumentSession {
     let workerWarning=null;const record=(execution,publication,phaseMs)=>{if(generation===this._generation&&this.document?.id===doc.id)this._lastNativeAcknowledgement={documentId:doc.id,kind,command:command?.name??null,baseRevision:revision,revision:this.document.revision,execution,publication,elapsedMs:performance.now()-started,phaseMs:{...phaseMs},workerWarning};};
     const current=()=>this.authority===old&&this.document===doc&&doc.revision===revision&&generation===this._generation;
     const wrapped=kind==='execute'?wrapWithImplicitLayerClosure(doc,command,this.activeLayer):null;
+    if(useColdLocalDelete({authority:old,renderModel:this.renderModel,lease:this.transactionLease,command:wrapped,kind,budget:this.coldDeleteWorkBudget()})){
+      const result=kind==='execute'?this.executeCommand(command):kind==='undo'?this.undo():this.redo();record('local','local-bounded-delete',{});return result;
+    }
     const output=await this.transactionLease.execute(old,wrapped,{kind,isCurrent:current,onWarning:warning=>{workerWarning=warning;appLogger.warn('CAD_TRANSACTION_WORKER_FALLBACK',{warning});this._notify('worker-warning',{warning});}});
     if(!current()||output?.isCurrent&&!output.isCurrent()){output?.candidate?.close();output?.discard?.();throw Object.assign(Error('CAD transaction superseded'),{code:'CAD_TRANSACTION_SUPERSEDED'});}
     if(!output){const result=kind==='execute'?this.executeCommand(command):kind==='undo'?this.undo():this.redo();record('local','local-fallback',{});return result;}

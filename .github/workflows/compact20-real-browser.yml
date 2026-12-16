@@ -84,7 +84,7 @@ jobs:
         run: node tests/engineering-browser-r09.mjs --three-edit-connected
       - name: Independent mixed native DXF edited round trips
         continue-on-error: true
-        run: node --test tests/pr41-mixed-native-dxf.test.mjs tests/native-edit-exchange-witness.test.mjs tests/cad/A04/b01-acknowledgement-receipt.test.mjs
+        run: node --test tests/pr41-mixed-native-dxf.test.mjs tests/native-edit-exchange-witness.test.mjs tests/cad/A04/b01-acknowledgement-receipt.test.mjs tests/cad/A04/b01-cold-delete-policy.test.mjs
       - name: Replay existing PR39 UI and support regressions
         continue-on-error: true
         shell: pwsh
