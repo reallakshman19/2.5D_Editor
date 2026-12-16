@@ -48,9 +48,19 @@ export function spanNominalDn(route,segment){
  const size=segment?.properties?.size??route?.spec?.size;if(size===undefined||size===null||size==='')return null;
  const dn=nominalSizeToDn(size);if(dn!==null)return dn;const n=Number(String(size).replace(/^DN\s*/i,''));return Number.isFinite(n)&&n>0?n:null;
 }
+// Record identity alone does not prove the active dimensions and provenance still
+// match the selected source. Re-applying a named row explicitly restores stale
+// overrides, but leaves exact matches and unrelated nominal sizes untouched.
+export function catalogueRecordMatchesSpan(segment,row){
+ if(!isPinnedCatalogueRow(row,'PIPE'))return false;
+ const current=segment?.properties||{},expected=pipeCatalogueProperties(current,row,{classManaged:current.catalogueClassManaged===true});
+ const keys=['size','schedule','odMm','wallThicknessMm','materialGrade','catalogueNominalNps'];
+ const custody=['CATALOGUE-RECORD-ID','CATALOGUE-SOURCE','CATALOGUE-VERSION','CATALOGUE-REVISION','CATALOGUE-FIELD-SOURCES','CATALOGUE-IDENTITY','catalogueWeightKgPerM','CATALOGUE-OVERRIDES','ENGINEERING-ORIGINAL-CATALOGUE-ID'];
+ return keys.every(k=>Object.is(current[k],expected[k]))&&custody.every(k=>Object.is(current.custom?.[k],expected.custom?.[k]));
+}
 export function lineCataloguePipeSpans(route,row){
  const dn=Number(String(row?.size??'').replace(/^DN\s*/i,''));
- return (route?.segments||[]).filter(s=>(!s.kind||s.kind==='PIPE')&&spanNominalDn(route,s)===dn&&s.properties?.custom?.['CATALOGUE-RECORD-ID']!==row.id).map(s=>s.id);
+ return (route?.segments||[]).filter(s=>(!s.kind||s.kind==='PIPE')&&spanNominalDn(route,s)===dn&&!catalogueRecordMatchesSpan(s,row)).map(s=>s.id);
 }
 export function applyCataloguePipeRowToLine(route,row){
  const ids=lineCataloguePipeSpans(route,row);if(!ids.length)throw Error('No '+row.size+' pipe span on this line needs this record');

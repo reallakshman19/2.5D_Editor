@@ -10,9 +10,9 @@
 | HEAD | Resolve live ref; prior 826a6413c8385a47f8d81bfc05f752d419b4360e |
 | Stage | Stage 2 — consolidated continuation |
 | Engineering status | IMPLEMENTED, full original batch IN_PROGRESS |
-| Exact next action | Eight source catalogue families and physical replacement, visual scope and independent UXML/PCF exchanges. |
+| Exact next action | Actual compatible physical replacement families and independent external consumer exchange; browser scope selection. |
 
-Handover: Explicit named-pipeline catalogue apply across multiple disconnected same-designation routes in one network transaction; same-size spans only; no geometric auto-connections. 20 actual pinned PR41 pipe-row applications with exact undo; 12 saved project exchanges; 7/7 new falsifiers. Separate route scope preserved; same-size adjacent fittings review warning existing. Eight-family catalogue physical replacement coverage, full external native exchange and visual multi-selection still pending. Next: Eight source catalogue families and physical replacement, visual scope and independent UXML/PCF exchanges. No merge without Approved.
+Handover: Same catalogue ID now requires matching dimensions and source fields before skipping application; stale same-record geometry/provenance can be reapplied. Seven new falsifiers, 12 production native PCF/UXML export/import cases over eight actual archived PR41 families, 20 occurrences. App's own native readers, not an independent external consumer or eight physical replacement proofs. Existing named pipeline and 50 valve/flange solver cases retained. Next: Actual compatible physical replacement families and independent external consumer exchange; browser scope selection. No merge without Approved.
 
 ## 1. Mission and Engineering Intent
 Existing picker now exposes actual bounded perpendicular feet on PIPE and authored fitting CP, retaining WCS identity and plane/visibility filtering. No inferred unbound fitting port or forced connection. Reuse existing authorities. No new storage or geometry kernel. Remaining roadmap scope not claimed complete.
@@ -40,3 +40,7 @@ Read-only scope inspector selects exact span, authored branch, explicit connecte
 ## Next-five consolidated checkpoint — 16 December 2026
 Explicit named-pipeline catalogue apply across multiple disconnected same-designation routes in one network transaction; same-size spans only; no geometric auto-connections. 20 actual pinned PR41 pipe-row applications with exact undo; 12 saved project exchanges; 7/7 new falsifiers. Separate route scope preserved; same-size adjacent fittings review warning existing. Eight-family catalogue physical replacement coverage, full external native exchange and visual multi-selection still pending.
 93/93 integrated local tests plus 2 architecture checks. Local CI merge source with exact changed-path custody; 13/13 existing changed base files matched live candidates, not full branch checkout. PR56 actual full browser 404/405, remaining 1100px Delete/Undo timeout. Source https://drive.google.com/file/d/1ny2yUDgkb5QBz5dYzIBBBuRix9xH3UlC/view . No main write or merge.
+
+## Consolidated next-five checkpoint — 16 December 2026
+Same catalogue ID now requires matching dimensions and source fields before skipping application; stale same-record geometry/provenance can be reapplied. Seven new falsifiers, 12 production native PCF/UXML export/import cases over eight actual archived PR41 families, 20 occurrences. App's own native readers, not an independent external consumer or eight physical replacement proofs. Existing named pipeline and 50 valve/flange solver cases retained.
+133/133 integrated local tests (35 new falsifiers). Local extracted CI merge source with prior overlays; not an isolated full branch checkout. Nine of nine existing changed blobs checked against live parent. Source https://drive.google.com/file/d/1_jd-wkH5vvaoZN4Eva_cvcrBXcO-dRDd/view . No main write or merge.
