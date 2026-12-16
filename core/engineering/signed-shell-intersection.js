@@ -25,12 +25,12 @@ function cells(triangles,origin,eps,budget){
 // volume, including reentrant regions and through-holes. No output Boolean
 // mesh is implied. Ill-conditioned, incomplete or over-budget work falls
 // through to the existing bounded estimate instead of returning a false zero.
-export async function signedShellIntersectionVolume(a,b,{tolerance=1e-7,budget={remaining:250000},yieldControl=async()=>{}}={}){
+export async function signedShellIntersectionWitness(a,b,{tolerance=1e-7,budget={remaining:250000},yieldControl=async()=>{}}={}){
  if(!a.length||!b.length||budget.remaining<=0)return null;
  const groupsA=closedShellGroups(a,tolerance),groupsB=closedShellGroups(b,tolerance);if(!groupsA||!groupsB)return null;
  let A,B;const ctx={eps:tolerance,consume(n){if((budget.remaining-=n)<0)throw Error('Shell topology work exhausted');}};
  try{A=materialShells(groupsA,ctx);B=materialShells(groupsB,ctx);}catch{return null;}
- if(separatedShellBounds(A.bounds,B.bounds,tolerance))return 0;
+ if(separatedShellBounds(A.bounds,B.bounds,tolerance))return {volumeM3:0,roundoffM3:0,unclampedM3:0};
  const origin=a[0].points[0],aa=cells(A.rows,origin,tolerance,budget),bb=cells(B.rows,origin,tolerance,budget);
  if(!aa||!bb)return null;
  const sum=compensated(),magnitude=compensated();let tested=0;
@@ -44,5 +44,8 @@ export async function signedShellIntersectionVolume(a,b,{tolerance=1e-7,budget={
  const value=sum.value()*aa.orientation*bb.orientation,limit=Math.min(aa.volume,bb.volume),roundoff=Math.max(tolerance**3*tested,Number.EPSILON*magnitude.value()*128);
  // Large signed cancellation cannot establish an adequately resolved volume.
  if(!Number.isFinite(value)||value< -roundoff||value>limit+roundoff||roundoff>Math.max(tolerance**3,limit*1e-7))return null;
- return Math.max(0,Math.min(limit,value));
+ return {volumeM3:Math.max(0,Math.min(limit,value)),roundoffM3:roundoff,unclampedM3:value};
 }
+
+// Preserve the existing scalar API for callers of the numerical kernel.
+export async function signedShellIntersectionVolume(a,b,options){return (await signedShellIntersectionWitness(a,b,options))?.volumeM3??null;}

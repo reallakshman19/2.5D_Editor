@@ -6,6 +6,7 @@ on:
       - 'core/commands/cad/**'
       - 'js/ui/cad/**'
       - 'tests/performance/m01-sparse-transaction-pairs.mjs'
+      - 'tests/performance/m01-cold-open-pairs.mjs'
       - '.github/workflows/b02-native-scale.yml'
   workflow_dispatch:
 permissions:
@@ -28,6 +29,10 @@ jobs:
           set -o pipefail
           mkdir -p artifacts/m01
           node --expose-gc --max-old-space-size=8192 tests/performance/m01-sparse-transaction-pairs.mjs ${{ matrix.entities }} 5 | tee artifacts/m01/paired-${{ matrix.entities }}.jsonl
+      - name: Profile cold checkpoint acquisition and batching
+        run: |
+          set -o pipefail
+          node --expose-gc --max-old-space-size=8192 tests/performance/m01-cold-open-pairs.mjs ${{ matrix.entities }} 2 | tee artifacts/m01/cold-${{ matrix.entities }}.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:

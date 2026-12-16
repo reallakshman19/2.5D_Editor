@@ -19,7 +19,7 @@ async function run(sparse,i){
   const id=s.document.entities.find(e=>e.type==='LINE').id,original=structuredClone(s.getEntity(id).geometry);
   // Cold opening is reported independently, not counted as a warm edit.
   const timed=async(fn)=>{const start=performance.now(),r=await fn();peak=Math.max(peak,process.memoryUsage.rss());return {ms:performance.now()-start,publication:r.checkpointPublication??null,nodes:r.transferredNodes??null,phases:r.phaseMs??{}};};
-  const opening=await timed(()=>s.submitSave('opening.dxf'));assert.equal(hash(W.writeBytes(s.document)),source);
+  const opening=await timed(()=>s.submitSave('opening.dxf'));opening.profile=s.getTransactionStatus().coldOpenProfile;assert.ok(opening.profile?.milestones.some(x=>x.phase==='worker-response'));assert.equal(hash(W.writeBytes(s.document)),source);
   const cmd=new EditGeometryCommand(id,{end:{x:original.end.x+25+i,z:original.end.z+5}});
   const edit=await timed(()=>s.submitCommand(cmd));assert.equal(s.getEntity(id).geometry.end.x,original.end.x+25+i);const edited=hash(W.writeBytes(s.document));
   const undo=await timed(()=>s.submitUndo());assert.equal(hash(W.writeBytes(s.document)),source);

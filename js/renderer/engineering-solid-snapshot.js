@@ -1,3 +1,4 @@
+import {rectangularSupportContactPacket,cardinalPipeContactMatrix} from '../../geometry/contact-source-frames.js';
 import {validEquipmentJoint} from '../../core/engineering/equipment-joint-projection.js';
 import {markCaptureOwnedGeometry} from '../../core/engineering/solid-snapshot-delta.js';
 import {createContactTopology} from '../../core/engineering/authored-port-index.js';
@@ -43,7 +44,10 @@ export async function captureSolidContactSnapshot(components,domain,referenceRoo
   for(let i=0;i<components.length;i++){
    if(!isCurrent())throw Error('Solid contact analysis cancelled');
    const c=components[i],g=c.geometry||{},routeId=c.attributes?.ROUTE_ID||c.metadata?.routeId||null,ports=[g.ep1,g.ep2,g.bp].filter(p=>p&&[p.x,p.y,p.z].every(Number.isFinite));
-   if(canBatchPipe(c))entities.push({id:c.id,type:'PIPE',routeId,ports,portNodeKeys:topology.keysFor(c),volumeEligible:pipeInnerRatio(c)!==null,geometryBasis:pipeInnerRatio(c)!==null?'dimensioned pipe wall':'display envelope; wall unresolved',parts:[{geometry:pipeId(c),matrix:pipeInstanceMatrix(c).elements.slice()}]});
+   if(canBatchPipe(c))entities.push({id:c.id,type:'PIPE',routeId,ports,portNodeKeys:topology.keysFor(c),volumeEligible:pipeInnerRatio(c)!==null,geometryBasis:pipeInnerRatio(c)!==null?'dimensioned pipe wall':'display envelope; wall unresolved',parts:[{geometry:pipeId(c),matrix:cardinalPipeContactMatrix(c)??pipeInstanceMatrix(c).elements.slice()}]});
+   else if(domain.name==='piping'&&c.type==='SUPPORT'&&c.geometry?.supportProfile==='RECTANGULAR_PLATE'){
+    const packet=rectangularSupportContactPacket(c);if(packet){const geometry=geometries.length;geometries.push(packet.geometry);entities.push({...describe(c),volumeEligible:true,geometryBasis:'explicit rectangular support plate',parts:[{geometry,matrix:packet.matrix}]});}else local(c);
+   }
    else if(supported.has(c.type)||domain.name==='piping'&&workerGeometryType(c)){
     if(geometryClient&&domain.name==='piping'&&workerGeometryType(c))deferred.push(c);else local(c);
    }else excluded.push({id:c.id,reason:'Non-solid or unsupported component type'});
