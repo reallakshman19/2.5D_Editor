@@ -3,6 +3,7 @@ import {persistSparseRecoveryInWorker} from './native-recovery-worker-client.js'
 import {captureNativeCheckpoint,restoreNativeCheckpoint} from './native-authority-checkpoint.js';
 import {DocumentAuthority} from './document-authority.js';
 import {legacyRecoveryCheckpointSteps} from './recovery-checkpoint-encoding.js';
+import {RecoveryPublicationQueue,recoverySuperseded} from './recovery-publication-queue.js';
 import {runCadSteps} from '../../core/cad-work-slices.js';
 const DB='native-dxf-recovery-v1',STORE='checkpoints',META='metadata',PREFERENCE='native-dxf-recovery-enabled';
 const schema='native-dxf-recovery/v1';
@@ -40,13 +41,18 @@ export async function openNativeRecoveryDb(factory=globalThis.indexedDB){
 // Do not open the IndexedDB transaction until the cooperatively encoded
 // durable record is complete; a transaction must not span scheduler yields.
 export async function prepareDurableRecoveryRecord(record,options={}){
- if(record.mode==='pending-sparse')record=await runCadSteps(materializeSparseRecoverySteps(record),options);
+ const materialized=record.mode==='pending-sparse';
+ if(materialized){const queued=record;record=await runCadSteps(materializeSparseRecoverySteps(queued),options);
+  if(options.consumeWorkerInput)delete queued.chain; // only transferred worker-private input
+ }
  if(record.mode!=='checkpoint')return record;
- const checkpoint=await runCadSteps(legacyRecoveryCheckpointSteps(record.checkpoint),options);
+ const checkpoint=await runCadSteps(legacyRecoveryCheckpointSteps(record.checkpoint,{consume:materialized}),options);
  return checkpoint===record.checkpoint?record:{...record,checkpoint};
 }
-export async function persistRecoveryRecord(db,record){
- record=await prepareDurableRecoveryRecord(record);
+export async function persistRecoveryRecord(db,record,options={}){
+ record=await prepareDurableRecoveryRecord(record,options);
+ if(options.isCurrent&&!options.isCurrent())throw recoverySuperseded();
+ options.onCommit?.(); // existing atomic IDB revision check owns publication
  const t=db.transaction([STORE,META],'readwrite'),done=completion(t),s=t.objectStore(STORE),meta=t.objectStore(META);done.catch(()=>{});
  try{const old=await request(meta.get(record.key));
   if(old&&(old.documentId!==record.documentId||old.revision>record.revision||old.revision===record.revision&&old.contentStateId!==record.contentStateId))throw Error('Native recovery revision conflict');
@@ -67,11 +73,23 @@ export async function deleteRecoveryRecord(db,key){
  * Coalesce superseded pending revisions within each independent drawing lineage.
  * Storage failure never cancels an acknowledged engineering transaction. */
 export class NativeRecoveryJournal{
- constructor({factory=globalThis.indexedDB,onStatus=()=>{}}={}){this.factory=factory;this.onStatus=onStatus;this.pending=new Map();this.tail=null;}
- enqueue(record){if(!this.factory)return;this.pending.set(record.key,record);if(!this.tail)this.tail=Promise.resolve().then(()=>this.drain());}
+ constructor({factory=globalThis.indexedDB,onStatus=()=>{}}={}){this.factory=factory;this.onStatus=onStatus;this.queue=new RecoveryPublicationQueue();this.tail=null;}
+ getStatus(){return this.queue.status();}
+ enqueue(record){if(!this.factory)return;this.queue.enqueue(record);if(!this.tail)this.tail=Promise.resolve().then(()=>this.drain());}
  async drain(){
-  try{while(this.pending.size){const rows=[...this.pending.values()];this.pending.clear();for(const row of rows){let db;try{let receipt;if(row.mode==='pending-sparse'&&this.factory===globalThis.indexedDB&&typeof Worker!=='undefined'){try{receipt=await persistSparseRecoveryInWorker(row);}catch{ /* Preserve the immutable queued receipt and use cooperative local persistence. */ }}if(!receipt){db=await openNativeRecoveryDb(this.factory);receipt=await persistRecoveryRecord(db,row);}this.onStatus({...receipt,status:'stored'});}catch(e){this.onStatus({key:row.key,revision:row.revision,status:'warning',warning:'Native recovery not stored: '+e.message});}finally{db?.close();}}}}
-  finally{this.tail=null;}
+  try{while(this.queue.pending.size){const job=this.queue.next();if(!job)break;const row=job.record,signal=job.controller.signal;let db;
+   try{let receipt;
+    if(row.mode==='pending-sparse'&&this.factory===globalThis.indexedDB&&typeof Worker!=='undefined'){
+     try{receipt=await persistSparseRecoveryInWorker(row,{signal,onCommit:()=>this.queue.committing(job)});}
+     catch(error){if(signal.aborted)throw recoverySuperseded(); /* immutable queued source remains available for local persistence */}
+    }
+    if(signal.aborted)throw recoverySuperseded();
+    if(!receipt){db=await openNativeRecoveryDb(this.factory);receipt=await persistRecoveryRecord(db,row,{isCurrent:()=>!signal.aborted,onCommit:()=>this.queue.committing(job)});}
+    this.queue.finish(job,'stored');this.onStatus({...receipt,status:'stored'});
+   }catch(e){if(signal.aborted){this.queue.finish(job,'superseded');}
+    else{this.queue.finish(job,'warning');this.onStatus({key:row.key,revision:row.revision,status:'warning',warning:'Native recovery not stored: '+e.message});}
+   }finally{db?.close();}
+  }}finally{this.tail=null;}
  }
  whenIdle(){return this.tail||Promise.resolve();}
 }
