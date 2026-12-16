@@ -315,6 +315,19 @@ jobs:
           $env:PLAYWRIGHT_BROWSERS_PATH = $browserPath
           "PLAYWRIGHT_BROWSERS_PATH=$browserPath" >> $env:GITHUB_ENV
           node (Join-Path $deps "node_modules/playwright/cli.js") install chromium
+      - name: Retrieve immutable PR41 revision panel source files
+        uses: actions/download-artifact@v4
+        with:
+          name: compact20-real-browser
+          run-id: 49130723963
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pr41-revision-panel
+      - name: Advisory B05 actual mounted revision panel and native project download
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-revision-panel
+        run: node tests/engineering-browser-r09.mjs --b05-revision-panel
       - name: Walkout Batch I actual desktop controls and geometry
         continue-on-error: true
         timeout-minutes: 8

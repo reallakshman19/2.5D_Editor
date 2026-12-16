@@ -37,3 +37,7 @@ Explicit authored route split/join segment lineage, copies strip inherited linea
 ## Consolidated next-five checkpoint — 16 December 2026
 Actual tee branch projected in XY/XZ/YZ, exact occurrence and status filtering, captured comparison stale-export warning. Seven new falsifiers and 12 archived comparisons across 3 CI execution cohorts including second saved original/rotated pair, unrelated execution identity checks and staged models. Not twelve independent projects; actual panel browser journey outstanding.
 133/133 integrated local tests (35 new falsifiers). Local extracted CI merge source with prior overlays; not an isolated full branch checkout. Nine of nine existing changed blobs verified against live parents. Source https://drive.google.com/file/d/1_jd-wkH5vvaoZN4Eva_cvcrBXcO-dRDd/view . No main write or merge.
+
+## 16 December 2026 — Next-five evidence checkpoint
+Existing exact-candidate Linux archived corpus tests 7/7, 12 archive comparisons not 12 independent projects. Authored mounted browser journey for three widths with real source files, all three projections, exact filters, JSON download, source identity and stale warning. Node syntax checked only. Local Chromium refused HTTP with ERR_BLOCKED_BY_ADMINISTRATOR; actual D-drive browser execution pending.
+Source https://drive.google.com/file/d/1xnSqaAuRLvrhNRFOyXMrUcajDl1gfT7b/view . No main write or merge.
