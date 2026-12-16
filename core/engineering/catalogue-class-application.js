@@ -2,6 +2,8 @@ import {resolveClassAssemblies} from './class-assembly-resolution.js';
 import {resolveCatalogueNominalAliases} from './catalogue-class-rules.js';
 import {isPinnedCatalogueRow,catalogueOccurrencePayload,applyCataloguePipeRow} from './catalogue-authoring.js';
 import {replacePipeFitting} from './replace-pipe-fitting.js';
+import {nominalForOd} from './reducer-downstream-resize.js';
+import {nominalSizeToDn} from './nominal-size.js';
 const supported=new Set(['VALVE','FLANGE','TEE','REDUCER']);
 const positive=v=>typeof v==='number'&&Number.isFinite(v)&&v>0;
 const distance=(a,b)=>a&&b?Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z):null;
@@ -37,6 +39,12 @@ export function classCatalogueRequests(routes,values,{retain=true}={}){
    if(e.payload?.assemblyId)continue; // resolved as a whole group below
    Object.assign(q,rule.fields);
    // Non-dimensional line context must not become a fabricated identity.
+   // WT-01 SP-03: a line's flange rating and an AUTO facing don't narrow a butt-weld tee or reducer.
+   if(['TEE','REDUCER'].includes(component))for(const k of ['rating','facing'])if(!Object.hasOwn(rule.fields,k))delete q[k];
+   // Facts the fitting already carries: a tee is EQUAL or REDUCING by its sizes; a reducer's small end is its small-end OD.
+   const dnOf=v=>nominalSizeToDn(v)??(/^\d+$/.test(String(v??'').trim())?Number(v):null);
+   if(component==='TEE'&&!present(q.subtype)&&present(q.branchSize)&&dnOf(q.size)&&dnOf(q.branchSize))q.subtype=dnOf(q.size)===dnOf(q.branchSize)?'EQUAL':'REDUCING';
+   if(component==='REDUCER'&&!present(q.branchSize)){const small=nominalForOd(e.payload?.reducerSmallOdMm);if(small)q.branchSize=small.size;}
    if(component==='PIPE'){for(const k of ['subtype','rating','facing','endType','branchSize','angle','smallSchedule'])delete q[k];if(!q.schedule){warnings.push(label+': schedule not specified');continue;}}
    requests.push({routeId:route.id,id:e.id,component,query:Object.fromEntries(Object.entries(q).filter(([,v])=>present(v))),priorRecordId:component==='PIPE'?e.properties?.custom?.['CATALOGUE-RECORD-ID']??null:e.payload?.catalogueRecordId??null});
   }
