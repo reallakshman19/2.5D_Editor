@@ -10,7 +10,7 @@
 | HEAD | Resolve live ref; prior 826a6413c8385a47f8d81bfc05f752d419b4360e |
 | Stage | Stage 2 — consolidated continuation |
 | Engineering status | IMPLEMENTED, full original batch IN_PROGRESS |
-| Exact next action | Actual compatible physical replacement families and independent external consumer exchange; browser scope selection. |
+| Exact next action | Read 12 actual independent PCF receiver roundtrip receipts; fix genuine export/receiver incompatibility, retain applicable fitting replacement and visual scope validation. |
 
 Handover: Same catalogue ID now requires matching dimensions and source fields before skipping application; stale same-record geometry/provenance can be reapplied. Seven new falsifiers, 12 production native PCF/UXML export/import cases over eight actual archived PR41 families, 20 occurrences. App's own native readers, not an independent external consumer or eight physical replacement proofs. Existing named pipeline and 50 valve/flange solver cases retained. Next: Actual compatible physical replacement families and independent external consumer exchange; browser scope selection. No merge without Approved.
 
@@ -44,3 +44,7 @@ Explicit named-pipeline catalogue apply across multiple disconnected same-design
 ## Consolidated next-five checkpoint — 16 December 2026
 Same catalogue ID now requires matching dimensions and source fields before skipping application; stale same-record geometry/provenance can be reapplied. Seven new falsifiers, 12 production native PCF/UXML export/import cases over eight actual archived PR41 families, 20 occurrences. App's own native readers, not an independent external consumer or eight physical replacement proofs. Existing named pipeline and 50 valve/flange solver cases retained.
 133/133 integrated local tests (35 new falsifiers). Local extracted CI merge source with prior overlays; not an isolated full branch checkout. Nine of nine existing changed blobs checked against live parent. Source https://drive.google.com/file/d/1_jd-wkH5vvaoZN4Eva_cvcrBXcO-dRDd/view . No main write or merge.
+
+## Next-nine consolidated checkpoint — 16 December 2026
+Twelve actual pinned-project PCF export raw-wire witnesses pass (two whole models, eight families, two subsets), exact endpoint/branch/center and support coordinates, input immutable. Added actual external Simplified_Analysis parser+serializer at pinned 4c9e5c31f48925a70389a4881245b5f136169c0a and exact parser/serializer blob verification in CI. Receiver dependency tree not available locally; external execution and return-file assertions pending, no claim of external PASS.
+PR56 f7c905a actual compact browser 405/405, unchanged five-second observation; all draft/unmerged. Source manifest https://drive.google.com/file/d/1lN7WO95QFvRdiKD7ivhjXAYWuz58db6Q/view . Local extracted CI source with verified changed-path custody, not separate full exact checkouts. Next: Read 12 actual independent PCF receiver roundtrip receipts; fix genuine export/receiver incompatibility, retain applicable fitting replacement and visual scope validation.
