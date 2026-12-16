@@ -1,4 +1,5 @@
 import {MoveEntitiesCommand} from './transform-commands.js';
+import {EditGeometryCommand} from './edit-commands/edit-geometry-command.js';
 import {CadCommand,CompositeCadCommand} from './cad-command.js';
 import {recordTransition,replayTransition} from './history-transition.js';
 import {ChangeSet} from './change-set.js';
@@ -9,9 +10,18 @@ function fingerprint(command) {
   const keys=['name','leftIds','rightIds','operation','options','entityIds','sourceEntityIds','entityId','dx','dy','dz','basePoint','angleDeg','sx','sy','sz','properties','updates','gripKey','newPoint','entity1Id','entity2Id','cuttingEdgeIds','boundaryEdgeIds','clickPoint','pickPoint','sidePoint','radius','distance','newPosition','basePosition','grip'];
   return JSON.stringify(command.commands ? command.commands.map(fingerprint) : Object.fromEntries(keys.filter(k=>command[k]!==undefined).map(k=>[k,command[k]])));
 }
-// Only the exact built-in LINE MOVE implementation can borrow unchanged
-// source collections. No subclass, compound entity, or associated hatch.
-function localLineMove(command,document,captures){return !captures.length&&Object.getPrototypeOf(command)===MoveEntitiesCommand.prototype&&command.execute===MoveEntitiesCommand.prototype.execute&&command.undo===MoveEntitiesCommand.prototype.undo&&command.entityIds.length>0&&command.entityIds.every(id=>{const e=document.entityIndex.get(id);return e?.type==='LINE'&&!e.definitionId&&!e.attributes?.subEntities?.length&&!e.attributes?.attribs?.length;});}
+// Admit exact nonstructural native root LINE mutations only. A block edit,
+// compound operand, subclass, custom method or associated hatch retains the
+// full structural rollback and transition plan.
+function localLineMutation(command,document,captures){
+ if(captures.length)return false;
+ const proto=Object.getPrototypeOf(command),exact=type=>proto===type.prototype&&command.execute===type.prototype.execute&&command.undo===type.prototype.undo&&command.validate===type.prototype.validate&&command.validateOperands===type.prototype.validateOperands&&command.transactionSourceIds===type.prototype.transactionSourceIds&&command.transactionEntityIds===type.prototype.transactionEntityIds;
+ const root=id=>{const e=document.entityIndex.get(id);return e?.type==='LINE'&&!e.state?.deleted&&!e.definitionId&&!e.attributes?.subEntities?.length&&!e.attributes?.attribs?.length;};
+ if(exact(MoveEntitiesCommand))return command.entityIds.length>0&&command.entityIds.every(root);
+ if(!exact(EditGeometryCommand)||!root(command.entityId))return false;
+ const keys=Object.keys(command.updates||{});
+ return keys.length>0&&keys.every(k=>k==='start'||k==='end')&&keys.every(k=>{const p=command.updates[k];return p&&Object.getPrototypeOf(p)===Object.prototype&&Object.keys(p).length>0&&Object.keys(p).every(axis=>['x','y','z'].includes(axis)&&typeof p[axis]==='number'&&Number.isFinite(p[axis]));});
+}
 /** Source transactions commit once; Undo advances revision but restores prior content identity. */
 export class CommandHistory {
   constructor(options={}) {
@@ -51,7 +61,7 @@ export class CommandHistory {
     if(this._states.has(command))throw new Error('Command already committed; use a new transaction');
     command.validate(document);
     if(this._batch){if(this._batch.document && this._batch.document!==document)throw new Error('Batch document mismatch');this._batch.document=document;this._batch.commands.push(command);return new ChangeSet(this._batch.name);}
-    const candidates=captureAssociatedHatches(document,commandIds(command,document)),localOnly=localLineMove(command,document,candidates);let hatchBefore=[];
+    const candidates=captureAssociatedHatches(document,commandIds(command,document)),localOnly=localLineMutation(command,document,candidates);let hatchBefore=[];
     const sourceBefore=localOnly?null:[...document.entities];
     const blocksBefore=localOnly?[]:[...(document.blockRecords || [])];
     const layersBefore=localOnly?[]:[...(document.layerRecords || [])];

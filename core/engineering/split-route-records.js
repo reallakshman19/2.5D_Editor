@@ -1,3 +1,4 @@
+import {retainSegmentLineage} from './revision-route-lineage.js';
 import {routeDependencies,routeNode} from './route-dependencies.js';
 import {fittingRefs} from './legacy-fitting-ports.js';
 const uid=prefix=>prefix+'-'+(globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random());
@@ -53,7 +54,7 @@ export function prepareRouteSplit({command,originals,connections,components}){
   else{oldEngineering.push(e);if(!e.anchor&&!ports.length&&!e.sourceSegmentId)warnings.push('Unbound attachment '+e.id+' retained on original route');}
  }
  const old={...route,nodes:route.nodes.filter(n=>!movedNodes.has(n.id)),segments:oldSegments,engineering:oldEngineering};
- const next={...route,id:newId,nodes:route.nodes.filter(n=>movedNodes.has(n.id)||n.id===cut).map(n=>n.id===cut?{...n,id:newCut}:n),segments:newSegments.map(s=>s.from===cut||s.to===cut?{...s,from:remapNode(s.from),to:remapNode(s.to)}:s),engineering:newEngineering};
+ const next={...route,id:newId,nodes:route.nodes.filter(n=>movedNodes.has(n.id)||n.id===cut).map(n=>n.id===cut?{...n,id:newCut}:n),segments:newSegments.map(s=>({...retainSegmentLineage(s,route.id,'split'),from:remapNode(s.from),to:remapNode(s.to)})),engineering:newEngineering};
  for(const key of ['convertedBendNodes','convertedTeeNodes'])if(route[key]){old[key]=route[key].filter(id=>!movedNodes.has(id));next[key]=route[key].filter(id=>movedNodes.has(id)).map(remapNode);}
  const movedRef=r=>r?.routeId===route.id&&movedNodes.has(r.nodeId)?{...r,routeId:newId}:r;
  const updated=[];

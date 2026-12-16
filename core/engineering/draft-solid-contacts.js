@@ -2,9 +2,9 @@ import {SolidContactGrid} from './solid-contact-index.js';
 import {analyzeMeshContacts,contactEntityBounds} from './mesh-surface-contact.js';
 // Exact prepared geometry. Never analyze unrelated pairs against one another.
 export async function analyzeDraftContacts(snapshot,changedIds,cellSize,options={}){
- const changed=new Set(changedIds),grid=new SolidContactGrid(cellSize),entities=new Map(),invalid=[],unresolved=[];
+ const changed=new Set(changedIds),grid=new SolidContactGrid(cellSize),entities=new Map(),seen=new Set(),invalid=[],unresolved=[];
  for(const [i,e] of snapshot.entities.entries()){
-  if(entities.has(e.id))throw Error('Ambiguous solid occurrence identity '+e.id);
+  if(seen.has(e.id))throw Error('Ambiguous solid occurrence identity '+e.id);seen.add(e.id);
   const bounds=contactEntityBounds(e,snapshot.geometries);
   if(!bounds){invalid.push({id:e.id,reason:'Missing valid solid bounds'});continue;}
   entities.set(e.id,{...e,bounds});grid.upsert(e.id,bounds);
@@ -20,6 +20,8 @@ export async function analyzeDraftContacts(snapshot,changedIds,cellSize,options=
    }
   }
  }
+ const preparedOwners=new Set([...entities.values()].map(e=>e.ownerId||e.id));
+ const missing=[...changed].filter(id=>!preparedOwners.has(id)).map(id=>({id,reason:'Changed draft occurrence has no valid prepared solid; not cleared'}));
  const report=await analyzeMeshContacts(snapshot,{...options,includePipePairs:true,candidatePairs:pairs(),preparedObjectCount:entities.size});
- return {...report,changedSolids:[...entities.values()].filter(touched).length,excluded:[...report.excluded,...invalid],unresolvedGeometry:unresolved,scope:'changed draft solids against prepared candidate and existing model'};
+ return {...report,changedSolids:[...entities.values()].filter(touched).length,excluded:[...report.excluded,...invalid,...missing],unresolvedGeometry:[...unresolved,...missing],unresolvedDraftIds:missing.map(x=>x.id),scope:'changed draft solids against prepared candidate and existing model'};
 }

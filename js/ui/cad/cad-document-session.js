@@ -1,5 +1,5 @@
 import {useColdLocalDelete} from '../../../runtime/cad/native-cold-delete-policy.js';
-import {NativeRecoveryJournal,captureRecoveryRecord,restoreRecoveryAuthority,recoveryEnabled,recoveryKey} from '../../../runtime/cad/native-recovery-journal.js';
+import {NativeRecoveryJournal,captureQueuedRecoveryRecord,restoreRecoveryAuthority,recoveryEnabled,recoveryKey} from '../../../runtime/cad/native-recovery-journal.js';
 import {NativeTransactionLease} from '../../../runtime/cad/native-transaction-lease.js';
 import {prepareSourceInWorker,nativeSourceWorker} from '../../../runtime/cad/source-preparation-client.js';
 /**
@@ -83,7 +83,7 @@ export class CadDocumentSession {
     this._generation=0;this._editTail=Promise.resolve();this._loadTicket=0;this._pendingEdits=0;this._lastNativeAcknowledgement=null;
   }
 
-  setRuntimeSettings(settings){this.transactionLease.openStallMs=()=>settings.get().nativeCadOpenStallMs;this.coldDeleteWorkBudget=()=>settings.get().nativeCadColdDeleteWorkBudget;}
+  setRuntimeSettings(settings){this.transactionLease.openStallMs=()=>settings.get().nativeCadOpenStallMs;this.transactionLease.sparseEnabled=()=>settings.get().nativeCadSparseAcknowledgements===1;this.transactionLease.sparseReceiptLimit=()=>settings.get().nativeCadSparseReceiptLimit;this.coldDeleteWorkBudget=()=>settings.get().nativeCadColdDeleteWorkBudget;}
 
   isDirty() {
     return Boolean(this.document && this.dirty);
@@ -141,6 +141,12 @@ export class CadDocumentSession {
     if(!current()||output?.isCurrent&&!output.isCurrent()){output?.candidate?.close();output?.discard?.();throw Object.assign(Error('CAD transaction superseded'),{code:'CAD_TRANSACTION_SUPERSEDED'});}
     if(!output){const result=kind==='execute'?this.executeCommand(command):kind==='undo'?this.undo():this.redo();record('local','local-fallback',{});return result;}
     if(output.result.sourceRevision===revision){if(output.candidate)this.authority.committedTransactions=new Map(output.candidate.committedTransactions);output.candidate?.close();record('worker-lease','unchanged',output.phaseMs);return {changeSet:output.result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:'unchanged'};}
+    if(output.commitSparse){
+      let view;try{view=output.commitSparse();}catch(error){output.discard();throw error;}
+      const result=output.result;this.commandHistory=old.commandHistory;this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
+      this._syncDirtyFlag();record('worker-lease',output.publication,output.phaseMs);this._notify(kind,{changeSet:result.changeSet,dirty:this.dirty,execution:'worker-lease',publication:output.publication});
+      return {changeSet:result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:output.publication,changedCount:output.changedCount,checkpointPublication:output.checkpointPublication,checkpointNodes:output.checkpointNodes,transferredNodes:output.transferredNodes,spatialPublication:output.spatialPublication,phaseMs:output.phaseMs};
+    }
     const {candidate,view,result}=output;
     candidate.commandHistory._listeners=old.commandHistory._listeners;
     this.authority=candidate;this.document=candidate.document;this.commandHistory=candidate.commandHistory;this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
@@ -179,7 +185,7 @@ export class CadDocumentSession {
 
   _notify(reason, detail = {}) {
     if(this.recoveryJournal.factory&&recoveryEnabled()&&this.document&&(['execute','undo','redo','recovery-restored'].includes(reason)||reason==='save'&&this.recoveryRecordKey)){
-      try{this.recoveryRecordKey??=recoveryKey();this.recoveryJournal.enqueue(captureRecoveryRecord(this,this.recoveryRecordKey));}catch(error){this._notify('recovery-status',{status:'warning',warning:'Native recovery not captured: '+error.message});}
+      try{this.recoveryRecordKey??=recoveryKey();this.recoveryJournal.enqueue(captureQueuedRecoveryRecord(this,this.recoveryRecordKey));}catch(error){this._notify('recovery-status',{status:'warning',warning:'Native recovery not captured: '+error.message});}
     }
     this._listeners.forEach((fn) => {
       try { fn({ reason, document: this.document, renderModel: this.renderModel, ...detail }); } catch (_) {}

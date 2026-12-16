@@ -242,14 +242,18 @@ export class SpatialIndex2D {
    * @param {string|Function} idOrPredicate
    * @returns {number} count of items removed
    */
-  remove(idOrPredicate) {
+  remove(idOrPredicate, knownBox = null) {
     const isMatch = typeof idOrPredicate === 'function'
       ? idOrPredicate
       : (item) => item?.id === idOrPredicate;
 
     let removedCount = 0;
+    // A caller that owns the indexed previous box can restrict the removal
+    // to intersecting nodes. Generic predicate removal still scans all nodes.
+    const q=knownBox?normalizeBox(knownBox):null;
 
     function traverse(node) {
+      if(q&&!intersects(node,q))return false;
       if (node.leaf) {
         const initialLen = node.children.length;
         node.children = node.children.filter((child) => !isMatch(child));

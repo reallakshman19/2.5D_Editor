@@ -43,12 +43,91 @@ jobs:
       - run: node --test tests/engineering-cat01-source.smoke.mjs tests/engineering-cat03-placement.smoke.mjs tests/engineering-ir-contract.smoke.mjs tests/engineering-ir-replacement.smoke.mjs tests/engineering-cat05-physical.smoke.mjs tests/engineering-cat06-connected.smoke.mjs tests/engineering-cat09-physical.smoke.mjs tests/engineering-cat10-authority.smoke.mjs tests/engineering-cat11-export.smoke.mjs tests/engineering-ir12-constraints-native.smoke.mjs tests/engineering-ir13-source.smoke.mjs tests/engineering-ir14-lifecycle.smoke.mjs tests/engineering-ir16-intelligent-dxf.smoke.mjs tests/engineering-ir18-elevation.smoke.mjs tests/engineering-ir19-datum.smoke.mjs tests/engineering-ir20-connected-datum.smoke.mjs tests/engineering-ir37-native-conversion.test.mjs tests/engineering-ir39-production.test.mjs tests/engineering-ir40-block-definition.test.mjs tests/engineering-ir45-overlap.test.mjs
       - run: node --test tests/staged-sjson-envelope.test.mjs tests/engineering-runtime.smoke.mjs tests/engineering-attachments.smoke.mjs tests/engineering-r04.smoke.mjs tests/engineering-project.smoke.mjs tests/engineering-r06.smoke.mjs tests/engineering-r07.smoke.mjs tests/engineering-r08.smoke.mjs tests/engineering-r10.smoke.mjs tests/engineering-batch-a.smoke.mjs tests/engineering-cat01-resolver.smoke.mjs
 
+      - name: Retrieve immutable PR41 catalogue and project benchmark
+        uses: actions/download-artifact@v4
+        with:
+          name: compact20-real-browser
+          run-id: 49130723963
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pr41-next5
+      - name: Actual pinned B05 engineering validation
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
+        run: node --test tests/b05-revision-lineage-view.test.mjs
+      - name: Retrieve actual PR56 compact archive
+        uses: actions/download-artifact@v4
+        with:
+          name: compact20-real-browser
+          run-id: 49695502533
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pr56-next6-compact
+      - name: Retrieve actual PR56 three-edit archive
+        uses: actions/download-artifact@v4
+        with:
+          name: three-edit-browser-evidence
+          run-id: 49695502362
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pr56-next6-three
+      - name: Archived revision comparison corpus
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
+          PR56_COMPACT_BENCHMARK: ${{ runner.temp }}/pr56-next6-compact
+          PR56_THREE_BENCHMARK: ${{ runner.temp }}/pr56-next6-three
+        run: node --test tests/b05-archived-revision-corpus.test.mjs tests/b05-connection-revision.test.mjs
+      - name: Retrieve independent archived LFEA projects
+        uses: actions/download-artifact@v4
+        with:
+          name: uxml-lfea-exchange
+          run-id: 49705287684
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/b05-lfea
+      - name: Independent project identity assessment
+        env:
+          B05_LFEA_BENCHMARK: ${{ runner.temp }}/b05-lfea
+        run: node --test tests/b05-independent-project-identity.test.mjs
+      - name: Actual pinned source pipeline catalogue validation
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
+        run: node --test tests/b03-pipeline-catalogue.test.mjs tests/b03-pinned-family-exchange.test.mjs
+      - name: Pin independent PCF reader and writer
+        uses: actions/checkout@v4
+        with:
+          repository: reallakshman19/Simplified_Analysis
+          ref: 4c9e5c31f48925a70389a4881245b5f136169c0a
+          path: .independent-pcf-receiver
+          persist-credentials: false
+      - name: Independent PCF receiver dependencies
+        run: npm ci --prefix .independent-pcf-receiver --ignore-scripts --no-audit --no-fund
+      - name: Actual independent PCF roundtrip witnesses
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
+          INDEPENDENT_PCF_RECEIVER: ${{ github.workspace }}/.independent-pcf-receiver
+        run: node --test tests/b03-independent-pcf-receiver.test.mjs
+      - name: Retain independent PCF input and receiver output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: b03-independent-pcf-receiver
+          path: artifacts/b03-independent-pcf/
+          if-no-files-found: warn
+      - name: Actual pinned B04 engineering validation
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
+        run: node --test tests/b04-route-dimensions.test.mjs
       - name: Install browser-matched Three.js test dependency
         run: |
           npm install --prefix "$RUNNER_TEMP/engineering-render-deps" --no-save --ignore-scripts --no-audit --no-fund three@0.160.0
           mkdir -p node_modules
           rm -rf node_modules/three
           ln -s "$RUNNER_TEMP/engineering-render-deps/node_modules/three" node_modules/three
+      - name: Archived mixed-solid custody and isolation
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
+        run: node --test tests/b04-mixed-solid-custody.test.mjs tests/b04-mixed-penetration-witness.test.mjs tests/b04-oblique-penetration-witness.test.mjs tests/b04-contact-pair-projection.test.mjs tests/b04-coupled-contact-model.test.mjs
+      - name: Macro engineering workbench actual source falsifiers
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
+        run: node --test tests/m02-engineering-scope-workbench.test.mjs tests/m03-support-batch-workbench.test.mjs tests/m04-revision-quantity-workbench.test.mjs tests/m05-integrated-engineering-workbench.test.mjs
       - name: Native planar CAD page fidelity observations
         run: node --test tests/cad-b02-planar-pages.test.mjs tests/cad-r01-demand-pages.test.mjs
       - name: Advisory offline PEFS replay source custody
@@ -78,7 +157,7 @@ jobs:
           if-no-files-found: warn
       - name: Cooperative native acquisition and real worker authority regressions
         continue-on-error: true
-        run: node --test tests/dxf/r01-runtime-cooperative.test.mjs tests/cad/A04/revisioned-render-view.test.mjs tests/cad/A04/worker-authority-real.test.mjs tests/pr45-source-intent.test.mjs tests/cad/A04/native-transaction-lease.test.mjs tests/cad/A04/native-audit-acknowledgement.test.mjs tests/cad/A04/native-open-recovery.test.mjs tests/cad/A04/native-checkpoint-delta.test.mjs tests/cad/A04/native-recovery.test.mjs tests/cad/A04/native-controller-transactions.test.mjs tests/p3b-physical-exchange.test.mjs tests/cad/A04/native-checkpoint-slices.test.mjs tests/cad/A04/checkpoint-wire-pages.test.mjs tests/cad/A04/p9-compact-checkpoint.test.mjs tests/cad/A04/p9-durable-recovery.test.mjs tests/cad/A04/release-inspector-hatch.test.mjs tests/cad/A04/native-async-save.test.mjs tests/cad/A04/native-workspace-reliability.test.mjs
+        run: node --test tests/dxf/r01-runtime-cooperative.test.mjs tests/cad/A04/revisioned-render-view.test.mjs tests/cad/A04/worker-authority-real.test.mjs tests/pr45-source-intent.test.mjs tests/cad/A04/native-transaction-lease.test.mjs tests/cad/A04/native-audit-acknowledgement.test.mjs tests/cad/A04/native-open-recovery.test.mjs tests/cad/A04/b02-native-line-adoption.test.mjs tests/cad/A04/b02-compact-class.test.mjs tests/cad/A04/b02-token-list.test.mjs tests/cad/A04/b02-compact-token-index.test.mjs tests/cad/A04/b02-sparse-endpoint-history.test.mjs tests/cad/A04/native-checkpoint-delta.test.mjs tests/cad/A04/native-recovery.test.mjs tests/cad/A04/native-controller-transactions.test.mjs tests/p3b-physical-exchange.test.mjs tests/cad/A04/native-checkpoint-slices.test.mjs tests/cad/A04/checkpoint-wire-pages.test.mjs tests/cad/A04/p9-compact-checkpoint.test.mjs tests/cad/A04/p9-durable-recovery.test.mjs tests/cad/A04/release-inspector-hatch.test.mjs tests/cad/A04/native-async-save.test.mjs tests/cad/A04/native-workspace-reliability.test.mjs tests/cad/A04/m01-sparse-native-receipts.test.mjs tests/cad/A04/b01-cold-delete-policy.test.mjs tests/cad/A04/b01-acknowledgement-receipt.test.mjs
       - name: Chromium R01–R03 actual workspace recovery (advisory)
         continue-on-error: true
         timeout-minutes: 30
@@ -118,7 +197,7 @@ jobs:
           if-no-files-found: warn
       - name: 3D Edit connected endpoint observations
         continue-on-error: true
-        run: node --test tests/three-edit-engineering-r02.test.mjs tests/three-edit-engineering-r03.test.mjs tests/three-edit-gizmo-screen-pick.test.mjs tests/three-edit-command-plane.test.mjs tests/shared-preview-intent.test.mjs tests/shared-palette-intents.test.mjs tests/shared-edit-transfer.test.mjs tests/source-endpoint-search.test.mjs tests/designer-right-gesture.test.mjs tests/catalogue-source-custody.test.mjs tests/native-edit-exchange-witness.test.mjs tests/asim-physical-exchange-witness.test.mjs tests/geometry-source-custody.test.mjs
+        run: node --test tests/three-edit-engineering-r02.test.mjs tests/three-edit-engineering-r03.test.mjs tests/b03-edit-scope.test.mjs tests/b03-replacement-matrix.test.mjs tests/b03-source-precision.test.mjs tests/three-edit-gizmo-screen-pick.test.mjs tests/three-edit-command-plane.test.mjs tests/shared-preview-intent.test.mjs tests/shared-palette-intents.test.mjs tests/shared-edit-transfer.test.mjs tests/source-endpoint-search.test.mjs tests/designer-right-gesture.test.mjs tests/catalogue-source-custody.test.mjs tests/native-edit-exchange-witness.test.mjs tests/asim-physical-exchange-witness.test.mjs tests/geometry-source-custody.test.mjs tests/b04-support-capacity.test.mjs tests/b04-physical-clearance-matrix.test.mjs tests/b04-route-support-layout.test.mjs tests/b05-model-revision.test.mjs
 
       - name: Independent DXF physical mesh roundtrip
         run: |
@@ -284,6 +363,19 @@ jobs:
           $env:PLAYWRIGHT_BROWSERS_PATH = $browserPath
           "PLAYWRIGHT_BROWSERS_PATH=$browserPath" >> $env:GITHUB_ENV
           node (Join-Path $deps "node_modules/playwright/cli.js") install chromium
+      - name: Retrieve immutable PR41 revision panel source files
+        uses: actions/download-artifact@v4
+        with:
+          name: compact20-real-browser
+          run-id: 49130723963
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pr41-revision-panel
+      - name: Advisory B05 actual mounted revision panel and native project download
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-revision-panel
+        run: node tests/engineering-browser-r09.mjs --b05-revision-panel
       - name: Walkout Batch I actual desktop controls and geometry
         continue-on-error: true
         timeout-minutes: 8

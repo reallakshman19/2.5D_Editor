@@ -3,14 +3,17 @@ import {uid} from '../../editor/route-engine-utils.js';
 import {prepareNetworkDraft,readNetworkDelta,draftRevisionCurrent} from './three-edit-network-draft.js';
 import {segmentFrame} from '../../core/engineering/pipe-attachments.js';
 import {findSourceEndpoints} from '../../editor/source-endpoint-search.js';
+import {appendEngineeringEditScope} from './engineering-edit-scope-panel.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const pointLabel=p=>'X '+Math.round(p.x)+' Y '+Math.round(p.y)+' EL '+Math.round(p.z);
-export function appendEngineeringNetworkEditor(container,component,engine,{onChange=()=>{},isCurrent=()=>true,querySpatial,onPreview,onResult=()=>{},initialIntent=null}={}){
+export function appendEngineeringNetworkEditor(container,component,engine,{onChange=()=>{},isCurrent=()=>true,querySpatial,onPreview,onScopeFocus,onResult=()=>{},initialIntent=null}={}){
  const routeId=component?.attributes?.ROUTE_ID,segmentId=component?.attributes?.SEGMENT_ID;
- if(!routeId||!segmentId||!engine?.executeNetwork)return;
+ if(!engine?.executeNetwork)return;
+ if(!routeId||!segmentId){const model=engine.getState().model;return appendEngineeringEditScope(container,{model,component,live:()=>container.isConnected&&isCurrent()&&engine.getState().model===model,onFocus:onScopeFocus});}
  const route=engine.getRoutes().find(r=>r.id===routeId),f=route&&segmentFrame(route,segmentId);
- if(!f)return;
+ if(!f){const model=engine.getState().model;return appendEngineeringEditScope(container,{model,component,live:()=>container.isConnected&&isCurrent()&&engine.getState().model===model,onFocus:onScopeFocus});}
  const root=el('div');root.className='panel-section';root.append(el('div','Connected network'));const baseModel=engine.getState().model,live=()=>draftRevisionCurrent(baseModel,engine.getState().model,root.isConnected,isCurrent());let committing=false;
+ const disposeScope=appendEngineeringEditScope(root,{model:baseModel,component,routeId,segmentId,live,onFocus:onScopeFocus});
  const status=el('div');status.setAttribute('aria-live','polite');const publish=(kind,message)=>{status.textContent=message;onResult({kind,message});};
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
  const source=el('select'),target=el('select');let hits=[],queried=false;
@@ -92,7 +95,7 @@ export function appendEngineeringNetworkEditor(container,component,engine,{onCha
   try{if(!live())throw Error('Model changed; reopen network editor');const before=engine.getState().model,points=rows.map(r=>Object.fromEntries(r.inputs.map((v,i)=>[['x','y','z'][i],Number(v.value)])));if(points.some(p=>!Object.values(p).every(Number.isFinite)))throw Error('Enter finite waypoint XYZ');const result=await engine.executePrepared([createCommand(CommandTypes.ROUTE_REPLACE_SPAN,{routeId,segmentId,points})],{isCurrent:live});if(result&&engine.getState().model!==before){const warnings=engine.getState().diagnostics.networkWarnings||[];publish(warnings.length?'warning':'notice',warnings.join('; ')||'Pipe span replaced');onChange();}else if(root.isConnected)publish('warning','No span replacement applied');}catch(e){publish('error',e.message);}
  })));container.append(root);
  const capture=()=>{const h=selectedTarget();return {source:source.value,tolerance:tolerance.value,target:h?{routeId:h.routeId,nodeId:h.nodeId}:null,queried,delta:controls.map(i=>i.value),rotationAxis:rotationAxis.value,rotationAngle:rotationAngle.value,axisFields:axisFields.map(i=>i.value),property:property.value,custom:custom.value,value:value.value,valueType:type.value,overwrite:overwrite.checked,propagate:propagate.checked,waypoints:rows.map(r=>r.inputs.map(i=>i.value)),prepared:pendingPreview?.model===baseModel?structuredClone(pendingPreview.command):prepared?structuredClone(prepared.command):null};};
- const dispose=()=>{clearHits();clearPrepared();root.remove();};dispose.captureIntent=()=>!committing&&live()?capture():null;dispose.isCommitting=()=>committing;
+ const dispose=()=>{clearHits();clearPrepared();disposeScope();root.remove();};dispose.captureIntent=()=>!committing&&live()?capture():null;dispose.isCommitting=()=>committing;
  if(initialIntent){const d=initialIntent;source.value=d.source;tolerance.value=d.tolerance;controls.forEach((i,n)=>i.value=d.delta[n]);rotationAxis.value=d.rotationAxis;rotationAngle.value=d.rotationAngle;customAxis.hidden=rotationAxis.value!=='Custom XYZ';axisFields.forEach((i,n)=>i.value=d.axisFields[n]);property.value=d.property;custom.hidden=property.value!=='custom';custom.value=d.custom;value.value=d.value;type.value=d.valueType;overwrite.checked=d.overwrite;propagate.checked=d.propagate;d.waypoints.forEach(addWaypoint);queueMicrotask(async()=>{if(!live())return;if(d.queried||d.target){await find();if(!live())return;const h=hits.find(h=>h.routeId===d.target?.routeId&&h.nodeId===d.target?.nodeId);target.value=h?.key||'';}if(d.prepared&&live())await run(d.prepared);});}
  return dispose;
 }

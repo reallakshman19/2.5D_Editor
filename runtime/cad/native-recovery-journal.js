@@ -1,3 +1,5 @@
+import {sparseRecoveryChain,materializeSparseRecoverySteps} from './native-recovery-chain.js';
+import {persistSparseRecoveryInWorker} from './native-recovery-worker-client.js';
 import {captureNativeCheckpoint,restoreNativeCheckpoint} from './native-authority-checkpoint.js';
 import {DocumentAuthority} from './document-authority.js';
 import {legacyRecoveryCheckpointSteps} from './recovery-checkpoint-encoding.js';
@@ -9,9 +11,15 @@ const completion=t=>new Promise((resolve,reject)=>{t.oncomplete=resolve;t.onabor
 export function recoveryEnabled(){try{return globalThis.localStorage?.getItem(PREFERENCE)!=='off';}catch{return true;}}
 export function setRecoveryEnabled(enabled){globalThis.localStorage?.setItem(PREFERENCE,enabled?'on':'off');}
 export const recoveryKey=()=>globalThis.crypto.randomUUID();
-export function captureRecoveryRecord(session,key){
+function recoveryMetadata(session,key){
  const a=session.authority,d=a.document;
- const record={schema,key,documentId:d.id,revision:d.revision,contentStateId:d.contentStateId,sourceName:session.sourceName,dirty:session.isDirty(),savedContentStateId:session._savedContentStateId,activeLayer:session.activeLayer,selection:session.selectionManager?.getIds()||[],updatedAt:Date.now()};
+ return {schema,key,documentId:d.id,revision:d.revision,contentStateId:d.contentStateId,sourceName:session.sourceName,dirty:session.isDirty(),savedContentStateId:session._savedContentStateId,activeLayer:session.activeLayer,selection:session.selectionManager?.getIds()||[],updatedAt:Date.now()};
+}
+export function captureQueuedRecoveryRecord(session,key){
+ const chain=sparseRecoveryChain(session);return chain?{...recoveryMetadata(session,key),mode:'pending-sparse',chain}:captureRecoveryRecord(session,key);
+}
+export function captureRecoveryRecord(session,key){
+ const a=session.authority,d=a.document,record=recoveryMetadata(session,key);
  try{const checkpoint=session.transactionLease?.owner?.checkpoint;record.checkpoint=checkpoint&&checkpoint.documentId===d.id&&checkpoint.revision===d.revision&&checkpoint.contentStateId===d.contentStateId?{...checkpoint,source:d.tokenStream.preparedPacket()}:captureNativeCheckpoint(a);record.mode='checkpoint';}
  catch(error){record.bytes=a.save().bytes;record.mode='bytes';record.warning='Drawing bytes retained; native undo history could not be persisted: '+error.message;}
  return record;
@@ -32,6 +40,7 @@ export async function openNativeRecoveryDb(factory=globalThis.indexedDB){
 // Do not open the IndexedDB transaction until the cooperatively encoded
 // durable record is complete; a transaction must not span scheduler yields.
 export async function prepareDurableRecoveryRecord(record,options={}){
+ if(record.mode==='pending-sparse')record=await runCadSteps(materializeSparseRecoverySteps(record),options);
  if(record.mode!=='checkpoint')return record;
  const checkpoint=await runCadSteps(legacyRecoveryCheckpointSteps(record.checkpoint),options);
  return checkpoint===record.checkpoint?record:{...record,checkpoint};
@@ -61,7 +70,7 @@ export class NativeRecoveryJournal{
  constructor({factory=globalThis.indexedDB,onStatus=()=>{}}={}){this.factory=factory;this.onStatus=onStatus;this.pending=new Map();this.tail=null;}
  enqueue(record){if(!this.factory)return;this.pending.set(record.key,record);if(!this.tail)this.tail=Promise.resolve().then(()=>this.drain());}
  async drain(){
-  try{while(this.pending.size){const rows=[...this.pending.values()];this.pending.clear();for(const row of rows){let db;try{db=await openNativeRecoveryDb(this.factory);const receipt=await persistRecoveryRecord(db,row);this.onStatus({...receipt,status:'stored'});}catch(e){this.onStatus({key:row.key,revision:row.revision,status:'warning',warning:'Native recovery not stored: '+e.message});}finally{db?.close();}}}}
+  try{while(this.pending.size){const rows=[...this.pending.values()];this.pending.clear();for(const row of rows){let db;try{let receipt;if(row.mode==='pending-sparse'&&this.factory===globalThis.indexedDB&&typeof Worker!=='undefined'){try{receipt=await persistSparseRecoveryInWorker(row);}catch{ /* Preserve the immutable queued receipt and use cooperative local persistence. */ }}if(!receipt){db=await openNativeRecoveryDb(this.factory);receipt=await persistRecoveryRecord(db,row);}this.onStatus({...receipt,status:'stored'});}catch(e){this.onStatus({key:row.key,revision:row.revision,status:'warning',warning:'Native recovery not stored: '+e.message});}finally{db?.close();}}}}
   finally{this.tail=null;}
  }
  whenIdle(){return this.tail||Promise.resolve();}

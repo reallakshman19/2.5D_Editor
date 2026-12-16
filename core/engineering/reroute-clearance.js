@@ -3,6 +3,8 @@
 import {SegmentSpatialIndex} from './segment-spatial-index.js';
 import {segmentDistanceSquared} from './mesh-clearance.js';
 import {physicalGeometryFields} from './physical-dimensions.js';
+import {routeDimensionWitness} from './route-dimension-witness.js';
+import {developedRouteLength} from './route-developed-length.js';
 import {catalogueRouteTakeouts} from './catalogue-route-plan.js';
 import {expandOrthogonalWaypoints} from '../../editor/orthogonal-waypoints.js';
 const axes=['XYZ','XZY','YXZ','YZX','ZXY','ZYX'],xyz=p=>[p.x,p.y,p.z],same=(a,b)=>a&&b&&Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<=1e-6;
@@ -45,13 +47,13 @@ export function screenRerouteClearance(model,context,points,clearanceMm,elbows={
   for(let j=0;j<i-1;j++){const gap=Math.sqrt(segmentDistanceSquared(xyz(a),xyz(b),xyz(chain[j]),xyz(chain[j+1])))-2*radius;checked++;minimum=minimum===null?gap:Math.min(minimum,gap);if(gap<clearanceMm-1e-6)hits.push({span:i,selfSpan:j,gapMm:gap});}
  }
  const unknownPipe=radius===null,unresolvedCorners=plan.corners.filter(c=>c.angle>1e-4&&(!plan.chosen.has(c.index)||plan.conflicts.has(c.index))).length;
- return {length,minimumGapMm:minimum,hits,checked,unknownPipe,unknownObstacles:unknown,unassessedFittings:fittings,unassessedSupports:(model.routes||[]).reduce((s,r)=>s+(r.engineering||[]).filter(e=>e.type==='SUPPORT').length,0),matingContacts:mating.size,unresolvedCorners,takeoutWarnings:plan.warnings,clearanceMm};
+ return {length,dimensions:routeDimensionWitness(chain,spec.odMm),...developedRouteLength(plan),minimumGapMm:minimum,hits,checked,unknownPipe,unknownObstacles:unknown,unassessedFittings:fittings,unassessedSupports:(model.routes||[]).reduce((s,r)=>s+(r.engineering||[]).filter(e=>e.type==='SUPPORT').length,0),matingContacts:mating.size,unresolvedCorners,takeoutWarnings:plan.warnings,clearanceMm};
 }
 export function compareRerouteOrders(model,context,waypoints,clearanceMm,elbows={}){
  const [a,b]=context.nodes,results=[];
  for(const order of axes){const points=expandOrthogonalWaypoints(a,b,waypoints,order);if(!points.length)continue;const screen=screenRerouteClearance(model,context,points,clearanceMm,elbows);results.push({order,points,...screen});}
- return results.sort((a,b)=>a.hits.length-b.hits.length||a.unresolvedCorners-b.unresolvedCorners||a.length-b.length||a.order.localeCompare(b.order));
+ return results.sort((a,b)=>a.hits.length-b.hits.length||a.unresolvedCorners-b.unresolvedCorners||(a.developedLengthMm??a.length)-(b.developedLengthMm??b.length)||a.order.localeCompare(b.order));
 }
 export function clearanceSummary(r){
- return [r.unknownPipe?'Host OD unresolved; no pipe clearance conclusion':r.hits.length+' pipe-envelope conflicts at '+r.clearanceMm+' mm requested clearance',r.unknownObstacles+' unknown pipe envelopes',r.unassessedFittings+' fitting/inline envelopes and '+r.unassessedSupports+' hosted supports not assessed',r.matingContacts+' expected mating contacts excluded',r.unresolvedCorners+' unresolved corners',...r.takeoutWarnings,'Straight centerline capsule screen only; elbow/valve/flange/support solid clearance and fabrication not certified'];
+ return [r.unknownPipe?'Host OD unresolved; no pipe clearance conclusion':r.hits.length+' pipe-envelope conflicts at '+r.clearanceMm+' mm requested clearance',r.unknownObstacles+' unknown pipe envelopes',r.unassessedFittings+' fitting/inline envelopes and '+r.unassessedSupports+' hosted supports not assessed',r.matingContacts+' expected mating contacts excluded',r.unresolvedCorners+' unresolved corners',r.developedLengthMm==null?'Physical developed length unresolved':r.developedLengthMm.toFixed(3)+' mm developed length',...r.takeoutWarnings,'Straight centerline capsule screen only; elbow/valve/flange/support solid clearance and fabrication not certified'];
 }

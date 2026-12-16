@@ -115,7 +115,7 @@ function openComponentPanel(component, mesh = null) {
   const domain = getDomain();
   const opened=new Set([...sidePanel.querySelectorAll('details[open]>summary')].map(n=>n.textContent));
   const engine=_routeEngine,id=component.id;
-  const editOptions={querySpatial:(point,opts)=>_routeSpatial?.query(point,opts),
+  const editOptions={querySpatial:(point,opts)=>_routeSpatial?.query(point,opts),onScopeFocus:ids=>_sceneRenderer?.highlightEntityIds(ids.length?ids:(_selectedComponent?[_selectedComponent.id]:[])),
     isCurrent:()=>_viewerActive&&_routeEngine===engine&&_selectedComponent?.id===id&&!_cad.hasDocument(),
     onChange:()=>{if(_selectedComponent?.id===id)openComponentPanel(_selectedComponent);}
   };

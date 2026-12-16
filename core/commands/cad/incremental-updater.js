@@ -37,10 +37,9 @@ export class IncrementalUpdater {
       }
     } else {
       for(const id of ids) {
-        spatialIndex?.remove(id);
         const entity=document.entityIndex.get(id);
         if(entity && !entity.state.deleted)spatialIndex?.insertFromEntity(entity,document);
-        else if(selectionManager?.has(id))selectionManager.remove(id);
+        else {spatialIndex?.remove(id);if(selectionManager?.has(id))selectionManager.remove(id);}
       }
     }
     report.durationMs=performance.now()-started;return report;
