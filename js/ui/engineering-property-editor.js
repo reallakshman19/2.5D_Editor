@@ -6,6 +6,7 @@ import {createCommand,CommandTypes} from '../../editor/command-types.js';
 import {fittingAnalysisFields} from '../../core/engineering/fitting-analysis-properties.js';
 import {suggestedMaterialDensity} from '../../core/engineering/material-density-suggestion.js';
 import {PROCESS_NUMERIC_KEYS,PROCESS_LABELS,PRESSURE_BASIS_KEYS,PRESSURE_BASES} from '../../core/engineering/process-properties.js';
+import {appendReducerResizeAction} from './reducer-resize-action.js';
 const standard=[...PROCESS_LABELS,['size','Pipe size'],['schedule','Schedule'],['pipingClass','Piping class'],['rating','Pressure rating'],['material','Material'],['insulation','Insulation spec'],['insulationThickness','Insulation thickness (mm)'],['isonote','ISONOTE'],['materialDensityKgM3','Material density (kg/m³)'],['fluid','Contents / fluid identity'],['fluidDensityKgM3','Contents density (kg/m³)'],['fluidFillFraction','Contents fill fraction (0–1; blank = full capacity)'],['insulationDensityKgM3','Insulation density (kg/m³)'],['dryMassKg','Explicit dry mass (kg)']];
 const valveFields=[['valveProfile','Valve physical body profile'],['faceToFaceMm','Face-to-face (mm)'],['valveBodyOdMm','Body OD (mm)'],['valveBoreMm','Through bore (mm)'],['valveEndOdMm','End OD (mm)'],['valveBodyLengthMm','Body length (mm)'],['valveEndLengthMm','End length (mm)'],['valveSections','Axial body sections (mm)'],['valveSectionClockDeg','Elliptical section clock (degrees)'],['valveTrimSections','Internal circular sleeve sections (mm)']];
 const gasketFields=[['gasketOdMm','Gasket OD (mm)'],['gasketBoreMm','Gasket bore (mm)'],['gasketThicknessMm','Installed gasket thickness (mm)']];
@@ -67,5 +68,5 @@ export function appendEngineeringPropertyEditor(container,component,engine,{onCh
   }
   apply.addEventListener('click',()=>submit(false));inherit.addEventListener('click',()=>submit(true));
   root.append(field('Scope',scope),field('Property',key),custom,field('Value type',type),field('Value',value),sections,enumValue,suggest,apply,inherit,status);
-  container.append(root);populate();appendSupportAssemblyEditor(container,component,engine,{onChange,isCurrent});appendSpecificationEditor(container,engine,routeId,{onChange,isCurrent,catalogueResolver});
+  container.append(root);populate();if(component.type==='REDUCER'&&id)appendReducerResizeAction(container,engine,routeId,id,{onChange,isCurrent});appendSupportAssemblyEditor(container,component,engine,{onChange,isCurrent});appendSpecificationEditor(container,engine,routeId,{onChange,isCurrent,catalogueResolver});
 }
