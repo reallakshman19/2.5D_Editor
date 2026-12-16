@@ -127,7 +127,7 @@ jobs:
       - name: Macro engineering workbench actual source falsifiers
         env:
           PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
-        run: node --test tests/m02-engineering-scope-workbench.test.mjs tests/m02-scoped-rigid-edit.test.mjs tests/m03-support-batch-workbench.test.mjs tests/m04-revision-quantity-workbench.test.mjs tests/m05-integrated-engineering-workbench.test.mjs
+        run: node --test tests/m02-engineering-scope-workbench.test.mjs tests/m02-scoped-rigid-edit.test.mjs tests/m03-support-batch-workbench.test.mjs tests/m04-revision-quantity-workbench.test.mjs tests/m05-integrated-engineering-workbench.test.mjs tests/m02-source-replacement-workbench.test.mjs tests/m02-pipe-change-witness.test.mjs tests/m03-route-physical-authority.test.mjs tests/m04-revision-field-witness.test.mjs
       - name: Native planar CAD page fidelity observations
         run: node --test tests/cad-b02-planar-pages.test.mjs tests/cad-r01-demand-pages.test.mjs
       - name: Advisory offline PEFS replay source custody

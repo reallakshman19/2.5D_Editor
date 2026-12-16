@@ -1,4 +1,4 @@
-import {effectivePipeSpecification} from './connected-pipe-specification.js';
+import {fittingPipeEndWitness,mismatchMessage} from './fitting-port-dimensions.js';
 import {routeDependencies,routeNode,routeSegment} from './route-dependencies.js';
 import {preserveStation} from './attachment-station-remap.js';
 import {replaceFixedRecords} from '../../editor/fixed-collection-change.js';
@@ -21,6 +21,7 @@ export function planReplacementFit(route,old,payload,{placementMode,protectedPor
  const target=Number(payload.length??payload.faceToFaceMm),span=a&&b?length(sub(b,a)):0;
  if(!(Number.isFinite(target)&&target>EPS&&span>EPS))return reject('Finite run ports and nominal length required for local fit');
  const type=String(payload.component||old.type),subtype=String(payload.subtype||'').toUpperCase();
+ const mismatch=fittingPipeEndWitness([route],[],route,{...old,type},payload).find(r=>r.conflicts.length);if(mismatch)return reject(mismatchMessage(mismatch));
  if(type==='FLANGE'&&subtype==='BLIND'||old.type==='FLANGE'&&String(old.payload?.subtype||'').toUpperCase()==='BLIND')return reject('Blind flange closure needs explicit endpoint topology');
  if(type==='REDUCER'||old.type==='REDUCER')return reject('Reducer outlet specification and offset require dedicated network fitting');
  if(!['VALVE','FLANGE','TEE'].includes(type)||!['VALVE','FLANGE','TEE'].includes(old.type))return reject('Component needs a dedicated placement operation');
@@ -35,13 +36,11 @@ export function planReplacementFit(route,old,payload,{placementMode,protectedPor
   if(old.payload?.branchSize&&payload.branchSize&&String(old.payload.branchSize)!==String(payload.branchSize))return reject('Tee branch specification differs');
   const radial=sub(branch,centre),radialLength=length(radial);if(radialLength<=EPS||Math.abs(dot(radial,axis))>EPS)return reject('Existing tee branch is not perpendicular to run');
   const direction=radial.map(x=>x/radialLength),newCentre=point(centre,axis,(shifts[0]+shifts[1])/2),targetBranch={...branch,...xyz(point(newCentre,direction,branchLength))};
-  for(const sid of index.incident.get(branch.id)||[]){const s=routeSegment(route,sid,index);if(!s)continue;const spec=effectivePipeSpecification(route,s);if(payload.branchOdMm>0&&spec.odMm>0&&Math.abs(payload.branchOdMm-spec.odMm)>EPS)return reject('Tee branch outside diameter differs from adjacent pipe');}
   if(length(sub(targetBranch,branch))>EPS){
    if(branch.fixed||branch.locked||protectedPorts.includes(branch.id)||(index.byNode.get(branch.id)||[]).some(id=>id!==old.id))return reject('Tee branch port is fixed or linked');
    const incident=index.incident.get(branch.id)||[];if(incident.length>1)return reject('Tee branch needs a single straight adjacent span');
    if(incident.length){const seg=routeSegment(route,incident[0],index),other=seg&&routeNode(route,seg.from===branch.id?seg.to:seg.from,index);if(!seg||!other||seg.fixed||seg.locked||seg.kind&&seg.kind!=='PIPE')return reject('Tee branch adjacent pipe is not movable');
     const v=sub(other,targetBranch),along=dot(v,direction);if(along<=EPS||length(v.map((x,i)=>x-along*direction[i]))>EPS)return reject('Tee branch adjustment would rotate or collapse its straight pipe');
-    const spec=effectivePipeSpecification(route,seg);if(payload.branchOdMm>0&&spec.odMm>0&&Math.abs(payload.branchOdMm-spec.odMm)>EPS)return reject('Tee branch outside diameter differs from adjacent pipe');
     const start=routeNode(route,seg.from,index),end=routeNode(route,seg.to,index);branchEdit={branch,targetBranch,affected:{seg,start,end,nextStart:seg.from===branch.id?targetBranch:start,nextEnd:seg.to===branch.id?targetBranch:end}};
    }else branchEdit={branch,targetBranch};
   }
@@ -49,7 +48,6 @@ export function planReplacementFit(route,old,payload,{placementMode,protectedPor
  const changes=[],affected=[];
  if(branchEdit){changes.push([index.nodes.get(branchEdit.branch.id),branchEdit.targetBranch]);if(branchEdit.affected)affected.push(branchEdit.affected);}
  for(const [i,p] of [a,b].entries()){
-  for(const sid of index.incident.get(p.id)||[]){const s=routeSegment(route,sid,index);if(!s)continue;const spec=effectivePipeSpecification(route,s);if(payload.odMm>0&&spec.odMm>0&&Math.abs(payload.odMm-spec.odMm)>EPS)return reject('Replacement OD differs from adjacent pipe');}
   if(Math.abs(shifts[i])<=EPS)continue;
   if(p.fixed||p.locked||protectedPorts.includes(p.id)||(index.byNode.get(p.id)||[]).some(id=>id!==old.id))return reject('Run port is linked or shared with another component');
   const incident=index.incident.get(p.id)||[];
@@ -57,7 +55,6 @@ export function planReplacementFit(route,old,payload,{placementMode,protectedPor
   const seg=routeSegment(route,incident[0],index);
   if(!seg||seg.kind&&seg.kind!=='PIPE')return reject('Adjacent span is not a pipe');
   if(seg.fixed||seg.locked)return reject('Adjacent pipe is fixed or locked');
-  const spec=effectivePipeSpecification(route,seg);if(payload.odMm>0&&spec.odMm>0&&Math.abs(payload.odMm-spec.odMm)>EPS)return reject('Replacement OD differs from adjacent pipe');
   const other=routeNode(route,seg.from===p.id?seg.to:seg.from,index);
   if(!other)return reject('Adjacent pipe endpoint missing');
   const v=sub(other,p),sign=i===0?-1:1,along=dot(v,axis),off=length(v.map((x,k)=>x-along*axis[k]));

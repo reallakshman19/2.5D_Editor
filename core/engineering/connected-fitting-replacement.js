@@ -1,10 +1,9 @@
 import {chooseSpanPlacement} from './connected-span-edit.js';
-import {createEndpointLinkIndex,endpointLinkClosure} from './endpoint-link-index.js';
+import {fittingPipeEndWitness,mismatchMessage} from './fitting-port-dimensions.js';
 import {solveAxisSpanDisplacements} from './reducer-axis-span-fit.js';
 import {connectedPortGraph,routeRecords} from './network-record-index.js';
 import {routeDependencies,routeNode} from './route-dependencies.js';
 import {replacePipeFitting} from './replace-pipe-fitting.js';
-import {effectivePipeSpecification} from './connected-pipe-specification.js';
 import {replaceFixedRecords} from '../../editor/fixed-collection-change.js';
 import {fittingRefs,translateBoundFittings} from './legacy-fitting-ports.js';
 const eps=1e-6,key=(r,n)=>JSON.stringify([r,n]),zero={x:0,y:0,z:0};
@@ -42,10 +41,10 @@ export function prepareConnectedFittingReplacement(capture){
  if(queue.some(k=>graph.resolve(k)?.elevationBasis==='UNRESOLVED'))return fail('Connected network datum unresolved');
  // Inspect pipes immediately incident to each port, including explicit
  // coincident cross-route endpoint links, without treating rigid fittings as pipe.
- const compatibilityWarnings=new Set(),endpointLinks=createEndpointLinkIndex(links);
- for(const [i,port] of ports.entries()){
-  const portKey=key(root.id,port.id),refs=endpointLinkClosure(endpointLinks,portKey);
-  for(const k of refs){const [rid,nid]=JSON.parse(k),r=records.get(rid),d=routeDependencies(r);for(const sid of d.incident.get(nid)||[]){const s=r.segments[d.segments.get(sid)],spec=effectivePipeSpecification(r,s),od=i===2?v.branchOdMm:v.odMm,wall=i===2?v.branchWallThicknessMm:v.wallThicknessMm;if(s.kind&&s.kind!=='PIPE')continue;if(!(od>0&&spec.odMm>0&&wall>0&&spec.wallThicknessMm>0))compatibilityWarnings.add('Unresolved physical OD/wall compatibility at '+rid+'/'+s.id+'; authored dimensions retained');if(od>0&&spec.odMm>0&&Math.abs(od-spec.odMm)>eps||wall>0&&spec.wallThicknessMm>0&&Math.abs(wall-spec.wallThicknessMm)>eps)return fail('Adjacent pipe OD or wall differs from replacement');}}
+ const compatibilityWarnings=new Set();
+ for(const row of fittingPipeEndWitness(originals,links,root,{...old,type:p.component},v)){
+  if(row.conflicts.length)return fail(mismatchMessage(row));
+  if(row.unknown.length)compatibilityWarnings.add('Unresolved physical OD/wall compatibility at '+row.routeId+'/'+row.segmentId+'; authored dimensions retained');
  }
  const modes=p.placementMode==='auto'?['centre','inlet','outlet']:[p.placementMode],reasons=[],attempts=[];
  for(const mode of modes){
