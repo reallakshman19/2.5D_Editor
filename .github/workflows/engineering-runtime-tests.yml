@@ -118,7 +118,7 @@ jobs:
           if-no-files-found: warn
       - name: 3D Edit connected endpoint observations
         continue-on-error: true
-        run: node --test tests/three-edit-engineering-r02.test.mjs tests/three-edit-engineering-r03.test.mjs tests/b04-route-support-layout.test.mjs tests/three-edit-gizmo-screen-pick.test.mjs tests/three-edit-command-plane.test.mjs tests/shared-preview-intent.test.mjs tests/shared-palette-intents.test.mjs tests/shared-edit-transfer.test.mjs tests/source-endpoint-search.test.mjs tests/designer-right-gesture.test.mjs tests/catalogue-source-custody.test.mjs tests/native-edit-exchange-witness.test.mjs tests/asim-physical-exchange-witness.test.mjs tests/geometry-source-custody.test.mjs
+        run: node --test tests/three-edit-engineering-r02.test.mjs tests/three-edit-engineering-r03.test.mjs tests/b04-support-capacity.test.mjs tests/b04-physical-clearance-matrix.test.mjs tests/b04-route-support-layout.test.mjs tests/three-edit-gizmo-screen-pick.test.mjs tests/three-edit-command-plane.test.mjs tests/shared-preview-intent.test.mjs tests/shared-palette-intents.test.mjs tests/shared-edit-transfer.test.mjs tests/source-endpoint-search.test.mjs tests/designer-right-gesture.test.mjs tests/catalogue-source-custody.test.mjs tests/native-edit-exchange-witness.test.mjs tests/asim-physical-exchange-witness.test.mjs tests/geometry-source-custody.test.mjs
 
       - name: Independent DXF physical mesh roundtrip
         run: |
