@@ -252,7 +252,7 @@ jobs:
         run: node tests/engineering-s2-scale-benchmark.mjs
 
       - name: Solid pipe instance regressions
-        run: node --test tests/engineering-pipe-batches.test.mjs tests/engineering-wt01-25d.test.mjs tests/engineering-wt01-small-a.test.mjs tests/engineering-wt01-end-fittings.test.mjs tests/engineering-wt01-tee-branch.test.mjs tests/engineering-wt01-line-pipe-record.test.mjs tests/engineering-wt01-elbow-topology.test.mjs tests/engineering-wt01-local-size.test.mjs tests/engineering-line-batches.test.mjs tests/engineering-fitting-walls.test.mjs tests/engineering-ir17-spatial-draft.test.mjs
+        run: node --test tests/engineering-pipe-batches.test.mjs tests/engineering-wt01-25d.test.mjs tests/engineering-wt01-small-a.test.mjs tests/engineering-wt01-catalogue-imports.test.mjs tests/engineering-wt01-end-fittings.test.mjs tests/engineering-wt01-tee-branch.test.mjs tests/engineering-wt01-line-pipe-record.test.mjs tests/engineering-wt01-elbow-topology.test.mjs tests/engineering-wt01-local-size.test.mjs tests/engineering-line-batches.test.mjs tests/engineering-fitting-walls.test.mjs tests/engineering-ir17-spatial-draft.test.mjs
 
   browser-windows:
     name: Windows D-drive Chromium engineering regression
