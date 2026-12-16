@@ -1,6 +1,7 @@
 import {routeRecords,connectionRecords} from './network-record-index.js';
 import {routeDependencies,routeNode} from './route-dependencies.js';
 import {physicalGeometryFields} from './physical-dimensions.js';
+import {resolvePipeSection} from './pipe-section.js';
 import {replaceFixedRecords} from '../../editor/fixed-collection-change.js';
 const own=(o,k)=>Object.hasOwn(o||{},k);
 const fields=['size','schedule','odMm','wallThicknessMm'];
@@ -16,8 +17,16 @@ export function effectivePipeSpecification(route,segment){
  if(!own(p,'odMm')&&explicit(p,'odMm')){
   const local=physicalGeometryFields(p);values.odMm=local.odMm??null;
  }
- const physical=physicalGeometryFields(values);
- return {size:values.size??null,schedule:values.schedule??null,odMm:physical.odMm??null,wallThicknessMm:physical.wallThicknessMm??null};
+ const physical=physicalGeometryFields(values),out={size:values.size??null,schedule:values.schedule??null,odMm:physical.odMm??null,wallThicknessMm:physical.wallThicknessMm??null};
+ // WT-01 SP-05: a missing OD or wall comes from the catalogue pipe table for size + schedule.
+ if(out.odMm===null||out.wallThicknessMm===null){
+  const table=resolvePipeSection({size:out.size,schedule:out.schedule});
+  if(table&&(out.odMm===null||Math.abs(out.odMm-table.odMm)<=0.5)){
+   const sources={};for(const k of ['odMm','wallThicknessMm'])if(out[k]===null){out[k]=table[k];sources[k]='PIPE_TABLE';}
+   Object.defineProperty(out,'sources',{value:{...sources,recordId:table.recordId},enumerable:false});
+  }
+ }
+ return out;
 }
 function clearAliases(p,k){for(const a of aliases[k]){delete p[a];if(p.custom)delete p.custom[a];}}
 export function writePipeSpecification(segment,values){const properties={...segment.properties,custom:{...segment.properties?.custom}};for(const k of fields){clearAliases(properties,k);if(values[k]!==undefined)properties[k]=values[k];}return {...segment,properties};}
