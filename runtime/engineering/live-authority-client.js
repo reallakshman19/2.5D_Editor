@@ -1,3 +1,4 @@
+import {pipeSectionSnapshot} from '../../core/engineering/pipe-section.js';
 import {sourceOnlyModelField,engineeringAuthorityModel} from './source-only-model-fields.js';
 import {publishedModelDelta} from '../../editor/published-model-delta.js';
 import {historyChangeSet} from '../../core/engineering/history-storage.js';
@@ -46,7 +47,7 @@ export class LiveEngineeringAuthorityClient{
   if(this.pending)return Promise.reject(transportError('Authority request already active'));
   const queuedAt=performance.now();
   return new Promise((resolve,reject)=>{
-   const id=++this.seq,job=this.pending={id,resolve,reject,release:null,cancel:null,timer:null,state,operation,background};
+   const id=++this.seq,job=this.pending={id,resolve,reject,release:null,cancel:null,timer:null,state,operation,background,sectionSnapshot:pipeSectionSnapshot()};
    const dispatch=release=>{
     const policy=this.settings?.get();job.timeoutMs=policy?.authorityTimeoutMs??this.timeoutMs;job.chunkSize=policy?.hydrationChunkSize??this.hydrationChunkSize;job.streamThreshold=policy?.hydrationThreshold??this.streamThreshold;job.window=this.hydrationPacing==='timer'?1:policy?.hydrationWindow??this.hydrationWindow;job.hydrationSliceMs=policy?.hydrationPublicationBudgetMs??RUNTIME_SETTINGS.hydrationPublicationBudgetMs.initial;job.messageBytes=(policy?.hydrationMessageKiB??RUNTIME_SETTINGS.hydrationMessageKiB.initial)*1024;job.inFlightBytes=(policy?.hydrationInFlightMiB??RUNTIME_SETTINGS.hydrationInFlightMiB.initial)*1024*1024;
     job.release=release;job.operation=operation;job.state=state;job.queueMs=performance.now()-queuedAt;job.dispatchedAt=performance.now();
@@ -83,7 +84,7 @@ export class LiveEngineeringAuthorityClient{
   if(sync&&estimateTransportBytes(sync,job.messageBytes+1)>job.messageBytes){this.beginTransport(job,syncTransportBatches(sync,job.chunkSize,job.messageBytes),'sync');this.sendHydration(job);return;}
   job.timer=setTimeout(()=>this.relinquish(transportError('Authority request timed out')),job.timeoutMs);
   job.operationSentAt=performance.timeOrigin+performance.now();
-  const posted=performance.now();this.worker.postMessage({id:job.id,owner:this.owner,expected:this.revision,seed,sync,syncStaged:job.syncStaged===true,maxHistory:this.maxHistory,operation:job.operation,sentAt:job.operationSentAt});job.operationPostMs=performance.now()-posted;
+  const posted=performance.now();this.worker.postMessage({id:job.id,owner:this.owner,expected:this.revision,seed,sync,syncStaged:job.syncStaged===true,maxHistory:this.maxHistory,operation:job.operation,sectionSnapshot:job.sectionSnapshot,sentAt:job.operationSentAt});job.operationPostMs=performance.now()-posted;
  }
  sendHydration(job){
   if(this.pending!==job)return;

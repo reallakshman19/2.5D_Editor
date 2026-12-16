@@ -1,3 +1,4 @@
+import {pipeSectionSnapshot,withPipeSectionSnapshot} from '../../core/engineering/pipe-section.js';
 import {prepareAuxiliaryCommand} from '../../editor/auxiliary-engineering-command.js';
 import {applyRouteRecordDelta} from '../../core/engineering/route-record-delta.js';
 import {prepareRouteCommand} from '../../editor/scoped-route-command.js';
@@ -20,7 +21,7 @@ export class RoutePreparationClient{
     if(this.closed)return Promise.reject(Error('Route preparation closed'));
     // A queued idle warm-up must not sit ahead of an interactive mutation.
     if(this.current?.prime&&!this.current.release){const j=this.current;this.current=null;j.cancelLease?.();j.resolve(false);}
-    return new Promise((resolve,reject)=>{this.queue.push({capture,resolve,reject});this.pump();});
+    return new Promise((resolve,reject)=>{this.queue.push({capture,sectionSnapshot:pipeSectionSnapshot(),resolve,reject});this.pump();});
   }
   pump(){
     if(this.closed||this.current||!this.queue.length)return;
@@ -36,7 +37,7 @@ export class RoutePreparationClient{
           if(job.prime){if(!m.error&&m.cacheToken!=null)this.cached.set(job.capture.original,m.cacheToken);this.finish(null,!m.error&&m.cacheToken!=null);return;}
           if(m.error==='Preparation cache miss'&&!job.retried){
             // Eviction is normal, not a worker failure. Re-send exact source.
-            job.retried=true;try{w.postMessage({id:job.id,capture:job.capture,reuseToken:null});}catch(e){this.fallback(e.message);}return;
+            job.retried=true;try{w.postMessage({id:job.id,capture:job.capture,sectionSnapshot:job.sectionSnapshot,reuseToken:null});}catch(e){this.fallback(e.message);}return;
           }
           if(m.error==='Preparation cache miss'){this.fallback(m.error);return;}
           if(m.error){this.finish(Error(m.error));return;}
@@ -51,7 +52,7 @@ export class RoutePreparationClient{
       }
       this.timer=setTimeout(()=>this.fallback('Route preparation timed out'),this.settings?.get().preparationTimeoutMs??this.timeoutMs);
       const token=job.capture.original?this.cached.get(job.capture.original):null;
-      this.worker.postMessage({id:job.id,prime:job.prime===true,capture:token!=null?{...job.capture,original:null}:networkPreparationInput(job.capture),reuseToken:token??null});
+      this.worker.postMessage({id:job.id,prime:job.prime===true,sectionSnapshot:job.sectionSnapshot??pipeSectionSnapshot(),capture:token!=null?{...job.capture,original:null}:networkPreparationInput(job.capture),reuseToken:token??null});
     }catch(e){this.fallback(e.message);}
     };
     try{if(this.scheduler){if(!job.prime)this.scheduler.markInteractive();job.cancelLease=this.scheduler.acquire({priority:job.prime?5:0,background:job.prime===true,service:'route-preparation'},dispatch);}else dispatch(()=>{});}catch(e){this.fallback(e.message);}
@@ -68,7 +69,7 @@ export class RoutePreparationClient{
     this.worker?.terminate();this.worker=null;this.cached=new WeakMap();
     try{this.warn(reason);}catch{}
     if(this.current.prime){this.finish(null,false);return;}
-    try{const capture=this.current.capture;this.finish(null,capture.kind==='network'?prepareNetworkTransaction(capture):capture.kind==='auxiliary'?prepareAuxiliaryCommand(capture):prepareRouteCommand(capture));}catch(e){this.finish(e);}
+    try{const capture=this.current.capture;this.finish(null,withPipeSectionSnapshot(this.current.sectionSnapshot??pipeSectionSnapshot(),()=>capture.kind==='network'?prepareNetworkTransaction(capture):capture.kind==='auxiliary'?prepareAuxiliaryCommand(capture):prepareRouteCommand(capture)));}catch(e){this.finish(e);}
   }
   dispose(){
     this.closed=true;clearTimeout(this.timer);this.worker?.terminate();this.worker=null;this.cached=new WeakMap();

@@ -34,7 +34,11 @@ export function classPortCompatibility(routes,connections,route,entity,row){
    for(const sid of deps.incident.get(nid)||[]){const s=r.segments[deps.segments.get(sid)];if(s.kind&&s.kind!=='PIPE')continue;const p=effectivePipeSpecification(r,s),nominalOk=nominalMatches(p,row,branch,small);
     if(entity.type==='REDUCER'){const schedule=small?row.smallSchedule:row.schedule;if(schedule&&p.schedule&&String(schedule)!==String(p.schedule))return {compatible:false,warnings:['Known reducer end schedule mismatch at '+rid+'/'+sid]};}
     if(nominalOk===false)return {compatible:false,warnings:['Known nominal size mismatch at '+rid+'/'+sid]};
-    if(od>0&&p.odMm>0&&Math.abs(od-p.odMm)>1e-6||wall>0&&p.wallThicknessMm>0&&Math.abs(wall-p.wallThicknessMm)>1e-6)return {compatible:false,warnings:['Known OD/wall mismatch at '+rid+'/'+sid]};
+    // WT-01 SP-03: B16.9 fitting rows give OD to the whole mm (219 for 219.1). Same nominal size and
+    // within 0.5 mm is that rounding, not another pipe series (JIS 216.3 vs 219.1 still fails).
+    const rounded=nominalOk===true&&od>0&&p.odMm>0&&Math.abs(od-p.odMm)>1e-6&&Math.abs(od-p.odMm)<=0.5;
+    if(od>0&&p.odMm>0&&Math.abs(od-p.odMm)>1e-6&&!rounded||wall>0&&p.wallThicknessMm>0&&Math.abs(wall-p.wallThicknessMm)>1e-6)return {compatible:false,warnings:['Known OD/wall mismatch at '+rid+'/'+sid]};
+    if(rounded)warnings.push('Catalogue OD '+od+' mm read as the pipe OD '+p.odMm+' mm (same nominal size) at '+rid+'/'+sid);
     if(!(od>0&&wall>0&&p.odMm>0&&p.wallThicknessMm>0))warnings.push('Unknown OD/wall at '+rid+'/'+sid+'; dimensional compatibility unresolved');
    }
   }

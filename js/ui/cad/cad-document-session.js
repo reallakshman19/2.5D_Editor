@@ -1,5 +1,5 @@
 import {useColdLocalDelete} from '../../../runtime/cad/native-cold-delete-policy.js';
-import {NativeRecoveryJournal,captureQueuedRecoveryRecord,restoreRecoveryAuthority,recoveryEnabled,recoveryKey} from '../../../runtime/cad/native-recovery-journal.js';
+import {NativeRecoveryJournal,captureQueuedRecoveryRecord,restoreRecoveryAuthoritySteps,exactRecoveryRecord,recoveryEnabled,recoveryKey} from '../../../runtime/cad/native-recovery-journal.js';
 import {NativeTransactionLease} from '../../../runtime/cad/native-transaction-lease.js';
 import {prepareSourceInWorker,nativeSourceWorker} from '../../../runtime/cad/source-preparation-client.js';
 /**
@@ -64,7 +64,7 @@ const MINIMAL_BLANK_DXF = [
 export class CadDocumentSession {
   constructor({transactionWorkerFactory,runtimeSettings}={}) {
     this.transactionLease=new NativeTransactionLease(transactionWorkerFactory);
-    this.coldDeleteWorkBudget=()=>0;
+    this.coldDeleteWorkBudget=()=>0;this.incrementalRecovery=()=>false;
     if(runtimeSettings)this.setRuntimeSettings(runtimeSettings);
     this.recoveryRecordKey=null;this.recoveryJournal=new NativeRecoveryJournal({onStatus:receipt=>{if(receipt.key===this.recoveryRecordKey)this._notify('recovery-status',receipt);}});
     this.authority=new DocumentAuthority();
@@ -83,7 +83,7 @@ export class CadDocumentSession {
     this._generation=0;this._editTail=Promise.resolve();this._loadTicket=0;this._pendingEdits=0;this._lastNativeAcknowledgement=null;
   }
 
-  setRuntimeSettings(settings){this.transactionLease.openStallMs=()=>settings.get().nativeCadOpenStallMs;this.transactionLease.checkpointBatchFrames=()=>settings.get().nativeCadCheckpointBatchFrames;this.transactionLease.sparseEnabled=()=>settings.get().nativeCadSparseAcknowledgements===1;this.transactionLease.sparseReceiptLimit=()=>settings.get().nativeCadSparseReceiptLimit;this.coldDeleteWorkBudget=()=>settings.get().nativeCadColdDeleteWorkBudget;}
+  setRuntimeSettings(settings){this.transactionLease.openStallMs=()=>settings.get().nativeCadOpenStallMs;this.transactionLease.checkpointBatchFrames=()=>settings.get().nativeCadCheckpointBatchFrames;this.transactionLease.sparseEnabled=()=>settings.get().nativeCadSparseAcknowledgements===1;this.transactionLease.sparseReceiptLimit=()=>settings.get().nativeCadSparseReceiptLimit;this.coldDeleteWorkBudget=()=>settings.get().nativeCadColdDeleteWorkBudget;this.incrementalRecovery=()=>settings.get().nativeCadIncrementalRecovery===1;}
 
   isDirty() {
     return Boolean(this.document && this.dirty);
@@ -265,12 +265,12 @@ export class CadDocumentSession {
   async restoreRecovery(record,{isCurrent=()=>true}={}){
     const previous=this.document,generation=this._generation,revision=previous?.revision;
     const current=()=>isCurrent()&&this.document===previous&&this._generation===generation&&previous?.revision===revision;
-    const candidate=restoreRecoveryAuthority(record);
+    const candidate=await runCadSteps(restoreRecoveryAuthoritySteps(record),{isCurrent:current});
     try{const view=await runCadSteps(candidate.localViewSteps(),{isCurrent:current});if(!current())throw Object.assign(Error('Native recovery superseded'),{code:'CAD_LOAD_SUPERSEDED'});
       this.cancelPendingLoad();const result=this._publishLoad(candidate,view,record.sourceName);
-      this._savedContentStateId=record.mode==='checkpoint'?record.savedContentStateId:(record.dirty?null:this.document.contentStateId);
+      this._savedContentStateId=exactRecoveryRecord(record)?record.savedContentStateId:(record.dirty?null:this.document.contentStateId);
       if(hasDocumentLayerOrImplicit(this.document,record.activeLayer))this.activeLayer=record.activeLayer;
-      if(record.mode==='checkpoint')this.selectionManager.select((record.selection||[]).filter(id=>this.getEntity(id)&&!this.getEntity(id).state?.deleted));
+      if(exactRecoveryRecord(record))this.selectionManager.select((record.selection||[]).filter(id=>this.getEntity(id)&&!this.getEntity(id).state?.deleted));
       this._syncDirtyFlag();this._notify('recovery-restored',{dirty:this.dirty,warning:record.warning});return result;
     }catch(error){if(this.authority!==candidate)candidate.close();throw error;}
   }

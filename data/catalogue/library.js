@@ -1,4 +1,5 @@
 import {canonicalNps} from './nominal.js';
+import {registerPipeSectionRows} from '../../core/engineering/pipe-section.js';
 import {createPipeEndAuthority,enrichReducerPipeEnds} from './pipe-end-authority.js';
 import {PCD_REVISION,familyForComponent} from './source-pin.js';
 import {projectCatalogueRow,createNominalMap} from './project-row.js';
@@ -28,6 +29,8 @@ export function createCatalogueLibrary({read=async name=>{const response=await f
  }
  return {manifest,loadFamily,rows:family=>mapped.get(family)||null,raw:id=>byId.get(id)||null,hasConflict:id=>conflicts.has(id)};
 }
+// WT-01 SP-05: load the PIPE rows so size + schedule resolve OD and wall without a record.
+export function preloadPipeSections(library){library.loadFamily('PIPE').then(rows=>registerPipeSectionRows(rows.filter(r=>!library.hasConflict(r.id)))).catch(e=>console.warn('Pipe table unavailable; OD/wall need a catalogue record:',e?.message||e));return library;}
 const clean=v=>String(v??'').trim().toUpperCase();
 function nominalQuery(query,rows){
  const q={...query};

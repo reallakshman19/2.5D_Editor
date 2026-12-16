@@ -1,10 +1,11 @@
-import {sparseRecoveryChain,materializeSparseRecoverySteps} from './native-recovery-chain.js';
+import {sparseRecoveryChain,materializeSparseRecoverySteps,restoreSparseRecoveryAuthoritySteps} from './native-recovery-chain.js';
 import {persistSparseRecoveryInWorker} from './native-recovery-worker-client.js';
 import {captureNativeCheckpoint,restoreNativeCheckpoint} from './native-authority-checkpoint.js';
 import {DocumentAuthority} from './document-authority.js';
 import {legacyRecoveryCheckpointSteps} from './recovery-checkpoint-encoding.js';
 import {RecoveryPublicationQueue,recoverySuperseded} from './recovery-publication-queue.js';
-import {runCadSteps} from '../../core/cad-work-slices.js';
+import {isIncrementalRecovery,incrementalPartKeys,planIncrementalRecovery,assembleIncrementalRecovery} from './native-incremental-recovery.js';
+import {runCadSteps,drainCadSteps} from '../../core/cad-work-slices.js';
 const DB='native-dxf-recovery-v1',STORE='checkpoints',META='metadata',PREFERENCE='native-dxf-recovery-enabled';
 const schema='native-dxf-recovery/v1';
 const request=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
@@ -17,7 +18,7 @@ function recoveryMetadata(session,key){
  return {schema,key,documentId:d.id,revision:d.revision,contentStateId:d.contentStateId,sourceName:session.sourceName,dirty:session.isDirty(),savedContentStateId:session._savedContentStateId,activeLayer:session.activeLayer,selection:session.selectionManager?.getIds()||[],updatedAt:Date.now()};
 }
 export function captureQueuedRecoveryRecord(session,key){
- const chain=sparseRecoveryChain(session);return chain?{...recoveryMetadata(session,key),mode:'pending-sparse',chain}:captureRecoveryRecord(session,key);
+ const chain=sparseRecoveryChain(session);return chain?{...recoveryMetadata(session,key),mode:'pending-sparse',chain,incrementalRecovery:session.incrementalRecovery?.()===true}:captureRecoveryRecord(session,key);
 }
 export function captureRecoveryRecord(session,key){
  const a=session.authority,d=a.document,record=recoveryMetadata(session,key);
@@ -25,8 +26,11 @@ export function captureRecoveryRecord(session,key){
  catch(error){record.bytes=a.save().bytes;record.mode='bytes';record.warning='Drawing bytes retained; native undo history could not be persisted: '+error.message;}
  return record;
 }
-export function restoreRecoveryAuthority(record){
+export const exactRecoveryRecord=record=>record?.mode==='checkpoint'||isIncrementalRecovery(record);
+export function restoreRecoveryAuthority(record){return drainCadSteps(restoreRecoveryAuthoritySteps(record));}
+export function* restoreRecoveryAuthoritySteps(record){
  if(record?.schema!==schema||!record.key||!Number.isSafeInteger(record.revision)||record.revision<0)throw Error('Invalid native recovery record');
+ if(isIncrementalRecovery(record))return yield* restoreSparseRecoveryAuthoritySteps(record);
  const a=new DocumentAuthority();
  if(record.mode==='checkpoint'){const state=restoreNativeCheckpoint(record.checkpoint);if(state.document.id!==record.documentId||state.document.revision!==record.revision||state.document.contentStateId!==record.contentStateId)throw Error('Recovery checkpoint identity differs');a.adoptCheckpoint(state);}
  else if(record.mode==='bytes'&&record.bytes instanceof Uint8Array&&record.warning)a.open({source:record.bytes,options:{fileName:record.sourceName}});
@@ -50,24 +54,33 @@ export async function prepareDurableRecoveryRecord(record,options={}){
  return checkpoint===record.checkpoint?record:{...record,checkpoint};
 }
 export async function persistRecoveryRecord(db,record,options={}){
- record=await prepareDurableRecoveryRecord(record,options);
+ const incremental=record.mode==='pending-sparse'&&record.incrementalRecovery===true;
+ if(!incremental)record=await prepareDurableRecoveryRecord(record,options);
  if(options.isCurrent&&!options.isCurrent())throw recoverySuperseded();
- options.onCommit?.(); // existing atomic IDB revision check owns publication
+ options.onCommit?.();
  const t=db.transaction([STORE,META],'readwrite'),done=completion(t),s=t.objectStore(STORE),meta=t.objectStore(META);done.catch(()=>{});
  try{const old=await request(meta.get(record.key));
   if(old&&(old.documentId!==record.documentId||old.revision>record.revision||old.revision===record.revision&&old.contentStateId!==record.contentStateId))throw Error('Native recovery revision conflict');
-  const {checkpoint,bytes,selection,...metadata}=record;s.put(record);meta.put(metadata);await done;return {key:record.key,revision:record.revision,mode:record.mode,warning:record.warning};
+  let durable=record,detail={};
+  if(incremental){const p=planIncrementalRecovery(record,old);durable=p.manifest;for(const k of p.removals)s.delete(k);for(const part of p.puts)s.put(part);detail={reusedBaseline:p.reusedBaseline,appendedReceipts:p.appendedReceipts};}
+  else for(const k of incrementalPartKeys(old))s.delete(k);
+  const {checkpoint,bytes,selection,...metadata}=durable;s.put(durable);meta.put(metadata);await done;
+  return {key:durable.key,revision:durable.revision,mode:durable.mode,warning:durable.warning,...detail};
  }catch(e){try{t.abort();}catch{}await done.catch(()=>{});throw e;}
 }
 export async function readRecoveryRecord(db,key){
- const t=db.transaction(STORE,'readonly'),done=completion(t);done.catch(()=>{});const row=await request(t.objectStore(STORE).get(key));await done;if(!row)throw Error('Native recovery snapshot no longer exists');return row;
+ const t=db.transaction(STORE,'readonly'),done=completion(t);done.catch(()=>{});const s=t.objectStore(STORE),row=await request(s.get(key));
+ if(!row){await done;throw Error('Native recovery snapshot no longer exists');}
+ const parts=isIncrementalRecovery(row)?await Promise.all(incrementalPartKeys(row).map(k=>request(s.get(k)))):null;await done;
+ return parts?assembleIncrementalRecovery(row,parts):row;
 }
 export async function listRecoveryRecords(db){
  const t=db.transaction(META,'readonly'),done=completion(t);done.catch(()=>{});const rows=await request(t.objectStore(META).getAll());await done;
  return rows.map(({key,sourceName,revision,dirty,mode,warning,updatedAt})=>({key,sourceName,revision,dirty,mode,warning,updatedAt})).sort((a,b)=>b.updatedAt-a.updatedAt);
 }
 export async function deleteRecoveryRecord(db,key){
- const t=db.transaction([STORE,META],'readwrite'),done=completion(t);t.objectStore(STORE).delete(key);t.objectStore(META).delete(key);await done;
+ const t=db.transaction([STORE,META],'readwrite'),done=completion(t),s=t.objectStore(STORE),meta=t.objectStore(META);done.catch(()=>{});
+ try{const old=await request(meta.get(key));for(const k of incrementalPartKeys(old))s.delete(k);s.delete(key);meta.delete(key);await done;}catch(e){try{t.abort();}catch{}await done.catch(()=>{});throw e;}
 }
 /** Serial durable publications; only a completed IDB transaction is reported stored.
  * Coalesce superseded pending revisions within each independent drawing lineage.
@@ -79,7 +92,7 @@ export class NativeRecoveryJournal{
  async drain(){
   try{while(this.queue.pending.size){const job=this.queue.next();if(!job)break;const row=job.record,signal=job.controller.signal;let db;
    try{let receipt;
-    if(row.mode==='pending-sparse'&&this.factory===globalThis.indexedDB&&typeof Worker!=='undefined'){
+    if(row.mode==='pending-sparse'&&!row.incrementalRecovery&&this.factory===globalThis.indexedDB&&typeof Worker!=='undefined'){
      try{receipt=await persistSparseRecoveryInWorker(row,{signal,onCommit:()=>this.queue.committing(job)});}
      catch(error){if(signal.aborted)throw recoverySuperseded(); /* immutable queued source remains available for local persistence */}
     }

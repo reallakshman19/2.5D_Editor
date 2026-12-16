@@ -16,7 +16,7 @@ export function catalogueOccurrencePayload(row){
 export function pipeCatalogueProperties(prior,row,{classManaged=false}={}){
  if(!isPinnedCatalogueRow(row,'PIPE')||!row.size||!row.schedule)throw Error('Choose an identified source pipe and schedule');
  const next={...prior,custom:{...prior?.custom}};
- for(const key of ['odMm','OD_MM','OUTSIDE-DIAMETER','wallThicknessMm','size','schedule','materialGrade','catalogueWeightKgPerM','catalogueNominalNps','CATALOGUE-RECORD-ID','CATALOGUE-SOURCE','CATALOGUE-VERSION','CATALOGUE-REVISION','CATALOGUE-FIELD-SOURCES','CATALOGUE-OVERRIDES','CATALOGUE-IDENTITY','ENGINEERING-ORIGINAL-CATALOGUE-ID']){
+ for(const key of ['odMm','OD_MM','OUTSIDE-DIAMETER','wallThicknessMm','size','schedule','materialGrade','catalogueWeightKgPerM','catalogueNominalNps','CATALOGUE-RECORD-ID','CATALOGUE-SOURCE','CATALOGUE-VERSION','CATALOGUE-REVISION','CATALOGUE-FIELD-SOURCES','CATALOGUE-OVERRIDES','CATALOGUE-IDENTITY','ENGINEERING-ORIGINAL-CATALOGUE-ID','PIPE-SECTION-TABLE-RECORD-ID','PIPE-SECTION-TABLE-FIELDS']){
   delete next[key];delete next.custom[key];
  }
  // Explicit missing dimensions suppress inherited physical authority.
@@ -55,7 +55,7 @@ export function catalogueRecordMatchesSpan(segment,row){
  if(!isPinnedCatalogueRow(row,'PIPE'))return false;
  const current=segment?.properties||{},expected=pipeCatalogueProperties(current,row,{classManaged:current.catalogueClassManaged===true});
  const keys=['size','schedule','odMm','wallThicknessMm','materialGrade','catalogueNominalNps'];
- const custody=['CATALOGUE-RECORD-ID','CATALOGUE-SOURCE','CATALOGUE-VERSION','CATALOGUE-REVISION','CATALOGUE-FIELD-SOURCES','CATALOGUE-IDENTITY','catalogueWeightKgPerM','CATALOGUE-OVERRIDES','ENGINEERING-ORIGINAL-CATALOGUE-ID'];
+ const custody=['CATALOGUE-RECORD-ID','CATALOGUE-SOURCE','CATALOGUE-VERSION','CATALOGUE-REVISION','CATALOGUE-FIELD-SOURCES','CATALOGUE-IDENTITY','catalogueWeightKgPerM','CATALOGUE-OVERRIDES','ENGINEERING-ORIGINAL-CATALOGUE-ID','PIPE-SECTION-TABLE-RECORD-ID','PIPE-SECTION-TABLE-FIELDS'];
  return keys.every(k=>Object.is(current[k],expected[k]))&&custody.every(k=>Object.is(current.custom?.[k],expected.custom?.[k]));
 }
 export function lineCataloguePipeSpans(route,row){
