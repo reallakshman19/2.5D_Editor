@@ -10,9 +10,9 @@
 | HEAD | Resolve live ref; prior 2c43f9f042f27386a87e35644265d460a62bec38 |
 | Stage | Stage 2 — consolidated continuation |
 | Engineering status | IMPLEMENTED, full original batch IN_PROGRESS |
-| Exact next action | Catalogue physical detour matrix; mixed solid contacts, 40 dimensional checks, 12 native exchanges and browser support preview. |
+| Exact next action | Independent mixed solid collision matrix, actual browser isolation and support preview, native exchanges. |
 
-Handover: Replace fixed station cap with explicit UI capacity and exact requested-count advisory; sorted sliding exclusion search; filter actual prepared solid findings by source ID/assessment. 7/7 capacity tests including 60 station comparisons, 7/7 clearance tests incl 60 actual tessellated straight-pipe clearances across XYZ and 30 route screens; prior 25 layouts/150 stations retained. Mixed fitting and equipment physical clearance, candidate detour generation with synchronized catalogue, visual isolation and actual UI remain. Next: Catalogue physical detour matrix; mixed solid contacts, 40 dimensional checks, 12 native exchanges and browser support preview. No merge without Approved.
+Handover: Exact XYZ chain/end distance, rise/run, inclination and pipe endpoint datums in reroute report. 40 independently calculated oblique pipe measurements and 30 pinned PR41 elbow/pipe detour corridors, seven new falsifiers; resolved elbow takeout and known pipe envelope, not mixed fitting/equipment solid collision certification. Pinned mating OD reconciliation explicit. Next: Independent mixed solid collision matrix, actual browser isolation and support preview, native exchanges. No merge without Approved.
 
 ## 1. Mission and Engineering Intent
 Existing route comparison reports resolved circular elbow developed lengths, unknown when unavailable; detour ranking distinguishes unresolved bends. Explicit spacing/start/end/setback/exclusion preview, and atomic existing support insertion writer. Station screen is not structural/solid clearance certification. Reuse existing authorities. No new storage or geometry kernel. Remaining roadmap scope not claimed complete.
@@ -36,3 +36,7 @@ B01 final receipts; B02 runtime completion; B03 connected feature completion; B0
 ## Consolidated remaining-work checkpoint — 16 December 2026
 Replace fixed station cap with explicit UI capacity and exact requested-count advisory; sorted sliding exclusion search; filter actual prepared solid findings by source ID/assessment. 7/7 capacity tests including 60 station comparisons, 7/7 clearance tests incl 60 actual tessellated straight-pipe clearances across XYZ and 30 route screens; prior 25 layouts/150 stations retained. Mixed fitting and equipment physical clearance, candidate detour generation with synchronized catalogue, visual isolation and actual UI remain.
 63/63 consolidated local tests on extracted PR56 CI merge-candidate source with B02–B05 slices; not exact complete isolated branch checkout. 5/5 existing changed base blobs verified. Source https://drive.google.com/file/d/1ya99upn4sI6I4Bi-_-JaLqjnR2mifx6O/view . No main write or merge.
+
+## Next-five consolidated checkpoint — 16 December 2026
+Exact XYZ chain/end distance, rise/run, inclination and pipe endpoint datums in reroute report. 40 independently calculated oblique pipe measurements and 30 pinned PR41 elbow/pipe detour corridors, seven new falsifiers; resolved elbow takeout and known pipe envelope, not mixed fitting/equipment solid collision certification. Pinned mating OD reconciliation explicit.
+93/93 integrated local tests plus 2 architecture checks. Local CI merge source with exact changed-path custody; 13/13 existing changed base files matched live candidates, not full branch checkout. PR56 actual full browser 404/405, remaining 1100px Delete/Undo timeout. Source https://drive.google.com/file/d/1ny2yUDgkb5QBz5dYzIBBBuRix9xH3UlC/view . No main write or merge.
