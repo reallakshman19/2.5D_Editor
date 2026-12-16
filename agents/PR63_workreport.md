@@ -10,7 +10,7 @@
 | HEAD | Resolve live ref |
 | Stage | Stage 2 — initial production comparison |
 | Status | IMPLEMENTED, VALIDATION partial |
-| Exact next action | Run mounted revision browser journey, extend to topology-only edits, independent saved-project pairs and real visual checks. |
+| Exact next action | Mounted comparison-basis UI, nine projection observations and twelve additional distinct project pairs. |
 Handover: Explicit authored connection change register (added/removed/modified/dangling/ambiguous), fixed/locked/port binding and shell quantity status witnesses, JSON and UI display. Endpoint ordering invariant, no nearest-coordinate links. 21/21 local tests incl 7 new falsifiers on actual route-engine links, nozzle binding, undo and saved projects. Prior mounted browser journey is awaiting executed receipt; archived corpus tests passed prior CI. Independent 15 distinct real project pairs remain incomplete. Next: Run mounted revision browser journey, extend to topology-only edits, independent saved-project pairs and real visual checks. No merge without Approved.
 
 ## 1. Mission and engineering intent
@@ -46,3 +46,7 @@ Source https://drive.google.com/file/d/1xnSqaAuRLvrhNRFOyXMrUcajDl1gfT7b/view . 
 Explicit authored connection change register (added/removed/modified/dangling/ambiguous), fixed/locked/port binding and shell quantity status witnesses, JSON and UI display. Endpoint ordering invariant, no nearest-coordinate links. 21/21 local tests incl 7 new falsifiers on actual route-engine links, nozzle binding, undo and saved projects. Prior mounted browser journey is awaiting executed receipt; archived corpus tests passed prior CI. Independent 15 distinct real project pairs remain incomplete.
 Exact next action: Run mounted revision browser journey, extend to topology-only edits, independent saved-project pairs and real visual checks.
 63/63 combined targeted tests across B02/B04/B05; 28 new falsifiers, 2 architecture checks; local extracted CI source with exact overlays, not complete isolated checkouts. Six changed existing source baseline blobs matched. Source https://drive.google.com/file/d/1dlvo8SLpdzEifxdCuK4igitygre6jq3P/view . All draft, no merge or main write.
+
+## Next-nine consolidated checkpoint — 16 December 2026
+Explicit comparison basis: same-source (backward-compatible) or independent-projects. Independent projects namespace reused IDs, avoid inferred lineage, and preserve signed quantity deltas. Three actual archived LFEA source models across two receiver cycles; same-source counts 9/14/9 and pipe lengths 12000/13485/13000 mm unchanged. Six directional cross comparisons; four reused support IDs separated. Seven new falsifiers; 28/28 targeted regression tests. Three distinct source models, not nine independent projects.
+PR56 f7c905a actual compact browser 405/405; all draft/unmerged. Source manifest https://drive.google.com/file/d/1lN7WO95QFvRdiKD7ivhjXAYWuz58db6Q/view . Local extracted CI source with verified changed-path custody, not separate full exact checkouts. Next: Mounted comparison-basis UI, nine projection observations and twelve additional distinct project pairs.
