@@ -16,10 +16,15 @@ export function* nativeTokenIndexSteps(stream){
   last=offset;
  }
  while(cursor<=buckets)starts[cursor++]=n;
+ // Adjacent/repeated source references dominate raw record restoration.
+ // The hint is request-local lookup state, never a substitute for exact offset.
+ let hint=-1;
  const index={tokens,count:n,byteLength:starts.byteLength,get(offset){
   if(!Number.isSafeInteger(offset)||offset<0||offset>=stream.byteLength)return undefined;
+  if(hint>=0&&tokens[hint].start===offset)return tokens[hint];
+  if(hint+1<n&&tokens[hint+1].start===offset)return tokens[++hint];
   const bucket=Math.min(buckets-1,Math.floor(offset/width));let lo=starts[bucket],hi=starts[bucket+1]-1;
-  while(lo<=hi){const mid=lo+Math.floor((hi-lo)/2),t=tokens[mid];if(t.start===offset)return t;if(t.start<offset)lo=mid+1;else hi=mid-1;}return undefined;
+  while(lo<=hi){const mid=lo+Math.floor((hi-lo)/2),t=tokens[mid];if(t.start===offset){hint=mid;return t;}if(t.start<offset)lo=mid+1;else hi=mid-1;}return undefined;
  }};
  cache.set(stream,index);return index;
 }

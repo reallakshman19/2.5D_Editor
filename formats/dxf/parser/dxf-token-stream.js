@@ -4,7 +4,8 @@ import { dxfVersionNumber } from '../native-units.js';
 /** Lossless byte-backed token views. Values are decoded lazily; source bytes never normalize. */
 class DxfToken {
   constructor(stream, code, line, start, codeEnd, valueStart, valueEnd, end, binaryLexeme=null) {
-    Object.assign(this, { stream, code, line, start, codeEnd, valueStart, valueEnd, end, binaryLexeme });
+    this.stream=stream;this.code=code;this.line=line;this.start=start;this.codeEnd=codeEnd;
+    this.valueStart=valueStart;this.valueEnd=valueEnd;this.end=end;this.binaryLexeme=binaryLexeme;
     Object.freeze(this);
   }
   get value() { return this.binaryLexeme ?? this.stream.decodeSpan(this.valueStart, this.valueEnd); }
@@ -67,7 +68,10 @@ export class DxfTokenStream {
   static *restorePreparedSteps(input,packet) {
     const source=typeof input==='string'?new TextEncoder().encode(input):input instanceof ArrayBuffer?new Uint8Array(input):input;
     if(packet?.schema!=='dxf-token-custody/v1'||!(packet.bytes instanceof Uint8Array)||!(packet.spans instanceof Uint32Array||packet.spans instanceof Float64Array)||packet.spans.length%7||source.length!==packet.bytes.length)throw Error('Invalid prepared DXF custody');
-    for(let i=0;i<source.length;i++){
+    // A checkpoint may own the source itself. A separately supplied source
+    // still requires exact byte comparison; identity is not a hash shortcut.
+    if(source===packet.bytes)yield {phase:'Verifying prepared source',completed:source.length,total:source.length};
+    else for(let i=0;i<source.length;i++){
       if((i&65535)===0)yield {phase:'Verifying prepared source',completed:i,total:source.length};
       if(source[i]!==packet.bytes[i])throw Error('Prepared DXF source bytes differ');
     }
@@ -76,12 +80,15 @@ export class DxfTokenStream {
     for(const k of ['inputKind','encoding','declaredCodepage','acadVersion','newline','binary','binaryCodeWidth','bomLength'])stream[k]=m[k];
     stream.#decoder=new TextDecoder(stream.encoding,{fatal:true});
     stream.diagnostics=packet.diagnostics;stream.#reportedDecodeOffsets=new Set(packet.reportedDecodeOffsets);
-    const a=packet.spans;
+    const a=packet.spans,wide=a instanceof Float64Array;
     let previousEnd=0;
     for(let i=0;i<a.length;i+=7){
       if((i/7&1023)===0)yield {phase:'Adopting prepared tokens',completed:i/7,total:a.length/7};
-      const [code,line,start,codeEnd,valueStart,valueEnd,end]=a.subarray(i,i+7);
-      if(![code,line,start,codeEnd,valueStart,valueEnd,end].every(Number.isSafeInteger)||code>1077||start<previousEnd||start>codeEnd||codeEnd>valueStart||valueStart>valueEnd||valueEnd>end||end>source.length)throw Error('Invalid prepared DXF token span');
+      // Read packed fields directly; avoid one typed-array view, iterator and
+      // temporary validation array per native token. Uint32 already guarantees
+      // nonnegative safe integers; wide packets retain individual checks.
+      const code=a[i],line=a[i+1],start=a[i+2],codeEnd=a[i+3],valueStart=a[i+4],valueEnd=a[i+5],end=a[i+6];
+      if((wide&&(!Number.isSafeInteger(code)||!Number.isSafeInteger(line)||!Number.isSafeInteger(start)||!Number.isSafeInteger(codeEnd)||!Number.isSafeInteger(valueStart)||!Number.isSafeInteger(valueEnd)||!Number.isSafeInteger(end)))||code>1077||start<previousEnd||start>codeEnd||codeEnd>valueStart||valueStart>valueEnd||valueEnd>end||end>source.length)throw Error('Invalid prepared DXF token span');
       const c=code===0?null:code-6,lexeme=stream.binary?binaryValue(stream.#bytes,valueStart,binaryGroupType(c)).value:null;
       stream.tokens.push(new DxfToken(stream,c,line,start,codeEnd,valueStart,valueEnd,end,lexeme));previousEnd=end;
     }
