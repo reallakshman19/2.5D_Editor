@@ -1,6 +1,7 @@
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 import assert from 'node:assert/strict';
 import {measureNativePointerSelection} from './native-pointer-latency-browser.mjs';
+import {runMountedNativeActions} from './m01-mounted-native-actions.mjs';
 async function runScale(context,address,count,mixed,curveCount=0,distant=false){
  const label=count+(mixed?'-mixed':'-lines')+(curveCount?'-curves-'+curveCount:'')+(distant?'-distant':''),page=await context.newPage(),errors=[];const evidence=await attachThreeEditEvidence(page,'scale-'+label);page.on('pageerror',e=>errors.push(e.message));
  try{
@@ -26,7 +27,9 @@ async function runScale(context,address,count,mixed,curveCount=0,distant=false){
   const geometry=await page.evaluate(n=>{const s=window.__viewerShell.getCadSession();return {count:s.document.entities.length,z:s.document.entities[0].geometry.start.z,other:s.document.entities[n-1].geometry.start.z};},count);
   assert.deepEqual(geometry,{count:count+(mixed?Math.max(1,curveCount):0),z:5,other:0});
   const undoAt=performance.now();await page.locator('#hifi-tab-viewer').click();const mainSwitchMs=performance.now()-undoAt;console.log('R17_HISTORY_SWITCH '+JSON.stringify({label,mainSwitchMs}));const history=await page.evaluate(async()=>{const shell=window.__viewerShell,s=shell.getCadSession(),start=performance.now(),r=await shell.undoCad(),end=performance.now();return {commandAndMainPublicationMs:end-start,revision:s.document.revision,affected:r?.changeSet?.affectedIds?.length,mainPublication:{...shell.renderer._cadLinePages?.publicationStats}};});console.log('R17_HISTORY_COMMAND '+JSON.stringify({label,history}));const returnAt=performance.now();await trigger.click();await page.waitForFunction(()=>{const s=window.__viewerShell.getCadSession();return window.__threeEdit.getPublishedRevision()===s.document.revision&&window.__threeEdit.getComponents()[0].geometry.start.z===0;});console.log('R12_NATIVE_UNDO '+JSON.stringify({count,mixed,curveCount,distant,undoMs:performance.now()-undoAt,mainSwitchMs,history,returnAndWaitMs:performance.now()-returnAt}));const redo=await page.evaluate(async()=>{const shell=window.__viewerShell,s=shell.getCadSession(),start=performance.now();await shell.redoCad();return {revision:s.document.revision,z:s.document.entities[0].geometry.start.z,ms:performance.now()-start};});await page.waitForFunction(()=>{const s=window.__viewerShell.getCadSession();return window.__threeEdit.getPublishedRevision()===s.document.revision&&window.__threeEdit.getComponents()[0].geometry.start.z===5;});assert.equal(redo.z,5);await page.evaluate(()=>window.__viewerShell.undoCad());await page.waitForFunction(()=>window.__threeEdit.getComponents()[0].geometry.start.z===0);console.log('R18_NATIVE_REDO '+JSON.stringify({label,redo}));assert.deepEqual(errors,[]);
-  return {entities:count,mixed,curveCount,baseline,active,pointerSamples,loadMs,switchMs,prepared,activation,editMs,publication,geometry,picked,idle,selectedIdle,history,redo,errors};
+  const primaryMatrix=(!mixed&&count===10000)||(mixed&&count===50000)||(!mixed&&count===100000);
+  const mountedActions=primaryMatrix?await runMountedNativeActions(page,count,Buffer.from(text.join('\n')),pointerSamples):null;
+  return {entities:count,mixed,curveCount,baseline,active,pointerSamples,mountedActions:mountedActions?{count:mountedActions.actions.length,save:mountedActions.save}:null,loadMs,switchMs,prepared,activation,editMs,publication,geometry,picked,idle,selectedIdle,history,redo,errors};
  }catch(error){await evidence.failure(error);throw error;}finally{await page.close();}
 }
 export async function runThreeEditScaleBrowser(context,address){

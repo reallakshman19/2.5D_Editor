@@ -30,7 +30,12 @@ export function prepareReducerReplacement(capture){
  return {...attempts[0].result,warnings:['No feasible reducer placement: '+attempts.map(a=>a.mode+': '+a.result.warnings.join('; ')).join(' | ')]};
 }
 function prepareReducerMode({command,originals,components,connections,localConnections}){
- const records=routeRecords(originals),root=records.get(command.routeId),d=routeDependencies(root),p=command.payload,i=d.attachments.get(p.id),old=root.engineering[i],base=replacePipeFitting(root,{...p,placementMode:'keep'}),record=base.route.engineering[i],v=record.payload;
+ const records=routeRecords(originals),root=records.get(command.routeId),p=command.payload;
+ if(!root||!p?.id)return {kind:'network',routes:[],components:[],connections,warnings:['Reducer source route or occurrence unresolved; original model retained']};
+ const d=routeDependencies(root),i=d.attachments.get(p.id),old=root.engineering?.[i];
+ if(!old||old.payload?.assemblyId||old.fixed||old.locked||old.payload?.fixed||old.payload?.locked)return {kind:'network',routes:[],components:[],connections,warnings:['Fixed/locked or assembly-owned fitting retained; use its whole-assembly operation']};
+ const base=replacePipeFitting(root,{...p,placementMode:'keep'}),record=base.route.engineering[i],v=record.payload;
+ if(base.route===root||record.type!=='REDUCER')return {kind:'network',routes:[],components:[],connections,warnings:[...base.warnings,'Reducer source replacement unresolved; original model retained']};
  const unresolved=reason=>({kind:'network',routes:[{...base.route,engineering:replaceFixedRecords(base.route.engineering,[[i,{...record,geometryStatus:'UNRESOLVED',warning:reason}]])}],components:[],connections,warnings:[reason]});
  if(!old?.ports||old.ports.branch||old.closure)return unresolved('Reducer requires two authored through ports; physical geometry retained');
  const a=routeNode(root,old.ports.runIn,d),b=routeNode(root,old.ports.runOut,d);if(!a||!b)return unresolved('Unresolved run ports');

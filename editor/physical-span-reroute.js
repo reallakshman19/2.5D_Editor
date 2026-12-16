@@ -3,12 +3,12 @@
 import {catalogueRouteTakeouts} from '../core/engineering/catalogue-route-plan.js';
 import {catalogueOccurrencePayload} from '../core/engineering/catalogue-authoring.js';
 import {circularBend} from '../core/engineering/circular-bend.js';
-import {physicalGeometryFields} from '../core/engineering/physical-dimensions.js';
+import {effectivePipeSpecification} from '../core/engineering/connected-pipe-specification.js';
 import {trimSegmentEndpoint} from '../core/engineering/pipe-attachments.js';
 import {createRouteNode} from './route-contract.js';
 export function reroutePipeDimensions(route,segment){
- const values={...route.spec,...segment.properties,custom:{...route.spec?.custom,...segment.properties?.custom}};
- return {...physicalGeometryFields(values),size:String(values.size??'').replace(/^DN\s*/i,'')};
+ const values=effectivePipeSpecification(route,segment);
+ return {...values,size:String(values.size??'').replace(/^DN\s*/i,'')};
 }
 export function materializeRerouteElbows(route,oldSpan,chain,segments,elbows,identity){
  const spec=reroutePipeDimensions(route,oldSpan),plan=catalogueRouteTakeouts(spec,chain,elbows),warnings=[...plan.warnings],converted=new Set(route.convertedBendNodes||[]),terminal=route.nodes.at(-1);

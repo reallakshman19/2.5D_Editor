@@ -1,14 +1,15 @@
 // Local obstacle-derived WCS doglegs. Engineering dimensions are explicit:
 // host OD, known obstacle OD, requested clearance, selected fitting takeout,
 // maximum offset and minimum residual straight. No invented pipe/fitting size.
-import {pipeRadius,rerouteObstacleIndex,screenRerouteClearance,compareRerouteOrders} from './reroute-clearance.js';
+import {knownRoutePoint,pipeRadius,rerouteObstacleIndex,screenRerouteClearance,compareRerouteOrders} from './reroute-clearance.js';
 import {catalogueRouteTakeouts,compatibleElbow} from './catalogue-route-plan.js';
-import {physicalGeometryFields} from './physical-dimensions.js';
+import {effectivePipeSpecification} from './connected-pipe-specification.js';
 const axes=['x','y','z'],dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z),same=(a,b)=>dist(a,b)<=1e-6;
 export function generateObstacleDetours(model,context,{clearanceMm,maxOffsetMm,minStraightMm,elbows={}}){
  if(![clearanceMm,maxOffsetMm,minStraightMm].every(Number.isFinite)||clearanceMm<0||maxOffsetMm<=0||minStraightMm<0)throw Error('Enter clearance, positive maximum offset and minimum residual straight in mm');
  const {route,segment,nodes:[a,b]}=context,radius=pipeRadius(route,segment),delta=axes.filter(k=>Math.abs(b[k]-a[k])>1e-6),warnings=[];
- const v={...route.spec,...segment.properties,custom:{...route.spec?.custom,...segment.properties?.custom}},spec={...physicalGeometryFields(v),size:String(v.size??'').replace(/^DN\s*/i,'')};
+ if(![a,b].every(knownRoutePoint))return {candidates:[],warnings:['Host route datum unresolved; manual editing remains available.']};
+ const v=effectivePipeSpecification(route,segment),spec={...v,size:String(v.size??'').replace(/^DN\s*/i,'')};
  const elbow=compatibleElbow(spec,elbows[90],90)?elbows[90]:null,t=elbow?.centerToEnd??0;
  if(!elbow)warnings.push('No compatible selected 90° catalogue elbow; generated bends remain unresolved.');
  if(radius===null)return {candidates:[],warnings:[...warnings,'Host physical outside diameter is unresolved; manual editing remains available.']};
@@ -18,7 +19,7 @@ export function generateObstacleDetours(model,context,{clearanceMm,maxOffsetMm,m
   const key=JSON.stringify(points.map(p=>axes.map(k=>p[k])));if(seen.has(key))return;seen.add(key);
   const screen=screenRerouteClearance(model,context,points,clearanceMm,elbows),takeouts=catalogueRouteTakeouts(spec,chain,elbows);
   const short=takeouts.spans.filter(s=>s.available<minStraightMm-1e-6||s.available<=1e-6).map(s=>s.index);
-  candidates.push({label,points,...screen,shortSpans:short,knownPipeScreenClear:!screen.hits.length&&!short.length&&!screen.unknownPipe});
+  candidates.push({label,points,...screen,shortSpans:short,knownPipeScreenClear:!screen.hits.length&&!short.length&&!screen.unknownPipe&&!screen.unresolvedCorners});
  }
  if(delta.length!==1){
   warnings.push('Non-axis-aligned original span: six WCS axis-order alternatives only; no obstacle-derived dogleg for this geometry.');
@@ -46,6 +47,6 @@ export function generateObstacleDetours(model,context,{clearanceMm,maxOffsetMm,m
  }
  if(unknown)warnings.push(unknown+' pipe envelopes have unknown dimensions and are not cleared.');
  if(!candidates.length&&direct.hits.length)warnings.push('No generated alternative within the entered constraints. Increase the search offset, revise the corridor or draw a manual route.');
- candidates.sort((x,y)=>Number(y.knownPipeScreenClear)-Number(x.knownPipeScreenClear)||x.hits.length-y.hits.length||x.shortSpans.length-y.shortSpans.length||x.unresolvedCorners-y.unresolvedCorners||x.length-y.length||x.label.localeCompare(y.label));
+ candidates.sort((x,y)=>Number(y.knownPipeScreenClear)-Number(x.knownPipeScreenClear)||x.hits.length-y.hits.length||x.shortSpans.length-y.shortSpans.length||x.unresolvedCorners-y.unresolvedCorners||(x.developedLengthMm??x.length)-(y.developedLengthMm??y.length)||x.label.localeCompare(y.label));
  return {candidates,warnings};
 }

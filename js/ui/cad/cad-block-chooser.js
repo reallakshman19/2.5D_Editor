@@ -2,7 +2,7 @@ import {listNamedBlockDefinitions,resolveBlockDefinition} from '../../../formats
 // Explicit selection only; the captured session/document prevents a stale dialog
 // from inserting into another drawing. No model mutation until placement.
 export function openCadBlockChooser(coordinator,opts={}) {
- const session=coordinator.session,source=session?.document,blocks=listNamedBlockDefinitions(source);
+ const session=coordinator.session,source=session?.document,blocks=listNamedBlockDefinitions(source),revision=source?.revision;
  const status=(s)=>coordinator._ctx?.setViewerStatus?.(s,'idle');
  if(!blocks.length){status('BLOCK: No named definitions. Right-click a selection to Create Block.');return false;}
  const host=coordinator._ctx?.container;
@@ -27,7 +27,7 @@ export function openCadBlockChooser(coordinator,opts={}) {
  select.addEventListener('change',()=>{apply.disabled=!select.value;});
  form.addEventListener('submit',event=>{
   event.preventDefault();const name=select.value;
-  if(coordinator.session!==session||session.document!==source||!resolveBlockDefinition(source,name)){dispose();status('BLOCK: Drawing or definition changed; select again.');return;}
+  if(coordinator.session!==session||session.document!==source||source.revision!==revision||!resolveBlockDefinition(source,name)){dispose();status('BLOCK: Drawing or definition changed; select again.');return;}
   dispose();coordinator.activateBlockInsertTool(name,opts);
  });
  dialog.showModal();select.focus();return true;

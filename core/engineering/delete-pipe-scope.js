@@ -4,13 +4,18 @@ import {deleteRouteRecords} from '../../editor/local-topology-command.js';
 export function preparePipeScopeDeletion({command,originals,components,connections,uxmlSource}){
  const route=originals.find(r=>r.id===command.routeId),span=route?.segments.find(s=>s.id===command.segmentId);
  if(!span)throw Error('Selected pipe span no longer exists');
- const next=deleteRouteRecords(route,{segmentId:span.id});
+ let next=deleteRouteRecords(route,{segmentId:span.id});
+ // WT-01 E-37: supports hosted only by the deleted span go with it when asked, instead of
+ // staying behind as hostless attachments that would export with no pipe.
+ const hosted=command.removeHostedSupports?new Set((route.engineering||[]).filter(e=>e.type==='SUPPORT'&&!e.ports&&e.anchor?.segmentId===span.id).map(e=>e.id)):new Set();
+ if(hosted.size)next={...next,engineering:next.engineering.filter(e=>!hosted.has(e.id))};
  const owned=new Set(next.segments.flatMap(s=>[s.from,s.to]));
  for(const e of next.engineering||[])for(const nodeId of Object.values(e.ports||{}))owned.add(nodeId);
  const removeRoute=!next.segments.length&&!(next.engineering||[]).length;
  const lost=new Set(removeRoute?route.nodes.map(n=>n.id):[span.from,span.to].filter(n=>!owned.has(n)));
  const orphan=ref=>ref?.routeId===route.id&&lost.has(ref.nodeId);
  const links=connections.filter(l=>!orphan(l.a)&&!orphan(l.b)),updated=[],warnings=[];
+ if(hosted.size)warnings.push(hosted.size+' support(s) hosted on the span deleted with it');
  const removedLinks=connections.length-links.length;if(removedLinks)warnings.push(removedLinks+' obsolete connection(s) removed with selected span');
  for(const c of components){
   const refs=c.metadata?.portRefs||{},removed=Object.entries(refs).filter(([,ref])=>orphan(ref));

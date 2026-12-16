@@ -25,7 +25,7 @@ export function copyConnectedNetwork(capture){
   const m=maps.get(original.id),r=structuredClone(original);r.id=m.id;
   if(r.spec?.routeId===original.id)r.spec.routeId=m.id;
   r.nodes=r.nodes.map(n=>({...point(n),id:node(m,n.id)}));
-  r.segments=r.segments.map(s=>({...s,id:segment(m,s.id),from:node(m,s.from),to:node(m,s.to)}));
+  r.segments=r.segments.map(({revisionLineage,...s})=>({...s,id:segment(m,s.id),from:node(m,s.from),to:node(m,s.to)}));
   for(const k of ['convertedBendNodes','convertedTeeNodes'])if(Array.isArray(r[k]))r[k]=r[k].map(n=>node(m,n));
   for(const e of r.engineering||[]){
    const oldId=e.id;e.id=key(m.attachments,oldId,'attachment');e.lastPoint=point(e.lastPoint);

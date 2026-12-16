@@ -1,3 +1,4 @@
+import {withPipeSectionSnapshot} from '../../core/engineering/pipe-section.js';
 import {editTopologyRecord,localTopologyTypes} from '../../editor/local-topology-command.js';
 import {editLocalNodes,localNodeTypes} from '../../editor/local-node-command.js';
 import {applyPublishedModelDelta} from '../../editor/published-model-delta.js';
@@ -95,7 +96,7 @@ self.onmessage=({data:m})=>{
   if(!m.operation){self.postMessage({id:m.id,owner,revision,ready:true,syncMs,initMs,receivedAt,replyAt:performance.timeOrigin+performance.now()});return;}
   // The worker is the live commit owner for this epoch. It publishes a
   // revision receipt only after the production handler and history commit.
-  const start=performance.now(),result=execute(m.operation);revision++;
+  const start=performance.now(),result=withPipeSectionSnapshot(m.sectionSnapshot??[],()=>execute(m.operation));revision++;
   self.postMessage({id:m.id,owner,revision,result,workerMs:performance.now()-start,syncMs,initMs,receivedAt,replyAt:performance.timeOrigin+performance.now()});
  }catch(e){self.postMessage({id:m.id,owner:m.owner,revision,error:String(e.message||e)});}
 };

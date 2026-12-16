@@ -16,7 +16,7 @@ export function catalogueOccurrencePayload(row){
 export function pipeCatalogueProperties(prior,row,{classManaged=false}={}){
  if(!isPinnedCatalogueRow(row,'PIPE')||!row.size||!row.schedule)throw Error('Choose an identified source pipe and schedule');
  const next={...prior,custom:{...prior?.custom}};
- for(const key of ['odMm','OD_MM','OUTSIDE-DIAMETER','wallThicknessMm','size','schedule','materialGrade','catalogueWeightKgPerM','catalogueNominalNps','CATALOGUE-RECORD-ID','CATALOGUE-SOURCE','CATALOGUE-VERSION','CATALOGUE-REVISION','CATALOGUE-FIELD-SOURCES','CATALOGUE-OVERRIDES','CATALOGUE-IDENTITY','ENGINEERING-ORIGINAL-CATALOGUE-ID']){
+ for(const key of ['odMm','OD_MM','OUTSIDE-DIAMETER','wallThicknessMm','size','schedule','materialGrade','catalogueWeightKgPerM','catalogueNominalNps','CATALOGUE-RECORD-ID','CATALOGUE-SOURCE','CATALOGUE-VERSION','CATALOGUE-REVISION','CATALOGUE-FIELD-SOURCES','CATALOGUE-OVERRIDES','CATALOGUE-IDENTITY','ENGINEERING-ORIGINAL-CATALOGUE-ID','PIPE-SECTION-TABLE-RECORD-ID','PIPE-SECTION-TABLE-FIELDS']){
   delete next[key];delete next.custom[key];
  }
  // Explicit missing dimensions suppress inherited physical authority.
@@ -48,9 +48,19 @@ export function spanNominalDn(route,segment){
  const size=segment?.properties?.size??route?.spec?.size;if(size===undefined||size===null||size==='')return null;
  const dn=nominalSizeToDn(size);if(dn!==null)return dn;const n=Number(String(size).replace(/^DN\s*/i,''));return Number.isFinite(n)&&n>0?n:null;
 }
+// Record identity alone does not prove the active dimensions and provenance still
+// match the selected source. Re-applying a named row explicitly restores stale
+// overrides, but leaves exact matches and unrelated nominal sizes untouched.
+export function catalogueRecordMatchesSpan(segment,row){
+ if(!isPinnedCatalogueRow(row,'PIPE'))return false;
+ const current=segment?.properties||{},expected=pipeCatalogueProperties(current,row,{classManaged:current.catalogueClassManaged===true});
+ const keys=['size','schedule','odMm','wallThicknessMm','materialGrade','catalogueNominalNps'];
+ const custody=['CATALOGUE-RECORD-ID','CATALOGUE-SOURCE','CATALOGUE-VERSION','CATALOGUE-REVISION','CATALOGUE-FIELD-SOURCES','CATALOGUE-IDENTITY','catalogueWeightKgPerM','CATALOGUE-OVERRIDES','ENGINEERING-ORIGINAL-CATALOGUE-ID','PIPE-SECTION-TABLE-RECORD-ID','PIPE-SECTION-TABLE-FIELDS'];
+ return keys.every(k=>Object.is(current[k],expected[k]))&&custody.every(k=>Object.is(current.custom?.[k],expected.custom?.[k]));
+}
 export function lineCataloguePipeSpans(route,row){
  const dn=Number(String(row?.size??'').replace(/^DN\s*/i,''));
- return (route?.segments||[]).filter(s=>(!s.kind||s.kind==='PIPE')&&spanNominalDn(route,s)===dn&&s.properties?.custom?.['CATALOGUE-RECORD-ID']!==row.id).map(s=>s.id);
+ return (route?.segments||[]).filter(s=>(!s.kind||s.kind==='PIPE')&&spanNominalDn(route,s)===dn&&!catalogueRecordMatchesSpan(s,row)).map(s=>s.id);
 }
 export function applyCataloguePipeRowToLine(route,row){
  const ids=lineCataloguePipeSpans(route,row);if(!ids.length)throw Error('No '+row.size+' pipe span on this line needs this record');
@@ -63,4 +73,14 @@ export function applyCataloguePipeRowToLine(route,row){
 export function cataloguePipeRoutePayload(row,a,b){
  if(![a,b].every(p=>p&&[p.x,p.y,p.z].every(Number.isFinite))||Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z)<=1e-6)throw Error('Enter two distinct finite XYZ endpoints in mm');
  return {points:[{x:a.x,y:a.y,z:a.z},{x:b.x,y:b.y,z:b.z}],spec:pipeCatalogueProperties({},row)};
+}
+
+// A named source pipeline is not the same as an authored route or a connected network.
+export function explicitPipeline(route){const value=route?.spec?.pipeline||route?.spec?.pipelineRef;return typeof value==='string'&&value.trim()&&value!=='ROUTE-AUTHORED'?value:null;}
+export function pipelineCatalogueRoutes(routes,root){const name=explicitPipeline(routes.find(r=>r.id===root));if(!name)throw Error('Selected route has no explicit source pipeline designation');return routes.filter(r=>explicitPipeline(r)===name);}
+export function applyCataloguePipeRowToPipeline(routes,root,row){
+ if(!isPinnedCatalogueRow(row,'PIPE'))throw Error('Choose an actual pinned pipe record');
+ const selected=pipelineCatalogueRoutes(routes,root),changed=[],warnings=[];let count=0;
+ for(const route of selected){if(!lineCataloguePipeSpans(route,row).length)continue;const result=applyCataloguePipeRowToLine(route,row);changed.push(result.route);count+=result.count;warnings.push(...result.warnings.map(w=>route.id+': '+w));}
+ return {routes:changed,count,warnings:[count+' same-size spans across '+changed.length+' source routes on '+explicitPipeline(selected[0]),...warnings]};
 }

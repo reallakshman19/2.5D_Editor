@@ -2,10 +2,11 @@ import {CreateAttributeDefinitionCommand,EditInsertAttributesCommand} from '../.
 const el=(t,v)=>{const n=document.createElement(t);if(v!==undefined)n.textContent=v;return n;};
 export function appendNativeAttributeEditor(host,root,session,commit){
  const doc=session?.document,b=root?.type==='INSERT'&&doc?.getBlock(root.attributes.blockName);if(!b)return;
+ const revision=doc.revision;
  const area=el('details');area.setAttribute('aria-label','Native block attributes');area.append(el('summary','Native block attributes'),el('p','Block '+b.name+' · instance values belong only to this INSERT. New definitions belong to the shared block; other existing instance values are not rewritten.'));
  const status=el('p');status.setAttribute('aria-live','polite');let busy=false;
- const live=()=>area.isConnected&&session.document===doc&&doc.getEntity(root.id)===root;
- const run=async command=>{if(!live()||busy)return;busy=true;try{if(!await commit(command)&&area.isConnected)status.textContent='No change applied; review the command message.';}catch(e){status.textContent=e.message;}finally{busy=false;}};
+ const live=()=>area.isConnected&&session.document===doc&&doc.revision===revision&&doc.getEntity(root.id)===root;
+ const run=async command=>{if(busy)return;if(!live()){status.textContent='Source changed; reopen attribute editor.';return;}busy=true;try{if(!await commit(command)&&area.isConnected)status.textContent='No change applied; review the command message.';}catch(e){status.textContent=e.message;}finally{busy=false;}};
  const defs=b.entities.filter(e=>e.type==='ATTDEF'&&!e.state.deleted),owned=root.attributes.attribs||[],tags=[...new Set([...defs.filter(e=>!(e.attributes.flags&2)).map(e=>e.attributes.tag),...owned.map(e=>e.attributes.tag)])].filter(Boolean);
  const field=(target,label,type='text')=>{const l=el('label',label+' '),n=el('input');n.type=type;if(type==='number')n.step='any';n.setAttribute('aria-label',label);l.append(n);target.append(l);return n;};
  const choose=(target,label,values)=>{const l=el('label',label+' '),n=el('select'),empty=el('option','Choose '+label);empty.value='';n.setAttribute('aria-label',label);n.append(empty);for(const value of values){const o=el('option',value);o.value=value;n.append(o);}l.append(n);target.append(l);return n;};

@@ -1,7 +1,10 @@
 import {canonicalNps} from '../../data/catalogue/nominal.js';
 // Exact project class intent, not physical dimensional authority.
 const clean=v=>String(v??'').trim().toUpperCase();
-const fields=new Set(['subtype','schedule','smallSchedule','rating','facing','endType','materialGrade']);
+const fields=new Set(['subtype','schedule','smallSchedule','rating','facing','endType','materialGrade','pipeEnds']);
+// WT-01 SP-03: pipeEnds MATCHING_PIPE is the class-level form of the Catalogue's explicit
+// 'adopt matching pipe-end wall / OD' choices for reducer rows (no wall, OD to the whole mm).
+const pipeEndValues=new Set(['MATCHING_PIPE']);
 const families=new Set(['PIPE','ELBOW','TEE','VALVE','FLANGE','REDUCER','GASKET','LINE_BLANK','OLET','SUPPORT','FITTING']);
 export function classNominal(value){
  const s=clean(value);if(!s)return '';
@@ -15,7 +18,7 @@ export function normalizeCatalogueRules(source=[]){
   const component=clean(r?.component),size=classNominal(r?.size),branchSize=r?.branchSize==null||r.branchSize===''?'':classNominal(r.branchSize),angle=r?.angle==null?null:Number(r.angle);
   if(!families.has(component)||!size||(r?.branchSize&&!branchSize)||(angle!==null&&!(angle>0&&angle<180)))throw Error('Invalid exact component, nominal size, branch or angle in rule '+(i+1));
   if(!r.fields||typeof r.fields!=='object'||Array.isArray(r.fields))throw Error('Class rule '+(i+1)+' requires fields');
-  const out={};for(const [k,v] of Object.entries(r.fields)){if(!fields.has(k)||!['string','number'].includes(typeof v)||!clean(v))throw Error('Unsupported or empty class field '+k+' in rule '+(i+1));out[k]=clean(v);}
+  const out={};for(const [k,v] of Object.entries(r.fields)){if(!fields.has(k)||!['string','number'].includes(typeof v)||!clean(v))throw Error('Unsupported or empty class field '+k+' in rule '+(i+1));out[k]=clean(v);if(k==='pipeEnds'&&!pipeEndValues.has(out[k]))throw Error('pipeEnds must be MATCHING_PIPE in rule '+(i+1));}
   if(!Object.keys(out).length)throw Error('Class rule '+(i+1)+' has no fields');
   return {component,size,...(branchSize?{branchSize}:{}),...(angle!==null?{angle}:{}),fields:out};
  });

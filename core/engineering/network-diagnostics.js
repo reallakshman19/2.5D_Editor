@@ -49,6 +49,11 @@ export class EngineeringDiagnostics{
      const ports=Object.values(e.ports).map(n=>key(route.id,n));
      for(let i=1;i<ports.length;i++){if(!join(ports[0],ports[i]))note('MISSING_FITTING_PORT',route.id,e.id,'Fitting port reference missing');else links.add(pair(ports[0],ports[i]));}
      for(let i=0;i<ports.length;i++)for(let j=i+1;j<ports.length;j++)links.add(pair(ports[i],ports[j]));
+     // WT-01 SP-09: a blind or cap closes its single port, so that end is not open.
+     // WT-01 SP-09: a blind or cap closes its single port, and so does an anchor held on a
+     // route end node (a nozzle face behind an end flange): that end is not open.
+     const anchorEnd=e.type==='SUPPORT'&&!e.ports.runOut&&/ANCHOR/i.test(String(e.payload?.supportType??e.payload?.subtype??''));
+     if((e.closure&&e.geometryStatus==='CLOSED_END'||anchorEnd)&&ports.length===1&&degree.has(ports[0]))degree.set(ports[0],degree.get(ports[0])+1);
      // A branch outlet (OLET) owns only its outlet-face port; its body is
      // welded to the host run pipe at the anchor station. Tie the outlet to
      // the host network so the branch is not reported as a separate network

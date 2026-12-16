@@ -1,4 +1,4 @@
-import {checkpointWirePages,CheckpointWireReceiver,postCheckpointPage} from './checkpoint-wire-pages.js';
+import {checkpointWirePages,CheckpointWireReceiver,postCheckpointPage,checkpointDeliveryBatches} from './checkpoint-wire-pages.js';
 import {encodeCommand} from './session-command-codec.js';
 import {runCadSteps} from '../../core/cad-work-slices.js';
 /**
@@ -237,7 +237,8 @@ export class DirectSessionTransport {
  * Worker-based transport wrapping standard Web Worker / Worker thread.
  */
 export class WorkerSessionTransport {
-  constructor(worker) {
+  constructor(worker,{checkpointBatchFrames=()=>1}={}) {
+    this.checkpointBatchFrames=checkpointBatchFrames;this.lastOpenDelivery=null;
     this.mode = 'worker';
     this.worker = worker;
     this.messageListeners = new Set();
@@ -284,7 +285,7 @@ export class WorkerSessionTransport {
     if(opening){this.openWire={requestId:envelope.requestId};this._openProgress(envelope.requestId,{phase:'sending-checkpoint',frames:0});}
     const pages=checkpointWirePages(envelope);
     if(pages||this.sendTail){
-      const send=async()=>{if(this.terminated||this.failure)return;if(!pages){this._postEnvelope(envelope);if(opening)this._openProgress(envelope.requestId,{phase:'checkpoint-sent'});return;}let start=performance.now(),frames=0;for(const frame of pages){if(this.terminated||this.failure)return;postCheckpointPage((value,transfer)=>this.worker.postMessage(value,transfer),frame);if(opening)this._openProgress(envelope.requestId,{phase:frame.phase==='end'?'checkpoint-sent':'sending-checkpoint',frames:++frames});if(performance.now()-start>=8){await (globalThis.scheduler?.yield?globalThis.scheduler.yield():new Promise(resolve=>setTimeout(resolve,0)));start=performance.now();}}};
+      const send=async()=>{if(this.terminated||this.failure)return;if(!pages){this._postEnvelope(envelope);if(opening)this._openProgress(envelope.requestId,{phase:'checkpoint-sent'});return;}let start=performance.now(),frames=0,messages=0;const deliveryStart=start,capacity=this.checkpointBatchFrames();for(const frame of checkpointDeliveryBatches(pages,capacity)){if(this.terminated||this.failure)return;postCheckpointPage((value,transfer)=>this.worker.postMessage(value,transfer),frame);messages++;frames+=frame.phase==='batch'?frame.frames.length:1;if(opening){if(frame.phase==='end')this.lastOpenDelivery={frames,messages,capacity,deliveryMs:performance.now()-deliveryStart};this._openProgress(envelope.requestId,{phase:frame.phase==='end'?'checkpoint-sent':'sending-checkpoint',frames,messages});}if(performance.now()-start>=8){await (globalThis.scheduler?.yield?globalThis.scheduler.yield():new Promise(resolve=>setTimeout(resolve,0)));start=performance.now();}}};
       const tail=(this.sendTail||Promise.resolve()).then(send).catch(error=>this._onWorkerError(error));this.sendTail=tail;void tail.finally(()=>{if(this.sendTail===tail)this.sendTail=null;});return;
     }
     this._postEnvelope(envelope);if(opening)this._openProgress(envelope.requestId,{phase:'checkpoint-sent'});

@@ -1,3 +1,4 @@
+import {captureSparseLineReceipt} from './native-sparse-line-receipt.js';
 import {checkpointUpdate} from './native-checkpoint-delta.js';
 import {captureNativeCheckpoint,restoreNativeCheckpointSteps} from './native-authority-checkpoint.js';
 import {drainCadSteps} from '../../core/cad-work-slices.js';
@@ -282,6 +283,7 @@ export class DocumentAuthority {
     switch (queryType) {
       case 'SUMMARY':
         return this.getSummary();
+      case 'SPARSE_LINE_RECEIPT':return captureSparseLineReceipt(this,params);
       case 'CHECKPOINT':return captureNativeCheckpoint(this,{includeSource:false});
       case 'CHECKPOINT_DELTA':{const next=captureNativeCheckpoint(this,{includeSource:false}),update=checkpointUpdate(this._checkpoint,next,params.base);this._checkpoint=next;return update;}
 

@@ -33,10 +33,7 @@ export function createNodeLabel(nodeId, pos) {
 
   const obj = new CSS2DObject(div);
   const p = toThree(pos);
-
-  if (state.viewerSettings?.axisConvention === 'Z-up') {
-      p.applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
-  }
+  // Same scene mapping as the meshes (toThree only; the scene groups are not turned for Z-up).
 
   obj.position.copy(p);
   obj.userData.type = 'node-label';
@@ -70,13 +67,10 @@ export function createMessageSquareLabel(text, pos) {
 
   const obj = new CSS2DObject(div);
   const p = toThree(pos);
-
-  if (state.viewerSettings?.axisConvention === 'Z-up') {
-    p.applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
-  }
+  // Same scene mapping as the meshes (toThree only; the scene groups are not turned for Z-up).
 
   obj.position.copy(p);
-  obj.position.y += 14; // offset above the component so it doesn't clash with node labels
+  obj.position.y += 0.15; // 150 mm above the component (scene units are metres) so it doesn't clash with node labels
   obj.userData.type = 'msg-square-label';
   return obj;
 }
@@ -106,13 +100,10 @@ export function createMessageCircleLabel(text, pos) {
 
   const obj = new CSS2DObject(div);
   const p = toThree(pos);
-
-  if (state.viewerSettings?.axisConvention === 'Z-up') {
-    p.applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
-  }
+  // Same scene mapping as the meshes (toThree only; the scene groups are not turned for Z-up).
 
   obj.position.copy(p);
-  obj.position.y += 8; // slight vertical offset above the node point
+  obj.position.y += 0.1; // 100 mm above the node point (scene units are metres)
   obj.userData.type = 'msg-circle-label';
   return obj;
 }
@@ -139,14 +130,12 @@ export function createSupportLabel(text, pos) {
   `;
 
   const obj = new CSS2DObject(div);
+  // Same mapping as the support meshes (toThree, no extra Z-up turn): the mesh and label
+  // groups are not rotated, so turning the label here put it at (y, x, -z) instead of (y, z, x).
   const p = toThree(pos);
 
-  if (state.viewerSettings?.axisConvention === 'Z-up') {
-      p.applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
-  }
-
+  // The caller places pos just above the pipe (support-label-placement.js); no extra lift.
   obj.position.copy(p);
-  obj.position.y += 6;
   obj.userData.type = 'support-label';
   return obj;
 }
@@ -178,10 +167,7 @@ export function createSegmentLabel(text, midPos) {
 
   const obj = new CSS2DObject(div);
   const p = toThree(midPos);
-
-  if (state.viewerSettings?.axisConvention === 'Z-up') {
-      p.applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
-  }
+  // Same scene mapping as the meshes (toThree only; the scene groups are not turned for Z-up).
 
   obj.position.copy(p);
   obj.userData.type = 'seg-label';

@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Worker} from 'node:worker_threads';
+import {CadDocumentSession} from '../../../js/ui/cad/cad-document-session.js';
+import {MoveEntitiesCommand} from '../../../core/commands/cad/index.js';
+import {DxfDocumentWriter as W} from '../../../formats/dxf/writer/dxf-document-writer.js';
+import {RecoveryPublicationQueue} from '../../../runtime/cad/recovery-publication-queue.js';
+import {captureQueuedRecoveryRecord,prepareDurableRecoveryRecord,restoreRecoveryAuthority} from '../../../runtime/cad/native-recovery-journal.js';
+import {legacyRecoveryCheckpointSteps} from '../../../runtime/cad/recovery-checkpoint-encoding.js';
+import {materializeSparseRecoverySteps} from '../../../runtime/cad/native-recovery-chain.js';
+import {drainCadSteps} from '../../../core/cad-work-slices.js';
+import {mixedWorkload} from '../../performance/native-mixed-workload.mjs';
+import {createRuntimeSettings} from '../../../core/engineering/runtime-settings.js';
+const worker=()=>new Worker(new URL('./real-worker-entry.mjs',import.meta.url),{workerData:'document'});
+const s=new CadDocumentSession({transactionWorkerFactory:worker,runtimeSettings:createRuntimeSettings()});
+s.loadDxf(mixedWorkload(300),'recovery-pressure.dxf');
+const raw=W.writeBytes(s.document),rows=[];
+for(let i=0;i<3;i++){const r=await s.submitCommand(new MoveEntitiesCommand([s.document.entities[0].id],i+1,0,0));assert.equal(r.checkpointPublication,'sparse-line');rows.push(captureQueuedRecoveryRecord(s,'lineage'));}
+const edited=W.writeBytes(s.document);s.clear();
+const [a,b,c]=rows;
+test('CF1 newer real acknowledged revision cancels only superseded preparation and retains newest custody',()=>{const q=new RecoveryPublicationQueue();q.enqueue(a);const job=q.next();q.enqueue(b);q.enqueue(c);assert.ok(job.controller.signal.aborted);assert.equal(q.status().pending[0].revision,c.revision);q.finish(job,'superseded');assert.equal(q.next().record,c);assert.equal(q.status().stored,0);});
+test('CF2 committing recovery is not cancelled by newer revision',()=>{const q=new RecoveryPublicationQueue();q.enqueue(a);const job=q.next();q.committing(job);q.enqueue(c);assert.equal(job.controller.signal.aborted,false);q.finish(job,'stored');assert.equal(q.next().record,c);assert.equal(q.status().stored,1);});
+test('CF3 different drawing lineage and stale revision cannot supersede current source',()=>{const q=new RecoveryPublicationQueue();q.enqueue(b);const job=q.next();q.enqueue({...c,key:'other-lineage'});assert.equal(q.enqueue(a),false);assert.equal(job.controller.signal.aborted,false);q.finish(job,'stored');assert.equal(q.next().record.key,'other-lineage');});
+test('CF4 cancelled real graph preparation never mutates retained queued source and latest is recoverable',async()=>{const q=new RecoveryPublicationQueue();q.enqueue(a);const job=q.next(),before=structuredClone(a);let yielded=0;await assert.rejects(prepareDurableRecoveryRecord(a,{isCurrent:()=>!job.controller.signal.aborted,clock:()=>++yielded*10,yieldControl:async()=>{q.enqueue(c);}}),{code:'CAD_LOAD_SUPERSEDED'});assert.deepEqual(a,before);const d=await prepareDurableRecoveryRecord(c);const restored=restoreRecoveryAuthority(d);try{assert.deepEqual(W.writeBytes(restored.document),edited);}finally{restored.close();}});
+test('CF5 worker-owned materialization consumes only transferred chain and preserves legacy durable output',async()=>{const original=structuredClone(c),copy=structuredClone(c),durable=await prepareDurableRecoveryRecord(copy,{consumeWorkerInput:true}),normal=await prepareDurableRecoveryRecord(c);assert.equal(copy.chain,undefined);assert.deepEqual(c,original);assert.deepEqual(durable,normal);assert.equal(durable.mode,'checkpoint');assert.ok(durable.checkpoint.nodes.every(n=>!['record','null-record','token-list'].includes(n.kind)&&n.compact!==true));});
+test('GF1 private in-place conversion produces identical legacy graph without duplicating node directory',()=>{const p=drainCadSteps(materializeSparseRecoverySteps(c)).checkpoint,copy=structuredClone(p),nodes=copy.nodes;const regular=drainCadSteps(legacyRecoveryCheckpointSteps(p)),consumed=drainCadSteps(legacyRecoveryCheckpointSteps(copy,{consume:true}));assert.equal(consumed.nodes,nodes);assert.deepEqual(consumed,regular);assert.notEqual(regular.nodes,p.nodes);});
+test('GF2 latest acknowledged durable record retains exact three-step undo and redo',async()=>{const d=await prepareDurableRecoveryRecord(c),t=new CadDocumentSession({transactionWorkerFactory:worker});try{await t.restoreRecovery(d);assert.deepEqual(W.writeBytes(t.document),edited);for(let i=0;i<3;i++)await t.submitUndo();assert.deepEqual(W.writeBytes(t.document),raw);for(let i=0;i<3;i++)await t.submitRedo();assert.deepEqual(W.writeBytes(t.document),edited);}finally{t.clear();}});

@@ -1,10 +1,11 @@
+import {withPipeSectionSnapshot} from '../../core/engineering/pipe-section.js';
 import {prepareAuxiliaryCommand} from '../../editor/auxiliary-engineering-command.js';
 import {routeDependencies} from '../../core/engineering/route-dependencies.js';
 import {prepareRouteCommand} from '../../editor/scoped-route-command.js';
 import {prepareNetworkTransaction} from '../../core/engineering/network-transaction.js';
 import {RouteWorkingSetCache,routeRecordDelta} from '../../core/engineering/route-record-delta.js';
 const cache=new RouteWorkingSetCache();
-self.onmessage=({data:m})=>{
+self.onmessage=({data:m})=>withPipeSectionSnapshot(m.sectionSnapshot??[],()=>{
  try{
   const capture={...m.capture};
   if(m.prime){const route=capture.original;if(!route)throw Error('Missing warm route');const cacheToken=cache.put(route,m.id);if(cacheToken!=null)routeDependencies(route);self.postMessage({id:m.id,cacheToken});return;}
@@ -24,4 +25,4 @@ self.onmessage=({data:m})=>{
   if(capture.original)self.postMessage({id:m.id,result:{id:result.id,warnings:result.warnings,components:result.components,routeDelta:routeRecordDelta(capture.original,result.route)},cacheToken});
   else self.postMessage({id:m.id,result,cacheToken});
  }catch(e){self.postMessage({id:m.id,error:String(e.message||e)});}
-};
+});

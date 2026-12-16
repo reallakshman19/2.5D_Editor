@@ -226,6 +226,15 @@ export function createRouteEngine(options = {}) {
       if(getState().model!==state.model||modelRevision!==revision)throw Error('Model changed; preview current geometry again');
       return prepared;
     },
+    async previewSupportBatch(commands){
+      if(!Array.isArray(commands)||!commands.length||!commands.every(c=>c.type===CommandTypes.INSERT_PIPE_ATTACHMENT&&c.payload?.component==='SUPPORT'&&c.payload.routeId===commands[0].payload.routeId&&c.payload.id))throw Error('Choose one explicit support layout on a source route');
+      const ids=commands.map(c=>c.payload.id);if(new Set(ids).size!==ids.length)throw Error('Duplicate support occurrence identity');
+      const state=getState(),revision=modelRevision,existing=new Set([...state.model.routes.flatMap(r=>(r.engineering||[]).map(e=>e.id)),...(state.model.components||[]).map(c=>c.id)]);if(ids.some(id=>existing.has(id)))throw Error('Support occurrence identity already exists');
+      const normalized=commands.map(normalizeHostedInsertion),capture=captureRouteCommand(state,normalized),prepared=await preparation.prepare(capture);
+      if(getState().model!==state.model||modelRevision!==revision)throw Error('Model changed; prepare current support layout again');
+      const records=prepared.route.engineering||[];if(ids.some(id=>!records.some(e=>e.id===id&&e.type==='SUPPORT')))throw Error('Support preparation did not create every selected occurrence');
+      return {routes:[prepared.route],components:prepared.components||[],warnings:prepared.warnings||[],supportIds:ids};
+    },
     async previewSpanReplacement(command){
       if(command.type!==CommandTypes.ROUTE_REPLACE_SPAN)throw Error('Preview requires a span replacement');
       const state=getState(),capture=captureRouteCommand(state,[command]),prepared=await preparation.prepare(capture);

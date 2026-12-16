@@ -1,5 +1,5 @@
 import {useColdLocalDelete} from '../../../runtime/cad/native-cold-delete-policy.js';
-import {NativeRecoveryJournal,captureRecoveryRecord,restoreRecoveryAuthority,recoveryEnabled,recoveryKey} from '../../../runtime/cad/native-recovery-journal.js';
+import {NativeRecoveryJournal,captureQueuedRecoveryRecord,restoreRecoveryAuthoritySteps,exactRecoveryRecord,recoveryEnabled,recoveryKey} from '../../../runtime/cad/native-recovery-journal.js';
 import {NativeTransactionLease} from '../../../runtime/cad/native-transaction-lease.js';
 import {prepareSourceInWorker,nativeSourceWorker} from '../../../runtime/cad/source-preparation-client.js';
 /**
@@ -64,7 +64,7 @@ const MINIMAL_BLANK_DXF = [
 export class CadDocumentSession {
   constructor({transactionWorkerFactory,runtimeSettings}={}) {
     this.transactionLease=new NativeTransactionLease(transactionWorkerFactory);
-    this.coldDeleteWorkBudget=()=>0;
+    this.coldDeleteWorkBudget=()=>0;this.incrementalRecovery=()=>false;
     if(runtimeSettings)this.setRuntimeSettings(runtimeSettings);
     this.recoveryRecordKey=null;this.recoveryJournal=new NativeRecoveryJournal({onStatus:receipt=>{if(receipt.key===this.recoveryRecordKey)this._notify('recovery-status',receipt);}});
     this.authority=new DocumentAuthority();
@@ -83,7 +83,7 @@ export class CadDocumentSession {
     this._generation=0;this._editTail=Promise.resolve();this._loadTicket=0;this._pendingEdits=0;this._lastNativeAcknowledgement=null;
   }
 
-  setRuntimeSettings(settings){this.transactionLease.openStallMs=()=>settings.get().nativeCadOpenStallMs;this.coldDeleteWorkBudget=()=>settings.get().nativeCadColdDeleteWorkBudget;}
+  setRuntimeSettings(settings){this.transactionLease.openStallMs=()=>settings.get().nativeCadOpenStallMs;this.transactionLease.checkpointBatchFrames=()=>settings.get().nativeCadCheckpointBatchFrames;this.transactionLease.sparseEnabled=()=>settings.get().nativeCadSparseAcknowledgements===1;this.transactionLease.sparseReceiptLimit=()=>settings.get().nativeCadSparseReceiptLimit;this.coldDeleteWorkBudget=()=>settings.get().nativeCadColdDeleteWorkBudget;this.incrementalRecovery=()=>settings.get().nativeCadIncrementalRecovery===1;}
 
   isDirty() {
     return Boolean(this.document && this.dirty);
@@ -141,6 +141,12 @@ export class CadDocumentSession {
     if(!current()||output?.isCurrent&&!output.isCurrent()){output?.candidate?.close();output?.discard?.();throw Object.assign(Error('CAD transaction superseded'),{code:'CAD_TRANSACTION_SUPERSEDED'});}
     if(!output){const result=kind==='execute'?this.executeCommand(command):kind==='undo'?this.undo():this.redo();record('local','local-fallback',{});return result;}
     if(output.result.sourceRevision===revision){if(output.candidate)this.authority.committedTransactions=new Map(output.candidate.committedTransactions);output.candidate?.close();record('worker-lease','unchanged',output.phaseMs);return {changeSet:output.result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:'unchanged'};}
+    if(output.commitSparse){
+      let view;try{view=output.commitSparse();}catch(error){output.discard();throw error;}
+      const result=output.result;this.commandHistory=old.commandHistory;this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
+      this._syncDirtyFlag();record('worker-lease',output.publication,output.phaseMs);this._notify(kind,{changeSet:result.changeSet,dirty:this.dirty,execution:'worker-lease',publication:output.publication});
+      return {changeSet:result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:output.publication,changedCount:output.changedCount,sourceReferenceMode:'live',checkpointPublication:output.checkpointPublication,checkpointNodes:output.checkpointNodes,transferredNodes:output.transferredNodes,spatialPublication:output.spatialPublication,phaseMs:output.phaseMs};
+    }
     const {candidate,view,result}=output;
     candidate.commandHistory._listeners=old.commandHistory._listeners;
     this.authority=candidate;this.document=candidate.document;this.commandHistory=candidate.commandHistory;this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
@@ -149,7 +155,7 @@ export class CadDocumentSession {
     this._lastBlockCount=this.document.blockRecords?.length||0;this._lastLayerCount=this.document.layerRecords?.length||0;this._syncDirtyFlag();
     record('worker-lease',output.publication,output.phaseMs);
     this._notify(kind,{changeSet:result.changeSet,dirty:this.dirty,execution:'worker-lease',publication:output.publication});
-    return {changeSet:result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:output.publication,changedCount:output.changedCount,checkpointPublication:output.checkpointPublication,checkpointNodes:output.checkpointNodes,transferredNodes:output.transferredNodes,spatialPublication:output.spatialPublication,phaseMs:output.phaseMs};
+    return {changeSet:result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:output.publication,changedCount:output.changedCount,sourceReferenceMode:'snapshot',checkpointPublication:output.checkpointPublication,checkpointNodes:output.checkpointNodes,transferredNodes:output.transferredNodes,spatialPublication:output.spatialPublication,phaseMs:output.phaseMs};
   }
   submitSave(fileName,options={}){const captured=snapshotSubmission(options);return this._enqueueLocal(()=>this._submitNativeSave(fileName,captured));}
   async _submitNativeSave(fileName,options){
@@ -179,7 +185,7 @@ export class CadDocumentSession {
 
   _notify(reason, detail = {}) {
     if(this.recoveryJournal.factory&&recoveryEnabled()&&this.document&&(['execute','undo','redo','recovery-restored'].includes(reason)||reason==='save'&&this.recoveryRecordKey)){
-      try{this.recoveryRecordKey??=recoveryKey();this.recoveryJournal.enqueue(captureRecoveryRecord(this,this.recoveryRecordKey));}catch(error){this._notify('recovery-status',{status:'warning',warning:'Native recovery not captured: '+error.message});}
+      try{this.recoveryRecordKey??=recoveryKey();this.recoveryJournal.enqueue(captureQueuedRecoveryRecord(this,this.recoveryRecordKey));}catch(error){this._notify('recovery-status',{status:'warning',warning:'Native recovery not captured: '+error.message});}
     }
     this._listeners.forEach((fn) => {
       try { fn({ reason, document: this.document, renderModel: this.renderModel, ...detail }); } catch (_) {}
@@ -259,12 +265,12 @@ export class CadDocumentSession {
   async restoreRecovery(record,{isCurrent=()=>true}={}){
     const previous=this.document,generation=this._generation,revision=previous?.revision;
     const current=()=>isCurrent()&&this.document===previous&&this._generation===generation&&previous?.revision===revision;
-    const candidate=restoreRecoveryAuthority(record);
+    const candidate=await runCadSteps(restoreRecoveryAuthoritySteps(record),{isCurrent:current});
     try{const view=await runCadSteps(candidate.localViewSteps(),{isCurrent:current});if(!current())throw Object.assign(Error('Native recovery superseded'),{code:'CAD_LOAD_SUPERSEDED'});
       this.cancelPendingLoad();const result=this._publishLoad(candidate,view,record.sourceName);
-      this._savedContentStateId=record.mode==='checkpoint'?record.savedContentStateId:(record.dirty?null:this.document.contentStateId);
+      this._savedContentStateId=exactRecoveryRecord(record)?record.savedContentStateId:(record.dirty?null:this.document.contentStateId);
       if(hasDocumentLayerOrImplicit(this.document,record.activeLayer))this.activeLayer=record.activeLayer;
-      if(record.mode==='checkpoint')this.selectionManager.select((record.selection||[]).filter(id=>this.getEntity(id)&&!this.getEntity(id).state?.deleted));
+      if(exactRecoveryRecord(record))this.selectionManager.select((record.selection||[]).filter(id=>this.getEntity(id)&&!this.getEntity(id).state?.deleted));
       this._syncDirtyFlag();this._notify('recovery-restored',{dirty:this.dirty,warning:record.warning});return result;
     }catch(error){if(this.authority!==candidate)candidate.close();throw error;}
   }

@@ -4,7 +4,8 @@ import { dxfVersionNumber } from '../native-units.js';
 /** Lossless byte-backed token views. Values are decoded lazily; source bytes never normalize. */
 class DxfToken {
   constructor(stream, code, line, start, codeEnd, valueStart, valueEnd, end, binaryLexeme=null) {
-    Object.assign(this, { stream, code, line, start, codeEnd, valueStart, valueEnd, end, binaryLexeme });
+    this.stream=stream;this.code=code;this.line=line;this.start=start;this.codeEnd=codeEnd;
+    this.valueStart=valueStart;this.valueEnd=valueEnd;this.end=end;this.binaryLexeme=binaryLexeme;
     Object.freeze(this);
   }
   get value() { return this.binaryLexeme ?? this.stream.decodeSpan(this.valueStart, this.valueEnd); }
@@ -67,7 +68,10 @@ export class DxfTokenStream {
   static *restorePreparedSteps(input,packet) {
     const source=typeof input==='string'?new TextEncoder().encode(input):input instanceof ArrayBuffer?new Uint8Array(input):input;
     if(packet?.schema!=='dxf-token-custody/v1'||!(packet.bytes instanceof Uint8Array)||!(packet.spans instanceof Uint32Array||packet.spans instanceof Float64Array)||packet.spans.length%7||source.length!==packet.bytes.length)throw Error('Invalid prepared DXF custody');
-    for(let i=0;i<source.length;i++){
+    // A checkpoint may own the source itself. A separately supplied source
+    // still requires exact byte comparison; identity is not a hash shortcut.
+    if(source===packet.bytes)yield {phase:'Verifying prepared source',completed:source.length,total:source.length};
+    else for(let i=0;i<source.length;i++){
       if((i&65535)===0)yield {phase:'Verifying prepared source',completed:i,total:source.length};
       if(source[i]!==packet.bytes[i])throw Error('Prepared DXF source bytes differ');
     }
@@ -76,12 +80,15 @@ export class DxfTokenStream {
     for(const k of ['inputKind','encoding','declaredCodepage','acadVersion','newline','binary','binaryCodeWidth','bomLength'])stream[k]=m[k];
     stream.#decoder=new TextDecoder(stream.encoding,{fatal:true});
     stream.diagnostics=packet.diagnostics;stream.#reportedDecodeOffsets=new Set(packet.reportedDecodeOffsets);
-    const a=packet.spans;
+    const a=packet.spans,wide=a instanceof Float64Array;
     let previousEnd=0;
     for(let i=0;i<a.length;i+=7){
       if((i/7&1023)===0)yield {phase:'Adopting prepared tokens',completed:i/7,total:a.length/7};
-      const [code,line,start,codeEnd,valueStart,valueEnd,end]=a.subarray(i,i+7);
-      if(![code,line,start,codeEnd,valueStart,valueEnd,end].every(Number.isSafeInteger)||code>1077||start<previousEnd||start>codeEnd||codeEnd>valueStart||valueStart>valueEnd||valueEnd>end||end>source.length)throw Error('Invalid prepared DXF token span');
+      // Read packed fields directly; avoid one typed-array view, iterator and
+      // temporary validation array per native token. Uint32 already guarantees
+      // nonnegative safe integers; wide packets retain individual checks.
+      const code=a[i],line=a[i+1],start=a[i+2],codeEnd=a[i+3],valueStart=a[i+4],valueEnd=a[i+5],end=a[i+6];
+      if((wide&&(!Number.isSafeInteger(code)||!Number.isSafeInteger(line)||!Number.isSafeInteger(start)||!Number.isSafeInteger(codeEnd)||!Number.isSafeInteger(valueStart)||!Number.isSafeInteger(valueEnd)||!Number.isSafeInteger(end)))||code>1077||start<previousEnd||start>codeEnd||codeEnd>valueStart||valueStart>valueEnd||valueEnd>end||end>source.length)throw Error('Invalid prepared DXF token span');
       const c=code===0?null:code-6,lexeme=stream.binary?binaryValue(stream.#bytes,valueStart,binaryGroupType(c)).value:null;
       stream.tokens.push(new DxfToken(stream,c,line,start,codeEnd,valueStart,valueEnd,end,lexeme));previousEnd=end;
     }
@@ -122,41 +129,49 @@ export class DxfTokenStream {
     }
   }
   *_tokenize() {
-    const lines = [];
-    let start = this.#bytes[0] === 239 && this.#bytes[1] === 187 && this.#bytes[2] === 191 ? 3 : 0;
-    this.bomLength = start;
-    let line = 1;
-    while (start < this.#bytes.length) {
-      let end = start;
-      while (end < this.#bytes.length && this.#bytes[end] !== 10 && this.#bytes[end] !== 13) end++;
-      let next = end;
-      if (next < this.#bytes.length) {
-        const newline = this.#bytes[next] === 13 && this.#bytes[next + 1] === 10 ? '\r\n' : this.#bytes[next] === 13 ? '\r' : '\n';
-        next += newline.length;
-        if (this.newline === null) this.newline = newline;
-        else if (this.newline !== newline) this.newline = 'mixed';
+    // Byte-backed two-line reader. Keep only the current group-code and value
+    // lines; a complete intermediate line inventory duplicates large drawings.
+    const bytes=this.#bytes,ascii=new TextDecoder('utf-8');
+    let at=bytes[0]===239&&bytes[1]===187&&bytes[2]===191?3:0,line=1;
+    this.bomLength=at;
+    const readLine=()=>{
+      if(at>=bytes.length)return null;
+      const start=at;let end=at;
+      while(end<bytes.length&&bytes[end]!==10&&bytes[end]!==13)end++;
+      at=end;
+      if(at<bytes.length){
+        const newline=bytes[at]===13&&bytes[at+1]===10?'\r\n':bytes[at]===13?'\r':'\n';
+        at+=newline.length;
+        if(this.newline===null)this.newline=newline;
+        else if(this.newline!==newline)this.newline='mixed';
       }
-      if((line&2047)===0)yield {phase:'Reading records',completed:start,total:this.#bytes.length};
-      lines.push({ start, end, next, line: line++ });
-      start = next;
-    }
-    const ascii = new TextDecoder('utf-8');
-    let eof = false;
-    for (let i = 0; i < lines.length; i += 2) {
-      if((i&2047)===0)yield {phase:'Tokenizing',completed:i,total:lines.length};
-      const a = lines[i], b = lines[i + 1];
-      if (eof && lines.slice(i).every(l => /^[\s]*$/.test(ascii.decode(this.#bytes.subarray(l.start, l.end))))) break;
-      if (!b) {
-        this.diagnostics.push({ code: 'MISSING_GROUP_VALUE', severity: 'error', line: a.line, offset: a.start });
-        break;
+      return {start,end,next:at,line:line++};
+    };
+    const decode=r=>ascii.decode(bytes.subarray(r.start,r.end));
+    let eof=false,lastNonblank=Infinity;
+    while(at<bytes.length){
+      if((this.tokens.length&1023)===0)yield {phase:'Tokenizing',completed:at,total:bytes.length};
+      const a=readLine();
+      if(eof&&a.start>lastNonblank)break;
+      const b=readLine();
+      if(!b){this.diagnostics.push({code:'MISSING_GROUP_VALUE',severity:'error',line:a.line,offset:a.start});break;}
+      const lexeme=decode(a).trim(),parsed=/^-?[0-9]+$/.test(lexeme)?Number(lexeme):NaN;
+      const code=Number.isInteger(parsed)&&parsed>=-5&&parsed<=1071?parsed:null;
+      if(code===null)this.diagnostics.push({code:'INVALID_GROUP_CODE',severity:'error',line:a.line,offset:a.start});
+      this.tokens.push(new DxfToken(this,code,a.line,a.start,a.end,b.start,b.end,b.next));
+      if(!eof&&code===0&&decode(b).trim().toUpperCase()==='EOF'){
+        eof=true;
+        // Preserve the old rule: ignore only an entirely whitespace suffix
+        // after EOF, but keep malformed trailing tags for structural diagnosis.
+        // Scan once, not once per post-EOF tag. The suffix still contributes
+        // to source newline metadata even when it has no native tokens.
+        const restart=at,restartLine=line;lastNonblank=-1;
+        while(at<bytes.length){
+          if((line&2047)===0)yield {phase:'Reading trailing records',completed:at,total:bytes.length};
+          const tail=readLine();if(!/^\s*$/.test(decode(tail)))lastNonblank=tail.start;
+        }
+        at=restart;line=restartLine;
       }
-      const lexeme = ascii.decode(this.#bytes.subarray(a.start, a.end)).trim();
-      const parsed = /^-?[0-9]+$/.test(lexeme) ? Number(lexeme) : NaN;
-      const code = Number.isInteger(parsed) && parsed >= -5 && parsed <= 1071 ? parsed : null;
-      if (code === null) this.diagnostics.push({ code: 'INVALID_GROUP_CODE', severity: 'error', line: a.line, offset: a.start });
-      const token = new DxfToken(this, code, a.line, a.start, a.end, b.start, b.end, b.next);
-      this.tokens.push(token);
-      eof ||= code === 0 && ascii.decode(this.#bytes.subarray(b.start, b.end)).trim().toUpperCase() === 'EOF';
     }
   }
   *_encoding() {

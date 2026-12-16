@@ -1,4 +1,5 @@
 import {cadPointerNdc} from './cad-entity-pick.js';
+import {overlapInsets,insetFit,stageOverlayRects} from './fit-insets.js';
 /**
  * js/renderer/cad-camera-fit.js
  *
@@ -168,8 +169,12 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
     const degenerateFloor = Math.max(rawW, rawH) < 1e-3 ? 1 : 0.001;
     const boxW = Math.max(rawW, degenerateFloor);
     const boxH = Math.max(rawH, degenerateFloor);
-    const orthoRadius = aspect >= (boxW / boxH) ? (boxH / 2) * (1 + marginRatio) : ((boxW / aspect) / 2) * (1 + marginRatio);
+    // WT-01 E-19: fit into the band the stage's bottom dock leaves visible (ortho only).
+    const insets=!perspective&&renderer._container?.getBoundingClientRect?overlapInsets(renderer._container.getBoundingClientRect(),stageOverlayRects(renderer._container)):{top:0,bottom:0};
+    const inset=insetFit(height,insets),visibleAspect=width/(height/inset.scale);
+    const orthoRadius = (visibleAspect >= (boxW / boxH) ? (boxH / 2) * (1 + marginRatio) : ((boxW / visibleAspect) / 2) * (1 + marginRatio))*inset.scale;
     syncOrthoFrustum(renderer, orthoRadius);
+    if(inset.shiftPx)center.addScaledVector(camUp,-inset.shiftPx*2*orthoRadius/height);
     const clearance=Math.max(1,(maxDepth-minDepth)*0.04);
     const dist = perspective
       ? Math.max(perspectiveDistance,perspectiveFitDistance(THREE,renderer,Math.max(boxW,boxH)/2),maxDepth+clearance)

@@ -1,4 +1,5 @@
 import {buildGuidePresentation} from './guide-renderer.js';
+import {supportLabelText,supportLabelPoint,supportPipeOdMm} from '../../geometry/support-label-placement.js';
 import {createDxfTextLabel} from '../../geometry/labels.js';
 import {buildSourcePortSpan} from './source-port-span.js';
 import {componentOutsideDiameter,pipeInnerRatio} from '../../core/engineering/physical-dimensions.js';
@@ -365,8 +366,8 @@ export function buildLabel(comp) {
         ? createMessageSquareLabel(comp.metadata.squareText, comp.metadata.squarePos || comp.geometry.origin)
         : null;
     case 'SUPPORT': {
-      const name = comp.attributes['<SUPPORT_NAME>'] || comp.attributes['SUPPORT_NAME'] || comp.attributes['SUPPORT-NAME'];
-      return name ? createSupportLabel(name, comp.geometry.origin) : null;
+      const name = supportLabelText(comp), at = supportLabelPoint(comp.geometry?.origin, supportPipeOdMm(comp));
+      return name && at ? createSupportLabel(name, at) : null;
     }
     default:
       return null;

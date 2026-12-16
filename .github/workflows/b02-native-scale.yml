@@ -1,0 +1,73 @@
+name: M01 sparse native transaction scale evidence
+on:
+  pull_request:
+    paths:
+      - 'runtime/cad/**'
+      - 'core/commands/cad/**'
+      - 'js/ui/cad/**'
+      - 'tests/performance/m01-sparse-transaction-pairs.mjs'
+      - 'tests/performance/m01-cold-open-pairs.mjs'
+      - 'formats/dxf/writer/**'
+      - 'tests/performance/m01-first-save-pairs.mjs'
+      - '.github/workflows/b02-native-scale.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        entities: [10000, 50000, 100000]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Matched streaming token preparation against pinned baseline
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/m01
+          git fetch --no-tags --depth=1 origin e5be7205465d2feddd1c699e5b5e7d9e4687dc0c
+          git show e5be7205465d2feddd1c699e5b5e7d9e4687dc0c:formats/dxf/parser/dxf-token-stream.js > formats/dxf/parser/.m01-baseline-token-stream.js
+          trap 'rm -f formats/dxf/parser/.m01-baseline-token-stream.js' EXIT
+          node tests/performance/m01-streaming-source-pairs.mjs ${{ matrix.entities }} 3 formats/dxf/parser/.m01-baseline-token-stream.js | tee artifacts/m01/streaming-${{ matrix.entities }}.jsonl
+      - name: Matched native source adoption and checkpoint restoration
+        timeout-minutes: 12
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/m01
+          git fetch --no-tags --depth=1 origin a3caa3dd946025c42f2e4074f691e0c776bc7c5d
+          git show a3caa3dd946025c42f2e4074f691e0c776bc7c5d:formats/dxf/parser/dxf-token-stream.js > formats/dxf/parser/.m01-prior-adoption.js
+          git show a3caa3dd946025c42f2e4074f691e0c776bc7c5d:runtime/cad/native-token-index.js > runtime/cad/.m01-prior-index.js
+          git show a3caa3dd946025c42f2e4074f691e0c776bc7c5d:runtime/cad/native-authority-checkpoint.js | sed -e 's@../../formats/dxf/parser/dxf-token-stream.js@../../formats/dxf/parser/.m01-prior-adoption.js@' -e 's@./native-token-index.js@./.m01-prior-index.js@' > runtime/cad/.m01-prior-checkpoint.js
+          trap 'rm -f formats/dxf/parser/.m01-prior-adoption.js runtime/cad/.m01-prior-index.js runtime/cad/.m01-prior-checkpoint.js' EXIT
+          NODE_OPTIONS=--max-old-space-size=8192 node tests/performance/m01-native-adoption-pairs.mjs tokens ${{ matrix.entities }} 3 | tee artifacts/m01/adoption-${{ matrix.entities }}.jsonl
+          NODE_OPTIONS=--max-old-space-size=8192 node tests/performance/m01-native-adoption-pairs.mjs graph ${{ matrix.entities }} 2 | tee artifacts/m01/restore-${{ matrix.entities }}.jsonl
+      - name: Matched complete native worker first-save and edited-save performance
+        timeout-minutes: 18
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/m01
+          git fetch --no-tags --depth=1 origin eaf69bc7eb4391b2e46bb5b26eaffc436fcef8a9
+          baseline="$RUNNER_TEMP/m01-prior-save"
+          git worktree add --detach "$baseline" eaf69bc7eb4391b2e46bb5b26eaffc436fcef8a9
+          trap 'git worktree remove --force "$baseline"' EXIT
+          NODE_OPTIONS=--max-old-space-size=8192 node tests/performance/m01-first-save-pairs.mjs ${{ matrix.entities }} 2 "$baseline" | tee artifacts/m01/first-save-${{ matrix.entities }}.jsonl
+      - name: Real worker paired full and sparse transactions
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/m01
+          node --expose-gc --max-old-space-size=8192 tests/performance/m01-sparse-transaction-pairs.mjs ${{ matrix.entities }} 5 | tee artifacts/m01/paired-${{ matrix.entities }}.jsonl
+      - name: Profile cold checkpoint acquisition and batching
+        run: |
+          set -o pipefail
+          node --expose-gc --max-old-space-size=8192 tests/performance/m01-cold-open-pairs.mjs ${{ matrix.entities }} 2 | tee artifacts/m01/cold-${{ matrix.entities }}.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m01-native-paired-${{ matrix.entities }}
+          path: artifacts/m01/
+          if-no-files-found: warn
