@@ -23,7 +23,7 @@ import {fittingRefs,translateBoundFittings} from './legacy-fitting-ports.js';
 import {rotateConnectedNodes} from './connected-rotation.js';
 import {rotateNetwork} from './network-rigid-transform.js';
 import {prepareSpecificationTransaction,setRouteSpecificationProperty} from './specification-registry.js';
-import {applyCataloguePipeRow,applyCataloguePipeRowToLine} from './catalogue-authoring.js';
+import {applyCataloguePipeRow,applyCataloguePipeRowToLine,pipelineCatalogueRoutes,applyCataloguePipeRowToPipeline} from './catalogue-authoring.js';
 import {propagateConnectedNodes} from './connected-node-edit.js';
 import {translateBranch} from './branch-translation.js';
 import {propagatePipeSpecification} from './connected-pipe-specification.js';
@@ -68,6 +68,7 @@ export function captureNetworkTransaction(state,command){
   ids=new Set(fittingRefs(inlineOwner).map(r=>r.routeId));
  }else if(['topoFixClose','topoFixDrop','topoFixDuplicate'].includes(command.type))ids=new Set(model.routes.map(r=>r.id));
  else if(command.type==='saveSpecification')ids=new Set((specificationRoutes(model.routes).get(command.specId)||empty).map(r=>r.id));
+ else if(command.type==='applyCataloguePipe'&&command.scope==='PIPELINE')ids=new Set(pipelineCatalogueRoutes(model.routes,root).map(r=>r.id));
  else if(['assignSpecification','detachSpecification','applyMaterial','splitRoute','trimPipeEnd','applyCataloguePipe','deletePipeScope'].includes(command.type))ids=new Set([root]);
  else if(command.type==='routeToPort'&&command.nozzleId){ids=new Set([command.a?.routeId]);}
  else if(['link','joinRoutes','routeToPort'].includes(command.type)){
@@ -122,6 +123,7 @@ function prepareNetworkOperation(capture){
  if(command.type==='deletePipeScope')return preparePipeScopeDeletion(capture);
  if(command.type==='deleteInlineOwner')return prepareInlineOwnerDeletion(capture);
  if(['saveSpecification','assignSpecification','detachSpecification'].includes(command.type))return prepareSpecificationTransaction(capture);
+ if(command.type==='applyCataloguePipe'&&command.scope==='PIPELINE'){const result=applyCataloguePipeRowToPipeline(originals,command.routeId,command.row);return {kind:'network',routes:result.routes,components:[],connections,warnings:result.warnings};}
  if(command.type==='applyCataloguePipe'){const route=originals.find(r=>r.id===command.routeId);if(!route)throw Error('Selected route no longer exists');const next=command.scope==='LINE'?applyCataloguePipeRowToLine(route,command.row):applyCataloguePipeRow(route,command.segmentId,command.row);return {kind:'network',routes:[next.route],components:[],connections,warnings:next.warnings};}
  if(['setMaterialRegistry','applyMaterial'].includes(command.type))return prepareMaterialTransaction(capture);
  if(command.type==='setPropertySchema')return {kind:'network',routes:[],components:[],connections,warnings:[],propertySchema:normalizePropertySchema(command.rows)};

@@ -1,0 +1,8 @@
+import {engineeringEditScope} from '../../core/engineering/engineering-edit-scope.js';
+const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+export function appendEngineeringEditScope(host,{model,routeId,segmentId,live}){
+ const panel=el('details'),summary=el('summary','Inspect engineering edit scope'),select=el('select'),output=el('div'),inspect=el('button','Inspect source scope');inspect.type='button';select.setAttribute('aria-label','Engineering edit scope');output.setAttribute('aria-live','polite');
+ for(const [value,label] of [['','Choose scope'],['span','Selected pipe span'],['route','Authored route / branch'],['network','Explicit connected network'],['line','Exact source line designation']]){const option=el('option',label);option.value=value;select.append(option);}
+ select.onchange=()=>output.replaceChildren();inspect.onclick=()=>{output.replaceChildren();try{if(!live())throw Error('Source changed; reopen the editor');const r=engineeringEditScope(model,routeId,segmentId,select.value);output.append(el('p',r.componentIds.length+' occurrences · '+r.routeIds.length+' routes · '+r.protectedNodes.length+' fixed/locked nodes'),el('p','Read-only scope; line designation does not imply connectivity.'));const list=el('details'),heading=el('summary','Source identities');list.append(heading);for(const c of r.components)list.append(el('div',c.type+' · '+c.id));output.append(list);for(const p of r.protectedNodes)output.append(el('div','Protected: '+p.routeId+' / '+p.nodeId));}catch(e){output.textContent=e.message;}};
+ panel.append(summary,select,inspect,output);host.append(panel);
+}

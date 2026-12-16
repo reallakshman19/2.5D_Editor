@@ -3,6 +3,7 @@ import {uid} from '../../editor/route-engine-utils.js';
 import {prepareNetworkDraft,readNetworkDelta,draftRevisionCurrent} from './three-edit-network-draft.js';
 import {segmentFrame} from '../../core/engineering/pipe-attachments.js';
 import {findSourceEndpoints} from '../../editor/source-endpoint-search.js';
+import {appendEngineeringEditScope} from './engineering-edit-scope-panel.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const pointLabel=p=>'X '+Math.round(p.x)+' Y '+Math.round(p.y)+' EL '+Math.round(p.z);
 export function appendEngineeringNetworkEditor(container,component,engine,{onChange=()=>{},isCurrent=()=>true,querySpatial,onPreview,onResult=()=>{},initialIntent=null}={}){
@@ -11,6 +12,7 @@ export function appendEngineeringNetworkEditor(container,component,engine,{onCha
  const route=engine.getRoutes().find(r=>r.id===routeId),f=route&&segmentFrame(route,segmentId);
  if(!f)return;
  const root=el('div');root.className='panel-section';root.append(el('div','Connected network'));const baseModel=engine.getState().model,live=()=>draftRevisionCurrent(baseModel,engine.getState().model,root.isConnected,isCurrent());let committing=false;
+ appendEngineeringEditScope(root,{model:baseModel,routeId,segmentId,live});
  const status=el('div');status.setAttribute('aria-live','polite');const publish=(kind,message)=>{status.textContent=message;onResult({kind,message});};
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
  const source=el('select'),target=el('select');let hits=[],queried=false;

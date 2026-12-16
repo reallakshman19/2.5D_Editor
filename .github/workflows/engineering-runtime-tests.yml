@@ -43,6 +43,38 @@ jobs:
       - run: node --test tests/engineering-cat01-source.smoke.mjs tests/engineering-cat03-placement.smoke.mjs tests/engineering-ir-contract.smoke.mjs tests/engineering-ir-replacement.smoke.mjs tests/engineering-cat05-physical.smoke.mjs tests/engineering-cat06-connected.smoke.mjs tests/engineering-cat09-physical.smoke.mjs tests/engineering-cat10-authority.smoke.mjs tests/engineering-cat11-export.smoke.mjs tests/engineering-ir12-constraints-native.smoke.mjs tests/engineering-ir13-source.smoke.mjs tests/engineering-ir14-lifecycle.smoke.mjs tests/engineering-ir16-intelligent-dxf.smoke.mjs tests/engineering-ir18-elevation.smoke.mjs tests/engineering-ir19-datum.smoke.mjs tests/engineering-ir20-connected-datum.smoke.mjs tests/engineering-ir37-native-conversion.test.mjs tests/engineering-ir39-production.test.mjs tests/engineering-ir40-block-definition.test.mjs tests/engineering-ir45-overlap.test.mjs
       - run: node --test tests/staged-sjson-envelope.test.mjs tests/engineering-runtime.smoke.mjs tests/engineering-attachments.smoke.mjs tests/engineering-r04.smoke.mjs tests/engineering-project.smoke.mjs tests/engineering-r06.smoke.mjs tests/engineering-r07.smoke.mjs tests/engineering-r08.smoke.mjs tests/engineering-r10.smoke.mjs tests/engineering-batch-a.smoke.mjs tests/engineering-cat01-resolver.smoke.mjs
 
+      - name: Retrieve immutable PR41 catalogue and project benchmark
+        uses: actions/download-artifact@v4
+        with:
+          name: compact20-real-browser
+          run-id: 49130723963
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pr41-next5
+      - name: Actual pinned source pipeline catalogue validation
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
+        run: node --test tests/b03-pipeline-catalogue.test.mjs tests/b03-pinned-family-exchange.test.mjs
+      - name: Pin independent PCF reader and writer
+        uses: actions/checkout@v4
+        with:
+          repository: reallakshman19/Simplified_Analysis
+          ref: 4c9e5c31f48925a70389a4881245b5f136169c0a
+          path: .independent-pcf-receiver
+          persist-credentials: false
+      - name: Independent PCF receiver dependencies
+        run: npm ci --prefix .independent-pcf-receiver --ignore-scripts --no-audit --no-fund
+      - name: Actual independent PCF roundtrip witnesses
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
+          INDEPENDENT_PCF_RECEIVER: ${{ github.workspace }}/.independent-pcf-receiver
+        run: node --test tests/b03-independent-pcf-receiver.test.mjs
+      - name: Retain independent PCF input and receiver output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: b03-independent-pcf-receiver
+          path: artifacts/b03-independent-pcf/
+          if-no-files-found: warn
       - name: Install browser-matched Three.js test dependency
         run: |
           npm install --prefix "$RUNNER_TEMP/engineering-render-deps" --no-save --ignore-scripts --no-audit --no-fund three@0.160.0
@@ -118,7 +150,7 @@ jobs:
           if-no-files-found: warn
       - name: 3D Edit connected endpoint observations
         continue-on-error: true
-        run: node --test tests/three-edit-engineering-r02.test.mjs tests/three-edit-engineering-r03.test.mjs tests/three-edit-gizmo-screen-pick.test.mjs tests/three-edit-command-plane.test.mjs tests/shared-preview-intent.test.mjs tests/shared-palette-intents.test.mjs tests/shared-edit-transfer.test.mjs tests/source-endpoint-search.test.mjs tests/designer-right-gesture.test.mjs tests/catalogue-source-custody.test.mjs tests/native-edit-exchange-witness.test.mjs tests/asim-physical-exchange-witness.test.mjs tests/geometry-source-custody.test.mjs
+        run: node --test tests/three-edit-engineering-r02.test.mjs tests/three-edit-engineering-r03.test.mjs tests/b03-edit-scope.test.mjs tests/b03-replacement-matrix.test.mjs tests/b03-source-precision.test.mjs tests/three-edit-gizmo-screen-pick.test.mjs tests/three-edit-command-plane.test.mjs tests/shared-preview-intent.test.mjs tests/shared-palette-intents.test.mjs tests/shared-edit-transfer.test.mjs tests/source-endpoint-search.test.mjs tests/designer-right-gesture.test.mjs tests/catalogue-source-custody.test.mjs tests/native-edit-exchange-witness.test.mjs tests/asim-physical-exchange-witness.test.mjs tests/geometry-source-custody.test.mjs
 
       - name: Independent DXF physical mesh roundtrip
         run: |
