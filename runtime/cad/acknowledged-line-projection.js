@@ -6,7 +6,7 @@ import {forkStableLineProjection,tryStableLineProjection} from '../../core/comma
  * Every structural/resource/visibility/ambiguous change uses normal worker pages. */
 export function projectAcknowledgedLines(authority,document,change){
  const prior=authority.document,cache=authority._renderCache,old=cache?.model,ids=new Set(change?.affectedIds||[]);
- if(!old||cache.canonical!==true||cache.revision!==prior.revision||document.id!==prior.id||document.revision!==prior.revision+1||document.entities.length!==prior.entities.length||!ids.size||!['MOVE','UNDO_MOVE'].includes(change.commandName)||change.resources?.length||change.added?.length||change.deleted?.length||change.modified?.length!==ids.size)return null;
+ if(!old||cache.canonical!==true||cache.revision!==prior.revision||document.id!==prior.id||document.revision!==prior.revision+1||document.entities.length!==prior.entities.length||!ids.size||!['MOVE','UNDO_MOVE','EDIT_GEOMETRY','UNDO_EDIT_GEOMETRY'].includes(change.commandName)||change.resources?.length||change.added?.length||change.deleted?.length||change.modified?.length!==ids.size)return null;
  const roots=[];
  for(const id of ids){const a=prior.entityIndex.get(id),b=document.entityIndex.get(id);if(a?.type!=='LINE'||b?.type!=='LINE'||a.definitionId||b.definitionId||b.state?.deleted||a.space!==b.space||a.layerId!==b.layerId)return null;roots.push(b);}
  const partial=Object.create(document);partial.entities=roots;
