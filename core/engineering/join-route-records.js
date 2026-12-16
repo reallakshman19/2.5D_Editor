@@ -1,3 +1,4 @@
+import {retainSegmentLineage} from './revision-route-lineage.js';
 import {classifySegmentOrientation} from '../../editor/route-metrics.js';
 import {routeDependencies,routeNode} from './route-dependencies.js';
 const uid=prefix=>prefix+'-'+(globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random());
@@ -45,7 +46,7 @@ export function prepareRouteJoin(capture){
  const node=id=>remap(nodes,usedNodes,id,'node'),segment=id=>remap(segments,usedSegments,id,'segment');
  const ref=r=>r?.routeId===b.id?{...r,routeId:a.id,nodeId:nodes.get(r.nodeId)??r.nodeId}:r;
  const payload=(p,id)=>{if(!p||typeof p!=='object')return p;const next={...p};if(next.routeId===b.id)next.routeId=a.id;if(next.branchRouteId===b.id)next.branchRouteId=a.id;if(next.nodeId&&nodes.has(next.nodeId))next.nodeId=node(next.nodeId);if(next.segmentId&&segments.has(next.segmentId))next.segmentId=segment(next.segmentId);if(id&&next.id)next.id=id;return next;};
- const merged={...a,nodes:[...a.nodes,...b.nodes.filter(n=>n!==nb).map(n=>({...n,id:node(n.id)}))],segments:[...a.segments,...b.segments.map(s=>({...s,id:segment(s.id),from:node(s.from),to:node(s.to)}))],engineering:[...(a.engineering||[]),...(b.engineering||[]).map(e=>({...e,id:attachments.get(e.id),payload:payload(e.payload,attachments.get(e.id)),anchor:e.anchor?{...e.anchor,segmentId:segment(e.anchor.segmentId)}:e.anchor,ports:e.ports?Object.fromEntries(Object.entries(e.ports).map(([k,v])=>[k,node(v)])):e.ports,...(e.sourceSegmentId?{sourceSegmentId:segment(e.sourceSegmentId)}:{})}))]};
+ const merged={...a,nodes:[...a.nodes,...b.nodes.filter(n=>n!==nb).map(n=>({...n,id:node(n.id)}))],segments:[...a.segments,...b.segments.map(s=>({...retainSegmentLineage(s,b.id,'join'),id:segment(s.id),from:node(s.from),to:node(s.to)}))],engineering:[...(a.engineering||[]),...(b.engineering||[]).map(e=>({...e,id:attachments.get(e.id),payload:payload(e.payload,attachments.get(e.id)),anchor:e.anchor?{...e.anchor,segmentId:segment(e.anchor.segmentId)}:e.anchor,ports:e.ports?Object.fromEntries(Object.entries(e.ports).map(([k,v])=>[k,node(v)])):e.ports,...(e.sourceSegmentId?{sourceSegmentId:segment(e.sourceSegmentId)}:{})}))]};
  for(const k of ['convertedBendNodes','convertedTeeNodes'])if(a[k]||b[k])merged[k]=[...(a[k]||[]),...(b[k]||[]).map(node)];
  const changed=[];
  for(const c of components){

@@ -9,6 +9,7 @@ import {attachDiagnosticsPanel} from './engineering-diagnostics-panel.js';
 import {readEngineeringDxfProject} from '../../formats/dxf/engineering-project-record.js';
 import {EngineeringProjectClient} from '../../runtime/engineering/project-client.js';
 import {attachInventoryPanel} from './engineering-inventory-panel.js';
+import {attachEngineeringRevisionPanel} from './engineering-revision-panel.js';
 const download=(text,name,mime='application/json')=>{
  const url=URL.createObjectURL(text instanceof Blob?text:new Blob(Array.isArray(text)?text:[text],{type:mime})),a=document.createElement('a');
  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -32,7 +33,7 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,onSource
   label.textContent=s.state==='saved'?(s.recoveryWarning?'Recovery copy saved r':'Recovery saved r')+s.revision:s.state==='pending'?'Recovery saving…':'Recovery unavailable — use Save project';
   label.title=s.recoveryWarning||s.message||'Local recovery contains authored engineering routes, fittings and supports';
  }});
- const listeners=[];
+ const listeners=[attachEngineeringRevisionPanel(anchor,{getModel:()=>engine.getState().model,parse:text=>client.parse(text),download})];
  const on=(n,event,fn)=>{n.addEventListener(event,fn);listeners.push(()=>n.removeEventListener(event,fn));};
  const switchPiping=(current)=>{
   if(current&&!current())return false;
