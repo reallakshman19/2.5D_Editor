@@ -11,3 +11,7 @@ playwright-report/
 # Local build outputs (WT-01 E-02): built by npm run serve / Pages deploy
 runtime/engineering/generated-uxml-export.js
 data/catalogue/snapshot/
+
+.pcd-upstream/
+data/catalogue/snapshot/
+runtime/engineering/generated-uxml-export.js

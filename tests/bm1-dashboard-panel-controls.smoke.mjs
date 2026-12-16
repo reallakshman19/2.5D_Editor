@@ -8,8 +8,8 @@ test('BM1 dashboard panel exposes collapse and close controls', () => {
   assert.match(source, /data-bm1-panel-toggle/);
   assert.match(source, /data-bm1-panel-close/);
   assert.match(source, /aria-expanded/);
-  assert.match(source, /collapse: \(\) => setCollapsed\(true\)/);
-  assert.match(source, /expand: \(\) => setCollapsed\(false\)/);
+  assert.match(source, /collapse: \(\) => \{[^}]*setCollapsed\(true\)/);
+  assert.match(source, /expand: \(\) => \{[^}]*setCollapsed\(false\)/);
   assert.match(source, /show/);
   assert.match(source, /hide/);
 });

@@ -8,6 +8,7 @@ import {writeNativeSourceMetadata} from './native-source-metadata.js';
 import {publishNativeDocumentMetadata} from './native-unit-authority.js';
 import {liveNativeProcessAttributes} from './native-process-publication.js';
 import {nativeDimensions} from './native-dimension-publication.js';
+import {publishNativeFittings} from './native-fitting-publication.js';
 export function prepareNativeUxmlAdapter(ceg) {
   if (!ceg) throw new Error('cegToUxmlXml: no CEG provided');
   const adapter=publishNativeDocumentMetadata(indexedNativeAdapter(ceg),ceg),byAnchor=new Map(adapter.anchors.map(a=>[a.id,a.componentId])),byComponent=new Map(adapter.components.map(c=>[c.id,c]));
@@ -46,7 +47,7 @@ export function prepareNativeUxmlAdapter(ceg) {
       if(linksByOwner.has(c.id))c.derived.engineeringTopologyLinks=linksByOwner.get(c.id);
     }
   }
-  const published=writeNativeSourceMetadata(writeNativeSupportHosts(writeNativePortLinks(adapter,ceg),ceg),ceg);
+  const published=writeNativeSourceMetadata(writeNativeSupportHosts(writeNativePortLinks(publishNativeFittings(adapter,ceg),ceg),ceg),ceg);
   return {...published,components:published.components.map(compactNativeEnvelope)};
 }
 

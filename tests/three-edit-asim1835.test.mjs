@@ -119,3 +119,13 @@ test('A42 B01 actual imported advisory supports: exact source station, native ro
   console.log('A42_ASIM1835_SUPPORT '+JSON.stringify({checked:advisory.length,nativeReopened:advisory.length,exchangeGraphChecked:advisory.length,deletedHost:c.metadata.advisoryHostSourceId}));
  }finally{e.dispose();}
 });
+
+import {engineeringEditCapabilities} from '../editor/engineering-edit-capabilities.js';
+test('W02 F9 six distinct real source members per seven fitting families, owner capability and non-mutation',()=>{
+ const {parsed}=readAsim1835Fixture(),e=createRouteEngine();try{
+  e.replaceProject(readStagedSjson(parsed,'ASIM-1835').project,{takeUxmlSourceOwnership:true});const m=e.getState().model,byId=new Map(e.getDerivedComponents().map(c=>[c.id,c])),rows=[];
+  for(const family of families){const selected=m.components.filter(c=>family.includes(c.type)&&Object.values(c.metadata?.portRefs||{}).some(Boolean)).slice(0,6);assert.equal(selected.length,6,'Source family coverage '+family.join('/'));
+   for(const owner of selected){const c=byId.get(owner.id);assert.ok(c,'Live source projection '+owner.id);const cap=engineeringEditCapabilities(m,c);assert.equal(cap.owner.kind,'inline');assert.equal(cap.owner.inline,owner);assert.equal(cap.placement,false);assert.equal(cap.profileFields.length,0);assert.equal(cap.equipment,false);assert.equal(engineeringModifyIntent('SCALE',m,c).kind,'unsupported-source');assert.equal(engineeringModifyIntent('DELETE',m,c).operation,'delete');rows.push({id:owner.id,type:owner.type,owner:cap.owner.kind,standalone:cap.placement});}
+  }assert.equal(rows.length,42);assert.equal(new Set(rows.map(r=>r.id)).size,42);assert.equal(e.getState().model,m);console.log('W02_F9_SOURCE_OWNERS '+JSON.stringify(rows));
+ }finally{e.dispose();}
+});

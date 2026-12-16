@@ -1,3 +1,4 @@
+import {ownWorkspaceDialog,workspaceOverlays,activeWorkspace} from './workspace-overlay-lifecycle.js';
 import {attachEquipmentWorkspace} from './equipment-3d-workspace.js';
 import {attachLafeaExport} from './engineering-lafea-export-dialog.js';
 import {attachMaterialRegistry} from './engineering-material-registry.js';
@@ -12,15 +13,19 @@ const download=(text,name,mime='application/json')=>{
  const url=URL.createObjectURL(text instanceof Blob?text:new Blob(Array.isArray(text)?text:[text],{type:mime})),a=document.createElement('a');
  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
-export function attachEngineeringWorkspace({engine,activate,isCadActive,status,onRestore,restoreReference,scheduler,getExportSnapshot,getSolidSnapshot,runtimeSettings,getSelectedId,onSelectContactSource,onEquipmentView,onEquipmentSelect,onEquipmentFit,onPipingPlanView}){
+export function attachEngineeringWorkspace({engine,activate,isCadActive,onSourceIntent,onRecoverNative,status,onRestore,restoreReference,scheduler,getExportSnapshot,getSolidSnapshot,runtimeSettings,getSelectedId,onSelectContactSource,onEquipmentView,onEquipmentSelect,onEquipmentFit,onPipingPlanView}){
  const nodes=['hifi-btn-piping','hifi-btn-project-save','hifi-btn-project-open','hifi-btn-project-recover','hifi-input-project','hifi-project-state'].map(id=>document.getElementById(id));
  const [piping,save,open,recover,file,label]=nodes;
  if(nodes.some(n=>!n))return {dispose(){},isPiping:()=>false};
- // WT-01 E-13: a fixed-width status slot, so saving never shifts the toolbar.
  label.style.display='inline-block';label.style.minWidth='15ch';label.style.whiteSpace='nowrap';label.style.overflow='hidden';label.style.textOverflow='ellipsis';
  const disposeSettings=runtimeSettings?attachRuntimeSettings(piping,runtimeSettings,status):()=>{};
  const disposeProjectDefaults=attachProjectDefaults(piping,engine,status);
- const settings=document.createElement('details'),summary=document.createElement('summary'),anchor=document.createElement('span');summary.textContent='Project settings';summary.className='hifi-btn';settings.className='designer-project-settings';anchor.className='engineering-settings-anchor';settings.append(summary,anchor);piping.insertAdjacentElement('afterend',settings);
+ const settings=document.createElement('details'),summary=document.createElement('summary'),menu=document.createElement('div'),anchor=document.createElement('span');summary.textContent='Project settings';summary.className='hifi-btn';settings.className='designer-project-settings';anchor.className='engineering-settings-anchor';menu.className='designer-project-settings-menu';menu.append(anchor);settings.append(summary,menu);piping.insertAdjacentElement('afterend',settings);menu.addEventListener('click',e=>{if(e.target.closest('button'))settings.open=false;});
+ let releaseSettings;const claimSettings=()=>{releaseSettings?.();releaseSettings=workspaceOverlays.register('viewer',settings,{isOpen:()=>settings.open,contains:t=>settings.contains(t),close:()=>{settings.open=false;}});};
+ // Native details toggle is queued; claim ownership before the default click
+ // action, and never reacquire from a delayed event in an inactive workspace.
+ summary.addEventListener('click',()=>{if(!settings.open)claimSettings();});
+ settings.addEventListener('toggle',()=>{if(!settings.open||activeWorkspace()!=='viewer'){settings.open=false;releaseSettings?.();releaseSettings=null;}else claimSettings();});
  const disposePropertySchema=attachPropertySchema(anchor,engine,status,runtimeSettings),disposeMaterials=attachMaterialRegistry(anchor,engine,status);
  let active=false,closed=false,epoch=0;
  const client=new EngineeringProjectClient({deferWrites:true,scheduler,settings:runtimeSettings,onStatus:s=>{
@@ -29,35 +34,37 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,status,o
  }});
  const listeners=[];
  const on=(n,event,fn)=>{n.addEventListener(event,fn);listeners.push(()=>n.removeEventListener(event,fn));};
- const switchPiping=()=>{
+ const switchPiping=(current)=>{
+  if(current&&!current())return false;
   if(isCadActive()&&!activate())return false;
+  if(!current)onSourceIntent?.();
   active=true;piping.classList.add('active');piping.setAttribute('aria-pressed','true');return true;
  };
- const restore=async({project,warnings=[],recovery,takeUxmlSourceOwnership=false,takeFreshUxmlModelOwnership=false,restoreMeta=null},resume=false)=>{
-  if(closed)return false;
+ const restore=async({project,warnings=[],recovery,takeUxmlSourceOwnership=false,takeFreshUxmlModelOwnership=false,restoreMeta=null,sourceCurrent},resume=false)=>{
+  const current=sourceCurrent||onSourceIntent?.()||(()=>true);
+  if(closed||!current())return false;
   const model=engine.getState().model;
   if((model.routes?.length||model.components?.length||model.guides?.length)&&!globalThis.confirm('Replace current authored engineering model? Save a project copy first if needed.'))return false;
-  if(!switchPiping())return false;
-  const restoring=++epoch;if(resume&&recovery)client.resume({project,recovery});else client.fork(project.name,recovery);engine.replaceProject(project,{takeUxmlSourceOwnership,takeFreshUxmlModelOwnership:takeFreshUxmlModelOwnership&&!resume});client.sync(engine.getState());let notes=[...warnings];try{await restoreReference?.(project.model.reference||null);}catch(e){notes.push('Reference rendering unavailable; source retained: '+e.message);}if(!closed&&restoring===epoch){onRestore?.(notes,restoreMeta);/* WT-01 E-54: show the opened model. */globalThis.requestAnimationFrame?.(()=>{if(!closed&&restoring===epoch)onEquipmentFit?.();});}return !closed&&restoring===epoch;
+  if(!switchPiping(current)||!current())return false;
+  const restoring=++epoch;if(resume&&recovery)client.resume({project,recovery});else client.fork(project.name,recovery);engine.replaceProject(project,{takeUxmlSourceOwnership,takeFreshUxmlModelOwnership:takeFreshUxmlModelOwnership&&!resume});client.sync(engine.getState());let notes=[...warnings];try{await restoreReference?.(project.model.reference||null,current);}catch(e){notes.push('Reference rendering unavailable; source retained: '+e.message);}if(!closed&&restoring===epoch&&current()){onRestore?.(notes,restoreMeta);globalThis.requestAnimationFrame?.(()=>{if(!closed&&restoring===epoch&&current())onEquipmentFit?.();});}return !closed&&restoring===epoch&&current();
  };
- // WT-01 E-04: plan input needs the Plan view.
  on(piping,'click',()=>{if(switchPiping()){onPipingPlanView?.();status('Piping 2.5D mode — Plan view; plan input creates engineering pipes','ok');}});
  on(save,'click',async()=>{try{const text=await client.serialize(engine.getState());if(!closed)download(text,'piping-project.eng25d');client.retry();}catch(e){status(e.message,'error');}});
  on(open,'click',()=>file.click());
- on(file,'change',async()=>{const f=file.files?.[0],id=++epoch;file.value='';if(!f)return;try{const text=await f.text(),result=/\.dxf$/i.test(f.name)?readEngineeringDxfProject(text):await client.parse(text);if(!closed&&id===epoch){if(result.project)await restore(result);else status(result.warnings.join('; '),'active');}}catch(e){status(e.message,'error');}});
+ on(file,'change',async()=>{const f=file.files?.[0],id=++epoch;file.value='';if(!f)return;const current=onSourceIntent?.()||(()=>true);try{const text=await f.text(),result=/\.dxf$/i.test(f.name)?readEngineeringDxfProject(text):await client.parse(text);if(!closed&&id===epoch&&current()){if(result.project)await restore({...result,sourceCurrent:current});else status(result.warnings.join('; '),'active');}}catch(e){if(current())status(e.message,'error');}});
  on(recover,'click',async()=>{
   try{
    const rows=await client.list();if(closed)return;
-   if(!rows.length){status('No locally saved engineering recovery projects','idle');return;}
+   if(!rows.length){if(onRecoverNative)return onRecoverNative();status('No locally saved engineering recovery projects','idle');return;}
    const dialog=document.createElement('dialog'),heading=document.createElement('h3');dialog.className='engineering-dialog engineering-dialog--compact';heading.textContent='Recover authored piping project';dialog.append(heading);
    const select=document.createElement('select');
    for(const r of rows){const o=document.createElement('option');o.value=r.id;o.textContent=r.name+' · '+new Date(r.updatedAt).toLocaleString()+' · r'+r.revision+(r.recoveryLineage?' · recovered copy':'');select.append(o);}
-   const load=document.createElement('button'),resume=document.createElement('button'),cancel=document.createElement('button');load.textContent='Restore copy';resume.textContent='Resume recovery';cancel.textContent='Cancel';dialog.append(select,load,resume,cancel);
-   document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});cancel.onclick=()=>dialog.close();
-   const recoverSelected=async resume=>{try{const result=await client.load(select.value);dialog.close();if(!closed)await restore(result,resume);}catch(e){status(e.message,'error');}};
+   const load=document.createElement('button'),resume=document.createElement('button'),cancel=document.createElement('button');load.textContent='Restore copy';resume.textContent='Resume recovery';cancel.textContent='Cancel';dialog.append(select,load,resume,cancel);if(onRecoverNative){const native=document.createElement('button');native.textContent='Recover DXF';native.onclick=()=>{dialog.close();void onRecoverNative();};dialog.append(native);}
+   document.body.append(dialog);ownWorkspaceDialog(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});cancel.onclick=()=>dialog.close();
+   const recoverSelected=async resume=>{const current=onSourceIntent?.()||(()=>true);try{const result=await client.load(select.value);dialog.close();if(!closed&&current())await restore({...result,sourceCurrent:current},resume);}catch(e){if(current())status(e.message,'error');}};
    load.onclick=()=>recoverSelected(false);resume.onclick=()=>recoverSelected(true);
    dialog.showModal();
-  }catch(e){status('Recovery unavailable: '+e.message,'error');}
+  }catch(e){status('Engineering recovery unavailable: '+e.message,'error');if(onRecoverNative&&!closed)await onRecoverNative();}
  });
  const pcf=document.getElementById('hifi-btn-export-pcf'),nativeJobs=new Set(),cancelNative=document.createElement('button');
  cancelNative.className='hifi-btn engineering-cancel-export';cancelNative.type='button';cancelNative.textContent='Cancel native exports';cancelNative.hidden=true;cancelNative.id='hifi-btn-cancel-native-exports';(pcf||save).insertAdjacentElement('afterend',cancelNative);
@@ -79,5 +86,5 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,status,o
  const disposeDiagnostics=attachDiagnosticsPanel(document.getElementById('hifi-btn-engineering-diagnostics'),engine,scheduler,getSolidSnapshot,runtimeSettings,onSelectContactSource);
  const disposeInventory=attachInventoryPanel(document.getElementById('hifi-btn-engineering-inventory'),engine,scheduler,status,runtimeSettings);
  const unsubscribe=engine.subscribe(state=>{if(state.model.routes?.length||state.model.components?.length||state.model.guides?.length||state.model.reference||state.model.projectDefaults||state.model.propertySchema||state.model.materials||active||client.latest)client.sync(state);});
- return {restoreProject:restore,encodeGlbProject:(buffer,state)=>client.embedGlb(buffer,state),readGlbProject:buffer=>client.readGlb(buffer),isPiping:()=>active&&!isCadActive(),export:exportNative,dispose(){closed=true;epoch++;unsubscribe();listeners.forEach(fn=>fn());disposeProjectDefaults();disposePropertySchema();disposeMaterials();settings.remove();disposeSettings();disposeInventory();disposeDiagnostics();client.dispose();}};
+ return {restoreProject:restore,encodeGlbProject:(buffer,state)=>client.embedGlb(buffer,state),readGlbProject:buffer=>client.readGlb(buffer),isPiping:()=>active&&!isCadActive(),export:exportNative,dispose(){closed=true;epoch++;unsubscribe();listeners.forEach(fn=>fn());disposeProjectDefaults();disposePropertySchema();disposeMaterials();releaseSettings?.();settings.remove();disposeSettings();disposeInventory();disposeDiagnostics();client.dispose();}};
 }

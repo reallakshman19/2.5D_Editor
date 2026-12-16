@@ -1,3 +1,4 @@
+import {resolveNativeCopySource} from './edit-commands/native-copy-source.js';
 /**
  * core/commands/cad/entity-modify-commands.js
  *
@@ -370,6 +371,7 @@ export class AddEntityCommand extends CadCommand {
     super({ name: 'ADD_ENTITY', description: `Add ${entity?.type || 'Entity'}` });
     this.entity = entity;
     this.ensureBlock = options?.ensureBlock || null;
+    this.nativeCopySource=options?.nativeCopySource||null;
     this.createdBlock = null;
     this._retainedBlock = null;
     this.allocatedHandle = null;
@@ -378,6 +380,7 @@ export class AddEntityCommand extends CadCommand {
 
   validateOperands(document) {
     if (!this.entity) throw new Error('AddEntityCommand requires entity');
+    if(this.nativeCopySource)resolveNativeCopySource(document,this.nativeCopySource,this.entity.type);
     const layerId = this.entity.layerId || this.entity.layer || '0';
     const layer = document.getLayer(layerId);
     if (layer && (layer.locked || layer.frozen)) {
@@ -407,6 +410,7 @@ export class AddEntityCommand extends CadCommand {
     this.entity.state.generated = true;
     this.entity.state.modified = true;
 
+    if(this.nativeCopySource)this.entity.source.copiedRawTags=resolveNativeCopySource(document,this.nativeCopySource,this.entity.type);
     ensureGeneratedCompoundHandles(document,this.entity);
     this.addedIndex = document.entities.length;
     document.addEntity(this.entity);

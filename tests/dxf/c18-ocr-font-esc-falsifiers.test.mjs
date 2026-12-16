@@ -441,7 +441,7 @@ test('F28: Real P132-valve-isometric-sheet-space.dxf conversion, 16+ flange elli
   assert.equal(session.document.getLayer('_OCR_RAW'), null, 'P132 Undo cleans up _OCR_RAW layer');
 });
 
-test('F29: IR remediation falsifiers P1a-P1c (Esc collapse & BM1/non-CAD yield), P2c (rawText sync), P3a/P3c (WebGL typography & tableless STANDARD)', () => {
+test('F29: IR remediation falsifiers P1a-P1c (Esc collapse & BM1/non-CAD yield), P2c (rawText sync), P3a/P3c (WebGL typography & tableless STANDARD)', async () => {
   // P1a: Idle HUD collapse via bridge.sync({ collapse: true })
   let hudState = { visible: false };
   const hudApi = { setCadToolState: (_s, _p, opts) => { hudState = { visible: opts.visible }; } };
@@ -491,8 +491,8 @@ test('F29: IR remediation falsifiers P1a-P1c (Esc collapse & BM1/non-CAD yield),
     _textEditPrompt: { open: (opts) => { openedOpts = opts; }, close() {} },
     _ctx: { container: { getBoundingClientRect: () => ({ width: 500, height: 500 }) }, setViewerStatus: (m, t) => { helperStatus = `${t}:${m}`; } },
   }, r12Mt, { screenX: 20, screenY: 20 });
-  openedOpts.onCommit('USER_EDITED_R12', { rawMode: false, stripFormatting: false, fontMeta: { styleName: 'STANDARD' } });
-  assert.equal(r12Mt.attributes.text, 'USER_EDITED_R12', 'P3c: openInlineTextEditForEntity commits STANDARD on tableless DXF');
+  await openedOpts.onCommit('USER_EDITED_R12', { rawMode: false, stripFormatting: false, fontMeta: { styleName: 'STANDARD' } });
+  assert.equal(session.getEntity(r12Mt.id).attributes.text, 'USER_EDITED_R12', 'P3c: openInlineTextEditForEntity commits STANDARD on tableless DXF');
   assert.doesNotMatch(helperStatus, /^error:/);
 
   // P3a: WebGL text renderer forwards & renders font/bold/italic/underline/oblique in CadTextAtlas & buildCadPlanarText

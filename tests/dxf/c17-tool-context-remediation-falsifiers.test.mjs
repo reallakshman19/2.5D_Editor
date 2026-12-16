@@ -149,7 +149,7 @@ test('F18: Camera zoom=1 reset, wheel damping flush & non-plan 3D frustum projec
   assert.ok(orthoCam.right - orthoCam.left >= 1000 && orthoCam.top - orthoCam.bottom >= 1, 'Front view projects X and Z non-degenerately');
 });
 
-test('F19: Double-click MTEXT inline editor & Inspector RAY/XLINE + single-entity Delete Selected', () => {
+test('F19: Double-click MTEXT inline editor & Inspector RAY/XLINE + single-entity Delete Selected', async () => {
   const session = createCadDocumentSession();
   session.createBlankDocument('f19.dxf');
   const ray = new DxfEntity({ type: 'RAY', layerId: '0', geometry: { point: { x: 1, y: 2, z: 0 }, direction: { x: 1, y: 0, z: 0 } } });
@@ -185,7 +185,7 @@ test('F19: Double-click MTEXT inline editor & Inspector RAY/XLINE + single-entit
   const detach = installCadTextDblClickEditor({ container: mockContainer, coordinator: coord, renderer: coord._ctx.renderer });
   dblListeners.get('dblclick')({ button: 0, clientX: 50, clientY: 60, target: {}, preventDefault() {}, stopPropagation() {} });
   assert.equal(promptOpened?.initialText, 'OLD TEXT');
-  promptOpened.onCommit('NEW TEXT');
+  await promptOpened.onCommit('NEW TEXT');
   assert.equal(session.getEntity(mtext.id).attributes.text, 'NEW TEXT', 'Double-click inline commit mutates MTEXT');
   detach();
 

@@ -1,3 +1,4 @@
+import {runNativeControllerAction,retireNativeAction,nativeActionPending} from './cad-interactive-transaction.js';
 import {pickEventWorldPoint} from './cad-camera-fit.js';
 import {cadPointerNdc} from './cad-entity-pick.js';
 /**
@@ -145,7 +146,7 @@ export class CadDraftController {
     return n;
   }
 
-  activateTool(tool, options = {}) {
+  activateTool(tool, options = {}) {retireNativeAction(this);
     const normalized = String(tool || '').toLowerCase();
     this._clearPreview();
     this.activeTool = normalized;
@@ -167,7 +168,7 @@ export class CadDraftController {
     this.emit('draft:tool-activated', { tool: normalized, layer: this.activeLayer });
   }
 
-  deactivateTool() {
+  deactivateTool() {retireNativeAction(this);
     this.activeTool = null;
     this.chainPoints = [];
     this.anchorPoint = null;
@@ -275,7 +276,8 @@ export class CadDraftController {
     }
   }
 
-  handlePointClick(pt) {
+  handlePointClick(pt) {return runNativeControllerAction(this,this._handlePointClickSteps(pt));}
+  *_handlePointClickSteps(pt) {
     if (!this.activeTool || !this.cadSession?.hasDocument?.()) return;
     const spatial=[CadDraftTool.LINE,CadDraftTool.SPLINE].includes(this.activeTool);
     const p = { x: norm(pt.x), y: norm(pt.y), z: norm(!spatial&&this.anchorPoint?this.anchorPoint.z:pt.z||0) };
@@ -306,7 +308,7 @@ export class CadDraftController {
         state: { generated: true, modified: true },
       });
 
-      this._executeAddEntity(newLine);
+      if(!(yield* this._executeAddEntity(newLine)))return false;
 
       // Continuous chaining: advance anchor to committed point
       this.anchorPoint = { ...p };
@@ -336,7 +338,7 @@ export class CadDraftController {
           },
           state: { generated: true, modified: true },
         });
-        this._executeAddEntity(rectPoly);
+        if(!(yield* this._executeAddEntity(rectPoly)))return false;
       }
       this.anchorPoint = null;
       this.chainPoints = [];
@@ -347,7 +349,7 @@ export class CadDraftController {
       try {
         const vertices = buildRegularPolygonVertices(this.anchorPoint, p, this.polygonSides, { inscribed: this.polygonInscribed !== false });
         const poly = new DxfEntity({ type: 'LWPOLYLINE', layerId: targetLayer, geometry: { vertices, closed: true }, state: { generated: true, modified: true } });
-        this._executeAddEntity(poly);
+        if(!(yield* this._executeAddEntity(poly)))return false;
       } catch (err) { ok = false; this.onPromptChange(`POLYGON: ${err.message}`); }
       this.anchorPoint = null;
       this.chainPoints = [];
@@ -362,7 +364,7 @@ export class CadDraftController {
         try {
           const geom = buildEllipseGeometry(this.anchorPoint, this.chainPoints[1], p);
           const ellipse = new DxfEntity({ type: 'ELLIPSE', layerId: targetLayer, geometry: geom, state: { generated: true, modified: true } });
-          this._executeAddEntity(ellipse);
+          if(!(yield* this._executeAddEntity(ellipse)))return false;
         } catch (err) { ok = false; this.onPromptChange(`ELLIPSE: ${err.message}`); }
         this.anchorPoint = null;
         this.chainPoints = [];
@@ -381,7 +383,7 @@ export class CadDraftController {
           },
           state: { generated: true, modified: true },
         });
-        this._executeAddEntity(newCircle);
+        if(!(yield* this._executeAddEntity(newCircle)))return false;
       }
       this.anchorPoint = null;
       this.chainPoints = [];
@@ -399,7 +401,7 @@ export class CadDraftController {
       } else if (this.chainPoints.length >= 2) {
         const endAngle = toDeg(p.x - this.anchorPoint.x, p.y - this.anchorPoint.y);
         const newArc = new DxfEntity({ type: 'ARC', layerId: targetLayer, geometry: { center: { ...this.anchorPoint }, radius: this.arcRadius, startAngle: this.arcStartAngle, endAngle }, state: { generated: true, modified: true } });
-        this._executeAddEntity(newArc);
+        if(!(yield* this._executeAddEntity(newArc)))return false;
         this.anchorPoint = null;
         this.chainPoints = [];
         this._clearPreview();
@@ -408,11 +410,11 @@ export class CadDraftController {
     }
   }
 
-  _executeAddEntity(entity) {
+  *_executeAddEntity(entity) {
     try {
       const cmd = new AddEntityCommand(entity);
-      const { renderModel, document: cadDoc } = this.cadSession.executeCommand(cmd);
-      this.renderer?.renderCadModel?.(renderModel, { autoFit: false });
+      const res = yield cmd;
+      entity=res.createdEntities[0]||entity;
       this.emit('draft:entity-created', {
         entityId: entity.id,
         handle: entity.handle,
@@ -456,7 +458,8 @@ export class CadDraftController {
     }
   }
 
-  commitActiveChain(close = false) {
+  commitActiveChain(close = false) {return runNativeControllerAction(this,this._commitActiveChainSteps(close));}
+  *_commitActiveChainSteps(close = false) {
     if (!this.activeTool) return false;
     let committed = false;
 
@@ -473,7 +476,7 @@ export class CadDraftController {
           },
           state: { generated: true, modified: true },
         });
-        committed = this._executeAddEntity(poly);
+        committed = yield* this._executeAddEntity(poly);if(!committed)return false;
       }
       this.deactivateTool();
     } else if (this.activeTool === CadDraftTool.SPLINE) {
@@ -489,7 +492,7 @@ export class CadDraftController {
           attributes: { flags: close ? 9 : 8 },
           state: { generated: true, modified: true },
         });
-        committed = this._executeAddEntity(spline);
+        committed = yield* this._executeAddEntity(spline);if(!committed)return false;
       }
       this.deactivateTool();
     } else if (this.activeTool === CadDraftTool.LINE) {
@@ -505,7 +508,7 @@ export class CadDraftController {
           },
           state: { generated: true, modified: true },
         });
-        committed = this._executeAddEntity(closingLine);
+        committed = yield* this._executeAddEntity(closingLine);if(!committed)return false;
       }
       this.deactivateTool();
     } else {

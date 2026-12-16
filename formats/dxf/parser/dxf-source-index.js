@@ -1,3 +1,4 @@
+import {drainCadSteps} from '../../../core/cad-work-slices.js';
 import { normalizeHandle } from '../model/dxf-handle-registry.js';
 import { parseNumber } from './entity-codecs/codec-utils.js';
 
@@ -15,10 +16,13 @@ export function nativeTags(tags) {
 }
 
 /** Index all records/resources before allocation or identity adoption, including opaque sections. */
-export function indexSource(stream, doc) {
+export function indexSource(stream,doc){return drainCadSteps(indexSourceSteps(stream,doc));}
+export function* indexSourceSteps(stream, doc) {
   doc.raw.tokens = stream.tokens;
   let current = null;
+  let scanned=0;
   for (const token of stream.tokens) {
+    if((scanned++&1023)===0)yield {phase:'Indexing source records',completed:scanned,total:stream.tokens.length};
     if (token.code === 0) {
       if (current) finish(current, token.start);
       current = { ordinal: doc.raw.records.length, type: token.value.trim().toUpperCase(), rawTags: [token], span: { start: token.start, end: token.end } };
@@ -28,6 +32,7 @@ export function indexSource(stream, doc) {
   if (current) finish(current, stream.byteLength);
   const counts = new Map();
   for (const record of doc.raw.records) {
+    if((record.ordinal&127)===0)yield {phase:'Validating source records',completed:record.ordinal,total:doc.raw.records.length};
     record.recordId = doc.id + ':record:' + record.ordinal;
     if (!['SECTION', 'ENDSEC', 'EOF'].includes(record.type)) {
       const handleTag = nativeTags(record.rawTags).find(t => t.code === 5 || t.code === 105);
@@ -43,6 +48,7 @@ export function indexSource(stream, doc) {
     validateNumericFields(record, doc);
   }
   for (const record of doc.raw.records) {
+    if((record.ordinal&127)===0)yield {phase:'Resolving handles',completed:record.ordinal,total:doc.raw.records.length};
     const unique = record.handle !== null && record.handle !== undefined && counts.get(record.handle) === 1;
     record.id = unique ? doc.id + ':handle:' + record.handle : record.recordId;
     if (record.handle && !unique) doc.diagnostics.push({ code: 'DUPLICATE_HANDLE', severity: 'warning', handle: record.handle, recordId: record.recordId });
@@ -65,10 +71,12 @@ function validateNumericFields(record, doc) {
 }
 
 /** Section boundaries are retained in order; a lookup map never replaces the preservation inventory. */
-export function indexSections(stream, doc) {
+export function indexSections(stream,doc){return drainCadSteps(indexSectionsSteps(stream,doc));}
+export function* indexSectionsSteps(stream, doc) {
   let section = null, sawEof = false;
   const sections = [];
   for (let i = 0; i < stream.tokens.length; i++) {
+    if((i&2047)===0)yield {phase:'Indexing sections',completed:i,total:stream.tokens.length};
     const t = stream.tokens[i];
     if (sawEof) {
       doc.diagnostics.push({ code: 'DATA_AFTER_EOF', severity: 'error', line: t.line });

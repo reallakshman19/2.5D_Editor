@@ -61,7 +61,7 @@ export class CadInputRouter {
       ev.preventDefault?.();
       return coord.handleShortcutKey
         ? Boolean(coord.handleShortcutKey(key, ev.shiftKey))
-        : (key === 's' ? (coord.saveDxf?.(), true) : (key === 'z' && !ev.shiftKey ? (coord.undo?.(), true) : (coord.redo?.(), true)));
+        : (key === 's' ? (coord.submitSaveDxf?.(), true) : (key === 'z' && !ev.shiftKey ? (coord.undo?.(), true) : (coord.redo?.(), true)));
     }
 
     if (coord.draftController?.isToolActive?.()) {

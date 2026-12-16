@@ -1,3 +1,4 @@
+import {showCoordinatorRecovery} from '../ui/cad/native-recovery-dialog.js';
 import {resolveBlockDefinition} from '../../formats/dxf/model/block-registry.js';
 import {openCadBlockChooser} from '../ui/cad/cad-block-chooser.js';
 import {APP_NAME} from '../../core/branding.js';
@@ -76,7 +77,7 @@ export class ViewerCadCoordinator {
   }
 
   init(ctx) {
-    this._ctx = ctx;
+    this.session.interactiveWorkerTransactions=true;this._ctx = ctx;
     const { container, sidePanel, renderer, selectComponent, setViewerStatus, emit } = ctx;
     const THREE = renderer?.getThree?.() || (typeof window !== 'undefined' && window.THREE) || null;
     const onPromptChange = (p) => this._handlePromptChange(p);
@@ -105,6 +106,7 @@ export class ViewerCadCoordinator {
     this.layerManager = new CadLayerManager({
       container: stageContainer, renderer, cadSession: this.session,
       onLayerStateChange: (ev) => {
+        if(ev?.type==='error'){ctx.setViewerStatus?.(ev.message,'error');return;}
         if (ev?.type === 'panel-close' && byId(VIEWER_UI_IDS.layerToggle)?.classList?.contains('active')) {
           byId(VIEWER_UI_IDS.layerToggle).click();
         }
@@ -170,7 +172,9 @@ export class ViewerCadCoordinator {
       setViewerStatus,
     });
 
-    this._unsubSession = this.session.subscribe(({ reason }) => {
+    this._unsubSession = this.session.subscribe(({ reason,warning }) => {
+      if(reason==='recovery-status'){if(warning)setViewerStatus(warning,'active');return;}
+      if(reason==='worker-warning'){setViewerStatus(warning,'active');return;}
       this._syncDirtyIndicator();
       this.hoverController?.clear?.();
       if (reason === 'active-layer' || reason === 'clear' || reason === 'load' || reason === 'save') {
@@ -371,6 +375,13 @@ export class ViewerCadCoordinator {
     if (!except) this._ctx?.clearActiveToolUi?.();
   }
 
+  // Lifecycle retirement is not keyboard Escape: preserve native selection for
+  // palette replacement and cross-workspace draft transfer.
+  retireCommand() {
+    this._deactivateAllTools();
+    this._ctx?.syncCadHud?.('', null, {collapse:true});
+  }
+
   newBlankDocument(fileName = 'drawing-2d.dxf',options={}) {
     const ctx = this._ctx;
     if (!ctx) return null;
@@ -402,10 +413,25 @@ export class ViewerCadCoordinator {
     const ctx = this._ctx;
     if (!ctx) return null;
     this._deactivateAllTools();
-    const { document: cadDoc, renderModel } = this.session.loadDxf(text, sourceName);
+    return this._publishOpenedDxf(this.session.loadDxf(text,sourceName),sourceName);
+  }
+  showNativeRecovery(beginSourceIntent){return showCoordinatorRecovery(this,beginSourceIntent);}
+  async openDxfAsync(text,sourceName,{isCurrent=()=>true}={}){
+    const ctx=this._ctx;if(!ctx)return null;
+    this.retireCommand();
+    const result=await this.session.loadDxfAsync(text,sourceName,{isCurrent,prepareView:ctx.renderer?.prepareCadModel?.bind(ctx.renderer),onProgress:({phase,completed,total})=>{
+      if(this._ctx!==ctx)return;
+      const progress=Number.isFinite(completed)&&total>0?' '+Math.min(100,Math.floor(completed*100/total))+'%':'';
+      ctx.setViewerStatus(phase+progress+' — '+sourceName,'active');
+    }});
+    try{if(this._ctx!==ctx||this.session.document!==result.document)return null;return this._publishOpenedDxf(result,sourceName);}finally{result.prepared?.dispose?.();}
+  }
+  _publishOpenedDxf({document:cadDoc,renderModel,prepared},sourceName){
+    const ctx=this._ctx;if(!ctx||this.session.document!==cadDoc)return null;
+    this.retireCommand();
     ctx.resetNonCadModel();
     ctx.setViewerMode(VIEWER_UI_MODES.draft2d);
-    ctx.renderer?.renderCadModel(renderModel, { autoFit: true });
+    ctx.renderer?.renderCadModel(renderModel, { autoFit: true,prepared });
     ctx.setActiveViewPresetUi?.('plan');
     ctx.selectComponent(null, null, 'file-import');
     ctx.syncCadHud?.('', null);
@@ -425,26 +451,22 @@ export class ViewerCadCoordinator {
     return out;
   }
 
-  undo() {
-    if (!this.hasDocument()) return null;
-    const res = this.session.undo();
-    if (!res) {
-      this._ctx?.setViewerStatus('Nothing to undo', 'idle');
-      return null;
-    }
-    this._afterHistoryStep(res, 'Undo applied');
-    return res;
+  async submitSaveDxf(fileName=null,options={}){
+    if(!this.hasDocument())return false;
+    const id=this.session.document.id;
+    try{let out;try{out=await this.session.submitSave(fileName,options);}catch(e){if(id!==this.session.document?.id||options.version||!/Unsupported field for source DXF version: (440|420)|Unsupported TrueColor for source version/.test(e.message))throw e;const name=(fileName||this.session.sourceName||'drawing.dxf').replace(/\.dxf$/i,'')+'-R2010.dxf';out=await this.session.submitSave(name,{version:'AC1024'});if(id===this.session.document?.id)this._ctx?.setViewerStatus('Source version cannot encode edited style; exported explicit R2010 copy '+out.fileName+'; source retained',out.delivery==='download-failed'?'error':'active');return out;}
+      if(id===this.session.document?.id)this._ctx?.setViewerStatus(out.delivery==='download-failed'?'DXF bytes prepared; download failed: '+out.error:'DXF '+out.delivery+' ('+out.fileName+')',out.delivery==='download-failed'?'error':'ok');return out;
+    }catch(error){this._ctx?.setViewerStatus(error.message,'error');return false;}
   }
-
-  redo() {
-    if (!this.hasDocument()) return null;
-    const res = this.session.redo();
-    if (!res) {
-      this._ctx?.setViewerStatus('Nothing to redo', 'idle');
-      return null;
-    }
-    this._afterHistoryStep(res, 'Redo applied');
-    return res;
+  undo(){return this._historyAsync('undo');}
+  redo(){return this._historyAsync('redo');}
+  async _historyAsync(kind){
+    if(!this.hasDocument())return null;
+    try{const res=await (kind==='undo'?this.session.submitUndo():this.session.submitRedo());
+      if(!res?.changeSet){this._ctx?.setViewerStatus('Nothing to '+kind,'idle');return null;}
+      if(res.document!==this.session.document)return null;
+      this._afterHistoryStep(res,kind==='undo'?'Undo applied':'Redo applied');return res;
+    }catch(error){this._ctx?.setViewerStatus(error.message,'error');return null;}
   }
 
   _afterHistoryStep(res, message) {
@@ -460,23 +482,26 @@ export class ViewerCadCoordinator {
   activateDraftTool(tool, opts) {
     this._deactivateAllTools('draft');
     const res = this.draftController?.activateTool(tool, opts);
-    this._ctx?.setActiveToolUi?.(String(tool || '').toLowerCase());
-    this._ctx?.syncCadHud?.('', String(tool || '').toLowerCase(), { reopen: true });
-    return res;
+    const live=res!==false&&Boolean(this.draftController?.activeTool);
+    if(!live)this._ctx?.clearActiveToolUi?.();
+    this._ctx?.syncCadHud?.('',live?this.draftController.activeTool:null,{reopen:live});
+    return live;
   }
   activateInsertTool(component, opts) {
     this._deactivateAllTools('insert');
     const res = this.insertController?.activateTool(component, opts);
-    this._ctx?.setActiveToolUi?.(String(component || '').toLowerCase());
-    this._ctx?.syncCadHud?.('', String(component || '').toUpperCase(), { reopen: true });
-    return res;
+    const live=res!==false&&Boolean(this.insertController?.activeComponent);
+    if(!live)this._ctx?.clearActiveToolUi?.();
+    this._ctx?.syncCadHud?.('',live?this.insertController.activeComponent:null,{reopen:live});
+    return live;
   }
   activateAnnotateTool(tool, opts) {
     this._deactivateAllTools('annotate');
     const res = this.annotateController?.activateTool(tool, opts);
-    this._ctx?.setActiveToolUi?.(String(tool || '').toLowerCase().replace(/_/g, '-'));
-    this._ctx?.syncCadHud?.('', String(tool || '').toLowerCase(), { reopen: true });
-    return res;
+    const live=res!==false&&Boolean(this.annotateController?.activeTool);
+    if(!live)this._ctx?.clearActiveToolUi?.();
+    this._ctx?.syncCadHud?.('',live?this.annotateController.activeTool:null,{reopen:live});
+    return live;
   }
   activateModifyTool(tool, meta) {
     if (tool === 'OCR_CONVERT') return this.activateOcrConvertTool(meta);
@@ -529,7 +554,7 @@ export class ViewerCadCoordinator {
     if (key === 'c' && !this.isAnyToolActive()) return Boolean(this.copySelection());
     if (key === 'x' && !this.isAnyToolActive()) return Boolean(this.cutSelection());
     if (key === 'v' && !this.isAnyToolActive()) return Boolean(this.pasteClipboard());
-    if (key === 's') return (this.saveDxf(), true);
+    if (key === 's') return (this.submitSaveDxf(), true);
     return false;
   }
   clearSelection() { return applySelectionOp(this, [], 'Selection cleared'); }

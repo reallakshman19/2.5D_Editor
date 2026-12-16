@@ -234,23 +234,35 @@ export function routeSegmentToComponent(route, segment, nodeIndex,immutable=null
   const outlets=hostOutletProjection(route,segment),joints=outlets.map(x=>x.joint),penetration=joints.length?{equipmentJoints:joints}:{};
   return { id: `route:${route.id}:seg:${segment.id}`, type: segment.kind || 'PIPE', label: `${segment.kind || 'PIPE'} ${segment.id}`, geometry: { origin: midpoint(ep1, ep2), ep1, ep2, cp: null, bp: null, bore, ...physical,...penetration,...(physical.reducerAxis?{reducerAxis:{...physical.reducerAxis}}:{}),...(physical.fittingRadialReference?{fittingRadialReference:{...physical.fittingRadialReference}}:{}),...(physical.supportPlateNormal?{supportPlateNormal:{...physical.supportPlateNormal}}:{}),...(physical.supportPlateLengthDirection?{supportPlateLengthDirection:{...physical.supportPlateLengthDirection}}:{}),size: null }, attributes: { ...attributes, ...(elevationSummary(nodeIndex[segment.from],nodeIndex[segment.to])?{'ENGINEERING-ELEVATION-STATUS':'UNRESOLVED'}:{}), SOURCE: 'route-engine', ROUTE_ID: route.id, SEGMENT_ID: segment.id, ORIENTATION: segment.orientation || classifySegmentOrientation(ep1, ep2), 'PIPELINE-REFERENCE': route.spec?.pipeline || route.spec?.pipelineRef || 'ROUTE-AUTHORED' }, metadata: { source: { routeId: route.id, segmentId: segment.id,...(segment.nativeSource?{nativeSource:segment.nativeSource}:{}) }, squareText: null, squarePos: null, circleText: null, circleCoord: null, warnings: immutable?.warnings||[] } };
 }
-function elbowTangentTrims(route,nodeIndex){
-  const start=new Map(),end=new Map(),segs=route.segments||[],converted=new Set(route.convertedBendNodes||[]);
+// Physical export only when radius is explicitly authored and every trim is
+// compatible with current spans. The renderer's 250 mm preview is not data.
+function elbowTangentTrims(route,nodeIndex,protectedNodes=new Set()){
+  const start=new Map(),end=new Map(),bends=new Map(),segs=route.segments||[],converted=new Set(route.convertedBendNodes||[]),occupied=new Set(),degree=new Map();
+  for(const s of segs)for(const n of [s.from,s.to])degree.set(n,(degree.get(n)||0)+1);
+  for(const e of route.engineering||[]){if(e.anchor?.segmentId)occupied.add(e.anchor.segmentId);for(const n of Object.values(e.ports||{}))protectedNodes.add(n);}
+  const radius=Number(route.spec?.bendRadiusMm);if(!(radius>0&&Number.isFinite(radius)))return {start,end,bends};
+  const candidates=[];
   for(let i=1;i<segs.length;i++){
-    const prevSeg=segs[i-1],nextSeg=segs[i];
-    if(prevSeg.to!==nextSeg.from||converted.has(prevSeg.to)||!isTurnBetween(nodeIndex,prevSeg,nextSeg))continue;
-    const e=orthogonalElbowControl(clonePoint(nodeIndex[prevSeg.from]),clonePoint(nodeIndex[prevSeg.to]),clonePoint(nodeIndex[nextSeg.to]));
-    end.set(prevSeg.id,e.ep1);start.set(nextSeg.id,e.ep2);
+    const prev=segs[i-1],next=segs[i],node=prev.to;
+    if(prev.kind!=='PIPE'||next.kind!=='PIPE'||node!==next.from||converted.has(node)||degree.get(node)!==2||protectedNodes.has(node)||occupied.has(prev.id)||occupied.has(next.id)||!isTurnBetween(nodeIndex,prev,next))continue;
+    const [a,b]=[prev,next].map(s=>segmentSpecificationProjection(route.spec,s.properties)),x=a.physical,y=b.physical;
+    if(a.bore!==b.bore||!(x.odMm>0&&x.wallThicknessMm>0&&x.odMm>2*x.wallThicknessMm)||x.odMm!==y.odMm||x.wallThicknessMm!==y.wallThicknessMm)continue;
+    const points=[nodeIndex[prev.from],nodeIndex[node],nodeIndex[next.to]];
+    if(points.some(elevationUnresolved))continue;
+    const bend=circularBend(...points,{radiusMm:radius,odMm:x.odMm});if(!bend.warning)candidates.push({prev,next,node,bend});
   }
-  return {start,end};
+  const starts=new Map(candidates.map(c=>[c.next.id,c])),ends=new Map(candidates.map(c=>[c.prev.id,c])),bad=new Set();
+  for(const s of segs){const a=starts.get(s.id),b=ends.get(s.id);if(a&&b){const p=nodeIndex[s.from],q=nodeIndex[s.to],length=Math.hypot(q.x-p.x,q.y-p.y,q.z-p.z);if(a.bend.centerToEnd+b.bend.centerToEnd>=length-1e-6){bad.add(a.node);bad.add(b.node);}}}
+  for(const c of candidates)if(!bad.has(c.node)){end.set(c.prev.id,c.bend.ep1);start.set(c.next.id,c.bend.ep2);bends.set(c.node,c.bend);}
+  return {start,end,bends};
 }
 function trimmedAtElbows(c,ep1,ep2){
   if(!ep1&&!ep2||!c?.geometry)return c;
   const a=ep1?clonePoint(ep1):c.geometry.ep1,b=ep2?clonePoint(ep2):c.geometry.ep2;
   return {...c,geometry:{...c.geometry,ep1:a,ep2:b,origin:midpoint(a,b)},attributes:{...c.attributes,'TRIMMED-AT-ELBOW':[ep1?'START':null,ep2?'END':null].filter(Boolean).join(',')}};
 }
-export function routeCornerToElbow(route, prevSeg, nextSeg, nodeIndex, {withSection=false}={}) {
-  const prevNode = clonePoint(nodeIndex[prevSeg.from]), cornerNode = clonePoint(nodeIndex[prevSeg.to]), nextNode = clonePoint(nodeIndex[nextSeg.to]), elbow = orthogonalElbowControl(prevNode, cornerNode, nextNode);
+export function routeCornerToElbow(route, prevSeg, nextSeg, nodeIndex, {withSection=false,authoredBend=null}={}) {
+  const prevNode = clonePoint(nodeIndex[prevSeg.from]), cornerNode = clonePoint(nodeIndex[prevSeg.to]), nextNode = clonePoint(nodeIndex[nextSeg.to]), elbow = authoredBend||orthogonalElbowControl(prevNode, cornerNode, nextNode);
   // WT-01 SP-01: the elbow carries its bend radius and angle and run ports at its corner
   // node, so the export can wire it between the two pipes. Its section (OD, wall) is set
   // only for the export, where the pipes stop at the tangent points: in the live model the
@@ -261,7 +273,7 @@ export function routeCornerToElbow(route, prevSeg, nextSeg, nodeIndex, {withSect
   // not the route size, which after a reducer is the large end.
   const spans=[segmentSpecificationProjection(route.spec,prevSeg.properties),segmentSpecificationProjection(route.spec,nextSeg.properties)],local=spans[1].bore<spans[0].bore?spans[1]:spans[0],sizeWarnings=spans[0].bore!==spans[1].bore?['Elbow between different sizes ('+spans[0].bore+' / '+spans[1].bore+')']:[];
   const {physical,attributes:spanAttributes}=local,bendRadiusMm=half>0&&angleDeg<180?Math.round(trim/half*1000)/1000:null;
-  return { id: `route:${route.id}:elbow:${prevSeg.id}:${nextSeg.id}`, type: 'ELBOW', label: `ELBOW ${route.id}`, geometry: { origin: clonePoint(cornerNode), ep1: elbow.ep1, ep2: elbow.ep2, cp: elbow.cp, bp: null, bore: local.bore, ...(withSection&&physical.odMm>0?{odMm:physical.odMm}:{}), ...(withSection&&physical.wallThicknessMm>0?{wallThicknessMm:physical.wallThicknessMm}:{}), ...(bendRadiusMm?{bendRadiusMm}:{}), size: null }, attributes: { ...engineeringAttributes(route.spec), ...(spanAttributes?.SIZE?{SIZE:spanAttributes.SIZE}:{}), ...(angleDeg>0?{ANGLE:String(Math.round(angleDeg*1000)/1000)}:{}), ...(bendRadiusMm?{'BEND-RADIUS-MM':String(bendRadiusMm)}:{}), ...([nodeIndex[prevSeg.from],nodeIndex[prevSeg.to],nodeIndex[nextSeg.to]].some(elevationUnresolved)?{'ENGINEERING-ELEVATION-STATUS':'UNRESOLVED'}:{}), SOURCE: 'route-engine', ROUTE_ID: route.id, PREV_SEGMENT_ID: prevSeg.id, NEXT_SEGMENT_ID: nextSeg.id, 'PIPELINE-REFERENCE': route.spec?.pipeline || route.spec?.pipelineRef || 'ROUTE-AUTHORED' }, metadata: { source: { routeId: route.id, nodeId: prevSeg.to }, ports: { runIn: prevSeg.to, runOut: nextSeg.from }, cornerOf: { routeId: route.id, nodeId: prevSeg.to, prev: prevSeg.id, next: nextSeg.id }, squareText: null, squarePos: null, circleText: null, circleCoord: null, warnings: sizeWarnings } };
+  return { id: `route:${route.id}:elbow:${prevSeg.id}:${nextSeg.id}`, type: 'ELBOW', label: `ELBOW ${route.id}`, geometry: { origin: clonePoint(cornerNode), ep1: elbow.ep1, ep2: elbow.ep2, cp: elbow.cp, bp: null, bore: local.bore, ...(withSection&&physical.odMm>0?{odMm:physical.odMm}:{}), ...(withSection&&physical.wallThicknessMm>0?{wallThicknessMm:physical.wallThicknessMm}:{}), ...(bendRadiusMm?{bendRadiusMm}:{}), size: null }, attributes: { ...engineeringAttributes(route.spec), ...(spanAttributes?.SIZE?{SIZE:spanAttributes.SIZE}:{}), ...(angleDeg>0?{ANGLE:String(Math.round(angleDeg*1000)/1000)}:{}), ...(bendRadiusMm?{'BEND-RADIUS-MM':String(bendRadiusMm)}:{}),...(withSection?{'ENGINEERING-BEND-BASIS':'EXPLICIT_ROUTE_RADIUS'}:{}), ...([nodeIndex[prevSeg.from],nodeIndex[prevSeg.to],nodeIndex[nextSeg.to]].some(elevationUnresolved)?{'ENGINEERING-ELEVATION-STATUS':'UNRESOLVED'}:{}), SOURCE: 'route-engine', ROUTE_ID: route.id, PREV_SEGMENT_ID: prevSeg.id, NEXT_SEGMENT_ID: nextSeg.id, 'PIPELINE-REFERENCE': route.spec?.pipeline || route.spec?.pipelineRef || 'ROUTE-AUTHORED' }, metadata: { source: { routeId: route.id, nodeId: prevSeg.to }, ...(withSection?{ports:{runIn:prevSeg.to,runOut:nextSeg.from},cornerOf:{routeId:route.id,nodeId:prevSeg.to,prev:prevSeg.id,next:nextSeg.id}}:{}), squareText: null, squarePos: null, circleText: null, circleCoord: null, warnings: sizeWarnings } };
 }
 function teeRunSpec(route,record){
   if(!/TEE/.test(record?.type)||record.payload?.size||record.properties?.size)return null;
@@ -299,7 +311,7 @@ export function routeAttachmentToComponent(route,record,attachmentLookup){
     comp.attributes['SUPPORT-KIND']=record.payload.supportType||record.payload.subtype||'REST';
     comp.attributes['SUPPORT-NAME']=record.payload.supportName||record.payload.id;
   }
-  if(['BLIND_INLET','ASSEMBLY_BLIND'].includes(record.closure?.kind)){comp.attributes['ENGINEERING-CLOSURE']=record.closure.kind;comp.attributes['ENGINEERING-FLOW-STATE']='ISOLATED';comp.metadata.closure=record.closure;}
+  if(['BLIND_INLET','ASSEMBLY_BLIND','END_CAP'].includes(record.closure?.kind)){comp.attributes['ENGINEERING-CLOSURE']=record.closure.kind;comp.attributes['ENGINEERING-FLOW-STATE']='ISOLATED';comp.metadata.closure=record.closure;}
    if(record.geometryStatus){const axis=g.reducerAxis,span=g.ep1&&g.ep2?(axis?Math.abs((g.ep2.x-g.ep1.x)*axis.x+(g.ep2.y-g.ep1.y)*axis.y+(g.ep2.z-g.ep1.z)*axis.z)/Math.hypot(axis.x,axis.y,axis.z):Math.hypot(g.ep2.x-g.ep1.x,g.ep2.y-g.ep1.y,g.ep2.z-g.ep1.z)):null;const nominal=Number(record.payload?.length??record.payload?.faceToFaceMm);const status=record.type==='OLET'&&record.payload?.outletProfile?(g.equipmentJoint?'SADDLE_PROFILE_AUTHORED':'UNRESOLVED'):g.warning||span===null||!(nominal>0)||Math.abs(span-nominal)>1e-4?'UNRESOLVED':record.geometryStatus;comp.metadata.placement={...record.placement,installedLengthMm:span,nominalLengthMm:nominal>0?nominal:null,status};comp.attributes['ENGINEERING-PLACEMENT-STATUS']=status;}
    if(g.warning){comp.metadata.warnings=[g.warning];comp.attributes['ENGINEERING-WARNING']=g.warning;}
   return comp;
@@ -310,7 +322,7 @@ export function routeModelToComponents(routes = [], inlineComponents = [], guide
     const nodeIndex = routeNodeIndex(route);
     // WT-01 SP-01 (export only): a pipe ends at the tangent point of a derived elbow, not at
     // the corner, so the bend length is not counted twice.
-    const trims=options.trimAtElbows?elbowTangentTrims(route,nodeIndex):null;
+    const trims=options.trimAtElbows?elbowTangentTrims(route,nodeIndex,new Set(options.protectedNodes?.get(route.id)||[])):null;
     for (const seg of route.segments || []) {
       const c=memo?memo.segment(seg,()=>routeSegmentToComponent(route,seg,nodeIndex)):routeSegmentToComponent(route,seg,nodeIndex);
       components.push(trims?trimmedAtElbows(c,trims.start.get(seg.id),trims.end.get(seg.id)):c);
@@ -322,7 +334,7 @@ export function routeModelToComponents(routes = [], inlineComponents = [], guide
     const converted=new Set(route.convertedBendNodes||[]);
     for (let i = 1; i < (route.segments || []).length; i++) {
       const prevSeg = route.segments[i - 1], nextSeg = route.segments[i];
-      if (prevSeg.to === nextSeg.from && !converted.has(prevSeg.to) && isTurnBetween(nodeIndex, prevSeg, nextSeg)) components.push(memo?memo.corner(prevSeg,nextSeg,()=>routeCornerToElbow(route,prevSeg,nextSeg,nodeIndex)):routeCornerToElbow(route,prevSeg,nextSeg,nodeIndex,{withSection:!!options.trimAtElbows}));
+      if (prevSeg.to === nextSeg.from && !converted.has(prevSeg.to) && isTurnBetween(nodeIndex, prevSeg, nextSeg)) components.push(memo?memo.corner(prevSeg,nextSeg,()=>routeCornerToElbow(route,prevSeg,nextSeg,nodeIndex)):routeCornerToElbow(route,prevSeg,nextSeg,nodeIndex,{withSection:!!trims?.bends.has(prevSeg.to),authoredBend:trims?.bends.get(prevSeg.to)}));
     }
   }
   for (const g of guides || []) components.push({ id: g.id, type: 'GUIDE', label: `${g.type || 'LINE'} GUIDE`, geometry: { points: g.conic?sampleConicGuide(g.conic):g.planar?sampleClosedPlanarGuide(g.planar):g.path?samplePathGuide(g.path):g.points, origin: g.conic?.center||g.points?.[0]||{x:0,y:0,z:0}, ...(g.conic?{conic:structuredClone(g.conic),closed:g.conic.kind!=='ARC'}:{}),...(g.planar?{planar:structuredClone(g.planar),closed:true}:{}),...(g.path?{path:structuredClone(g.path),closed:g.path.closed}:{}),...(g.annotation?{annotation:structuredClone(g.annotation)}:{}) }, attributes: {...g.attributes,guideType:g.type}, metadata: { source: { guideId: g.id }, squareText: null, squarePos: null, circleText: null, circleCoord: null, warnings: [] } });

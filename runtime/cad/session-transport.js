@@ -1,3 +1,4 @@
+import {checkpointWirePages,CheckpointWireReceiver,postCheckpointPage} from './checkpoint-wire-pages.js';
 import {encodeCommand} from './session-command-codec.js';
 /**
  * runtime/cad/session-transport.js
@@ -24,6 +25,8 @@ export class DirectSessionTransport {
   constructor(options = {}) {
     this.mode = 'direct';
     this.degradedPerformance = true;
+    this.cloneQueryReplies=options.cloneQueryReplies!==false;
+    this.isolatedWorkerRequests=options.isolatedWorkerRequests===true;
     this.maxPendingRequests = options.maxPendingRequests ?? 256;
     this.authority = new DocumentAuthority(options);
     this.queue = new RevisionQueue();
@@ -64,7 +67,7 @@ export class DirectSessionTransport {
       this._emit(createErrorEnvelope({requestId:envelope.requestId, documentId:envelope.documentId, code:SessionErrorCode.DOCUMENT_NOT_FOUND, message:'Request targets another document'}));
       return;
     }
-    if (envelope.type !== EnvelopeType.CANCEL_REQUEST) envelope = snapshotSubmission(envelope);
+    if (envelope.type !== EnvelopeType.CANCEL_REQUEST && !this.isolatedWorkerRequests) envelope = snapshotSubmission(envelope);
     // Handle cancel request synchronously before queue execution if possible
     if (envelope.type === EnvelopeType.CANCEL_REQUEST) {
       const targetRequestId = envelope.payload?.targetRequestId;
@@ -211,6 +214,9 @@ export class DirectSessionTransport {
 
   _emit(responseEnvelope) {
     if (this.terminated) return;
+    // Match worker structured-clone isolation even for direct transport. Capture
+    // the reply before subsequent mutations can alter cached projections.
+    if(this.cloneQueryReplies&&responseEnvelope.type===EnvelopeType.QUERY_RESPONSE)responseEnvelope=structuredClone(responseEnvelope);
     // Asynchronous dispatch simulating message channel
     queueMicrotask(() => {
       if (this.terminated) return;
@@ -234,12 +240,13 @@ export class WorkerSessionTransport {
     this.worker = worker;
     this.messageListeners = new Set();
     this.terminated = false;
-    this.failureListeners=new Set();this.failure=null;
-    this._onWorkerError=event=>{if(this.terminated||this.failure)return;this.failure=Object.assign(new Error(event?.message||'CAD worker transport failed'),{code:SessionErrorCode.EXECUTION_FAILED});for(const f of this.failureListeners)f(this.failure);};
+    this.failureListeners=new Set();this.failure=null;this.checkpointReceiver=new CheckpointWireReceiver();this.sendTail=null;
+    this._onWorkerError=event=>{if(this.terminated||this.failure)return;this.failure=Object.assign(new Error(event?.message||'CAD worker transport failed'),{code:SessionErrorCode.EXECUTION_FAILED});this.checkpointReceiver.clear();for(const f of this.failureListeners)f(this.failure);};
 
+    this._onWorkerExit=code=>this._onWorkerError(Error('CAD worker exited: '+code));
     this._onWorkerMessage = (event) => {
-      const data = this._usesEventTarget ? event.data : event;
-      if (!this.terminated && data) {
+      if(this.terminated)return;let data;try{data=this.checkpointReceiver.accept(this._usesEventTarget ? event.data : event);}catch(error){this._onWorkerError(error);return;}
+      if (data) {
         for (const listener of this.messageListeners) {
           listener(data);
         }
@@ -251,7 +258,7 @@ export class WorkerSessionTransport {
       this.worker.addEventListener('message', this._onWorkerMessage);
       this.worker.addEventListener('error',this._onWorkerError);this.worker.addEventListener('messageerror',this._onWorkerError);
     } else if (this.worker.on) {
-      this.worker.on('message', this._onWorkerMessage);this.worker.on('error',this._onWorkerError);this.worker.on('messageerror',this._onWorkerError);
+      this.worker.on('message', this._onWorkerMessage);this.worker.on('error',this._onWorkerError);this.worker.on('messageerror',this._onWorkerError);this.worker.on('exit',this._onWorkerExit);
     }
   }
 
@@ -265,6 +272,14 @@ export class WorkerSessionTransport {
     if(this.failure)throw this.failure;
     if (this.terminated) throw Error('CAD worker transport terminated');
     if(envelope.type===EnvelopeType.COMMAND_REQUEST)envelope={...envelope,payload:{...envelope.payload,command:encodeCommand(envelope.payload.command)}};
+    const pages=checkpointWirePages(envelope);
+    if(pages||this.sendTail){
+      const send=async()=>{if(this.terminated||this.failure)return;if(!pages){this._postEnvelope(envelope);return;}let start=performance.now();for(const frame of pages){if(this.terminated||this.failure)return;postCheckpointPage((value,transfer)=>this.worker.postMessage(value,transfer),frame);if(performance.now()-start>=8){await (globalThis.scheduler?.yield?globalThis.scheduler.yield():new Promise(resolve=>setTimeout(resolve,0)));start=performance.now();}}};
+      const tail=(this.sendTail||Promise.resolve()).then(send).catch(error=>this._onWorkerError(error));this.sendTail=tail;void tail.finally(()=>{if(this.sendTail===tail)this.sendTail=null;});return;
+    }
+    this._postEnvelope(envelope);
+  }
+  _postEnvelope(envelope){
     const source=envelope.type===EnvelopeType.OPEN_REQUEST?envelope.payload?.source:null;
     if(source instanceof Uint8Array||source instanceof ArrayBuffer){
       const copy=source.slice(0),buffer=copy instanceof Uint8Array?copy.buffer:copy;
@@ -274,9 +289,9 @@ export class WorkerSessionTransport {
 
   terminate() {
     this.terminated = true;
-    this.messageListeners.clear();this.failureListeners.clear();
+    this.messageListeners.clear();this.failureListeners.clear();this.checkpointReceiver.clear();
     if (this._usesEventTarget){this.worker.removeEventListener?.('message',this._onWorkerMessage);this.worker.removeEventListener?.('error',this._onWorkerError);this.worker.removeEventListener?.('messageerror',this._onWorkerError);}
-    else{this.worker.off?.('message',this._onWorkerMessage);this.worker.off?.('error',this._onWorkerError);this.worker.off?.('messageerror',this._onWorkerError);}
+    else{this.worker.off?.('message',this._onWorkerMessage);this.worker.off?.('error',this._onWorkerError);this.worker.off?.('messageerror',this._onWorkerError);this.worker.off?.('exit',this._onWorkerExit);}
     if (typeof this.worker.terminate === 'function') {
       this.worker.terminate();
     }

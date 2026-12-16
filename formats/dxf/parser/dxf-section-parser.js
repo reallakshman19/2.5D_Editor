@@ -1,3 +1,4 @@
+import {drainCadSteps} from '../../../core/cad-work-slices.js';
 /**
  * formats/dxf/parser/dxf-section-parser.js
  *
@@ -282,7 +283,8 @@ function parseSingleBlock(stream, doc) {
   doc.addBlock(block);
 }
 
-export function parseEntitiesSection(stream, doc) {
+export function parseEntitiesSection(stream,doc){return drainCadSteps(parseEntitiesSectionSteps(stream,doc));}
+export function* parseEntitiesSectionSteps(stream, doc) {
   let order = doc.entities.length;
   while (stream.hasNext()) {
     const token = stream.peek();
@@ -293,6 +295,7 @@ export function parseEntitiesSection(stream, doc) {
       }
       const entity = parseEntityRecord(stream, order++, doc);
       if (entity) doc.addEntity(entity);
+      if((order&31)===0)yield {phase:'Decoding native entities',completed:stream.tell(),total:stream.length};
       continue;
     }
     stream.next();

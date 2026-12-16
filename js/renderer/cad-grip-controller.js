@@ -307,7 +307,7 @@ export class CadGripController {
     return false;
   }
 
-  handlePointerUp(ev) {
+  async handlePointerUp(ev) {
     if (!this.isDragging || !this.hotGrip || ev.pointerId!==this._drag?.pointerId) return;
     const zPlane=this.dragStartPoint?.z||0;
     const rawPt=resolveGripDragTarget(this._drag,ev,this._pickWorldPoint(ev,zPlane));
@@ -338,13 +338,17 @@ export class CadGripController {
           ? commands[0]
           : new CompositeCadCommand(commands, 'SHARED_VERTEX_STRETCH', `Stretch ${commands.length} connected entities`);
 
-        const { renderModel, document: cadDoc } = this.cadSession.executeCommand(cmd);
-        this.renderer?.renderCadModel?.(renderModel, { autoFit: false });
+        const session=this.cadSession,doc=session.document,selection=session.selectionManager.getIds().slice(),renderer=this.renderer;
+        this.cancelDrag();
+        const { renderModel, document: cadDoc } = await session.submitCommand(cmd,{documentId:doc.id,baseRevision:doc.revision});
+        if(this.cadSession!==session||session.document!==cadDoc||this.renderer!==renderer)return;
+        renderer?.renderCadModel?.(renderModel, { autoFit: false });
+        if(JSON.stringify(session.selectionManager.getIds())!==JSON.stringify(selection))return;
 
         const updated = this.selectedEntities
           .map((e) => this.cadSession.getEntity(e.id))
           .filter(Boolean);
-        const nextList = updated.length ? updated : this.selectedEntities;
+        const nextList = updated;
         this.setSelectedEntities(nextList, cadDoc);
         this.renderer?.highlightEntityIds?.(nextList.map((e) => e.id));
 
@@ -355,7 +359,9 @@ export class CadGripController {
           timestamp: Date.now(),
           details: { entityCount: commands.length, targetPt, dx, dy },
         });
+        return;
       } catch (err) {
+        if (this.isDragging)return;
         if (this.dragStartPoint) {
           for (const g of this.hotGrips) g.point = { ...this.dragStartPoint };
         }

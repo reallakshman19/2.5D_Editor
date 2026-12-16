@@ -1,3 +1,5 @@
+import {ASYNC_ROUTE_CONTEXT} from './macro-prepared-route.js';
+import {commitNativeMacro,finishNativeMacro} from './macro-native-transaction.js';
 import {sectionPropertyReport} from '../core/geometry/cad-section-properties.js';
 import {contourMeasurement} from '../core/geometry/cad-contours.js';
 import { nativeMeasurementUnits } from '../formats/dxf/native-units.js';
@@ -115,20 +117,23 @@ function commitEntity(target, entity, ctx, message, extra = {}) {
   const { session, renderer } = target;
   const layerId = entity.layerId || session.activeLayer || '0';
   entity.layerId = layerId;
-  const res = session.executeCommand(new AddEntityCommand(entity, extra.commandOptions || {}));
-  renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-  if (extra.lastPoint) ctx.lastPoint = clonePt(extra.lastPoint);
-  ctx.lastEntities = [entity];
-  return { cadEntity: entity, cadEntities: [entity], renderModel: res.renderModel, message };
+  return finishNativeMacro(commitNativeMacro(session,new AddEntityCommand(entity,extra.commandOptions||{}),ctx),res=>{
+    renderer?.renderCadModel?.(res.renderModel,{autoFit:false});
+    const created=res.changeSet?.added?.map(row=>session.getEntity(row.entityId)).filter(Boolean)||[];
+    const out=created[0]||entity;
+    if(extra.lastPoint)ctx.lastPoint=clonePt(extra.lastPoint);ctx.lastEntities=[out];
+    return {cadEntity:out,cadEntities:[out],renderModel:res.renderModel,message};
+  });
 }
 
 function commitCommand(target, cmd, ctx, message) {
   const { session, renderer } = target;
-  const res = session.executeCommand(cmd);
-  renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-  const outEntities = cmd.createdEntities?.length ? cmd.createdEntities : (cmd.createdPolyline ? [cmd.createdPolyline] : []);
-  if (outEntities.length) ctx.lastEntities = outEntities;
-  return { cadEntities: outEntities, renderModel: res.renderModel, message };
+  return finishNativeMacro(commitNativeMacro(session,cmd,ctx),res=>{
+    renderer?.renderCadModel?.(res.renderModel,{autoFit:false});
+    const outEntities=res.changeSet?.added?.map(row=>session.getEntity(row.entityId)).filter(Boolean)||[];
+    if(outEntities.length)ctx.lastEntities=outEntities;
+    return {cadEntities:outEntities,renderModel:res.renderModel,message};
+  });
 }
 
 function buildSymbolBlockFallback(compType, blockName) {
@@ -161,20 +166,16 @@ export function executeCadMacroCommand(name, args, ctx) {
   const layerId = opts.LAYER || session.activeLayer || '0';
 
   if (cmdName === 'EXPORT_DXF') {
-    const out = coordinator ? coordinator.saveDxf(values[0] || null) : session.saveDxf(values[0] || null);
-    return { message: out.delivery==='download-failed' ? `EXPORT_DXF: Download failed (${out.error}); bytes prepared` : `EXPORT_DXF: ${out.delivery==='download-initiated'?'Download requested':'Bytes prepared'} ${out.fileName || 'drawing-2d.dxf'}`,delivery:out.delivery };
+    const name=values[0]||null,out=ctx[ASYNC_ROUTE_CONTEXT]?(coordinator?.submitSaveDxf?coordinator.submitSaveDxf(name):session.submitSave(name)):(coordinator?coordinator.saveDxf(name):session.saveDxf(name));
+    return finishNativeMacro(out,result=>{if(!result)throw Error('DXF export unavailable');return {message:result.delivery==='download-failed'?'EXPORT_DXF: Download failed ('+result.error+'); bytes prepared':'EXPORT_DXF: '+(result.delivery==='download-initiated'?'Download requested':'Bytes prepared')+' '+(result.fileName||'drawing-2d.dxf'),delivery:result.delivery};});
   }
   if (cmdName === 'UNDO') {
-    const res = coordinator ? coordinator.undo() : session.undo();
-    if (!res) return { message: 'UNDO: Nothing to undo' };
-    if (!coordinator && renderer) renderer.renderCadModel?.(res.renderModel, { autoFit: false });
-    return { message: `UNDO applied (${doc.entities.length} entities)` };
+    const live=ctx[ASYNC_ROUTE_CONTEXT],res=live?(coordinator?coordinator.undo():session.submitUndo()):session.undo();
+    return finishNativeMacro(res,result=>{if(!result?.changeSet)return {message:'UNDO: Nothing to undo'};if(!coordinator||!live)renderer?.renderCadModel?.(result.renderModel,{autoFit:false});return {message:'UNDO applied ('+session.document.entities.length+' entities)'};});
   }
   if (cmdName === 'REDO') {
-    const res = coordinator ? coordinator.redo() : session.redo();
-    if (!res) return { message: 'REDO: Nothing to redo' };
-    if (!coordinator && renderer) renderer.renderCadModel?.(res.renderModel, { autoFit: false });
-    return { message: `REDO applied (${doc.entities.length} entities)` };
+    const live=ctx[ASYNC_ROUTE_CONTEXT],res=live?(coordinator?coordinator.redo():session.submitRedo()):session.redo();
+    return finishNativeMacro(res,result=>{if(!result?.changeSet)return {message:'REDO: Nothing to redo'};if(!coordinator||!live)renderer?.renderCadModel?.(result.renderModel,{autoFit:false});return {message:'REDO applied ('+session.document.entities.length+' entities)'};});
   }
   if (cmdName === 'FIT') {
     renderer?.fitAll?.();
@@ -191,6 +192,7 @@ export function executeCadMacroCommand(name, args, ctx) {
     if (points.length < 2) throw new Error('LINE requires at least 2 points or START + displacement');
     const pts = closed && points.length >= 3 ? [...points, points[0]] : points;
     const created = [];
+    if(ctx[ASYNC_ROUTE_CONTEXT])return (async()=>{for(let i=0;i<pts.length-1;i++){const ent=new DxfEntity({type:'LINE',layerId,geometry:{start:clonePt(pts[i]),end:clonePt(pts[i+1])},state:{generated:true,modified:true}});const out=await commitEntity(target,ent,ctx,'',{lastPoint:pts[i+1]});created.push(out.cadEntity);}ctx.lastEntities=created;return {cadEntities:created,message:'CAD LINE created '+created.length+' segment(s)'};})();
     for (let i = 0; i < pts.length - 1; i++) {
       const ent = new DxfEntity({
         type: 'LINE', layerId,
@@ -374,7 +376,6 @@ export function executeCadMacroCommand(name, args, ctx) {
     const p2 = parseCadPoint(hasId ? values[2] : values[1], p1);
     const mCmd = new MirrorEntitiesCommand(ids, p1, p2);
     const res = commitCommand(target, mCmd, ctx, `MIRROR created ${mCmd.createdEntities?.length || ids.length} entity(s)`);
-    ctx.lastEntities = mCmd.createdEntities || ctx.lastEntities;
     return res;
   }
   if (cmdName === 'COPY' || cmdName === 'COPY_ENT') {
@@ -384,7 +385,6 @@ export function executeCadMacroCommand(name, args, ctx) {
     const deltaPt = parseCadPoint(hasId ? values[1] : values[0], { x: 0, y: 0, z: 0 });
     const cCmd = new CopyEntitiesCommand(ids, deltaPt.x, deltaPt.y, deltaPt.z || 0);
     const res = commitCommand(target, cCmd, ctx, `COPY created ${cCmd.createdEntities?.length || ids.length} entity(s)`);
-    ctx.lastEntities = cCmd.createdEntities || ctx.lastEntities;
     return res;
   }
   if (cmdName === 'SCALE' || cmdName === 'SCALE_ENT') {
@@ -412,7 +412,6 @@ export function executeCadMacroCommand(name, args, ctx) {
     const p2 = values[2] ? parseCadPoint(values[2], p1) : null;
     const bCmd = new BreakEntityCommand({ entityId: values[0], point1: p1, point2: p2 });
     const res = commitCommand(target, bCmd, ctx, `BREAK applied to ${values[0]}`);
-    if (bCmd.createdEntities?.length) ctx.lastEntities = bCmd.createdEntities;
     return res;
   }
   if (cmdName === 'JOIN') {
@@ -420,7 +419,6 @@ export function executeCadMacroCommand(name, args, ctx) {
     if (ids.length < 2) throw new Error('JOIN requires at least 2 entity IDs');
     const jCmd = new JoinCommand(ids);
     const res = commitCommand(target, jCmd, ctx, `JOIN merged ${ids.length} entities`);
-    if (jCmd.createdPolyline) ctx.lastEntities = [jCmd.createdPolyline];
     return res;
   }
   if (cmdName === 'EXPLODE') {
@@ -428,7 +426,6 @@ export function executeCadMacroCommand(name, args, ctx) {
     if (!ids.length) throw new Error('EXPLODE requires at least 1 entity ID or active selection');
     const xCmd = new ExplodeCommand(ids);
     const res = commitCommand(target, xCmd, ctx, `EXPLODE expanded ${ids.length} entity(s)`);
-    if (xCmd.createdEntities?.length) ctx.lastEntities = xCmd.createdEntities;
     return res;
   }
   if (cmdName === 'MATCHPROP') {
@@ -542,10 +539,7 @@ export function executeCadMacroCommand(name, args, ctx) {
     if (!values[0]) throw new Error('LAYER_NEW requires layer name: LAYER_NEW <name> [COLOR=1]');
     const colorIndex = Number(opts.COLOR ?? opts.C ?? values[1] ?? 7);
     const cmd = new CreateLayerCommand({ name: values[0], colorIndex });
-    session.executeCommand(cmd);
-    session.setActiveLayer?.(cmd.createdLayer.name);
-    coordinator?.layerManager?.refresh?.();
-    return { message: `LAYER_NEW created '${cmd.createdLayer.name}' (ACI ${cmd.createdLayer.colorIndex})` };
+    return finishNativeMacro(commitNativeMacro(session,cmd,ctx),()=>{const layer=session.document.getLayer(values[0]);session.setActiveLayer?.(layer.name);coordinator?.layerManager?.refresh?.();return {message:"LAYER_NEW created '"+layer.name+"' (ACI "+layer.colorIndex+")"};});
   }
   if (cmdName === 'LAYER_USE' || cmdName === 'LAYER_SET') {
     if (!values[0]) throw new Error(`${cmdName} requires layer name`);

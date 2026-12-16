@@ -1,3 +1,4 @@
+import {runNativeControllerAction,retireNativeAction,nativeActionPending} from './cad-interactive-transaction.js';
 import {cadPointerNdc} from './cad-entity-pick.js';
 import {contourMeasurement} from '../../core/geometry/cad-contours.js';
 import { nativeMeasurementUnits } from '../../formats/dxf/native-units.js';
@@ -134,7 +135,7 @@ export class CadUtilityToolsController {
     return true;
   }
 
-  cancelTool(notify = true) {
+  cancelTool(notify = true) {retireNativeAction(this);
     const had = Boolean(this.activeTool);
     this.activeTool = null;
     this.step = 0;
@@ -213,12 +214,12 @@ export class CadUtilityToolsController {
     return this.snapController.resolveSnap(rawPt, basePt, { shiftKey }) || { point: rawPt, mode: null };
   }
 
-  _executeExplode(entityIds) {
+  _executeExplode(entityIds) {return runNativeControllerAction(this,this._executeExplodeSteps(entityIds));}
+  *_executeExplodeSteps(entityIds) {
     try {
       const explodeCmd = new ExplodeCommand(entityIds);
-      const res = this.cadSession.executeCommand(explodeCmd);
-      this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-      const created = explodeCmd.createdEntities || [];
+      const res = yield explodeCmd;
+      const created = res.createdEntities;
       const createdIds = created.map((e) => e.id);
       this.cadSession.selectionManager?.select?.(createdIds);
       this.gripController?.setSelectedEntities?.(created, this.cadSession.document);
@@ -256,7 +257,8 @@ export class CadUtilityToolsController {
     ev.stopPropagation?.();
   }
 
-  processAction(hitEntity, clickPoint) {
+  processAction(hitEntity, clickPoint) {return runNativeControllerAction(this,this._processActionSteps(hitEntity,clickPoint));}
+  *_processActionSteps(hitEntity, clickPoint) {
     if (!this.activeTool || !this.cadSession?.hasDocument?.()) return null;
 
     if (this.activeTool === CadUtilityTool.EXPLODE) {
@@ -269,7 +271,7 @@ export class CadUtilityToolsController {
         this.onPromptChange(`EXPLODE: ${target.type} is already primitive — click a Polyline or Block Insert [Esc: Cancel]`);
         return { ok: false, error: 'Not explodable' };
       }
-      return this._executeExplode([target.id]);
+      return yield* this._executeExplodeSteps([target.id]);
     }
 
     if (this.activeTool === CadUtilityTool.MATCHPROP) {
@@ -288,10 +290,9 @@ export class CadUtilityToolsController {
       if (picked.id === this.sourceEntity.id) return null;
       try {
         const cmd = new MatchPropertiesCommand(this.sourceEntity.id, [picked.id]);
-        const res = this.cadSession.executeCommand(cmd);
-        this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+        const res = yield cmd;
         this.cadSession.selectionManager?.select?.([picked.id]);
-        this.gripController?.setSelectedEntities?.([picked], this.cadSession.document);
+        this.gripController?.setSelectedEntities?.([this.cadSession.getEntity(picked.id)], this.cadSession.document);
         this.renderer?.highlightEntityIds?.([this.sourceEntity.id, picked.id]);
         this.emit('debug:trace', {
           scope: 'cad-modify',
@@ -301,7 +302,7 @@ export class CadUtilityToolsController {
           details: { sourceId: this.sourceEntity.id, targetId: picked.id },
         });
         this.onPromptChange(this.getStatusPrompt());
-        return { ok: true, entity: picked, renderModel: res.renderModel };
+        return { ok: true, entity: this.cadSession.getEntity(picked.id), renderModel: res.renderModel };
       } catch (err) {
         this.onPromptChange(`MATCHPROP error: ${err?.message || err}`);
         return { ok: false, error: err?.message || String(err) };
@@ -403,7 +404,8 @@ export class CadUtilityToolsController {
     return { ok: true, stage: 'complete', measurement: m };
   }
 
-  executeArray(params = {}) {
+  executeArray(params = {}) {return runNativeControllerAction(this,this._executeArraySteps(params));}
+  *_executeArraySteps(params = {}) {
     const ids = this.arraySourceIds.length ? this.arraySourceIds : (this.cadSession?.selectionManager?.getIds?.() || []);
     if (!ids.length) {
       this.onPromptChange('ARRAY: Select entities first');
@@ -411,9 +413,8 @@ export class CadUtilityToolsController {
     }
     try {
       const cmd = new ArrayEntitiesCommand(ids, params);
-      const res = this.cadSession.executeCommand(cmd);
-      this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-      const created = cmd.createdEntities || [];
+      const res = yield cmd;
+      const created = res.createdEntities;
       const createdIds = created.map((e) => e.id);
       this.cadSession.selectionManager?.select?.(createdIds);
       this.gripController?.setSelectedEntities?.(created, this.cadSession.document);

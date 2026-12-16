@@ -1,3 +1,4 @@
+import {runNativeControllerAction,retireNativeAction,nativeActionPending} from './cad-interactive-transaction.js';
 import {cadPointerNdc} from './cad-entity-pick.js';
 import {sourcePlaneZ} from '../../core/geometry/cad-source-plane.js';
 /**
@@ -220,7 +221,7 @@ export class CadModifyController {
     return [this.transformController, this.breakJoinController, this.routingModifyController, this.utilityController].filter(Boolean);
   }
 
-  cancelTool() {
+  cancelTool() {retireNativeAction(this);
     for (const d of this._delegates()) d.cancelTool?.();
     if (!this.activeTool) return;
     const priorTool = this.activeTool;
@@ -363,30 +364,33 @@ export class CadModifyController {
     for (const d of [this.breakJoinController, this.routingModifyController, this.utilityController]) {
       if (d?.activeTool) return d.processAction(hitEntity, clickPoint);
     }
+    return runNativeControllerAction(this,this._processActionSteps(hitEntity,clickPoint));
+  }
+  *_processActionSteps(hitEntity,clickPoint){
     if (!this.activeTool || !this.cadSession?.hasDocument?.()) return null;
 
     const target = hitEntity || (this.activeTool !== CadModifyTool.OFFSET || this.step === 1 ? this._resolveNearbyEntity(clickPoint) : null);
     switch (this.activeTool) {
       case CadModifyTool.FILLET:
-        return this._processFillet(target);
+        return yield* this._processFillet(target);
       case CadModifyTool.CHAMFER:
-        return this._processChamfer(target);
+        return yield* this._processChamfer(target);
       case CadModifyTool.OFFSET:
-        return this._processOffset(target, clickPoint);
+        return yield* this._processOffset(target, clickPoint);
       case CadModifyTool.TRIM:
-        return this._processTrim(target, clickPoint);
+        return yield* this._processTrim(target, clickPoint);
       case CadModifyTool.EXTEND:
-        return this._processExtend(target, clickPoint);
+        return yield* this._processExtend(target, clickPoint);
       case CadModifyTool.DELETE:
-        return this._processDelete(target);
+        return yield* this._processDelete(target);
       default:
         return null;
     }
   }
 
-  _processDelete(entity) {
+  *_processDelete(entity) {
     if (!entity) return null;
-    const res = this._execModify(new DeleteEntitiesCommand([entity.id]), 'DELETE_SELECTION_COMMIT', { count: 1, ids: [entity.id] });
+    const res = yield* this._execModify(new DeleteEntitiesCommand([entity.id]), 'DELETE_SELECTION_COMMIT', { count: 1, ids: [entity.id] });
     if (res.ok) {
       this.cadSession.selectionManager?.remove?.([entity.id]);
       this.gripController?.clearSelection?.();
@@ -407,19 +411,23 @@ export class CadModifyController {
     }
   }
 
-  deleteSelection() {
+  deleteSelection() {return runNativeControllerAction(this,this._deleteSelectionSteps());}
+  *_deleteSelectionSteps() {
     if (!this.cadSession?.hasDocument?.()) return null;
     const ids = this.cadSession.selectionManager?.getIds() || [];
     if (!ids.length) return null;
 
     try {
       const cmd = new DeleteEntitiesCommand(ids);
-      const res = this.cadSession.executeCommand(cmd);
-      this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-      this.cadSession.selectionManager?.clear();
-      this.renderer?.highlightEntityIds?.([]);
+      const res = yield cmd;
+      // The session prunes deleted IDs at acknowledgement. Preserve any
+      // newer selection made while the worker was executing the deletion.
+      const remaining=(this.cadSession.selectionManager?.getIds()||[]).filter(id=>!ids.includes(id)&&this.cadSession.getEntity(id));
+      this.cadSession.selectionManager?.select(remaining);
+      this.renderer?.highlightEntityIds?.(remaining);
       this.renderer?.clearSnapGlyph?.();
-      this.gripController?.clearSelection();
+      if(remaining.length)this.gripController?.setSelectedEntities?.(remaining.map(id=>this.cadSession.getEntity(id)),this.cadSession.document);
+      else this.gripController?.clearSelection();
       this.emit('debug:trace', {
         scope: 'cad-modify',
         event: 'DELETE_SELECTION_COMMIT',
@@ -445,10 +453,9 @@ export class CadModifyController {
     return this.processAction(null, worldPoint);
   }
 
-  _execModify(cmd, eventName, details) {
+  *_execModify(cmd, eventName, details) {
     try {
-      const res = this.cadSession.executeCommand(cmd);
-      this.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+      const res = yield cmd;
       this.emit('debug:trace', { scope: 'cad-modify', event: eventName, ok: true, timestamp: Date.now(), details });
       return { ok: true, ...res };
     } catch (err) {
@@ -468,7 +475,7 @@ export class CadModifyController {
     }).map(e=>e.id);
   }
 
-  _processFillet(entity) {
+  *_processFillet(entity) {
     if (!entity || entity.type !== 'LINE') return null;
     if (this.step === 1) {
       this.pickedEntity1 = entity;
@@ -479,7 +486,7 @@ export class CadModifyController {
     if (this.step === 2 && this.pickedEntity1) {
       if (entity.id === this.pickedEntity1.id) return null;
       const cmd = new FilletCommand({ entity1Id: this.pickedEntity1.id, entity2Id: entity.id, radius: this.params.filletRadius });
-      const res = this._execModify(cmd, 'FILLET_COMMIT', { entity1Id: this.pickedEntity1.id, entity2Id: entity.id, radius: this.params.filletRadius });
+      const res = yield* this._execModify(cmd, 'FILLET_COMMIT', { entity1Id: this.pickedEntity1.id, entity2Id: entity.id, radius: this.params.filletRadius });
       this.step = 1;
       this.pickedEntity1 = null;
       if (res.ok) this._updatePrompt();
@@ -488,7 +495,7 @@ export class CadModifyController {
     return null;
   }
 
-  _processChamfer(entity) {
+  *_processChamfer(entity) {
     if (!entity || entity.type !== 'LINE') return null;
     if (this.step === 1) {
       this.pickedEntity1 = entity;
@@ -499,7 +506,7 @@ export class CadModifyController {
     if (this.step === 2 && this.pickedEntity1) {
       if (entity.id === this.pickedEntity1.id) return null;
       const cmd = new ChamferCommand({ entity1Id: this.pickedEntity1.id, entity2Id: entity.id, dist1: this.params.chamferDist1, dist2: this.params.chamferDist2 });
-      const res = this._execModify(cmd, 'CHAMFER_COMMIT', { entity1Id: this.pickedEntity1.id, entity2Id: entity.id, dist1: this.params.chamferDist1, dist2: this.params.chamferDist2 });
+      const res = yield* this._execModify(cmd, 'CHAMFER_COMMIT', { entity1Id: this.pickedEntity1.id, entity2Id: entity.id, dist1: this.params.chamferDist1, dist2: this.params.chamferDist2 });
       this.step = 1;
       this.pickedEntity1 = null;
       if (res.ok) this._updatePrompt();
@@ -508,7 +515,7 @@ export class CadModifyController {
     return null;
   }
 
-  _processOffset(entity, clickPoint) {
+  *_processOffset(entity, clickPoint) {
     if (this.step === 1) {
       if (!entity) return null;
       this.pickedEntity1 = entity;
@@ -519,7 +526,7 @@ export class CadModifyController {
     if (this.step === 2 && this.pickedEntity1) {
       const sidePt = clickPoint || { x: 0, y: 0 };
       const cmd = new OffsetCommand({ entityId: this.pickedEntity1.id, distance: this.params.offsetDistance, sidePoint: sidePt });
-      const res = this._execModify(cmd, 'OFFSET_COMMIT', { entityId: this.pickedEntity1.id, distance: this.params.offsetDistance, sidePoint: sidePt });
+      const res = yield* this._execModify(cmd, 'OFFSET_COMMIT', { entityId: this.pickedEntity1.id, distance: this.params.offsetDistance, sidePoint: sidePt });
       this.step = 1;
       this.pickedEntity1 = null;
       if (res.ok) this._updatePrompt();
@@ -528,16 +535,16 @@ export class CadModifyController {
     return null;
   }
 
-  _processTrim(entity, clickPoint) {
+  *_processTrim(entity, clickPoint) {
     if (!entity) return null;
     const cuttingEdgeIds = this._coplanarEdgeIds(entity, ['LINE', 'CIRCLE', 'ARC', 'ELLIPSE', 'SPLINE', 'LWPOLYLINE', 'POLYLINE']);
-    return this._execModify(new TrimEntitiesCommand({ entityId: entity.id, cuttingEdgeIds, clickPoint }), 'TRIM_COMMIT', { entityId: entity.id, clickPoint });
+    return yield* this._execModify(new TrimEntitiesCommand({ entityId: entity.id, cuttingEdgeIds, clickPoint }), 'TRIM_COMMIT', { entityId: entity.id, clickPoint });
   }
 
-  _processExtend(entity, clickPoint) {
+  *_processExtend(entity, clickPoint) {
     if (!entity || entity.type !== 'LINE') return null;
     const boundaryEdgeIds = this._coplanarEdgeIds(entity, ['LINE','CIRCLE','ARC','ELLIPSE','SPLINE','LWPOLYLINE','POLYLINE']);
-    return this._execModify(new ExtendEntitiesCommand({ entityId: entity.id, boundaryEdgeIds, pickPoint: clickPoint }), 'EXTEND_COMMIT', { entityId: entity.id, pickPoint: clickPoint });
+    return yield* this._execModify(new ExtendEntitiesCommand({ entityId: entity.id, boundaryEdgeIds, pickPoint: clickPoint }), 'EXTEND_COMMIT', { entityId: entity.id, pickPoint: clickPoint });
   }
 
   handleKeyDown(ev) {

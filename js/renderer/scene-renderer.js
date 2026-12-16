@@ -1,5 +1,6 @@
+import {constructionPlaneForView,intersectConstructionPlane} from '../../geometry/construction-plane.js';
 import {canPresentScene} from './scene-presentation-lifecycle.js';
-import {publishNativeCadScene,nativeCadSceneBounds} from './native-cad-scene-publication.js';
+import {publishNativeCadScene,prepareNativeCadScene,nativeCadSceneBounds} from './native-cad-scene-publication.js';
 import {buildInsulationExport} from './engineering-insulation-solid.js';
 import {EngineeringLabelPublication} from './engineering-label-publication.js';
 import { publishSceneFrame } from './scene-frame-publication.js';
@@ -291,11 +292,12 @@ export class SceneRenderer {
   }
 
   renderCadModel(renderModel, options = {}) {return publishNativeCadScene.call(this,renderModel,options);}
+  prepareCadModel(model,options){return prepareNativeCadScene(this,model,options);}
 
-  async loadReferenceGLB(reference){const ok=await this._glbReference.load(reference);if(ok){this._isCadMode=false;this._syncCadOverlays();this.fitAll();}return ok;}
+  async loadReferenceGLB(reference,options={}){const ok=await this._glbReference.load(reference,options);if(ok){this._isCadMode=false;this._syncCadOverlays();this.fitAll();}return ok;}
   clearReferenceGLB(){this._glbReference.clear();}
   clear({keepReference=false}={}) {
-    this._cadLinePages?.clear();this._cadLinePages=null;this._cadUnbatchedPrimitives=null;
+    this._cadLinePages?.clear();this._cadLinePages=null;this._cadUnbatchedPrimitives=null;this._cadPlanarPages?.clear(r=>this._disposeObjectTree(r));this._cadPlanarPages=null;
     this._liveFittings?.clear();
     if(keepReference)this._glbReference.detach();else{this._glbReference.clear();this._lastComponents=null;this._lastDomain=null;this._lastCadModel=null;}
     this._renderDirty=true;this._lastHudPreviewState=null;this._pipeBatches.clear();this._hoverHighlighter?.clear();
@@ -319,7 +321,7 @@ export class SceneRenderer {
       return { mode: 'none' };
     }
     if (this._isCadMode && (!components || !components.length)) {
-      if(this._cadLinePages)this.renderCadModel(this._lastCadModel,{autoFit:false});
+      if(this._cadLinePages||this._cadPlanarPages)this.renderCadModel(this._lastCadModel,{autoFit:false});
       clearHeatmap(this._meshGroup);
       const count = applyCadHeatmap(this._meshGroup, this._activeHeatmapField);
       this.renderNow();
@@ -412,6 +414,12 @@ export class SceneRenderer {
 
   pick(ndcX, ndcY,options) {return pickSceneComponent(this,ndcX,ndcY,options);}
 
+  constructionPlaneForView(){return constructionPlaneForView(this._activeViewPreset);}
+  pickConstructionPlane(ndcX,ndcY,plane,offset){
+    const raycaster=new THREE.Raycaster();raycaster.setFromCamera({x:ndcX,y:ndcY},this._camera);
+    const w=p=>({x:p.z/SCENE_SCALE,y:p.x/SCENE_SCALE,z:p.y/SCENE_SCALE});
+    return intersectConstructionPlane(w(raycaster.ray.origin),w(raycaster.ray.direction),plane,offset);
+  }
   pickPlane(ndcX, ndcY, planeCoord = 0) {
     if(this._isCadMode)return pickNativeCadPlane(THREE,this._camera,ndcX,ndcY,Number(planeCoord));
     const raycaster = new THREE.Raycaster();
@@ -446,19 +454,19 @@ export class SceneRenderer {
   }
 
   highlight(mesh) {
-    if(this._cadLinePages){this._renderDirty=true;this._hoverHighlighter?.clear();this._cadLinePages.setHover(null);this._cadLinePages.select(mesh?.cadBatchEntityId?[mesh.cadBatchEntityId]:[]);this._highlighter?.highlight(mesh?.cadBatchEntityId?null:mesh);return;}
+    if(this._cadLinePages||this._cadPlanarPages){this._renderDirty=true;this._hoverHighlighter?.clear();const id=mesh?.cadBatchEntityId||mesh?.cadPlanarEntityId;this._cadLinePages?.setHover(null);this._cadPlanarPages?.setHover(null);this._cadLinePages?.select(id?[id]:[]);this._cadPlanarPages?.select(id?[id]:[]);if(id)this._highlighter?.highlightEntityIds(this._meshGroup.getObjectByName('cad-unbatched-root'),[id]);else this._highlighter?.highlight(mesh);return;}
     this._renderDirty=true;this._hoverHighlighter?.clear();this._pipeBatches.setHover(null);this._pipeBatches.select(mesh?.engineeringInstanceId?[mesh.engineeringInstanceId]:[]);
     this._highlighter?.highlight(mesh?.engineeringInstanceId?null:mesh);
   }
 
   highlightEntityIds(entityIds = []) {
     this._renderDirty=true;this._hoverHighlighter?.clear();
-    this._selectedEntityIds = Array.isArray(entityIds) ? [...entityIds] : [];this._cadLinePages?.setHover(null);
+    this._selectedEntityIds = Array.isArray(entityIds) ? [...entityIds] : [];this._cadLinePages?.setHover(null);this._cadPlanarPages?.setHover(null);
     return this._highlightEngineeringIds(this._highlighter,this._selectedEntityIds)+this._pipeBatches.select(this._selectedEntityIds);
   }
 
   highlightHoverEntityId(entityId = null) {
-    this._renderDirty=true;if(this._cadLinePages){const id=this._cadLinePages.selected.has(entityId)||this._highlighter?.hasEntityId?.(entityId)?null:entityId;return this._cadLinePages.setHover(id)+this._hoverHighlighter.highlightEntityIds(this._meshGroup.getObjectByName('cad-unbatched-root'),id?[id]:[]);}
+    this._renderDirty=true;if(this._cadLinePages||this._cadPlanarPages){const id=this._cadLinePages?.selected.has(entityId)||this._cadPlanarPages?.selected.has(entityId)||this._highlighter?.hasEntityId?.(entityId)?null:entityId;return (this._cadLinePages?.setHover(id)||0)+(this._cadPlanarPages?.setHover(id)||0)+this._hoverHighlighter.highlightEntityIds(this._meshGroup.getObjectByName('cad-unbatched-root'),id?[id]:[]);}
     if (!entityId || this._highlighter?.hasEntityId?.(entityId)) {
       this._hoverHighlighter?.clear();this._pipeBatches.setHover(null);
       return 0;
@@ -468,7 +476,7 @@ export class SceneRenderer {
 
   _highlightEngineeringIds(highlighter,ids){
     if(!highlighter)return 0;
-    if(this._cadLinePages)return this._cadLinePages.select(ids)+highlighter.highlightEntityIds(this._meshGroup.getObjectByName('cad-unbatched-root'),ids);
+    if(this._cadLinePages||this._cadPlanarPages)return (this._cadLinePages?.select(ids)||0)+(this._cadPlanarPages?.select(ids)||0)+highlighter.highlightEntityIds(this._meshGroup.getObjectByName('cad-unbatched-root'),ids);
     if(this._isCadMode||this._lastDomain?.name!=='piping')return highlighter.highlightEntityIds(this._meshGroup,ids);
     const roots=[];for(const id of ids){if(this._pipeBatches.entries.has(id))continue;const owned=this._componentRoots.roots.get(id);if(!owned)return highlighter.highlightEntityIds(this._meshGroup,ids);for(const root of owned)if(root.parent===this._meshGroup)roots.push(root);}
     return highlighter.highlightEntityIds({children:roots},ids);
@@ -483,7 +491,7 @@ export class SceneRenderer {
   async exportGLB(engineeringState=null,encode=null) {
     try {
       this._liveFittings?.flushLocal();
-      const cadExport=this._cadLinePages?buildCadScene(this._lastCadModel,THREE,{theme:this._theme,labelsVisible:this._labelsVisible}):null;
+      const cadExport=(this._cadLinePages||this._cadPlanarPages)?buildCadScene(this._lastCadModel,THREE,{theme:this._theme,labelsVisible:this._labelsVisible}):null;
       const detached=cadExport?{group:cadExport,dispose:()=>this._disposeObjectTree(cadExport)}:this._pipeBatches.size?this._pipeBatches.exportGroup():null;
       const policy=this._engineeringSettings?.get(),insulation=!this._isCadMode&&policy?.exportPhysicalInsulation!==0?buildInsulationExport(this._lastComponents||[],policy):null;
       const targets=[detached?.group||this._meshGroup,this._symbolGroup,insulation?.group].filter(g=>g?.children?.length>0);
