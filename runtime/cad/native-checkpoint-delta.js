@@ -1,3 +1,4 @@
+import {drainCadSteps} from '../../core/cad-work-slices.js';
 /** A delta is relative to one acknowledged native graph, never a command replay.
  * Positional graph slots may move on structural edits; those edits can send full state.
  * Exact comparison (including undefined, NaN, signed zero and binary views) avoids
@@ -20,11 +21,12 @@ export function checkpointUpdate(prior,next,expected){
  if(changed.length>=next.nodes.length)return {kind:'full',packet:next};
  const {nodes,...header}=next;return {kind:'delta',base:identity(prior),header,length:nodes.length,changed};
 }
-export function applyCheckpointUpdate(prior,update){
+export function applyCheckpointUpdate(prior,update){return drainCadSteps(applyCheckpointUpdateSteps(prior,update));}
+export function* applyCheckpointUpdateSteps(prior,update){
  if(update?.kind==='full')return update.packet;
  if(update?.kind!=='delta'||!prior||!same(identity(prior),update.base)||update.header?.documentId!==prior.documentId||update.header?.schema!==prior.schema||!Number.isSafeInteger(update.length)||update.length<0||!Array.isArray(update.changed))throw Error('Invalid or stale native checkpoint delta');
  const nodes=prior.nodes.slice(0,update.length);nodes.length=update.length;const seen=new Set();
- for(const [i,node] of update.changed){if(!Number.isSafeInteger(i)||i<0||i>=nodes.length||seen.has(i)||!node)throw Error('Invalid native checkpoint slot');seen.add(i);nodes[i]=node;}
- for(let i=0;i<nodes.length;i++)if(!nodes[i])throw Error('Missing native checkpoint slot');
+ let work=0;for(const [i,node] of update.changed){if((work++&255)===0)yield {phase:'Adopting checkpoint delta',completed:work,total:update.changed.length};if(!Number.isSafeInteger(i)||i<0||i>=nodes.length||seen.has(i)||!node)throw Error('Invalid native checkpoint slot');seen.add(i);nodes[i]=node;}
+ for(let i=0;i<nodes.length;i++){if((i&1023)===0)yield {phase:'Checking checkpoint slots',completed:i,total:nodes.length};if(!nodes[i])throw Error('Missing native checkpoint slot');}
  return {...update.header,nodes};
 }

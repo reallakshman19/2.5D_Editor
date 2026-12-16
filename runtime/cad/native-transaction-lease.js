@@ -4,7 +4,7 @@ import {DocumentSessionClient} from './document-session-client.js';
 import {WorkerSessionTransport} from './session-transport.js';
 import {encodeCommand} from './session-command-codec.js';
 import {RenderModel} from '../../formats/dxf/render/dxf-geometry-sampler.js';
-import {applyCheckpointUpdate,checkpointIdentity} from './native-checkpoint-delta.js';
+import {applyCheckpointUpdateSteps,checkpointIdentity} from './native-checkpoint-delta.js';
 import {runCadSteps} from '../../core/cad-work-slices.js';
 import {projectAcknowledgedLines} from './acknowledged-line-projection.js';
 import {openNativeCheckpoint} from './native-open-recovery.js';
@@ -77,7 +77,7 @@ export class NativeTransactionLease {
    if(result.documentId!==identity.documentId||result.sourceRevision>identity.revision+1)throw Error('Invalid native transaction acknowledgement');
    if(result.sourceRevision<identity.revision){const prior=authority.committedTransactions.get(command?.transactionId);if(prior?.result.sourceRevision!==result.sourceRevision)throw Error('Unrecognized historical acknowledgement');this.active=null;this.progress=null;return {result:{...result,sourceRevision:identity.revision,changeSet:null},publication:'unchanged',discard:()=>{if(this.owner===owner)this.retire();},isCurrent:()=>this.owner===owner};}
    this._markPhase('checkpoint-delta');const checkpointStart=performance.now(),update=await client.query('CHECKPOINT_DELTA',{revision:result.sourceRevision,base:checkpointIdentity(owner.checkpoint)});check();
-   const state=applyCheckpointUpdate(owner.checkpoint,update);mark('checkpointTransfer',checkpointStart);
+   const state=await runCadSteps(applyCheckpointUpdateSteps(owner.checkpoint,update),{isCurrent:current});check();mark('checkpointTransfer',checkpointStart);
    if(state.revision!==result.sourceRevision||state.contentStateId!==result.contentStateId||state.documentId!==identity.documentId)throw Error('Acknowledged checkpoint differs');
    this._markPhase('restore');const restoreStart=performance.now();candidate=new DocumentAuthority();candidate.adoptCheckpoint(await runCadSteps(restoreNativeCheckpointSteps(state,{stream:doc.tokenStream}),{isCurrent:current}));mark('restore',restoreStart);
    this._markPhase('projection');const projectionStart=performance.now(),local=projectAcknowledgedLines(authority,candidate.document,result.changeSet);check();
