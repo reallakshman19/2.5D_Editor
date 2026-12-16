@@ -7,6 +7,8 @@ import {RenderModel} from '../../formats/dxf/render/dxf-geometry-sampler.js';
 import {applyCheckpointUpdate,checkpointIdentity} from './native-checkpoint-delta.js';
 import {runCadSteps} from '../../core/cad-work-slices.js';
 import {projectAcknowledgedLines} from './acknowledged-line-projection.js';
+import {openNativeCheckpoint} from './native-open-recovery.js';
+import {RUNTIME_SETTINGS} from '../../core/engineering/runtime-settings.js';
 export const nativeTransactionWorker=()=>typeof Worker==='undefined'?null:new Worker(new URL('./document-worker.js',import.meta.url),{type:'module'});
 const retired=()=>Object.assign(Error('Native transaction superseded; unacknowledged work discarded'),{code:'CAD_TRANSACTION_SUPERSEDED'});
 function* renderFromViewSteps(view,prior,previous){
@@ -20,9 +22,9 @@ function* renderFromViewSteps(view,prior,previous){
  * A legacy synchronous action retires the remote writer before taking ownership.
  * An unacknowledged worker failure cannot replace the committed local checkpoint. */
 export class NativeTransactionLease {
- constructor(workerFactory=nativeTransactionWorker){this.workerFactory=workerFactory;this.owner=null;this.active=null;this.progress=null;}
+ constructor(workerFactory=nativeTransactionWorker){this.workerFactory=workerFactory;this.owner=null;this.active=null;this.progress=null;this.openStallMs=()=>RUNTIME_SETTINGS.nativeCadOpenStallMs.initial;}
  get ownsSource(){return Boolean(this.owner&&!this.owner.client.transportError);}
- getStatus(){const p=this.progress,client=this.owner?.client;return {phase:p?.phase||'idle',elapsedMs:p?performance.now()-p.started:0,phaseMs:p?performance.now()-p.since:0,pendingRequests:[...(client?.pendingRequests?.values()||[])].map(x=>x.envelope.type),ownsSource:this.ownsSource};}
+ getStatus(){const p=this.progress,client=this.owner?.client;return {phase:p?.phase||'idle',elapsedMs:p?performance.now()-p.started:0,phaseMs:p?performance.now()-p.since:0,pendingRequests:[...(client?.pendingRequests?.values()||[])].map(x=>x.envelope.type),openWire:client?.transport?.openWire??null,ownsSource:this.ownsSource};}
  _markPhase(phase){const now=performance.now();this.progress={phase,started:this.progress?.started??now,since:now};}
  retire(){const owner=this.owner;this.owner=null;this.active=null;this.progress=null;owner?.client.dispose();}
  async save(authority,options,{isCurrent=()=>true,onWarning}={}){
@@ -34,7 +36,7 @@ export class NativeTransactionLease {
    if(!owner){worker=this.workerFactory();if(!worker)return null;
     owner={client:new DocumentSessionClient({transport:new WorkerSessionTransport(worker)}),...identity,view:null,render:null,checkpoint:null};this.owner=owner;
     this._markPhase('save-capture');const checkpoint=await runCadSteps(captureNativeCheckpointSteps(authority),{isCurrent:current});check();
-    this._markPhase('save-open');const summary=await owner.client.openDocument({documentId:doc.id,checkpoint});check();
+    this._markPhase('save-open');const summary=await openNativeCheckpoint(owner.client,{documentId:doc.id,checkpoint},this.openStallMs());check();
     if(summary.sourceRevision!==identity.revision||summary.contentStateId!==identity.contentStateId)throw Error('Worker save opening checkpoint differs');
     const {source:unused,...baseline}=checkpoint;owner.checkpoint=baseline;
    }
@@ -43,7 +45,7 @@ export class NativeTransactionLease {
    this.progress=null;return result;
   }catch(error){
    const superseded=!isCurrent()||this.owner!==owner&&Boolean(owner)||error.code==='CAD_LOAD_SUPERSEDED'||error.code==='CAD_TRANSACTION_SUPERSEDED';
-   const recoverable=!owner||owner.client.transportError||error.code==='CAD_CHECKPOINT_UNSUPPORTED';
+   const recoverable=!owner||owner.client.transportError||error.code==='CAD_CHECKPOINT_UNSUPPORTED'||error.code==='CAD_NATIVE_OPEN_STALLED';
    if(this.owner===owner)this.retire();else if(!owner)worker?.terminate();
    if(superseded)throw retired();
    if(recoverable){onWarning?.('Native worker save unavailable; saving last acknowledged source locally: '+error.message);return null;}
@@ -69,11 +71,11 @@ export class NativeTransactionLease {
   let candidate;
   try{
    const commandStart=performance.now();
-   if(checkpoint){this._markPhase('open');const summary=await client.openDocument({documentId:identity.documentId,checkpoint});check();if(summary.sourceRevision!==identity.revision||summary.contentStateId!==identity.contentStateId)throw Error('Worker opening checkpoint differs');const {source:unused,...baseline}=checkpoint;owner.checkpoint=baseline;checkpoint=null;}
+   if(checkpoint){this._markPhase('open');const summary=await openNativeCheckpoint(client,{documentId:identity.documentId,checkpoint},this.openStallMs());check();if(summary.sourceRevision!==identity.revision||summary.contentStateId!==identity.contentStateId)throw Error('Worker opening checkpoint differs');const {source:unused,...baseline}=checkpoint;owner.checkpoint=baseline;checkpoint=null;}
    this._markPhase(kind);const result=kind==='undo'?await client.submitUndo():kind==='redo'?await client.submitRedo():await client.submitCommand(command,{baseRevision:identity.revision});check();
    mark('workerOpenAndCommand',commandStart);
    if(result.documentId!==identity.documentId||result.sourceRevision>identity.revision+1)throw Error('Invalid native transaction acknowledgement');
-   if(result.sourceRevision<identity.revision){const prior=authority.committedTransactions.get(command?.transactionId);if(prior?.result.sourceRevision!==result.sourceRevision)throw Error('Unrecognized historical acknowledgement');this.active=null;this.progress=null;return {result:{...result,sourceRevision:identity.revision,changeSet:null},publication:'unchanged',isCurrent:()=>this.owner===owner};}
+   if(result.sourceRevision<identity.revision){const prior=authority.committedTransactions.get(command?.transactionId);if(prior?.result.sourceRevision!==result.sourceRevision)throw Error('Unrecognized historical acknowledgement');this.active=null;this.progress=null;return {result:{...result,sourceRevision:identity.revision,changeSet:null},publication:'unchanged',discard:()=>{if(this.owner===owner)this.retire();},isCurrent:()=>this.owner===owner};}
    this._markPhase('checkpoint-delta');const checkpointStart=performance.now(),update=await client.query('CHECKPOINT_DELTA',{revision:result.sourceRevision,base:checkpointIdentity(owner.checkpoint)});check();
    const state=applyCheckpointUpdate(owner.checkpoint,update);mark('checkpointTransfer',checkpointStart);
    if(state.revision!==result.sourceRevision||state.contentStateId!==result.contentStateId||state.documentId!==identity.documentId)throw Error('Acknowledged checkpoint differs');
@@ -89,8 +91,8 @@ export class NativeTransactionLease {
    mark('spatialFork',spatialStart);this._markPhase('local-view');const viewStart=performance.now(),view=await runCadSteps(candidate.localViewSteps(),{isCurrent:current});check();mark('localView',viewStart);
    // Acknowledgement is not exposed until the complete native checkpoint and view exist.
    owner.revision=state.revision;owner.contentStateId=state.contentStateId;owner.view=remoteView||null;owner.render=remoteView?model:null;owner.checkpoint=state;this.active=null;this.progress=null;
-   return {candidate,view,result,publication,changedCount,checkpointPublication:update.kind,checkpointNodes:state.nodes.length,transferredNodes:update.kind==='delta'?update.changed.length:state.nodes.length,spatialPublication,phaseMs:phases,isCurrent:()=>this.owner===owner&&owner.revision===state.revision};
-  }catch(error){candidate?.close();if(!current())throw retired();const recoverable=client.transportError||error.code==='CAD_CHECKPOINT_UNSUPPORTED';this.retire();if(recoverable){onWarning?.('Native worker transaction not acknowledged; last committed source retained: '+error.message);return null;}throw error;}
+   return {candidate,view,result,publication,changedCount,checkpointPublication:update.kind,checkpointNodes:state.nodes.length,transferredNodes:update.kind==='delta'?update.changed.length:state.nodes.length,spatialPublication,phaseMs:phases,discard:()=>{if(this.owner===owner)this.retire();},isCurrent:()=>this.owner===owner&&owner.revision===state.revision};
+  }catch(error){candidate?.close();if(!current())throw retired();const recoverable=client.transportError||error.code==='CAD_CHECKPOINT_UNSUPPORTED'||error.code==='CAD_NATIVE_OPEN_STALLED';this.retire();if(recoverable){onWarning?.('Native worker transaction not acknowledged; last committed source retained: '+error.message);return null;}throw error;}
   finally{if(this.active===lease){this.active=null;this.retire();}}
  }
 }

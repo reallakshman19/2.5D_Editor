@@ -1,5 +1,6 @@
 import {checkpointWirePages,CheckpointWireReceiver,postCheckpointPage} from './checkpoint-wire-pages.js';
 import {encodeCommand} from './session-command-codec.js';
+import {runCadSteps} from '../../core/cad-work-slices.js';
 /**
  * runtime/cad/session-transport.js
  *
@@ -27,6 +28,7 @@ export class DirectSessionTransport {
     this.degradedPerformance = true;
     this.cloneQueryReplies=options.cloneQueryReplies!==false;
     this.isolatedWorkerRequests=options.isolatedWorkerRequests===true;
+    this.onOpenProgress=options.onOpenProgress;
     this.maxPendingRequests = options.maxPendingRequests ?? 256;
     this.authority = new DocumentAuthority(options);
     this.queue = new RevisionQueue();
@@ -96,7 +98,7 @@ export class DirectSessionTransport {
         if (envelope.type !== EnvelopeType.OPEN_REQUEST && envelope.documentId !== this.authority.documentId && !(envelope.type === EnvelopeType.CLOSE_REQUEST && !this.authority.documentId)) { const error=new Error('Request targets another document'); error.code=SessionErrorCode.DOCUMENT_NOT_FOUND; throw error; }
         switch (envelope.type) {
           case EnvelopeType.OPEN_REQUEST: {
-            const summary = this.authority.open(envelope.payload || {});
+            const summary = this.isolatedWorkerRequests ? await runCadSteps(this.authority.openSteps(envelope.payload||{}),{isCurrent:()=>!this.terminated,onProgress:progress=>this.onOpenProgress?.(envelope,progress)}) : this.authority.open(envelope.payload || {});
             this._emit(
               createResponseEnvelope({
                 type: EnvelopeType.OPEN_RESPONSE,
@@ -240,12 +242,16 @@ export class WorkerSessionTransport {
     this.worker = worker;
     this.messageListeners = new Set();
     this.terminated = false;
-    this.failureListeners=new Set();this.failure=null;this.checkpointReceiver=new CheckpointWireReceiver();this.sendTail=null;
+    this.failureListeners=new Set();this.failure=null;this.checkpointReceiver=new CheckpointWireReceiver();this.sendTail=null;this.openProgressListeners=new Set();this.openWire=null;
     this._onWorkerError=event=>{if(this.terminated||this.failure)return;this.failure=Object.assign(new Error(event?.message||'CAD worker transport failed'),{code:SessionErrorCode.EXECUTION_FAILED});this.checkpointReceiver.clear();for(const f of this.failureListeners)f(this.failure);};
 
     this._onWorkerExit=code=>this._onWorkerError(Error('CAD worker exited: '+code));
     this._onWorkerMessage = (event) => {
       if(this.terminated)return;let data;try{data=this.checkpointReceiver.accept(this._usesEventTarget ? event.data : event);}catch(error){this._onWorkerError(error);return;}
+      if(data?.type===EnvelopeType.EVENT_NOTIFICATION&&data.event==='native-open-progress'){
+        this._openProgress(data.requestId,data.progress);return;
+      }
+      if(data?.type===EnvelopeType.OPEN_RESPONSE||data?.type===EnvelopeType.ERROR_RESPONSE)this._openProgress(data.requestId,{phase:'worker-response'});
       if (data) {
         for (const listener of this.messageListeners) {
           listener(data);
@@ -268,16 +274,20 @@ export class WorkerSessionTransport {
   }
 
   onFailure(listener){this.failureListeners.add(listener);return ()=>this.failureListeners.delete(listener);}
+  onOpenProgress(listener){this.openProgressListeners.add(listener);return ()=>this.openProgressListeners.delete(listener);}
+  _openProgress(requestId,progress){if(this.terminated||this.openWire?.requestId!==requestId)return;this.openWire={requestId,...progress};for(const fn of this.openProgressListeners)fn(this.openWire);}
   send(envelope) {
     if(this.failure)throw this.failure;
     if (this.terminated) throw Error('CAD worker transport terminated');
     if(envelope.type===EnvelopeType.COMMAND_REQUEST)envelope={...envelope,payload:{...envelope.payload,command:encodeCommand(envelope.payload.command)}};
+    const opening=envelope.type===EnvelopeType.OPEN_REQUEST;
+    if(opening){this.openWire={requestId:envelope.requestId};this._openProgress(envelope.requestId,{phase:'sending-checkpoint',frames:0});}
     const pages=checkpointWirePages(envelope);
     if(pages||this.sendTail){
-      const send=async()=>{if(this.terminated||this.failure)return;if(!pages){this._postEnvelope(envelope);return;}let start=performance.now();for(const frame of pages){if(this.terminated||this.failure)return;postCheckpointPage((value,transfer)=>this.worker.postMessage(value,transfer),frame);if(performance.now()-start>=8){await (globalThis.scheduler?.yield?globalThis.scheduler.yield():new Promise(resolve=>setTimeout(resolve,0)));start=performance.now();}}};
+      const send=async()=>{if(this.terminated||this.failure)return;if(!pages){this._postEnvelope(envelope);if(opening)this._openProgress(envelope.requestId,{phase:'checkpoint-sent'});return;}let start=performance.now(),frames=0;for(const frame of pages){if(this.terminated||this.failure)return;postCheckpointPage((value,transfer)=>this.worker.postMessage(value,transfer),frame);if(opening)this._openProgress(envelope.requestId,{phase:frame.phase==='end'?'checkpoint-sent':'sending-checkpoint',frames:++frames});if(performance.now()-start>=8){await (globalThis.scheduler?.yield?globalThis.scheduler.yield():new Promise(resolve=>setTimeout(resolve,0)));start=performance.now();}}};
       const tail=(this.sendTail||Promise.resolve()).then(send).catch(error=>this._onWorkerError(error));this.sendTail=tail;void tail.finally(()=>{if(this.sendTail===tail)this.sendTail=null;});return;
     }
-    this._postEnvelope(envelope);
+    this._postEnvelope(envelope);if(opening)this._openProgress(envelope.requestId,{phase:'checkpoint-sent'});
   }
   _postEnvelope(envelope){
     const source=envelope.type===EnvelopeType.OPEN_REQUEST?envelope.payload?.source:null;
@@ -289,7 +299,7 @@ export class WorkerSessionTransport {
 
   terminate() {
     this.terminated = true;
-    this.messageListeners.clear();this.failureListeners.clear();this.checkpointReceiver.clear();
+    this.messageListeners.clear();this.failureListeners.clear();this.openProgressListeners.clear();this.openWire=null;this.checkpointReceiver.clear();
     if (this._usesEventTarget){this.worker.removeEventListener?.('message',this._onWorkerMessage);this.worker.removeEventListener?.('error',this._onWorkerError);this.worker.removeEventListener?.('messageerror',this._onWorkerError);}
     else{this.worker.off?.('message',this._onWorkerMessage);this.worker.off?.('error',this._onWorkerError);this.worker.off?.('messageerror',this._onWorkerError);this.worker.off?.('exit',this._onWorkerExit);}
     if (typeof this.worker.terminate === 'function') {

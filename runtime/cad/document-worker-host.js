@@ -4,7 +4,9 @@ import {decodeCommand} from './session-command-codec.js';
 import {EnvelopeType,createErrorEnvelope,SessionErrorCode} from './session-envelope.js';
 /** The same authority and command codec run on Web Workers and real worker-thread tests. */
 export function attachDocumentWorkerHost({listen,post}){
- const host=new DirectSessionTransport({cloneQueryReplies:false,isolatedWorkerRequests:true}); // postMessage already clones once
+ const progress=(requestId,progress)=>post({type:EnvelopeType.EVENT_NOTIFICATION,event:'native-open-progress',requestId,progress});
+ let lastProgress=0,lastPhase=null,lastRequest=null;
+ const host=new DirectSessionTransport({cloneQueryReplies:false,isolatedWorkerRequests:true,onOpenProgress:(request,p)=>{const now=performance.now();if(lastRequest!==request.requestId||lastPhase!==p.phase||now-lastProgress>=100){lastRequest=request.requestId;lastProgress=now;lastPhase=p.phase;progress(request.requestId,{phase:'worker-restore',detail:p.phase,completed:p.completed,total:p.total});}}}); // postMessage already clones once
  const receiver=new CheckpointWireReceiver();
  host.onMessage(response=>{
   const cs=response.data?.changeSet;if(cs)response={...response,data:{...response.data,changeSet:{...cs,affectedIds:cs.affectedIds}}};
@@ -12,7 +14,8 @@ export function attachDocumentWorkerHost({listen,post}){
   try{const pages=checkpointWirePages(response);if(pages){for(const frame of pages)postCheckpointPage(post,frame);}else post(response,bytes instanceof Uint8Array?[bytes.buffer]:[]); }catch(error){post(createErrorEnvelope({requestId:response.requestId,documentId:response.documentId,sourceRevision:response.sourceRevision,code:SessionErrorCode.EXECUTION_FAILED,message:error.message}));}
  });
  listen(frame=>{let request;try{
-  request=receiver.accept(frame);if(!request)return;
+  request=receiver.accept(frame);if(!request){if(frame?.phase==='begin'&&frame.header?.type===EnvelopeType.OPEN_REQUEST)progress(frame.id,{phase:'worker-receiving'});return;}
+  if(request.type===EnvelopeType.OPEN_REQUEST)progress(request.requestId,{phase:'worker-checkpoint-received'});
   if(request.type===EnvelopeType.COMMAND_REQUEST)request.payload.command=decodeCommand(request.payload.command);
   host.send(request);
  }catch(err){post(createErrorEnvelope({requestId:request?.requestId||frame?.id||'unknown',documentId:request?.documentId,code:SessionErrorCode.EXECUTION_FAILED,message:err.message}));}});

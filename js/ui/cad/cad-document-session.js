@@ -61,8 +61,9 @@ const MINIMAL_BLANK_DXF = [
 ].join('\n');
 
 export class CadDocumentSession {
-  constructor({transactionWorkerFactory}={}) {
+  constructor({transactionWorkerFactory,runtimeSettings}={}) {
     this.transactionLease=new NativeTransactionLease(transactionWorkerFactory);
+    if(runtimeSettings)this.setRuntimeSettings(runtimeSettings);
     this.recoveryRecordKey=null;this.recoveryJournal=new NativeRecoveryJournal({onStatus:receipt=>{if(receipt.key===this.recoveryRecordKey)this._notify('recovery-status',receipt);}});
     this.authority=new DocumentAuthority();
     this.document = null;
@@ -79,6 +80,8 @@ export class CadDocumentSession {
     this._listeners = new Set();
     this._generation=0;this._editTail=Promise.resolve();this._loadTicket=0;this._pendingEdits=0;
   }
+
+  setRuntimeSettings(settings){this.transactionLease.openStallMs=()=>settings.get().nativeCadOpenStallMs;}
 
   isDirty() {
     return Boolean(this.document && this.dirty);
@@ -129,7 +132,7 @@ export class CadDocumentSession {
     const current=()=>this.authority===old&&this.document===doc&&doc.revision===revision&&generation===this._generation;
     const wrapped=kind==='execute'?wrapWithImplicitLayerClosure(doc,command,this.activeLayer):null;
     const output=await this.transactionLease.execute(old,wrapped,{kind,isCurrent:current,onWarning:warning=>{appLogger.warn('CAD_TRANSACTION_WORKER_FALLBACK',{warning});this._notify('worker-warning',{warning});}});
-    if(!current()||output?.isCurrent&&!output.isCurrent()){output?.candidate?.close();this.transactionLease.retire();throw Object.assign(Error('CAD transaction superseded'),{code:'CAD_TRANSACTION_SUPERSEDED'});}
+    if(!current()||output?.isCurrent&&!output.isCurrent()){output?.candidate?.close();output?.discard?.();throw Object.assign(Error('CAD transaction superseded'),{code:'CAD_TRANSACTION_SUPERSEDED'});}
     if(!output)return kind==='execute'?this.executeCommand(command):kind==='undo'?this.undo():this.redo();
     if(output.result.sourceRevision===revision){if(output.candidate)this.authority.committedTransactions=new Map(output.candidate.committedTransactions);output.candidate?.close();return {changeSet:output.result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:'unchanged'};}
     const {candidate,view,result}=output;
