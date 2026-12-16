@@ -38,8 +38,42 @@ export function prepareConnectedSpanEdit(capture){
  const {command,originals,components=[],connections=[],localConnections}=capture,links=localConnections??connections,records=routeRecords(originals),root=records.get(command.routeId),deps=routeDependencies(root),segment=root.segments[deps.segments.get(command.segmentId)];
  const fail=message=>({kind:'network',routes:[],components:[],connections,warnings:[message+'; original geometry retained']});
  if(!segment||segment.kind&&segment.kind!=='PIPE')return fail('Select a physical pipe span');
+ // WT-01 SP-10: a free pipe end moved along its own pipe needs no network solve.
+ if(command.operation==='endpoint'){const direct=freeEndMove({root,deps,segment,command,links,components,connections});if(direct)return direct;}
  const prescribed=spanEditPrescriptions(root,segment,command,routeNode);
  return preparePrescribedSpanEdit({originals,components,connections,localConnections:links,rootId:root.id,prescribed});
+}
+/**
+ * WT-01 SP-10 (E-36): move an open route end straight along its pipe. The end must have one pipe,
+ * no fitting port, no connection, no bound component and no lock. Attachments on the span keep
+ * their absolute position; one that would fall off the shorter span is named and the edit refused.
+ * Returns null when this is not such a move, so the general constrained solve decides.
+ */
+export function freeEndMove({root,deps,segment,command,links,components=[],connections}){
+ const id=command.nodeId,node=routeNode(root,id,deps),other=routeNode(root,segment.from===id?segment.to:segment.from,deps),p=command.point;
+ if(!node||!other||!p||![p.x,p.y,p.z].every(Number.isFinite)||(segment.from!==id&&segment.to!==id))return null;
+ if((deps.incident.get(id)||[]).length!==1||(deps.byNode.get(id)||[]).length||node.fixed||node.locked||node.elevationBasis==='UNRESOLVED')return null;
+ if((links||[]).some(l=>[l.a,l.b].some(r=>r?.routeId===root.id&&r.nodeId===id)))return null;
+ if(components.some(c=>fittingRefs(c).some(r=>r.routeId===root.id&&r.nodeId===id)))return null;
+ const old={x:node.x-other.x,y:node.y-other.y,z:node.z-other.z},L0=Math.hypot(old.x,old.y,old.z),next={x:p.x-other.x,y:p.y-other.y,z:p.z-other.z},L1=Math.hypot(next.x,next.y,next.z);
+ if(!(L0>eps)||!(L1>eps))return null;
+ const along=(old.x*next.x+old.y*next.y+old.z*next.z)/L0;
+ if(along<=eps||Math.hypot(next.x-along*old.x/L0,next.y-along*old.y/L0,next.z-along*old.z/L0)>1e-6)return null;
+ const start=segment.from===id?{x:p.x,y:p.y,z:p.z}:other,axis={x:(segment.from===id?other.x-p.x:p.x-other.x)/L1,y:(segment.from===id?other.y-p.y:p.y-other.y)/L1,z:(segment.from===id?other.z-p.z:p.z-other.z)/L1};
+ const a0=routeNode(root,segment.from,deps),edits=[];
+ for(const [i,e] of (root.engineering||[]).entries()){
+  if(e.anchor?.segmentId!==segment.id)continue;
+  const f=Number(e.anchor.fraction),q=routeNode(root,segment.to,deps),abs={x:a0.x+(q.x-a0.x)*f,y:a0.y+(q.y-a0.y)*f,z:a0.z+(q.z-a0.z)*f};
+  const station=(abs.x-start.x)*axis.x+(abs.y-start.y)*axis.y+(abs.z-start.z)*axis.z;
+  if(station< -1e-6||station>L1+1e-6){
+   const name=e.payload?.name||e.payload?.tag||e.payload?.supportTag||e.id,at=[abs.x,abs.y,abs.z].map(v=>Math.round(v)).join(', ');
+   return {kind:'network',routes:[],components:[],connections,warnings:[`${e.type==='SUPPORT'?'Support':String(e.type||'Attachment')} ${name} at (${at}) would fall off the span (${Math.round(L1)} mm long after the move); move or delete it first; original geometry retained`]};
+  }
+  edits.push([i,{...e,anchor:{...e.anchor,fraction:Math.max(0,Math.min(1,station/L1))}}]);
+ }
+ const nodes=root.nodes.map(n=>n.id===id?{...n,x:p.x,y:p.y,z:p.z}:n);
+ const route={...root,nodes,...(edits.length?{engineering:replaceFixedRecords(root.engineering,edits)}:{})};
+ return {kind:'network',routes:[route],components:[],connections,warnings:[],placement:{mode:'free-end',lengthMm:L1}};
 }
 // Shared constrained displacement path for designer span and fitting edits.
 export function preparePrescribedSpanEdit({originals,components=[],connections=[],localConnections=connections,rootId,prescribed,relative=[],excludeFittings}){
