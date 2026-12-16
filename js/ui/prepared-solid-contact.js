@@ -1,3 +1,4 @@
+import {solidPairProjection} from '../../core/engineering/solid-pair-projection.js';
 import {prepareContactModel} from '../../core/engineering/prepared-contact-model.js';
 import {routeModelToComponents} from '../../editor/route-engine-utils.js';
 import {RUNTIME_SETTINGS} from '../../core/engineering/runtime-settings.js';
@@ -17,7 +18,7 @@ export async function inspectPreparedSolidContacts(before,prepared,clearanceMm,{
  const warnings=[...(snapshot.warnings||[])];if(candidate.reference?.kind==='glb'&&!referenceRoot)warnings.push('GLB reference mesh not available for draft capture');
  return new Promise((resolve,reject)=>{
   let worker,timer,poll,settled=false;
-  const finish=(error,result)=>{if(settled)return;settled=true;clearTimeout(timer);clearInterval(poll);signal.removeEventListener('abort',abort);worker?.terminate();error?reject(error):resolve({...result,warnings,captureStats});};
+  const finish=(error,result)=>{if(settled)return;settled=true;clearTimeout(timer);clearInterval(poll);signal.removeEventListener('abort',abort);worker?.terminate();error?reject(error):resolve({...result,warnings,captureStats,projectPair:(a,b,plane)=>{check();return solidPairProjection(snapshot,a,b,plane);}});};
   const abort=()=>finish(new DOMException('Draft solid analysis cancelled','AbortError'));
   signal.addEventListener('abort',abort,{once:true});
   try{check();worker=new Worker(new URL('../../runtime/engineering/solid-contact-worker.js',import.meta.url),{type:'module'});

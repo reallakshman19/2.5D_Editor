@@ -1,0 +1,9 @@
+const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+// Independent read-only viewport; no selection or visibility writes to the
+// engineering model, and no retention of a second copy of every solid.
+export function createSolidPairProjectionPanel(getPair){
+ const host=el('div'),plane=el('select'),canvas=el('canvas'),label=el('p');let pair=null;
+ plane.setAttribute('aria-label','Physical contact projection plane');for(const p of ['XY','XZ','YZ']){const o=el('option',p);o.value=p;plane.append(o);}canvas.width=760;canvas.height=420;canvas.style.width='100%';canvas.setAttribute('aria-label','Isolated captured physical contact pair');host.hidden=true;host.append(plane,label,canvas);
+ function draw(){try{const r=getPair(pair.entityId,pair.otherId,plane.value),[x0,y0,x1,y1]=r.bounds,w=canvas.width,h=canvas.height,s=Math.min((w-32)/Math.max(x1-x0,Number.EPSILON),(h-32)/Math.max(y1-y0,Number.EPSILON)),c=canvas.getContext('2d');if(!c)throw Error('Contact projection canvas unavailable');c.clearRect(0,0,w,h);const x=v=>w/2+(v-(x0+x1)/2)*s,y=v=>h/2-(v-(y0+y1)/2)*s;for(const [i,e] of r.records.entries()){c.strokeStyle=i?'#d97706':'#0d9488';c.globalAlpha=.65;c.beginPath();for(const {points,indices,triangles} of e.parts)for(let t=0;t<triangles;t++){for(let k=0;k<3;k++){const j=indices?indices[3*t+k]:3*t+k;k?c.lineTo(x(points[j*2]),y(points[j*2+1])):c.moveTo(x(points[j*2]),y(points[j*2+1]));}c.closePath();}c.stroke();}c.globalAlpha=1;label.textContent=r.records.map((e,i)=>(i?'Orange: ':'Teal: ')+e.id+(e.physical?'':' (unresolved envelope)')).join(' · ')+' · captured renderer coordinates; not a model edit';}catch(e){label.textContent=e.message;canvas.getContext('2d')?.clearRect(0,0,canvas.width,canvas.height);}}
+ plane.onchange=()=>{if(pair)draw();};return {host,show(row){pair=row;host.hidden=false;draw();},clear(){pair=null;host.hidden=true;}};
+}
