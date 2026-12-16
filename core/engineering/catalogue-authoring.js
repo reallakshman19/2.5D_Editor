@@ -64,3 +64,13 @@ export function cataloguePipeRoutePayload(row,a,b){
  if(![a,b].every(p=>p&&[p.x,p.y,p.z].every(Number.isFinite))||Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z)<=1e-6)throw Error('Enter two distinct finite XYZ endpoints in mm');
  return {points:[{x:a.x,y:a.y,z:a.z},{x:b.x,y:b.y,z:b.z}],spec:pipeCatalogueProperties({},row)};
 }
+
+// A named source pipeline is not the same as an authored route or a connected network.
+export function explicitPipeline(route){const value=route?.spec?.pipeline||route?.spec?.pipelineRef;return typeof value==='string'&&value.trim()&&value!=='ROUTE-AUTHORED'?value:null;}
+export function pipelineCatalogueRoutes(routes,root){const name=explicitPipeline(routes.find(r=>r.id===root));if(!name)throw Error('Selected route has no explicit source pipeline designation');return routes.filter(r=>explicitPipeline(r)===name);}
+export function applyCataloguePipeRowToPipeline(routes,root,row){
+ if(!isPinnedCatalogueRow(row,'PIPE'))throw Error('Choose an actual pinned pipe record');
+ const selected=pipelineCatalogueRoutes(routes,root),changed=[],warnings=[];let count=0;
+ for(const route of selected){if(!lineCataloguePipeSpans(route,row).length)continue;const result=applyCataloguePipeRowToLine(route,row);changed.push(result.route);count+=result.count;warnings.push(...result.warnings.map(w=>route.id+': '+w));}
+ return {routes:changed,count,warnings:[count+' same-size spans across '+changed.length+' source routes on '+explicitPipeline(selected[0]),...warnings]};
+}
