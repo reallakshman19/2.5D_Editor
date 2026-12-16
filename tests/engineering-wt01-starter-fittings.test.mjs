@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import {starterFittingRules,mergeStarterRules} from '../core/engineering/starter-fitting-rules.js';
 import {classCatalogueRequests} from '../core/engineering/catalogue-class-application.js';
 import {classPortCompatibility} from '../core/engineering/connected-class-catalogue.js';
+import {resolveClassCataloguePlan} from '../core/engineering/catalogue-class-application.js';
+import {normalizeCatalogueRules} from '../core/engineering/catalogue-class-rules.js';
+import {PCD_REVISION} from '../data/catalogue/source-pin.js';
 
 const rows=[
  {component:'TEE',subtype:'REDUCING',nominalNps:'8',schedule:'40'},{component:'TEE',subtype:'REDUCING',nominalNps:'8',schedule:'STD'},
@@ -40,4 +43,19 @@ test('catalogue OD rounded to the mm passes for the same nominal size; another p
  assert.equal(ok.compatible,true);assert.ok(!ok.warnings.some(w=>/mismatch/.test(w)));assert.ok(ok.warnings.some(w=>/Catalogue OD 219 mm read as the pipe OD 219.1/.test(w)));
  const jis=classPortCompatibility([route],[],route,tee,{...row,odMm:216.3});
  assert.equal(jis.compatible,false);
+});
+
+test('starter reducer rules adopt the matching pipe-end OD and wall, marked as a designer choice',async()=>{
+ assert.throws(()=>normalizeCatalogueRules([{component:'REDUCER',size:'NPS 8',fields:{pipeEnds:'GUESS'}}]),/pipeEnds must be MATCHING_PIPE/);
+ const end=(id,od,wall)=>({id,source:'Database/Pipe/PIPE40.csv',revision:PCD_REVISION,odMm:od,wallThicknessMm:wall,fieldSources:{odMm:{},wallThicknessMm:{}}});
+ const row={id:'REDUCER|CONCENTRIC|NPS8|NPS6|SCH40',component:'REDUCER',source:'x',revision:PCD_REVISION,odMm:219,reducerSmallOdMm:168.3,wallThicknessMm:null,reducerSmallWallThicknessMm:null,fieldSources:{},
+  matingPipeEnds:{inlet:end('PIPE|NPS8|SCH40',219.1,8.18),outlet:end('PIPE|NPS6|SCH40',168.3,7.11)}};
+ const queries=[],resolver={prepare:async()=>{},resolveComponent:q=>{queries.push(q);return {ok:true,resolved:row,warnings:[]};}};
+ const route={id:'r',spec:{size:'NPS8',schedule:'40'},segments:[],engineering:[{id:'RED1',type:'REDUCER',payload:{subtype:'CONCENTRIC',reducerSmallOdMm:168.3}}]};
+ const values={...route.spec,catalogueRules:starterFittingRules([{component:'REDUCER',nominalNps:'8',schedule:'40'}])};
+ const plan=await resolveClassCataloguePlan([route],values,resolver,{retain:false});
+ assert.equal(queries[0].pipeEnds,undefined,'pipeEnds is not a catalogue query field');
+ const r=plan.edits.find(e=>e.id==='RED1').row;
+ assert.equal(r.odMm,219.1);assert.equal(r.wallThicknessMm,8.18);assert.equal(r.reducerSmallWallThicknessMm,7.11);
+ assert.equal(r.fieldSources.wallThicknessMm.basis,'DESIGNER_SELECTED_MATCHING_PIPE_END_WALL');assert.equal(r.fieldSources.odMm.basis,'DESIGNER_SELECTED_MATCHING_PIPE_END_OD');
 });

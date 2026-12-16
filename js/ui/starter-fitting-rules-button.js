@@ -5,7 +5,7 @@ let library=null;
 export function appendStarterFittingRules(root,rulesInput,status){
  const b=document.createElement('button');b.type='button';b.dataset.action='starter-fitting-rules';
  b.textContent='Fill starter fitting rules (B16.9 butt-weld tees and reducers)';
- b.title='Adds a rule per size: STD up to NPS 10 (equal to Sch 40 there), Sch 40 above where the catalogue has it. Existing rules are kept. Save or preview the class to apply.';
+ b.title='Adds a rule per size: STD up to NPS 10 (equal to Sch 40 there), Sch 40 above where the catalogue has it. Reducers adopt the matching pipe-end OD and wall (not a certified fitting wall). Existing rules are kept. Save or preview the class to apply.';
  b.onclick=async()=>{
   try{
    library??=createCatalogueLibrary();

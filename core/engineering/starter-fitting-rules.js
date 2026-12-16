@@ -5,7 +5,9 @@
 import {canonicalNps} from '../../data/catalogue/nominal.js';
 import {npsToDn} from './nominal-size.js';
 import {normalizeCatalogueRules} from './catalogue-class-rules.js';
-const FAMILIES=[{component:'TEE',fields:{endType:'BW'}},{component:'REDUCER',fields:{}}];
+// Reducer rows carry no wall and OD to the whole mm; the starter class adopts the matching
+// pipe-end OD and wall explicitly (the Catalogue dialog's same choice).
+const FAMILIES=[{component:'TEE',fields:{endType:'BW'}},{component:'REDUCER',fields:{pipeEnds:'MATCHING_PIPE'}}];
 const npsValue=t=>{const m=String(t).match(/^(\d+)(?:\+(\d+)\/(\d+))?$/);return m?Number(m[1])+(m[2]?Number(m[2])/Number(m[3]):0):null;};
 export function starterFittingRules(rows=[]){
  const rules=[];
