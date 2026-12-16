@@ -1,3 +1,4 @@
+import {scenePoint,modelPoint} from '../../core/engineering/scene-axes.js';
 import {radialEquipmentWallBuffers} from '../../geometry/radial-equipment-wall.js';
 import {derivedMeshRecord} from '../../core/engineering/derived-solid.js';
 import {componentOutsideDiameter,pipeInnerRatio} from '../../core/engineering/physical-dimensions.js';
@@ -9,11 +10,11 @@ import {supportPlateProfile} from '../../core/engineering/support-plate.js';
 import {componentToGeometryView} from '../../core/geometry/geometry-view.js';
 import {writeMeshTags} from './mesh-tags.js';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
-const scene=p=>({x:p.y*.001,y:p.z*.001,z:p.x*.001});
+const scene=p=>scenePoint(p);
 const local=(g,o)=>{const out={...g};for(const k of ['ep1','ep2','cp','bp'])if(finite(g[k]))out[k]={x:g[k].x-o.x,y:g[k].y-o.y,z:g[k].z-o.z};return out;};
 function fromBuffers(b,o){
  if(!b||!finite(o))return null;const vertices=[];
- for(let i=0;i<b.positions.length;i+=3)vertices.push({x:o.x+b.positions[i+2]*1000,y:o.y+b.positions[i]*1000,z:o.z+b.positions[i+1]*1000});
+ for(let i=0;i<b.positions.length;i+=3){const m=modelPoint({x:b.positions[i],y:b.positions[i+1],z:b.positions[i+2]});vertices.push({x:o.x+m.x,y:o.y+m.y,z:o.z+m.z});}
  return {vertices,indices:b.indices,...((b.closed===false||b.boundaryWarnings?.length)?{warning:[b.closed===false?(b.basis||'non-manifold authored support boundary exported as actual mesh; solid operations may be unresolved'):'',...(b.boundaryWarnings||[])].filter(Boolean).join('; ')}:{})};
 }
 export function physicalDxfMesh(component,graph,policy){
