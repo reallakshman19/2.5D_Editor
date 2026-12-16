@@ -31,6 +31,12 @@ jobs:
           mkdir -p artifacts/b02
           free -h | tee artifacts/b02/resources.txt
           node --expose-gc tests/performance/b02-token-vector-scale.mjs "file://$GITHUB_WORKSPACE/runtime/cad/.b02-baseline.mjs" ${{ matrix.entities }} 15 | tee artifacts/b02/scale-${{ matrix.entities }}.jsonl
+      - name: Paired sparse native history operations
+        run: |
+          set -o pipefail
+          git fetch --depth=1 origin 6df588164d7ab4cc876bb79fcdfb5d0972d5afe4
+          git show 6df588164d7ab4cc876bb79fcdfb5d0972d5afe4:core/commands/cad/command-history.js > core/commands/cad/.b02-history-baseline.mjs
+          node --expose-gc tests/performance/b02-sparse-history-pairs.mjs "file://$GITHUB_WORKSPACE/core/commands/cad/.b02-history-baseline.mjs" ${{ matrix.entities }} 5 | tee artifacts/b02/history-${{ matrix.entities }}.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

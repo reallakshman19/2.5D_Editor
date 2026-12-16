@@ -23,7 +23,7 @@ export function rollback(document,state) {
   document.handles.knownHandles=state.handles;document.handles.nextNumericHandle=state.next;
 }
 export function atomically(document,command,operation,extraIds=[],{localOnly=false}={}) {
-  // The caller admits only the exact nonstructural LINE translation implementation.
+  // The caller admits only the exact nonstructural root LINE mutation implementations.
   if(localOnly){const images=[...new Set(commandIds(command,document))].map(id=>document.getEntity(id)).filter(Boolean).map(e=>[e,snapshotEntityState(e)]);try{return operation({images:new Map(images)});}catch(error){for(const [e,image] of images)restoreEntityState(e,image);throw error;}}
   const state=checkpoint(document,command,extraIds);
   try {return operation(state);} catch(error) {rollback(document,state);throw error;}
