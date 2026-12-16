@@ -127,7 +127,7 @@ jobs:
       - name: Macro engineering workbench actual source falsifiers
         env:
           PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
-        run: node --test tests/m02-engineering-scope-workbench.test.mjs tests/m03-support-batch-workbench.test.mjs tests/m04-revision-quantity-workbench.test.mjs tests/m05-integrated-engineering-workbench.test.mjs
+        run: node --test tests/m02-engineering-scope-workbench.test.mjs tests/m02-scoped-rigid-edit.test.mjs tests/m03-support-batch-workbench.test.mjs tests/m04-revision-quantity-workbench.test.mjs tests/m05-integrated-engineering-workbench.test.mjs
       - name: Native planar CAD page fidelity observations
         run: node --test tests/cad-b02-planar-pages.test.mjs tests/cad-r01-demand-pages.test.mjs
       - name: Advisory offline PEFS replay source custody
@@ -376,6 +376,12 @@ jobs:
         env:
           PR41_BENCHMARK: ${{ runner.temp }}/pr41-revision-panel
         run: node tests/engineering-browser-r09.mjs --b05-revision-panel
+      - name: M02 actual scoped rigid engineering editing
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-revision-panel
+        run: node tests/engineering-browser-r09.mjs --m02-scoped-rigid
       - name: Walkout Batch I actual desktop controls and geometry
         continue-on-error: true
         timeout-minutes: 8

@@ -1,3 +1,4 @@
+import {captureScopedRigidEdit,assertScopedRigidCurrent,scopedRigidMotion,retainScopedFixedNodes} from './scoped-rigid-edit.js';
 import {reconcileAdvisorySupports} from './advisory-support-association.js';
 import {prepareInlineOwnerDeletion} from './delete-inline-owner.js';
 import {prepareTopoFix} from './topofix-repair.js';
@@ -19,7 +20,7 @@ import {normalizeProjectDefaults} from './project-defaults.js';
 import {routeRecords,connectionRecords,componentRecords,specificationRoutes} from './network-record-index.js';
 import {recordPositions,recordsByIds,replaceRecordsById} from '../../editor/fixed-collection-change.js';
 import {routeNode} from './route-dependencies.js';
-import {fittingRefs,translateBoundFittings} from './legacy-fitting-ports.js';
+import {fittingRefs,translateBoundFittings,transformLegacyFitting} from './legacy-fitting-ports.js';
 import {rotateConnectedNodes} from './connected-rotation.js';
 import {rotateNetwork} from './network-rigid-transform.js';
 import {prepareSpecificationTransaction,setRouteSpecificationProperty} from './specification-registry.js';
@@ -62,6 +63,7 @@ export function inspectConnections(routes,connections=[]){
 }
 export function captureNetworkTransaction(state,command){
  const {model}=state,connections=model.connections||empty,root=command.routeId,specifications=model.specifications||empty;
+ if(command.type==='scopeRigid'){const scoped=captureScopedRigidEdit(model,command);return {kind:'network',command:structuredClone(command),connections,localConnections:connectionRecords(connections).collect(new Set(scoped.scopePlan.routeIds)),...scoped};}
  let ids,inlineOwner;
  if(command.type==='deleteInlineOwner'){
   inlineOwner=(model.components||empty).find(c=>c.id===command.ownerId);if(!inlineOwner)throw Error('Selected inline owner no longer exists');
@@ -92,16 +94,7 @@ export function captureNetworkTransaction(state,command){
  return {kind:'network',command:structuredClone(command),connections,localConnections,originals,components,...(['topoFixClose','topoFixDrop','topoFixDuplicate','deletePipeScope','deleteInlineOwner'].includes(command.type)?{uxmlSource:model.uxmlSource}:{}),...(classFit?{assignedRouteIds}:{}),specifications,projectDefaults:model.projectDefaults,propertySchema:model.propertySchema,materials:model.materials||empty};
 }
 const shifted=(p,d)=>p&&[p.x,p.y,p.z].every(Number.isFinite)?{...p,x:p.x+d.x,y:p.y+d.y,z:p.z+d.z}:p;
-function moveLegacyComponent(c,d){
- const next=structuredClone(c),g=next.geometry||{};
- for(const k of ['origin','ep1','ep2','cp','bp','supportCoord','center'])if(g[k])g[k]=shifted(g[k],d);
- if(Array.isArray(g.points))g.points=g.points.map(p=>shifted(p,d));
- if(Array.isArray(g.uxmlExtraAnchors))g.uxmlExtraAnchors=g.uxmlExtraAnchors.map(a=>({...a,point:shifted(a.point,d)}));
- const source=next.metadata?.source;
- if(source&&typeof source==='object')for(const k of ['point','origin','ep1','ep2','cp','bp'])if(source[k])source[k]=shifted(source[k],d);
- for(const k of ['squarePos','circleCoord'])if(next.metadata?.[k])next.metadata[k]=shifted(next.metadata[k],d);
- return next;
-}
+function moveLegacyComponent(c,d){return transformLegacyFitting(c,p=>shifted(p,d));}
 export function prepareNetworkTransaction(capture){
  const result=reconcileAdvisorySupports(capture,prepareNetworkOperation(capture));
  if(['deletePipeScope','deleteInlineOwner'].includes(capture.command.type))return result; // physical coordinates retained
@@ -120,6 +113,7 @@ export function prepareNetworkTransaction(capture){
 function prepareNetworkOperation(capture){
  const {command,connections,originals,components}=capture;
  if(['topoFixClose','topoFixDrop','topoFixDuplicate'].includes(command.type))return prepareTopoFix(capture);
+ if(command.type==='scopeRigid'){if(capture.scopePlan.warnings.length)return {kind:'network',routes:[],components:[],connections,warnings:capture.scopePlan.warnings};return retainScopedFixedNodes(capture,prepareNetworkOperation({...capture,command:scopedRigidMotion(command).command}));}
  if(command.type==='deletePipeScope')return preparePipeScopeDeletion(capture);
  if(command.type==='deleteInlineOwner')return prepareInlineOwnerDeletion(capture);
  if(['saveSpecification','assignSpecification','detachSpecification'].includes(command.type))return prepareSpecificationTransaction(capture);
@@ -189,13 +183,14 @@ function prepareNetworkOperation(capture){
  const routes=originals.map(r=>{
   const next=structuredClone(r);
   next.nodes=next.nodes.map(p=>shifted(p,d));
-  for(const e of next.engineering||[]){e.lastPoint=shifted(e.lastPoint,d);if(e.payload){for(const k of ['point','origin','ep1','ep2','cp','bp','supportCoord','center'])if(e.payload[k])e.payload[k]=shifted(e.payload[k],d);if(Array.isArray(e.payload.points))e.payload.points=e.payload.points.map(p=>shifted(p,d));}}
+  for(const e of next.engineering||[]){e.lastPoint=shifted(e.lastPoint,d);if(e.payload){for(const k of ['point','origin','ep1','ep2','cp','bp','supportCoord','center'])if(e.payload[k])e.payload[k]=shifted(e.payload[k],d);if(Array.isArray(e.payload.points))e.payload.points=e.payload.points.map(p=>shifted(p,d));if(Array.isArray(e.payload.uxmlExtraAnchors))e.payload.uxmlExtraAnchors=e.payload.uxmlExtraAnchors.map(a=>({...a,point:shifted(a.point,d)}));}}
   return next;
  });
  return {kind:'network',routes,components:components.map(c=>moveLegacyComponent(c,d)),connections,warnings:[]};
 }
 export function mergeNetworkTransaction(state,capture,result){
  const model=state.model;
+ if(capture.command.type==='scopeRigid'){assertScopedRigidCurrent(model,capture);if(!result.routes.length&&!result.components.length)return {diagnostics:{...state.diagnostics,networkWarnings:result.warnings}};}
  if(['setMaterialRegistry','applyMaterial'].includes(capture.command.type)&&(model.materials||empty)!==capture.materials)throw Error('Material registry changed; reopen editor');
  if(capture.command.type==='setPropertySchema'&&model.propertySchema!==capture.propertySchema)throw Error('Property definitions changed; reopen editor');
  if(capture.command.type==='setProjectDefaults'&&model.projectDefaults!==capture.projectDefaults)throw Error('Project defaults changed; reopen settings');
@@ -252,7 +247,7 @@ export function mergeNetworkTransaction(state,capture,result){
 
 // Pure preparation of these operations never mutates the connection list.
 // Keep its original identity in the committing client, not in the message.
-const unchangedConnectionOps=new Set(['fitSpan','replaceReducer','replaceConnectedFitting','replaceCoupledCatalogue','nodeEdit','rotateNodes','moveBranch','propagatePipeSpec','translate','rotateNetwork','bulkProperty','saveSpecification','assignSpecification','detachSpecification','applyMaterial','setProjectDefaults','setPropertySchema','setMaterialRegistry','applyCataloguePipe']);
+const unchangedConnectionOps=new Set(['scopeRigid','fitSpan','replaceReducer','replaceConnectedFitting','replaceCoupledCatalogue','nodeEdit','rotateNodes','moveBranch','propagatePipeSpec','translate','rotateNetwork','bulkProperty','saveSpecification','assignSpecification','detachSpecification','applyMaterial','setProjectDefaults','setPropertySchema','setMaterialRegistry','applyCataloguePipe']);
 export function networkPreparationInput(capture){
  if(capture.kind!=='network'||!unchangedConnectionOps.has(capture.command.type))return capture;
  const {localConnections,...rest}=capture;
