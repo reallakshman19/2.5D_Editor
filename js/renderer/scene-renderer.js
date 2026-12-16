@@ -1,3 +1,4 @@
+import {modelPoint} from '../../core/engineering/scene-axes.js';
 import {constructionPlaneForView,intersectConstructionPlane} from '../../geometry/construction-plane.js';
 import {canPresentScene} from './scene-presentation-lifecycle.js';
 import {publishNativeCadScene,prepareNativeCadScene,nativeCadSceneBounds} from './native-cad-scene-publication.js';
@@ -372,10 +373,10 @@ export class SceneRenderer {
       this._activeViewPreset = pKey;
       const dirs = this._isCadMode
         ? { 'iso-ne': [1, 1, 1], 'iso-nw': [-1, 1, 1], 'iso-se': [1, -1, 1], 'iso-sw': [-1, -1, 1], plan: [0, 0, 1], bottom: [0, 0, -1], front: [0, -1, 0], right: [1, 0, 0], left: [-1, 0, 0], back: [0, 1, 0] }
-        : { 'iso-ne': [1, 1, 1], 'iso-nw': [-1, 1, 1], 'iso-se': [1, 1, -1], 'iso-sw': [-1, 1, -1], plan: [0, 1, 0], bottom: [0, -1, 0], front: [0, 0, 1], right: [1, 0, 0], left: [-1, 0, 0], back: [0, 0, -1] };
+        : { 'iso-ne': [1, 1, -1], 'iso-nw': [-1, 1, -1], 'iso-se': [1, 1, 1], 'iso-sw': [-1, 1, 1], plan: [0, 1, 0], bottom: [0, -1, 0], front: [0, 0, 1], right: [1, 0, 0], left: [-1, 0, 0], back: [0, 0, -1] }; // scene X=E, Z=S (E-05)
       dir.set(...(dirs[pKey] || (this._isCadMode ? dirs.plan : dirs.front)));
     } else {
-      if (this._visualProfile === '3d') dir.set(1, 1, 1);
+      if (this._visualProfile === '3d') dir.set(1, 1, this._isCadMode ? 1 : -1);
       this._activeViewPreset = this._visualProfile === '3d' ? 'iso-ne' : (this._isCadMode ? 'plan' : 'front');
     }
     const activeKey=pKey||this._activeViewPreset;
@@ -425,7 +426,7 @@ export class SceneRenderer {
   constructionPlaneForView(){return constructionPlaneForView(this._activeViewPreset);}
   pickConstructionPlane(ndcX,ndcY,plane,offset){
     const raycaster=new THREE.Raycaster();raycaster.setFromCamera({x:ndcX,y:ndcY},this._camera);
-    const w=p=>({x:p.z/SCENE_SCALE,y:p.x/SCENE_SCALE,z:p.y/SCENE_SCALE});
+    const w=p=>modelPoint(p,SCENE_SCALE);
     return intersectConstructionPlane(w(raycaster.ray.origin),w(raycaster.ray.direction),plane,offset);
   }
   pickPlane(ndcX, ndcY, planeCoord = 0) {
@@ -458,7 +459,7 @@ export class SceneRenderer {
     if (!Number.isFinite(hit.x) || !Number.isFinite(hit.y) || !Number.isFinite(hit.z)) return null;
     if (Math.abs(hit.x) > 1e8 || Math.abs(hit.y) > 1e8 || Math.abs(hit.z) > 1e8) return null;
 
-    return { x: hit.z / SCENE_SCALE, y: hit.x / SCENE_SCALE, z: hit.y / SCENE_SCALE };
+    return modelPoint(hit, SCENE_SCALE);
   }
 
   highlight(mesh) {

@@ -102,7 +102,7 @@ try{
   const refIds=[...renderer._compIndex.keys()].filter(id=>id.startsWith('glb-ref:'));require(refIds.length===1,'Reference selection identity not namespaced');
   const {captureSolidContactSnapshot,solidSnapshotTransfers}=await import('/js/renderer/engineering-solid-snapshot.js');
   // A pipe crossing the exact reference box, plus a separated control pipe.
-  const modelPoint=(x,y,z)=>({x:z*1000,y:x*1000,z:y*1000});
+  const modelPoint=(x,y,z)=>({x:x*1000,y:-z*1000+0,z:y*1000});
   const makePipe=(id,a,b)=>({id,type:'PIPE',attributes:{SOURCE:'route-engine'},geometry:{ep1:a,ep2:b,bore:150}});
   const {EngineeringGeometryClient}=await import('/runtime/engineering/geometry-client.js');
   const geometryClient=new EngineeringGeometryClient();

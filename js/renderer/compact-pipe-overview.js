@@ -1,3 +1,4 @@
+import {scenePoint} from '../../core/engineering/scene-axes.js';
 // Exact render-only union of consecutive, contiguous, same-route,
  // same-color collinear spans. Never changes the engineering record set,
  // physical picking pages, export, or geometry-derived quantities.
@@ -5,7 +6,7 @@ export function compactOverviewRuns(items,origin){
  const positions=[],colors=[];let run=null;
  const append=()=>{if(!run)return;
   const {a,b,r,g,c}=run;
-  positions.push(a.y*.001-origin.x,a.z*.001-origin.y,a.x*.001-origin.z,b.y*.001-origin.x,b.z*.001-origin.y,b.x*.001-origin.z);
+  const p=scenePoint(a),q=scenePoint(b);positions.push(p.x-origin.x,p.y-origin.y,p.z-origin.z,q.x-origin.x,q.y-origin.y,q.z-origin.z);
   colors.push(r,g,c,r,g,c);
  };
  for(const e of items){

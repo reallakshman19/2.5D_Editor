@@ -1,3 +1,4 @@
+import {scenePoint,sceneRadialReference} from '../core/engineering/scene-axes.js';
 import {figureEightBlankBuffers} from './figure-eight-blank.js';
 import {supportSolidAssembly} from './support-solid-assembly.js';
 import {parseValveSections,parseEllipticalValveSections,valveTrimFits} from './valve-section-profile.js';
@@ -12,12 +13,12 @@ const dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
 const length=a=>Math.sqrt(dot(a,a));
 const unit=a=>{const l=length(a);return l>0&&Number.isFinite(l)?{x:a.x/l,y:a.y/l,z:a.z/l}:null;};
 const cross=(a,b)=>({x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x});
-const scene=p=>({x:p.y*.001,y:p.z*.001,z:p.x*.001});
+const scene=p=>scenePoint(p);
 export function fittingFrame(a,b,axis,reference=null){
  if(!finite(a)||!finite(b))return null;
  const d=sub(b,a),dir=unit(axis||d);
  if(!dir||dot(d,dir)<=0)return null;
- const ref=reference||(Math.abs(dir.x)<.9?{x:1,y:0,z:0}:{x:0,y:1,z:0}),u=finite(ref)&&unit(add(ref,dir,-dot(ref,dir)));
+ const ref=reference||sceneRadialReference(dir),u=finite(ref)&&unit(add(ref,dir,-dot(ref,dir)));
  return u?{dir,u,v:cross(dir,u),length:length(d)}:null;
 }
 export function annularSweepBuffers(rings,radialSegments){

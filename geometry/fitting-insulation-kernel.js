@@ -1,8 +1,9 @@
+import {scenePoint} from '../core/engineering/scene-axes.js';
 import {componentOutsideDiameter} from '../core/engineering/physical-dimensions.js';
 import {taperedWallBuffers,flangePhysicalProfile,valveBodyProfile,valveProfileRings,annularSweepBuffers} from './annular-wall-kernel.js';
 import {junctionFrame,junctionFits,junctionWallBuffers,junctionVolume} from './physical-junction-surfaces.js';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite),sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z}),dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z,mag=p=>Math.hypot(p.x,p.y,p.z),scale=(p,t)=>({x:p.x*t,y:p.y*t,z:p.z*t});
-const scene=p=>({x:p.y*.001,y:p.z*.001,z:p.x*.001});
+const scene=p=>scenePoint(p);
 export const isReducer=c=>['REDUCER','CONCENTRIC-REDUCER','ECCENTRIC-REDUCER'].includes(c.type);
 export const isTee=c=>['TEE','EQUAL-TEE','REDUCING-TEE'].includes(c.type);
 export const isValve=c=>['VALVE','CHECK-VALVE','CONTROL-VALVE','SAFETY-VALVE'].includes(c.type);

@@ -68,13 +68,13 @@ function midpoint(a, b) {
 
 function direction(a, b) {
   const d = b.clone().sub(a);
-  if (d.lengthSq() < 1e-12) return new THREE.Vector3(1, 0, 0);
+  if (d.lengthSq() < 1e-12) return new THREE.Vector3(0, 0, -1); // model North
   return d.normalize();
 }
 
 function perpDraftPlane(dir) {
   const p = new THREE.Vector3(-dir.z, 0, dir.x);
-  if (p.lengthSq() < 1e-12) return new THREE.Vector3(1, 0, 0);
+  if (p.lengthSq() < 1e-12) return new THREE.Vector3(0, 0, -1); // model North
   return p.normalize();
 }
 
@@ -315,7 +315,7 @@ export function buildSupportStick(comp, theme) {
 
   const origin = centerFromGeometry(comp.geometry || {});
   const down = new THREE.Vector3(0, -1, 0);
-  const right = new THREE.Vector3(1, 0, 0);
+  const right = new THREE.Vector3(0, 0, -1); // model North
 
   const top = origin.clone();
   const base = origin.clone().add(down.clone().multiplyScalar(80 * SCALE));

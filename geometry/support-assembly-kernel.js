@@ -1,3 +1,4 @@
+import {sceneXYZ} from '../core/engineering/scene-axes.js';
 import {parseAssemblyParts,createAssemblyMaterialAccounting} from './support-assembly-materials.js';
 import {orientedClosedIndices} from '../core/engineering/mesh-boolean-output.js';
 import {plateDirections,finiteVector} from '../core/engineering/physical-frame-transform.js';
@@ -27,7 +28,7 @@ export function supportAssembly(c,{mesh=false}={}){
  function vertex(grid){
   const id=key(...grid);if(vertices.has(id))return vertices.get(id);
   const offset=grid.map((v,k)=>coords[k][v]),model=['x','y','z'].map(k=>basis.reduce((sum,axis,j)=>sum+axis[k]*offset[j],0));
-  const index=positions.length/3;positions.push(model[1]*.001,model[2]*.001,model[0]*.001);vertices.set(id,index);return index;
+  const index=positions.length/3;positions.push(...sceneXYZ(model[0],model[1],model[2]));vertices.set(id,index);return index;
  }
  let volume=0,area=0;const accounting=createAssemblyMaterialAccounting();
  for(const {grid:cell,owners} of cells.values()){

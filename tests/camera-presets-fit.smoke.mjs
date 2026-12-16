@@ -17,10 +17,10 @@ test('Camera Presets - CAD mode plan preset looks normal to XY plane', () => {
         back: [0, 0, -1],
       }
     : {
-        'iso-ne': [1, 1, 1],
-        'iso-nw': [-1, 1, 1],
-        'iso-se': [1, 1, -1],
-        'iso-sw': [-1, 1, -1],
+        'iso-ne': [1, 1, -1],
+        'iso-nw': [-1, 1, -1],
+        'iso-se': [1, 1, 1],
+        'iso-sw': [-1, 1, 1],
         plan: [0, 1, 0],
         front: [0, 0, 1],
         right: [1, 0, 0],

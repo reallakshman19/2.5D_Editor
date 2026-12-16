@@ -31,7 +31,7 @@ test('large batches use bounded scene objects and maintain raycast instance iden
  for(let i=0;i<10000;i++)b.add(pipe('p'+i,i*1000));
  b.flushBounds();root.updateMatrixWorld(true);
  assert.equal(b.size,10000);assert.equal(root.children.length,500);
- const ray=new THREE.Raycaster(new THREE.Vector3(0,1,0.5),new THREE.Vector3(0,-1,0));
+ const ray=new THREE.Raycaster(new THREE.Vector3(0.5,1,0),new THREE.Vector3(0,-1,0));
  const hit=ray.intersectObjects(root.children,false).find(h=>b.hit(h)?.comp.id==='p0');assert.ok(hit);
  const allocated=[...b.pages].reduce((n,p)=>n+p.allocated,0);assert.equal(allocated,16000);
  console.log('R09_INSTANCE '+JSON.stringify({pipes:b.size,pages:root.children.length,capacity:b.capacity,allocated}));
@@ -93,7 +93,7 @@ test('IR subpixel overview reduces rendered triangles but retains physical picki
  const view=page.mesh.geometry;assert.equal(view.userData.renderOnlyOverview,true);
  assert.ok(view.index.count<page.shape.far.index.count);assert.equal(view.index.count/3,8);
  root.updateMatrixWorld(true);
- const ray=new THREE.Raycaster(new THREE.Vector3(0,1,.5),new THREE.Vector3(0,-1,0));
+ const ray=new THREE.Raycaster(new THREE.Vector3(.5,1,0),new THREE.Vector3(0,-1,0));
  const hit=ray.intersectObject(page.mesh).find(h=>b.hit(h)?.comp.id==='wall');assert.ok(hit,'physical pipe must remain pickable in overview');assert.equal(page.mesh.geometry,view);
  const exp=b.exportGroup();assert.equal(exp.group.children[0].geometry.userData.physicalWall,true);assert.equal(exp.group.children[0].geometry.index.count,16*8*3);assert.equal(exp.group.children[0].geometry.index.count,page.shape.near.index.count);exp.dispose();
  cam.zoom=100;b.updateLod(cam,600);assert.equal(page.mesh.geometry,page.shape.near);
@@ -107,7 +107,7 @@ test('A04 subpixel centerline is render-only and follows physical edit, removal 
  b.add(pipe('second',1000));const page=b.entries.get(c.id).page,cam=new THREE.OrthographicCamera(-100,100,100,-100);
  b.updateLod(cam,600);assert.equal(page.mesh.visible,false);const entry=b.entries.get(c.id),line=entry.overviewChunk.line;assert.equal(line.visible,true);
  assert.equal(line.geometry.drawRange.count,4);root.updateMatrixWorld(true);
- const ray=new THREE.Raycaster(new THREE.Vector3(0,1,.5),new THREE.Vector3(0,-1,0));
+ const ray=new THREE.Raycaster(new THREE.Vector3(.5,1,0),new THREE.Vector3(0,-1,0));
  assert.ok(ray.intersectObjects(root.children).some(h=>b.hit(h)?.comp.id==='line'));
  const out=b.exportGroup();assert.equal(out.group.children.length,2);assert.ok(out.group.children.find(x=>x.userData.compId==='line').geometry.userData.physicalWall);out.dispose();
  const moved={...c,geometry:{...c.geometry,ep2:{x:1000,y:0,z:50}}};b.update(moved);b.select(['line']);b.updateLod(cam,600);
@@ -130,13 +130,13 @@ test('IR grouped centerlines share buffers across wall shapes and physical pages
   for(let i=0;i<36;i++){const c=pipe('g'+i,1000000+i*1000,0,i%2?100:150);c.geometry.odMm=i%2?114.3:168.3;c.geometry.wallThicknessMm=i%2?6:8;b.add(c);}
   const cam=new THREE.OrthographicCamera(-1000,1000,1000,-1000);b.updateLod(cam,600);
   assert.ok(b.pages.size>4);assert.equal(b.overview.chunks.size,1);
-  const chunk=[...b.overview.chunks][0],g=chunk.line.geometry;assert.equal(g.drawRange.count,72);assert.equal(chunk.allocated,64);assert.ok(g.boundingBox.min.z>=0&&g.boundingBox.max.z<=36.001);
+  const chunk=[...b.overview.chunks][0],g=chunk.line.geometry;assert.equal(g.drawRange.count,72);assert.equal(chunk.allocated,64);assert.ok(g.boundingBox.min.x>=0&&g.boundingBox.max.x<=36.001);
   const writes=b.overview.stats.positionWrites;b.updateLod(cam,600);assert.equal(b.overview.stats.positionWrites,writes);
   const entry=b.entries.get('g0');b.select(['g0']);assert.equal(new THREE.Color().fromBufferAttribute(g.attributes.color,entry.overviewSlot*2).getHex(),0xf59e0b);
   b.remove('g1');b.updateLod(cam,600);assert.equal(g.drawRange.count,70);assert.ok(b.overview.stats.positionWrites<=writes+2);
   for(const e of b.entries.values()){
    const pos=new THREE.Vector3().fromBufferAttribute(g.attributes.position,e.overviewSlot*2).add(chunk.line.position);
-   assert.ok(Math.abs(pos.z-e.comp.geometry.ep1.x/1000)<1e-5);assert.equal(b.hit({object:e.page.mesh,instanceId:e.slot}).comp.id,e.comp.id);
+   assert.ok(Math.abs(pos.x-e.comp.geometry.ep1.x/1000)<1e-5);assert.equal(b.hit({object:e.page.mesh,instanceId:e.slot}).comp.id,e.comp.id);
   }
   const exported=b.exportGroup();assert.equal(exported.group.children.length,35);assert.ok(exported.group.children.every(m=>m.geometry.userData.physicalWall));exported.dispose();
   cam.zoom=1000;b.updateLod(cam,600);assert.equal(b.overview.chunks.size,0);assert.ok([...b.pages].every(p=>p.mesh.visible));
@@ -182,6 +182,6 @@ test('F03 packed affine page bounds enclose actual rotated tessellation and pres
   assert.ok(computed.containsBox(baseline));assert.ok(computed.min.distanceTo(baseline.min)<1e-8&&computed.max.distanceTo(baseline.max)<1e-8);
   const mat=new THREE.Matrix4(),v=new THREE.Vector3(),attr=page.shape.near.attributes.position;
   for(let i=0;i<page.items.length;i++){page.mesh.getMatrixAt(i,mat);for(let j=0;j<attr.count;j++){v.fromBufferAttribute(attr,j).applyMatrix4(mat);assert.ok(computed.containsPoint(v));assert.ok(sphere.distanceToPoint(v)<=1e-8);}}
-  const ray=new THREE.Raycaster(new THREE.Vector3(0,1,1000020.5),new THREE.Vector3(0,-1,0));assert.ok([...b.pickCandidates(ray)].some(mesh=>ray.intersectObject(mesh).some(h=>b.hit(h)?.comp.id==='straight')));
+  const ray=new THREE.Raycaster(new THREE.Vector3(1000020.5,1,0),new THREE.Vector3(0,-1,0));assert.ok([...b.pickCandidates(ray)].some(mesh=>ray.intersectObject(mesh).some(h=>b.hit(h)?.comp.id==='straight')));
  }finally{b.clear();}
 });

@@ -1,3 +1,4 @@
+import {sceneXYZ} from '../core/engineering/scene-axes.js';
 import {Earcut} from '../vendor/earcut-r160/earcut.js';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite),sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z}),dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
 const cross=(a,b)=>({x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x}),scale=(a,s)=>({x:a.x*s,y:a.y*s,z:a.z*s}),add=(a,b)=>({x:a.x+b.x,y:a.y+b.y,z:a.z+b.z});
@@ -14,7 +15,7 @@ export function figureEightBlankBuffers(c,n){
  const beta=Math.asin(w/(2*R)),m=Math.max(2,Math.ceil(n*beta/Math.PI)),k=Math.max(4,Math.ceil(n*(1-beta/Math.PI)));
  const angles=[...Array.from({length:m},(_,i)=>-beta+2*beta*i/m),...Array.from({length:k},(_,i)=>beta+(2*Math.PI-2*beta)*i/k)];
  const z=h===t?[-t/2,t/2]:[-t/2,-h/2,h/2,t/2],lo=h===t?0:1,hi=lo+1,last=z.length-1,positions=[],indices=[],xy=[];
- function vertex(x,y,z){const p=add(centre,add(add(scale(u,x),scale(v,y)),scale(axis,z))),id=positions.length/3;positions.push(p.y*.001,p.z*.001,p.x*.001);xy[id]=[x,y];return id;}
+ function vertex(x,y,z){const p=add(centre,add(add(scale(u,x),scale(v,y)),scale(axis,z))),id=positions.length/3;positions.push(...sceneXYZ(p.x,p.y,p.z));xy[id]=[x,y];return id;}
  function ring(cx,rad,shift){return z.map(h=>angles.map(a=>vertex(cx+rad*Math.cos(a+shift),rad*Math.sin(a+shift),h)));}
  const left=ring(0,R,0),right=ring(C,R,Math.PI),hole=mode==='OPEN'?ring(0,r,0):ring(C,r,Math.PI),N=angles.length;
  function quad(a,b,c,d,reverse=false){indices.push(...(reverse?[a,d,b,b,d,c]:[a,b,d,b,c,d]));}

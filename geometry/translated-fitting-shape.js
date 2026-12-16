@@ -1,3 +1,4 @@
+import {scenePoint} from '../core/engineering/scene-axes.js';
 // Only translation is normalized. Relative XYZ, axes, dimensions, subtype,
 // and tessellation settings remain exact. No rounding or geometry inference.
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
@@ -18,5 +19,5 @@ export function translatedFittingShape(component,policy){
  const a=component.attributes||{},attributes={};for(const k of ['odMm','OD_MM','OUTSIDE-DIAMETER','wallThicknessMm','custom','SUBTYPE','LINE-BLANK-MODE'])if(Object.hasOwn(a,k))attributes[k]=a[k];
  const settings=Object.fromEntries(['bendRadialSegments','bendLongitudinalSegments','reducerRadialSegments','teeRadialSegments','valveRadialSegments','flangeRadialSegments'].map(k=>[k,policy[k]]));
  const key=JSON.stringify(stable({type:component.type,geometry,attributes,settings}));
- return {key,origin:{x:origin.y*.001,y:origin.z*.001,z:origin.x*.001},component:{id:component.id,type:component.type,geometry,attributes}};
+ return {key,origin:scenePoint(origin),component:{id:component.id,type:component.type,geometry,attributes}};
 }

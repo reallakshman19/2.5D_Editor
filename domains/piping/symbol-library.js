@@ -1,3 +1,4 @@
+import {sceneDirection} from '../../core/engineering/scene-axes.js';
 import * as THREE from 'three';
 import { createSupportSymbol } from '../../geometry/symbols.js';
 import { capabilities } from '../../js/capabilities/capability-registry.js';
@@ -41,7 +42,7 @@ export function buildSupportSymbol(comp) {
   else                                kind = 'REST';
 
   const p=comp.geometry.pipeAxis;
-  const axis=p?new THREE.Vector3(p.y,p.z,p.x).normalize():null;
+  const axis=p?(d=>new THREE.Vector3(d.x,d.y,d.z))(sceneDirection(p)).normalize():null;
   const parts=explicitKind.split('+').map(t=>t.trim());
   if(parts.includes('GUIDE'))kind='GUIDE';
   else if(parts.includes('REST'))kind='REST';
