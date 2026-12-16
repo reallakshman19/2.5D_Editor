@@ -145,7 +145,7 @@ export class CadDocumentSession {
       let view;try{view=output.commitSparse();}catch(error){output.discard();throw error;}
       const result=output.result;this.commandHistory=old.commandHistory;this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
       this._syncDirtyFlag();record('worker-lease',output.publication,output.phaseMs);this._notify(kind,{changeSet:result.changeSet,dirty:this.dirty,execution:'worker-lease',publication:output.publication});
-      return {changeSet:result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:output.publication,changedCount:output.changedCount,checkpointPublication:output.checkpointPublication,checkpointNodes:output.checkpointNodes,transferredNodes:output.transferredNodes,spatialPublication:output.spatialPublication,phaseMs:output.phaseMs};
+      return {changeSet:result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:output.publication,changedCount:output.changedCount,sourceReferenceMode:'live',checkpointPublication:output.checkpointPublication,checkpointNodes:output.checkpointNodes,transferredNodes:output.transferredNodes,spatialPublication:output.spatialPublication,phaseMs:output.phaseMs};
     }
     const {candidate,view,result}=output;
     candidate.commandHistory._listeners=old.commandHistory._listeners;
@@ -155,7 +155,7 @@ export class CadDocumentSession {
     this._lastBlockCount=this.document.blockRecords?.length||0;this._lastLayerCount=this.document.layerRecords?.length||0;this._syncDirtyFlag();
     record('worker-lease',output.publication,output.phaseMs);
     this._notify(kind,{changeSet:result.changeSet,dirty:this.dirty,execution:'worker-lease',publication:output.publication});
-    return {changeSet:result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:output.publication,changedCount:output.changedCount,checkpointPublication:output.checkpointPublication,checkpointNodes:output.checkpointNodes,transferredNodes:output.transferredNodes,spatialPublication:output.spatialPublication,phaseMs:output.phaseMs};
+    return {changeSet:result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:output.publication,changedCount:output.changedCount,sourceReferenceMode:'snapshot',checkpointPublication:output.checkpointPublication,checkpointNodes:output.checkpointNodes,transferredNodes:output.transferredNodes,spatialPublication:output.spatialPublication,phaseMs:output.phaseMs};
   }
   submitSave(fileName,options={}){const captured=snapshotSubmission(options);return this._enqueueLocal(()=>this._submitNativeSave(fileName,captured));}
   async _submitNativeSave(fileName,options){

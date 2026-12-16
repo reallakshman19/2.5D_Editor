@@ -12,8 +12,8 @@
 | PR status | [Draft PR68](https://github.com/reallakshman19/GLB-PCF-2.5-Editor/pull/68); no merge without owner Approved |
 | Current stage | Stage 2 draft published; consolidated CI |
 | Last completed stage | 134 local integrated/engineering falsifiers and regression tests, 23 modified base hashes verified |
-| Engineering status | Implemented locally; actual mounted and industrial evidence pending |
-| Exact next action | Read exact integrated CI receipts, target native 50k/100k, browser workbench journeys |
+| Engineering status | Source-reference compatibility corrected locally; industrial worker evidence available; mounted validation pending |
+| Exact next action | Run exact-candidate native contracts and mounted integrated workflows; continue M02–M04, then M05 |
 
 ### Handover in 60 seconds
 M01 sparse real-worker root LINE acknowledgement and recovery chain; M02 authored scope workbench; M03 support batch preview/contacts; M04 per-occurrence quantity witness and CSV; M05 single-source consolidated candidate. Existing PR56/59/60/61/63 preserved. No merge. 127/127 integrated + 7/7 cross-package tests. 35 new CF/GF checks (5 critical and 2 general each package). Actual independent PCF receiver 12/12 on PR60 prior candidate. 10k paired edit 944.23→85.41ms, undo 811.63→8.98, redo 665.84→9.60; two pairs, real Node worker, no browser claim. Source archive with verified base overlays, not full exact standalone checkout. Highest risk: full industrial memory, sparse live index reference semantics, real recovery/browser interaction and unresolved full roadmap coverage. Retain full checkpoint fallback.
@@ -51,3 +51,8 @@ Original roadmap: https://docs.google.com/document/d/1jbK0xi_pfg9gtcsfsa-hOqGetF
 3. M03 routing/contact/support: 30 routes, 60 contacts, 25 layouts/150 stations, 40 dimensions, 20 actual isolations.
 4. M04 compare 15 distinct project pairs, 150 changes, 50 quantities, 10 unchanged controls, 9 mounted projections.
 5. M05 exact candidate CI and current-main reconciliation, three review levels; request owner confirmation for independent review onboarding before IR stage.
+
+## IR onboarding and native source-reference compatibility — 16 December 2026
+Owner explicitly authorized IR preparation; actual reviewer identity, delivery, Stage 1 return and independent execution are not yet established. Cold-safe concept note: https://docs.google.com/document/d/1ZumW5eS0CqCNxk5MtYZGJiKx0MnYouy8-d30SUu6vV0/edit . Stage 1: https://docs.google.com/document/d/13AYwSh5XSYWTEJQ1waV_kVkCm5gYY7USz6M_pHu0QJ0/edit . Stage 2 (withhold until Stage 1 recorded): https://docs.google.com/document/d/1MIV0T6b_-YoSenaZGvK_0AAzxTMbaOS272wOZMS8HCQ/edit .
+ISS-002: exact prior candidate 3897b75 CAD contracts failed four original assertions: publication delta vs sparse-line, renderTransfer missing, earlier index revision changed, earlier native document bytes changed. DEC-003: unconfigured native API clients preserve detached publication; explicitly configured live reference mode remains available to UI, with revision-aware stale dialogs, reported source reference mode and renderTransfer=0 on sparse. Existing failing assertions remain unchanged. Seven new falsifiers; 54/54 targeted real-worker tests passed on archived synthetic merge 9b4f46855d277572825d08d1ad33a510c721bb1a with local changes (5/5 pre-change blobs matched live candidate). Exact candidate CI pending. Source manifest https://drive.google.com/file/d/1HAITYWQB9KnW9cq92emdC67DSouO0Nqb/view .
+Prior CI scale 49723978134: 90 operation timings/30 executions exact native bytes across 10k/50k/100k; 50k edit 2639.31→162.54 ms, undo 2621.81→16.64 ms, redo 2454.72→15.51 ms; 100k 298.59/30.89/819.20 ms warm sparse, cold open 12.7 s, sampled peak RSS median 6.25 GB. Node not mounted browser. No merge. Next M02–M04 actual integrated feature workflows; preserve original roadmap.

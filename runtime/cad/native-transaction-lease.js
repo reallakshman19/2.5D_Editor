@@ -23,7 +23,7 @@ function* renderFromViewSteps(view,prior,previous){
  * A legacy synchronous action retires the remote writer before taking ownership.
  * An unacknowledged worker failure cannot replace the committed local checkpoint. */
 export class NativeTransactionLease {
- constructor(workerFactory=nativeTransactionWorker){this.workerFactory=workerFactory;this.owner=null;this.active=null;this.progress=null;this.openStallMs=()=>RUNTIME_SETTINGS.nativeCadOpenStallMs.initial;this.sparseEnabled=()=>RUNTIME_SETTINGS.nativeCadSparseAcknowledgements.initial===1;this.sparseReceiptLimit=()=>RUNTIME_SETTINGS.nativeCadSparseReceiptLimit.initial;}
+ constructor(workerFactory=nativeTransactionWorker){this.workerFactory=workerFactory;this.owner=null;this.active=null;this.progress=null;this.openStallMs=()=>RUNTIME_SETTINGS.nativeCadOpenStallMs.initial;this.sparseEnabled=()=>false; /* Live references require explicit runtime settings. */this.sparseReceiptLimit=()=>RUNTIME_SETTINGS.nativeCadSparseReceiptLimit.initial;}
  get ownsSource(){return Boolean(this.owner&&!this.owner.client.transportError);}
  getStatus(){const p=this.progress,client=this.owner?.client;return {phase:p?.phase||'idle',elapsedMs:p?performance.now()-p.started:0,phaseMs:p?performance.now()-p.since:0,pendingRequests:[...(client?.pendingRequests?.values()||[])].map(x=>x.envelope.type),openWire:client?.transport?.openWire??null,ownsSource:this.ownsSource};}
  _markPhase(phase){const now=performance.now();this.progress={phase,started:this.progress?.started??now,since:now};}
@@ -85,6 +85,7 @@ export class NativeTransactionLease {
     catch(error){check();if(client.transportError)throw error;onWarning?.('Sparse native receipt unavailable; using full acknowledged checkpoint: '+error.message);}
     mark('sparseReceipt',start);
     if(prepared&&owner.sparseNodes+receipt.nodes.length<owner.checkpoint.nodes.length){
+     phases.renderTransfer=0; // Receipt publishes a local projection, never a remote full render.
      owner.revision=result.sourceRevision;owner.contentStateId=result.contentStateId;owner.view=null;owner.render=null;this.active=null;this.progress=null;
      return {result,commitSparse:()=>{const view=prepared.commit();owner.sparseReceipts.push({packet:receipt,result,kind});owner.sparseNodes+=receipt.nodes.length;return view;},publication:'patch',changedCount:prepared.changedCount,checkpointPublication:'sparse-line',checkpointNodes:owner.checkpoint.nodes.length,transferredNodes:receipt.nodes.length,spatialPublication:'stable-lines',phaseMs:phases,discard:()=>{if(this.owner===owner)this.retire();},isCurrent:()=>this.owner===owner&&owner.revision===result.sourceRevision};
     }
