@@ -12,7 +12,11 @@ export function replaceCatalogueAssembly(route,payload){
  const left=route.segments.find(s=>s.to===group.inlet),right=group.outlet&&route.segments.find(s=>s.from===group.outlet),a=routeNode(route,group.inlet),b=group.terminal?resolvePipeAttachment(route,group.rows.at(-1)).ep2:routeNode(route,group.outlet);
  if(!left||!a||!b||!terminal&&!right)return fail('Assembly boundary unresolved');
  const index0=routeDependencies(route),referenced=[...group.ports].some(n=>(payload.protectedPorts||[]).includes(n)||routeNode(route,n,index0)?.fixed||routeNode(route,n,index0)?.locked||(index0.byNode.get(n)||[]).some(x=>!group.rows.some(e=>e.id===x)));
- if(referenced)return replaceBoundAssembly(route,group,payload);
+ // Same-layout replacement is a dimensional change, not a removal and reinsertion.
+ // Keep original port IDs and adjacent pipe identities (including unlinked ports).
+ const oldKind=group.rows[0].payload.assemblyKind;
+ const nextKind=payload.assembly.kind??'FLANGED_VALVE';
+ if(referenced||oldKind===nextKind)return replaceBoundAssembly(route,group,payload);
  const centre={x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2};
  const healed=removeCatalogueAssembly(route,id,{...payload,heal:true,removeOnHealFailure:false});
  if(healed.route===route)return healed;

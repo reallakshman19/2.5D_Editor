@@ -83,7 +83,7 @@ export class CadDocumentSession {
     this._generation=0;this._editTail=Promise.resolve();this._loadTicket=0;this._pendingEdits=0;this._lastNativeAcknowledgement=null;
   }
 
-  setRuntimeSettings(settings){this.transactionLease.openStallMs=()=>settings.get().nativeCadOpenStallMs;this.transactionLease.sparseEnabled=()=>settings.get().nativeCadSparseAcknowledgements===1;this.transactionLease.sparseReceiptLimit=()=>settings.get().nativeCadSparseReceiptLimit;this.coldDeleteWorkBudget=()=>settings.get().nativeCadColdDeleteWorkBudget;}
+  setRuntimeSettings(settings){this.transactionLease.openStallMs=()=>settings.get().nativeCadOpenStallMs;this.transactionLease.checkpointBatchFrames=()=>settings.get().nativeCadCheckpointBatchFrames;this.transactionLease.sparseEnabled=()=>settings.get().nativeCadSparseAcknowledgements===1;this.transactionLease.sparseReceiptLimit=()=>settings.get().nativeCadSparseReceiptLimit;this.coldDeleteWorkBudget=()=>settings.get().nativeCadColdDeleteWorkBudget;}
 
   isDirty() {
     return Boolean(this.document && this.dirty);

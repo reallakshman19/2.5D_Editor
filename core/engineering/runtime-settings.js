@@ -8,6 +8,7 @@ export const RUNTIME_SETTINGS=Object.freeze({
  agingMs:{label:'Queue priority aging (ms)',initial:2000,min:1,max:60000},
  authorityRetryDelayMs:{label:'Authority retry interval after transport failure (ms)',initial:15000,min:0,max:600000},
  authorityTimeoutMs:{label:'Authority response timeout (ms)',initial:15000,min:100,max:600000},
+ nativeCadCheckpointBatchFrames:{label:'Native checkpoint delivery pages per worker message (1 legacy individual pages)',initial:1,min:1,max:32},
  nativeCadSparseAcknowledgements:{label:'Native LINE acknowledgements (1 live source references, 0 detached full checkpoints)',initial:1,min:0,max:1},
  nativeCadSparseReceiptLimit:{label:'Maximum retained sparse native acknowledgements before full checkpoint (0 full only)',initial:32,min:0,max:1000},
  nativeCadColdDeleteWorkBudget:{label:'Cold native Delete / Undo / Redo local work budget (tokens + entities + render primitives; 0 always use worker)',initial:16384,min:0,max:1000000},

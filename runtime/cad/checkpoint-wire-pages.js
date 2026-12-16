@@ -41,6 +41,12 @@ export class CheckpointWireReceiver{
  accept(message){
   if(message?.wire!==WIRE)return message;
   const {id,phase}=message,invalid=()=>{this.pending.delete(id);throw Error('Invalid checkpoint wire page');};
+  if(phase==='batch'){
+   const frames=message.frames;
+   if(!this.pending.has(id)||!Array.isArray(frames)||frames.length<2||frames.length>32||frames.some(f=>f?.wire!==WIRE||f.id!==id||!['page','part','part-start'].includes(f.phase)))return invalid();
+   for(const frame of frames)if(this.accept(frame)!==null)return invalid();
+   return null;
+  }
   if(phase==='begin'){
    const path=graphSlot(message.header);
    if(!path||message.header.requestId!==id||!Number.isSafeInteger(message.length)||message.length<0||this.pending.has(id)||get(message.header,path).length!==0)return invalid();
@@ -74,4 +80,18 @@ export function postCheckpointPage(post,frame){
   const header={...frame.header,payload:{...frame.header.payload,checkpoint:{...frame.header.payload.checkpoint,source:{...source,bytes,spans}}}};
   post({...frame,header},[bytes.buffer,spans.buffer]);
  }else post(frame,[]);
+}
+
+/** Bounded delivery batches preserve the individual ordered page protocol. Begin
+ * and end remain independent, including the transferable source custody packet.
+ * A batch cannot publish a graph or contain another request's pages. */
+export function* checkpointDeliveryBatches(pages,limit=1){
+ if(!Number.isSafeInteger(limit)||limit<1||limit>32)throw Error('Invalid checkpoint page batch capacity');
+ let frames=[];
+ const flush=()=>{const rows=frames;frames=[];return rows.length===1?rows[0]:{wire:WIRE,id:rows[0].id,phase:'batch',frames:rows};};
+ for(const frame of pages){
+  if(frame.phase==='begin'||frame.phase==='end'){if(frames.length)yield flush();yield frame;continue;}
+  if(frames.length&&frames[0].id!==frame.id)yield flush();frames.push(frame);if(frames.length===limit)yield flush();
+ }
+ if(frames.length)yield flush();
 }

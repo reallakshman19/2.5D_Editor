@@ -23,7 +23,7 @@ function* renderFromViewSteps(view,prior,previous){
  * A legacy synchronous action retires the remote writer before taking ownership.
  * An unacknowledged worker failure cannot replace the committed local checkpoint. */
 export class NativeTransactionLease {
- constructor(workerFactory=nativeTransactionWorker){this.workerFactory=workerFactory;this.owner=null;this.active=null;this.progress=null;this.openStallMs=()=>RUNTIME_SETTINGS.nativeCadOpenStallMs.initial;this.sparseEnabled=()=>false; /* Live references require explicit runtime settings. */this.sparseReceiptLimit=()=>RUNTIME_SETTINGS.nativeCadSparseReceiptLimit.initial;}
+ constructor(workerFactory=nativeTransactionWorker){this.workerFactory=workerFactory;this.owner=null;this.active=null;this.progress=null;this.openStallMs=()=>RUNTIME_SETTINGS.nativeCadOpenStallMs.initial;this.checkpointBatchFrames=()=>1;this.sparseEnabled=()=>false; /* Live references require explicit runtime settings. */this.sparseReceiptLimit=()=>RUNTIME_SETTINGS.nativeCadSparseReceiptLimit.initial;}
  get ownsSource(){return Boolean(this.owner&&!this.owner.client.transportError);}
  getStatus(){const p=this.progress,client=this.owner?.client;return {phase:p?.phase||'idle',elapsedMs:p?performance.now()-p.started:0,phaseMs:p?performance.now()-p.since:0,pendingRequests:[...(client?.pendingRequests?.values()||[])].map(x=>x.envelope.type),openWire:client?.transport?.openWire??null,ownsSource:this.ownsSource};}
  _markPhase(phase){const now=performance.now();this.progress={phase,started:this.progress?.started??now,since:now};}
@@ -35,7 +35,7 @@ export class NativeTransactionLease {
   const current=()=>isCurrent()&&this.owner===owner,check=()=>{if(!current())throw retired();};
   try{
    if(!owner){worker=this.workerFactory();if(!worker)return null;
-    owner={client:new DocumentSessionClient({transport:new WorkerSessionTransport(worker)}),...identity,view:null,render:null,checkpoint:null};this.owner=owner;
+    owner={client:new DocumentSessionClient({transport:new WorkerSessionTransport(worker,{checkpointBatchFrames:this.checkpointBatchFrames})}),...identity,view:null,render:null,checkpoint:null};this.owner=owner;
     this._markPhase('save-capture');const checkpoint=await runCadSteps(captureNativeCheckpointSteps(authority),{isCurrent:current});check();
     this._markPhase('save-open');const summary=await openNativeCheckpoint(owner.client,{documentId:doc.id,checkpoint},this.openStallMs());check();
     if(summary.sourceRevision!==identity.revision||summary.contentStateId!==identity.contentStateId)throw Error('Worker save opening checkpoint differs');
@@ -61,7 +61,7 @@ export class NativeTransactionLease {
   try{
    if(kind==='execute')encodeCommand(command);
    if(!owner){worker=this.workerFactory();if(!worker)return null;
-    owner={client:new DocumentSessionClient({transport:new WorkerSessionTransport(worker)}),...identity,view:null,render:null,checkpoint:null};this.owner=owner;
+    owner={client:new DocumentSessionClient({transport:new WorkerSessionTransport(worker,{checkpointBatchFrames:this.checkpointBatchFrames})}),...identity,view:null,render:null,checkpoint:null};this.owner=owner;
     const captureCurrent=()=>this.owner===owner&&isCurrent(),start=performance.now();
     this._markPhase('capture');checkpoint=await runCadSteps(captureNativeCheckpointSteps(authority),{isCurrent:captureCurrent});mark('capture',start);
     if(!captureCurrent())throw retired();
