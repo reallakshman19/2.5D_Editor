@@ -140,6 +140,15 @@ export function createSupportLabel(text, pos) {
   return obj;
 }
 
+/** WT-01 E-18: a line label ("WT01-A · NPS 8") on a route span; pos is already lifted above the pipe. */
+export function createLineLabel(text, pos) {
+  const label = createSupportLabel(text, pos);
+  label.element.className = 'line-label';
+  Object.assign(label.element.style, {color: '#0d2a4d', background: 'rgba(196, 222, 255, 0.9)', borderColor: 'rgba(20, 60, 120, 0.3)'});
+  label.userData.type = 'line-label';
+  return label;
+}
+
 /**
  * Create a segment annotation label (T1 / P1 / pipeline ref / material).
  * @param {string} text

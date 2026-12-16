@@ -15,7 +15,7 @@ import {EngineeringLineBatches} from './engineering-line-batches.js';
 import {EngineeringPipeBatches} from './engineering-pipe-batches.js';
 import {releaseFittingMeshGeometry,releaseFittingMeshMaterial} from './fitting-shape-ownership.js';
 import {FittingOverview} from './engineering-fitting-overview.js';
-import {ComponentRootIndex,attachComponentRoots} from './component-root-index.js';
+import {ComponentRootIndex,attachComponentRoots,attachBatchLabel,detachBatchLabel} from './component-root-index.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
@@ -132,7 +132,7 @@ export class SceneRenderer {
   setEngineeringGeometryClient(client,settings){this._engineeringSettings=settings;this._liveFittings?.dispose();this._liveFittings=client?new LiveFittingGeometry(this,client,settings):null;}
 
   _addComponentToScene(comp, domain) {
-    this._renderDirty=true;if(domain.name==='piping'&&this._pipeBatches.add(comp)){this._compIndex.set(comp.id,comp);return;}
+    this._renderDirty=true;if(domain.name==='piping'&&this._pipeBatches.add(comp)){this._compIndex.set(comp.id,comp);attachBatchLabel(this,comp,domain);return;}
     if(this._liveFittings?.accept(comp,domain))return;
     const mesh = domain.buildMesh(comp, this._theme, { lineDiagram: this._lineDiagram, visualProfile: this._visualProfile });
     this._attachComponentRoots(comp,domain,mesh);
@@ -159,11 +159,11 @@ export class SceneRenderer {
     if (autoFit) this.fitAll();
   }
 
-  removeComponentById(compId) { this._renderDirty=true;if(this._liveFittings?.cancel(compId)){this._compIndex.delete(compId);return 1;}if(this._pipeBatches.remove(compId)){this._compIndex.delete(compId);return 1;}return compId?this._componentRoots.remove(compId,this):0; }
+  removeComponentById(compId) { this._renderDirty=true;if(this._liveFittings?.cancel(compId)){this._compIndex.delete(compId);return 1;}if(this._pipeBatches.remove(compId)){this._compIndex.delete(compId);detachBatchLabel(this,compId);return 1;}return compId?this._componentRoots.remove(compId,this):0; }
 
   replaceComponent(comp, domain, autoFit = false) {
     if (!comp?.id || !domain) return false;
-    if(this._pipeBatches.update(comp)){this._renderDirty=true;this._compIndex.set(comp.id,comp);if(autoFit)this.fitAll();return true;}
+    if(this._pipeBatches.update(comp)){this._renderDirty=true;this._compIndex.set(comp.id,comp);detachBatchLabel(this,comp.id);if(this._lastDomain)attachBatchLabel(this,comp,this._lastDomain);if(autoFit)this.fitAll();return true;}
     this.removeComponentById(comp.id);
     this.addComponent(comp, domain, false);
     if (autoFit) this.fitAll();

@@ -16,7 +16,9 @@ import {
   createMessageCircleLabel,
   createMessageSquareLabel,
   createSupportLabel,
+  createLineLabel,
 } from '../../geometry/labels.js';
+import {lineLabelText,lineLabelPoint} from '../../geometry/line-label-placement.js';
 import {
   resolveVisualProfile,
   isLineDiagramProfile,
@@ -368,6 +370,10 @@ export function buildLabel(comp) {
     case 'SUPPORT': {
       const name = supportLabelText(comp), at = supportLabelPoint(comp.geometry?.origin, supportPipeOdMm(comp));
       return name && at ? createSupportLabel(name, at) : null;
+    }
+    case 'PIPE': {
+      const at = lineLabelPoint(comp), text = at && lineLabelText(comp);
+      return text ? createLineLabel(text, at) : null;
     }
     default:
       return null;
