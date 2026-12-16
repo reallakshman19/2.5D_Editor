@@ -78,7 +78,7 @@ export class CadDocumentSession {
     this._lastBlockCount = 0;
     this._lastLayerCount = 0;
     this._listeners = new Set();
-    this._generation=0;this._editTail=Promise.resolve();this._loadTicket=0;this._pendingEdits=0;
+    this._generation=0;this._editTail=Promise.resolve();this._loadTicket=0;this._pendingEdits=0;this._lastNativeAcknowledgement=null;
   }
 
   setRuntimeSettings(settings){this.transactionLease.openStallMs=()=>settings.get().nativeCadOpenStallMs;}
@@ -128,19 +128,21 @@ export class CadDocumentSession {
   submitUndo(){return this._enqueueLocal(()=>this._submitNativeTransaction(null,'undo'));}
   submitRedo(){return this._enqueueLocal(()=>this._submitNativeTransaction(null,'redo'));}
   async _submitNativeTransaction(command,kind='execute'){
-    const old=this.authority,doc=this.document,revision=doc.revision,generation=this._generation;
+    const old=this.authority,doc=this.document,revision=doc.revision,generation=this._generation,started=performance.now();
+    let workerWarning=null;const record=(execution,publication,phaseMs)=>{if(generation===this._generation&&this.document?.id===doc.id)this._lastNativeAcknowledgement={documentId:doc.id,kind,command:command?.name??null,baseRevision:revision,revision:this.document.revision,execution,publication,elapsedMs:performance.now()-started,phaseMs:{...phaseMs},workerWarning};};
     const current=()=>this.authority===old&&this.document===doc&&doc.revision===revision&&generation===this._generation;
     const wrapped=kind==='execute'?wrapWithImplicitLayerClosure(doc,command,this.activeLayer):null;
-    const output=await this.transactionLease.execute(old,wrapped,{kind,isCurrent:current,onWarning:warning=>{appLogger.warn('CAD_TRANSACTION_WORKER_FALLBACK',{warning});this._notify('worker-warning',{warning});}});
+    const output=await this.transactionLease.execute(old,wrapped,{kind,isCurrent:current,onWarning:warning=>{workerWarning=warning;appLogger.warn('CAD_TRANSACTION_WORKER_FALLBACK',{warning});this._notify('worker-warning',{warning});}});
     if(!current()||output?.isCurrent&&!output.isCurrent()){output?.candidate?.close();output?.discard?.();throw Object.assign(Error('CAD transaction superseded'),{code:'CAD_TRANSACTION_SUPERSEDED'});}
-    if(!output)return kind==='execute'?this.executeCommand(command):kind==='undo'?this.undo():this.redo();
-    if(output.result.sourceRevision===revision){if(output.candidate)this.authority.committedTransactions=new Map(output.candidate.committedTransactions);output.candidate?.close();return {changeSet:output.result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:'unchanged'};}
+    if(!output){const result=kind==='execute'?this.executeCommand(command):kind==='undo'?this.undo():this.redo();record('local','local-fallback',{});return result;}
+    if(output.result.sourceRevision===revision){if(output.candidate)this.authority.committedTransactions=new Map(output.candidate.committedTransactions);output.candidate?.close();record('worker-lease','unchanged',output.phaseMs);return {changeSet:output.result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:'unchanged'};}
     const {candidate,view,result}=output;
     candidate.commandHistory._listeners=old.commandHistory._listeners;
     this.authority=candidate;this.document=candidate.document;this.commandHistory=candidate.commandHistory;this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
     old.close();
     for(const id of this.selectionManager?.getIds?.()||[])if(!this.document.entityIndex.has(id)||this.document.entityIndex.get(id).state?.deleted)this.selectionManager.remove(id);
     this._lastBlockCount=this.document.blockRecords?.length||0;this._lastLayerCount=this.document.layerRecords?.length||0;this._syncDirtyFlag();
+    record('worker-lease',output.publication,output.phaseMs);
     this._notify(kind,{changeSet:result.changeSet,dirty:this.dirty,execution:'worker-lease',publication:output.publication});
     return {changeSet:result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:output.publication,changedCount:output.changedCount,checkpointPublication:output.checkpointPublication,checkpointNodes:output.checkpointNodes,transferredNodes:output.transferredNodes,spatialPublication:output.spatialPublication,phaseMs:output.phaseMs};
   }
@@ -154,7 +156,7 @@ export class CadDocumentSession {
     return {...this._deliverNativeSave(result,fileName,options,doc),execution:'worker-lease'};
   }
   whenIdle(){return this._editTail;}
-  getTransactionStatus(){return {documentId:this.document?.id??null,revision:this.document?.revision??null,pending:this._pendingEdits,...this.transactionLease.getStatus()};}
+  getTransactionStatus(){return {documentId:this.document?.id??null,revision:this.document?.revision??null,pending:this._pendingEdits,...this.transactionLease.getStatus(),lastAcknowledgement:this._lastNativeAcknowledgement?.documentId===this.document?.id&&this._lastNativeAcknowledgement?structuredClone(this._lastNativeAcknowledgement):null};}
 
   setActiveLayer(layerName) {
     const clean = String(layerName || '0').trim() || '0';
@@ -223,7 +225,7 @@ export class CadDocumentSession {
     this.transactionLease.retire();
     const old=this.authority;this.authority=authority;if(old!==authority)old.close();
     this.sourceName=fileName;this.recoveryRecordKey=null;
-    this._generation++;this._editTail=Promise.resolve();this._pendingEdits=0;
+    this._generation++;this._editTail=Promise.resolve();this._pendingEdits=0;this._lastNativeAcknowledgement=null;
     this.document=authority.document;
     this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
     this.commandHistory=this.authority.commandHistory;
@@ -356,7 +358,7 @@ export class CadDocumentSession {
   clear() {
     this.transactionLease.retire();
     this.cancelPendingLoad();
-    this._generation++;this._editTail=Promise.resolve();this._pendingEdits=0;
+    this._generation++;this._editTail=Promise.resolve();this._pendingEdits=0;this._lastNativeAcknowledgement=null;
     this.authority.close();
     this.document = null;
     this.renderModel = null;
