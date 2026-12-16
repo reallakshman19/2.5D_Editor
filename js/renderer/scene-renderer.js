@@ -3,6 +3,7 @@ import {canPresentScene} from './scene-presentation-lifecycle.js';
 import {publishNativeCadScene,prepareNativeCadScene,nativeCadSceneBounds} from './native-cad-scene-publication.js';
 import {buildInsulationExport} from './engineering-insulation-solid.js';
 import {EngineeringLabelPublication} from './engineering-label-publication.js';
+import {overlapInsets,insetFit,stageOverlayRects} from './fit-insets.js';
 import { publishSceneFrame } from './scene-frame-publication.js';
 import {pipeBatchOptions,pipeLineOptions} from './engineering-insulation.js';
 import {LiveFittingGeometry} from './live-fitting-geometry.js';
@@ -359,7 +360,11 @@ export class SceneRenderer {
   _sceneBoundsSphere() { this._pipeBatches.flushBounds();if(this._isCadMode&&this._cadLinePages){const box=this._sceneBoundsBox();return box?.getBoundingSphere(new THREE.Sphere())??null;}return computeSceneBoundsSphere(THREE, this._meshGroup, this._symbolGroup); }
   _fitCameraToSphere(sphere, preset = null) {
     const r = Math.max(sphere.radius || 1, 0.001);
-    if (this._camera === this._orthoCamera) {const aspect=Math.max(this._container.clientWidth,1)/Math.max(this._container.clientHeight,1);this._syncOrthoFrustum(r * (preset ? 1.05 : 1.1)/Math.min(1,aspect));}
+    let insetShift=0;
+    if (this._camera === this._orthoCamera) {const H=Math.max(this._container.clientHeight,1),aspect=Math.max(this._container.clientWidth,1)/H;
+      // WT-01 E-19: fit into the band the bottom dock leaves visible.
+      const fit=insetFit(H,overlapInsets(this._container.getBoundingClientRect(),stageOverlayRects(this._container)));
+      const half=r * (preset ? 1.05 : 1.1)/Math.min(1,aspect)*fit.scale;this._syncOrthoFrustum(half);insetShift=fit.shiftPx*2*half/H;}
     const dist = this._camera === this._perspectiveCamera ? this._perspectiveFitDistance(r) : (r * 2.2);
     const dir = new THREE.Vector3(0, 0, 1);
     const pKey = preset ? resolvePreset(preset) : null;
@@ -379,11 +384,14 @@ export class SceneRenderer {
     drainOrbitMotion(this);
     this._camera.up.set(...upVector);
     this._controls.object.up.set(...upVector);
-    this._camera.position.copy(sphere.center).add(dir.normalize().multiplyScalar(dist));
-    this._camera.lookAt(sphere.center);
+    // The view centre moves down by the dock's share so the model sits in the visible band.
+    const viewCenter=sphere.center.clone();
+    if(insetShift){const d=dir.clone().normalize(),up=new THREE.Vector3(...upVector),right=new THREE.Vector3().crossVectors(up,d).normalize(),camUp=new THREE.Vector3().crossVectors(d,right).normalize();viewCenter.addScaledVector(camUp,-insetShift);}
+    this._camera.position.copy(viewCenter).add(dir.normalize().multiplyScalar(dist));
+    this._camera.lookAt(viewCenter);
     Object.assign(this._camera,fitDepthEnvelope(dist,-r,r,r,this._camera===this._perspectiveCamera));
     this._camera.updateProjectionMatrix();
-    this._controls.target.copy(sphere.center);
+    this._controls.target.copy(viewCenter);
     settleOrbitControlsAndResetZoom(this);
     this.updateGrid();
     this.renderNow();
