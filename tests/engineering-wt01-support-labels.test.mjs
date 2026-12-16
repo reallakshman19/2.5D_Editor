@@ -33,3 +33,11 @@ test('SP-13: every support gets a label text', () => {
   assert.equal(supportLabelText({id:'S-07:SUPPORT',attributes:{}}),'S-07','falls back to the id');
   assert.equal(supportLabelText({attributes:{}}),null);
 });
+
+test('SP-13: the support label uses the same scene mapping as its mesh (no extra Z-up turn)', async () => {
+  const {readFile}=await import('node:fs/promises');
+  const src=await readFile(new URL('../geometry/labels.js',import.meta.url),'utf8');
+  const i=src.indexOf('export function createSupportLabel'),body=src.slice(i,src.indexOf('export function',i+10));
+  assert.ok(i>0);assert.ok(!/makeRotationX|axisConvention/.test(body),'support label must not turn for Z-up');
+  assert.ok(!/position\.y\s*\+=/.test(body),'no fixed scene-unit lift');
+});

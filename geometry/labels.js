@@ -139,11 +139,9 @@ export function createSupportLabel(text, pos) {
   `;
 
   const obj = new CSS2DObject(div);
+  // Same mapping as the support meshes (toThree, no extra Z-up turn): the mesh and label
+  // groups are not rotated, so turning the label here put it at (y, x, -z) instead of (y, z, x).
   const p = toThree(pos);
-
-  if (state.viewerSettings?.axisConvention === 'Z-up') {
-      p.applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
-  }
 
   // The caller places pos just above the pipe (support-label-placement.js); no extra lift.
   obj.position.copy(p);
