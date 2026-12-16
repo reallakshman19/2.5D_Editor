@@ -7,6 +7,11 @@ export function* legacyRecoveryCheckpointSteps(packet){
  for(let i=0;i<packet.nodes.length;i++){
   if((work++&255)===0)yield {phase:'Encoding durable native recovery',completed:i,total:packet.nodes.length};
   const n=packet.nodes[i];
+  if(n.kind==='token-list'){
+   if(!(n.payload instanceof Uint32Array))throw Error('Invalid native token list');
+   const payload=[];for(const offset of n.payload){if((work++&255)===0)yield {phase:'Encoding durable native recovery',completed:i,total:packet.nodes.length};payload.push(['token',offset]);}
+   nodes??=packet.nodes.slice();nodes[i]={...n,kind:'array',payload};continue;
+  }
   if(n.kind!=='record'&&n.kind!=='null-record'&&n.compact!==true)continue;
   if(!Array.isArray(n.payload)||n.payload.length%2)throw Error('Invalid compact recovery record');
   const payload=[];
