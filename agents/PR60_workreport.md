@@ -4,15 +4,16 @@
 |---|---|
 | Mission | Existing picker now exposes actual bounded perpendicular feet on PIPE and authored fitting CP, retaining WCS identity and plane/visibility filtering. No inferred unbound fitting port or forced connection. |
 | Source | Owner approved next three batches B02/B03/B04 |
-| PR | Pending number; draft on publication |
+| PR | 60 draft |
 | Branch | feat/b03-source-precision-connected |
 | Base | 978681f02fa9db74f9fa620ae08870725380ef2e, PR56 branch; no merge |
-| HEAD | Resolve live candidate |
-| Stage | Stage 2 — implementation slice, local validation |
+| HEAD | Resolve live ref; prior 826a6413c8385a47f8d81bfc05f752d419b4360e |
+| Stage | Stage 2 — consolidated continuation |
 | Engineering status | IMPLEMENTED, full original batch IN_PROGRESS |
-| Exact next action | Complete connected selection, physical replacement/line-wide operations, fixed endpoint/support policy; 40 edits, 50 replacements, 20 line changes, 12 exchanges. |
+| Exact next action | Real catalogue coverage across eight families, 20 line-wide changes, 12 actual exchanges and browser scope/preview. |
 
-Handover: 7/7 new tests including 60 WCS source snap checks, plus existing source snap suite (8 test groups total). Real authored tee tested. Local full catalogue tests could not run: synchronized catalogue snapshot absent from CI source archive. B01 broader CI still pending. No main changes; no merge without Approved.
+Handover: Read-only scope inspector selects exact span, authored branch, explicit connected network or explicitly named line scope; generic ROUTE-AUTHORED not accepted. 7/7 scope tests with 40 real connected translations and 40 undos, plus 7/7 physical replacement tests with 50 authored valve/flange solver cases. Earlier 60 snap checks retained. No claim of eight catalogue families or 20 line-wide mutations; actual UI and native exchanges pending. Next: Real catalogue coverage across eight families, 20 line-wide changes, 12 actual exchanges and browser scope/preview. No merge without Approved.
+
 ## 1. Mission and Engineering Intent
 Existing picker now exposes actual bounded perpendicular feet on PIPE and authored fitting CP, retaining WCS identity and plane/visibility filtering. No inferred unbound fitting port or forced connection. Reuse existing authorities. No new storage or geometry kernel. Remaining roadmap scope not claimed complete.
 ## 2. Mission status
@@ -31,3 +32,7 @@ Existing picker now exposes actual bounded perpendicular feet on PIPE and author
 Source changes and original hashes: https://drive.google.com/file/d/1uYgThEGaKTbW2zp6jqwo793MCnS_-Vof/view . 7/7 new tests including 60 WCS source snap checks, plus existing source snap suite (8 test groups total). Real authored tee tested. Local full catalogue tests could not run: synchronized catalogue snapshot absent from CI source archive. Candidate CI to follow. No claim exact full PR HEAD runtime (local CI merge archive).
 ## 5. Next five
 B01 final receipts; B02 runtime completion; B03 connected feature completion; B04 route/support completion; B05 revision comparison.
+
+## Consolidated remaining-work checkpoint — 16 December 2026
+Read-only scope inspector selects exact span, authored branch, explicit connected network or explicitly named line scope; generic ROUTE-AUTHORED not accepted. 7/7 scope tests with 40 real connected translations and 40 undos, plus 7/7 physical replacement tests with 50 authored valve/flange solver cases. Earlier 60 snap checks retained. No claim of eight catalogue families or 20 line-wide mutations; actual UI and native exchanges pending.
+63/63 consolidated tests on locally extracted PR56 CI merge-candidate source with B02–B05 slices; not exact complete isolated branch checkout. 5/5 existing changed base blobs verified. Source https://drive.google.com/file/d/1ya99upn4sI6I4Bi-_-JaLqjnR2mifx6O/view . Reconcile B01 actual browser 405/F3; B02 runtime; B03 catalogue; B04 physical solids; B05 lineage and visual. No main write or merge.
