@@ -18,7 +18,7 @@ export function generateObstacleDetours(model,context,{clearanceMm,maxOffsetMm,m
   const key=JSON.stringify(points.map(p=>axes.map(k=>p[k])));if(seen.has(key))return;seen.add(key);
   const screen=screenRerouteClearance(model,context,points,clearanceMm,elbows),takeouts=catalogueRouteTakeouts(spec,chain,elbows);
   const short=takeouts.spans.filter(s=>s.available<minStraightMm-1e-6||s.available<=1e-6).map(s=>s.index);
-  candidates.push({label,points,...screen,shortSpans:short,knownPipeScreenClear:!screen.hits.length&&!short.length&&!screen.unknownPipe});
+  candidates.push({label,points,...screen,shortSpans:short,knownPipeScreenClear:!screen.hits.length&&!short.length&&!screen.unknownPipe&&!screen.unresolvedCorners});
  }
  if(delta.length!==1){
   warnings.push('Non-axis-aligned original span: six WCS axis-order alternatives only; no obstacle-derived dogleg for this geometry.');
@@ -46,6 +46,6 @@ export function generateObstacleDetours(model,context,{clearanceMm,maxOffsetMm,m
  }
  if(unknown)warnings.push(unknown+' pipe envelopes have unknown dimensions and are not cleared.');
  if(!candidates.length&&direct.hits.length)warnings.push('No generated alternative within the entered constraints. Increase the search offset, revise the corridor or draw a manual route.');
- candidates.sort((x,y)=>Number(y.knownPipeScreenClear)-Number(x.knownPipeScreenClear)||x.hits.length-y.hits.length||x.shortSpans.length-y.shortSpans.length||x.unresolvedCorners-y.unresolvedCorners||x.length-y.length||x.label.localeCompare(y.label));
+ candidates.sort((x,y)=>Number(y.knownPipeScreenClear)-Number(x.knownPipeScreenClear)||x.hits.length-y.hits.length||x.shortSpans.length-y.shortSpans.length||x.unresolvedCorners-y.unresolvedCorners||(x.developedLengthMm??x.length)-(y.developedLengthMm??y.length)||x.label.localeCompare(y.label));
  return {candidates,warnings};
 }
