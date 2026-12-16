@@ -1,3 +1,4 @@
+import {connectionRevisionChanges,occurrenceEngineeringState} from './revision-engineering-state.js';
 import {routeLineageChanges} from './revision-route-lineage.js';
 import {routeModelToComponents} from '../../editor/route-engine-utils.js';
 import {inventoryIncludes} from './inventory-occurrences.js';
@@ -14,7 +15,12 @@ function totals(rows){const out=Object.fromEntries(['pipeLengthMm',...QUANTITY_F
 // guessed geometric matching of a split, merge or independently re-ID'd part.
 export function compareEngineeringRevisions(before,after){
  const a=occurrences(before),b=occurrences(after),rows=[],counts={unchanged:0,added:0,removed:0,relocated:0,modified:0,ambiguous:0};
- for(const id of new Set([...a.keys(),...b.keys()])){const left=a.get(id)||[],right=b.get(id)||[];let status,old=left[0],next=right[0];if(left.length>1||right.length>1)status='ambiguous';else if(!left.length)status='added';else if(!right.length)status='removed';else if(old.type===next.type&&equal(old.geometry,next.geometry)&&equal(old.attributes,next.attributes))status='unchanged';else if(old.type===next.type&&equal(old.attributes,next.attributes)&&translation(old,next))status='relocated';else status='modified';counts[status]++;if(status!=='unchanged')rows.push({id,status,beforeIds:left.map(c=>c.id),afterIds:right.map(c=>c.id),beforeType:old?.type??null,afterType:next?.type??null,geometryChanged:old&&next?!equal(old.geometry,next.geometry):null,propertiesChanged:old&&next?!equal(old.attributes,next.attributes):null,beforeGeometry:left.map(geometryWitness),afterGeometry:right.map(geometryWitness)});}
+ for(const id of new Set([...a.keys(),...b.keys()])){
+  const left=a.get(id)||[],right=b.get(id)||[],old=left[0],next=right[0],unique=left.length===1&&right.length===1;
+  const geometryChanged=unique?!equal(old.geometry,next.geometry):null,propertiesChanged=unique?!equal(old.attributes,next.attributes):null,engineeringStateChanged=unique?!equal(occurrenceEngineeringState(old),occurrenceEngineeringState(next)):null;
+  let status;if(left.length>1||right.length>1)status='ambiguous';else if(!left.length)status='added';else if(!right.length)status='removed';else if(old.type===next.type&&!geometryChanged&&!propertiesChanged&&!engineeringStateChanged)status='unchanged';else if(old.type===next.type&&!propertiesChanged&&!engineeringStateChanged&&translation(old,next))status='relocated';else status='modified';
+  counts[status]++;if(status!=='unchanged')rows.push({id,status,beforeIds:left.map(c=>c.id),afterIds:right.map(c=>c.id),beforeType:old?.type??null,afterType:next?.type??null,geometryChanged,propertiesChanged,engineeringStateChanged,beforeGeometry:left.map(geometryWitness),afterGeometry:right.map(geometryWitness),...(unique&&engineeringStateChanged?{beforeEngineeringState:occurrenceEngineeringState(old),afterEngineeringState:occurrenceEngineeringState(next)}:{})});
+ }
  const oldTotals=totals([...a.values()].flat()),newTotals=totals([...b.values()].flat()),quantities=Object.fromEntries(Object.keys(oldTotals).map(k=>{const x=oldTotals[k],y=newTotals[k];return [k,{before:x,after:y,knownDelta:y.knownSum-x.knownSum,completeDelta:x.unknownCount+y.unknownCount?null:y.knownSum-x.knownSum}];}));
- return {counts,rows,quantities,lineage:routeLineageChanges(before,after),warnings:['Only explicit occurrence/source identities matched. Split, merge or re-ID without source lineage appears as added/removed or ambiguous. Unknown quantities remain unknown.']};
+ return {counts,rows,quantities,lineage:routeLineageChanges(before,after),connections:connectionRevisionChanges(before,after),warnings:['Only explicit occurrence/source identities matched. Split, merge or re-ID without source lineage appears as added/removed or ambiguous. Unknown quantities remain unknown.']};
 }

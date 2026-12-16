@@ -73,7 +73,7 @@ jobs:
           PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
           PR56_COMPACT_BENCHMARK: ${{ runner.temp }}/pr56-next6-compact
           PR56_THREE_BENCHMARK: ${{ runner.temp }}/pr56-next6-three
-        run: node --test tests/b05-archived-revision-corpus.test.mjs
+        run: node --test tests/b05-archived-revision-corpus.test.mjs tests/b05-connection-revision.test.mjs
       - name: Install browser-matched Three.js test dependency
         run: |
           npm install --prefix "$RUNNER_TEMP/engineering-render-deps" --no-save --ignore-scripts --no-audit --no-fund three@0.160.0

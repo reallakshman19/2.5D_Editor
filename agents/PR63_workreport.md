@@ -10,8 +10,8 @@
 | HEAD | Resolve live ref |
 | Stage | Stage 2 — initial production comparison |
 | Status | IMPLEMENTED, VALIDATION partial |
-| Exact next action | Independent project pairs and actual browser projection/selection/export journeys. |
-Handover: Actual tee branch projected in XY/XZ/YZ, exact occurrence and status filtering, captured comparison stale-export warning. Seven new falsifiers and 12 archived comparisons across 3 CI execution cohorts including second saved original/rotated pair, unrelated execution identity checks and staged models. Not twelve independent projects; actual panel browser journey outstanding. Next: Independent project pairs and actual browser projection/selection/export journeys. No merge without Approved.
+| Exact next action | Run mounted revision browser journey, extend to topology-only edits, independent saved-project pairs and real visual checks. |
+Handover: Explicit authored connection change register (added/removed/modified/dangling/ambiguous), fixed/locked/port binding and shell quantity status witnesses, JSON and UI display. Endpoint ordering invariant, no nearest-coordinate links. 21/21 local tests incl 7 new falsifiers on actual route-engine links, nozzle binding, undo and saved projects. Prior mounted browser journey is awaiting executed receipt; archived corpus tests passed prior CI. Independent 15 distinct real project pairs remain incomplete. Next: Run mounted revision browser journey, extend to topology-only edits, independent saved-project pairs and real visual checks. No merge without Approved.
 
 ## 1. Mission and engineering intent
 Read-only change register; no forced correspondence or fabricated quantities.
@@ -41,3 +41,8 @@ Actual tee branch projected in XY/XZ/YZ, exact occurrence and status filtering, 
 ## 16 December 2026 — Next-five evidence checkpoint
 Existing exact-candidate Linux archived corpus tests 7/7, 12 archive comparisons not 12 independent projects. Authored mounted browser journey for three widths with real source files, all three projections, exact filters, JSON download, source identity and stale warning. Node syntax checked only. Local Chromium refused HTTP with ERR_BLOCKED_BY_ADMINISTRATOR; actual D-drive browser execution pending.
 Source https://drive.google.com/file/d/1xnSqaAuRLvrhNRFOyXMrUcajDl1gfT7b/view . No main write or merge.
+
+## Next-eight consolidated checkpoint — 16 December 2026
+Explicit authored connection change register (added/removed/modified/dangling/ambiguous), fixed/locked/port binding and shell quantity status witnesses, JSON and UI display. Endpoint ordering invariant, no nearest-coordinate links. 21/21 local tests incl 7 new falsifiers on actual route-engine links, nozzle binding, undo and saved projects. Prior mounted browser journey is awaiting executed receipt; archived corpus tests passed prior CI. Independent 15 distinct real project pairs remain incomplete.
+Exact next action: Run mounted revision browser journey, extend to topology-only edits, independent saved-project pairs and real visual checks.
+63/63 combined targeted tests across B02/B04/B05; 28 new falsifiers, 2 architecture checks; local extracted CI source with exact overlays, not complete isolated checkouts. Six changed existing source baseline blobs matched. Source https://drive.google.com/file/d/1dlvo8SLpdzEifxdCuK4igitygre6jq3P/view . All draft, no merge or main write.
