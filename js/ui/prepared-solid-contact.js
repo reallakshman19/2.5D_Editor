@@ -1,3 +1,4 @@
+import {prepareContactModel} from '../../core/engineering/prepared-contact-model.js';
 import {routeModelToComponents} from '../../editor/route-engine-utils.js';
 import {RUNTIME_SETTINGS} from '../../core/engineering/runtime-settings.js';
 import {SolidCaptureSession} from '../renderer/solid-capture-session.js';
@@ -6,12 +7,8 @@ const captureSessions=new WeakMap();
 export async function inspectPreparedSolidContacts(before,prepared,clearanceMm,{renderer,referenceRoot,signal,isCurrent}){
  if(!Number.isFinite(clearanceMm)||clearanceMm<0)throw Error('Enter a nonnegative clearance');
  const current=()=>!signal.aborted&&isCurrent(),check=()=>{if(!current())throw new DOMException('Draft changed or analysis cancelled','AbortError');};check();
- const changedRoutes=new Map((prepared.routes||[]).map(r=>[r.id,r])),changedInline=new Map((prepared.components||[]).map(c=>[c.id,c]));
- const candidate={...before,routes:before.routes.map(r=>changedRoutes.get(r.id)||r),components:(before.components||[]).map(c=>changedInline.get(c.id)||c),connections:prepared.connections||before.connections};
- for(const [id,c] of changedInline)if(!candidate.components.some(x=>x.id===id))candidate.components.push(c);
- const prior=new Map(routeModelToComponents(before.routes.filter(r=>changedRoutes.has(r.id)),(before.components||[]).filter(c=>changedInline.has(c.id))).map(c=>[c.id,c]));
- const changed=routeModelToComponents([...changedRoutes.values()],[...changedInline.values()]).filter(c=>!prior.has(c.id)||JSON.stringify(c.geometry)!==JSON.stringify(prior.get(c.id).geometry)||JSON.stringify(c.attributes)!==JSON.stringify(prior.get(c.id).attributes)).map(c=>c.id);
- if(!changed.length)return {rows:[],changedSolids:0,excluded:[],unresolvedGeometry:[],scope:'No changed solid geometry'};
+ const {candidate,changedIds:changed,removedRouteIds,removedComponentIds}=prepareContactModel(before,prepared);
+ if(!changed.length)return {rows:[],changedSolids:0,excluded:[],unresolvedGeometry:[],scope:'No changed solid geometry',warnings:removedRouteIds.length||removedComponentIds.length?['Removed source geometry omitted from candidate; no new or modified solid to inspect']:[]};
  // Capture cache retains detached mesh arrays. Worker messages clone rather than transfer these retained buffers.
  const settings=renderer._engineeringSettings?.get(),policy=Object.fromEntries(Object.entries(RUNTIME_SETTINGS).map(([k,v])=>[k,settings?.[k]??v.initial]));
  const domain=renderer._lastDomain;if(!domain?.buildMesh)throw Error('Physical piping domain unavailable');

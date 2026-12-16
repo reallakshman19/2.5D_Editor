@@ -10,9 +10,9 @@
 | HEAD | Resolve live ref; prior 2c43f9f042f27386a87e35644265d460a62bec38 |
 | Stage | Stage 2 — consolidated continuation |
 | Engineering status | IMPLEMENTED, full original batch IN_PROGRESS |
-| Exact next action | Independent mixed solid collision matrix, actual browser isolation and support preview, native exchanges. |
+| Exact next action | Actual browser support and isolation, general mixed solid overlap/contact matrix. |
 
-Handover: Exact XYZ chain/end distance, rise/run, inclination and pipe endpoint datums in reroute report. 40 independently calculated oblique pipe measurements and 30 pinned PR41 elbow/pipe detour corridors, seven new falsifiers; resolved elbow takeout and known pipe envelope, not mixed fitting/equipment solid collision certification. Pinned mating OD reconciliation explicit. Next: Independent mixed solid collision matrix, actual browser isolation and support preview, native exchanges. No merge without Approved.
+Handover: Actual prepared model composition includes new and removed route/inline owners; unresolved draft geometries and duplicate owners explicitly surfaced. Seven new falsifiers: 60 independently calculated axial separating-plane gaps on actual tessellated mixed component pairs, 20 changed-owner numerical contact isolation scans. Archived schematic elbows/tees with missing wall remain unresolved; no general mixed-overlap or viewport isolation proof. Next: Actual browser support and isolation, general mixed solid overlap/contact matrix. No merge without Approved.
 
 ## 1. Mission and Engineering Intent
 Existing route comparison reports resolved circular elbow developed lengths, unknown when unavailable; detour ranking distinguishes unresolved bends. Explicit spacing/start/end/setback/exclusion preview, and atomic existing support insertion writer. Station screen is not structural/solid clearance certification. Reuse existing authorities. No new storage or geometry kernel. Remaining roadmap scope not claimed complete.
@@ -40,3 +40,7 @@ Replace fixed station cap with explicit UI capacity and exact requested-count ad
 ## Next-five consolidated checkpoint — 16 December 2026
 Exact XYZ chain/end distance, rise/run, inclination and pipe endpoint datums in reroute report. 40 independently calculated oblique pipe measurements and 30 pinned PR41 elbow/pipe detour corridors, seven new falsifiers; resolved elbow takeout and known pipe envelope, not mixed fitting/equipment solid collision certification. Pinned mating OD reconciliation explicit.
 93/93 integrated local tests plus 2 architecture checks. Local CI merge source with exact changed-path custody; 13/13 existing changed base files matched live candidates, not full branch checkout. PR56 actual full browser 404/405, remaining 1100px Delete/Undo timeout. Source https://drive.google.com/file/d/1ny2yUDgkb5QBz5dYzIBBBuRix9xH3UlC/view . No main write or merge.
+
+## Consolidated next-five checkpoint — 16 December 2026
+Actual prepared model composition includes new and removed route/inline owners; unresolved draft geometries and duplicate owners explicitly surfaced. Seven new falsifiers: 60 independently calculated axial separating-plane gaps on actual tessellated mixed component pairs, 20 changed-owner numerical contact isolation scans. Archived schematic elbows/tees with missing wall remain unresolved; no general mixed-overlap or viewport isolation proof.
+133/133 integrated local tests (35 new falsifiers). Local extracted CI merge source with prior overlays; not an isolated full branch checkout. Nine of nine existing changed blobs verified against live parents. Source https://drive.google.com/file/d/1_jd-wkH5vvaoZN4Eva_cvcrBXcO-dRDd/view . No main write or merge.
