@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 // Independent expected camera directions in render coordinates (engineering
 // WCS Y,Z,X), and actual projection of the complete source model bounds.
-const presets=[['ISO','iso-ne',[1,1,1]],['Top','plan',[0,1,0]],['Bottom','bottom',[0,-1,0]],['Front','front',[0,0,1]],['Back','back',[0,0,-1]],['Left','left',[-1,0,0]],['Right','right',[1,0,0]]];
+const presets=[['ISO','iso-ne',[1,1,-1]],['Top','plan',[0,1,0]],['Bottom','bottom',[0,-1,0]],['Front','front',[0,0,1]],['Back','back',[0,0,-1]],['Left','left',[-1,0,0]],['Right','right',[1,0,0]]];
 const sizes=[[1920,1080],[1440,900],[1100,800]];
 export async function runCompactCameraMatrix(page,panel,read,evidence){
  const original=await read(),viewport=page.viewportSize(),rows=[],failures=[];await page.locator('#hifi-tab-three-edit').click();

@@ -3,6 +3,7 @@
  * All coordinates are in millimetres; scene scale: 1 unit = 1 mm.
  */
 
+import {sceneXYZ} from '../core/engineering/scene-axes.js';
 import * as THREE from 'three';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
@@ -193,15 +194,10 @@ export function createBendArc(startPt, midPt, endPt, color, lineWidth = 3, rende
 /**
  * Scale coordinates from mm to scene units.
  * PCF/CAESAR: X = East, Y = North (horizontal), Z = Up (elevation).
- * Viewer axes (requested): X = North, Y = Up, Z = East.
- * So: threeX = caesarY, threeY = caesarZ, threeZ = caesarX
+ * Scene axes (WT-01 E-05): X = East, Y = Up, Z = South; see core/engineering/scene-axes.js.
  */
 export const SCALE = 1 / 1000;
 
 export function toThree(pos) {
-  return new THREE.Vector3(
-    pos.y * SCALE,
-    pos.z * SCALE,
-    pos.x * SCALE
-  );
+  return new THREE.Vector3(...sceneXYZ(pos.x, pos.y, pos.z, SCALE));
 }

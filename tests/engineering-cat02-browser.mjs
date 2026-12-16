@@ -11,7 +11,7 @@ export async function runDesignerCatalogueBrowser(context,address){
   await page.locator('#hifi-btn-piping').click();
   const fixture=await page.evaluate(async()=>{
    const shell=window.__viewerShell,e=shell.getRouteEngine(),ids=['cat02-A','cat02-B'];
-   for(const [i,id] of ids.entries())await e.executePrepared([{type:'ROUTE_POLYLINE_CREATE',payload:{routeId:id,points:[{x:0,y:i*1800,z:0},{x:4000,y:i*1800,z:0}],spec:{size:'100',schedule:'40',odMm:114.3,wallThicknessMm:6.02}}}]);
+   for(const [i,id] of ids.entries())await e.executePrepared([{type:'ROUTE_POLYLINE_CREATE',payload:{routeId:id,points:[{x:0,y:i*1800,z:i*600},{x:4000,y:i*1800,z:i*600}],spec:{size:'100',schedule:'40',odMm:114.3,wallThicknessMm:6.02}}}]);
    shell.fitAll();return ids.map(id=>{const c=e.getDerivedComponents().find(c=>c.attributes?.ROUTE_ID===id&&c.type==='PIPE');return {id:c.id,routeId:id,origin:c.geometry.origin};});
   });
   const inspector=page.locator('#hifi-inspector-shell'),canvas=page.locator('#hifi-viewer-canvas');

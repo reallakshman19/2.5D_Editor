@@ -76,8 +76,8 @@ function makeArrow(direction, offset, od, material) {
 
 function _dofToThreeAxis(dof) {
     switch (Number(dof)) {
-        case 1: return new THREE.Vector3(0, 0, 1); // CAESAR X
-        case 2: return new THREE.Vector3(1, 0, 0); // CAESAR Y
+        case 1: return new THREE.Vector3(1, 0, 0); // CAESAR X (East)
+        case 2: return new THREE.Vector3(0, 0, -1); // CAESAR Y (North)
         case 3: return new THREE.Vector3(0, 1, 0); // CAESAR Z
         default: return null;
     }
@@ -259,7 +259,7 @@ export function createSupportSymbol(pos, type, pipeAxis, odInMM) {
     let od = (odInMM || 100) * SCALE;
 
     // Fallback axis if none provided
-    const axis = pipeAxis ? pipeAxis.clone().normalize() : new THREE.Vector3(1, 0, 0);
+    const axis = pipeAxis ? pipeAxis.clone().normalize() : new THREE.Vector3(0, 0, -1); // model North
 
     // Up axis based on convention. If scene is rotated, World Up is Three's Y.
     const isZup = state.viewerSettings.axisConvention === 'Z-up';
@@ -268,8 +268,8 @@ export function createSupportSymbol(pos, type, pipeAxis, odInMM) {
     // Lateral direction
     let lateral = new THREE.Vector3().crossVectors(axis, upAxis);
     if (lateral.length() < 0.01) {
-        // pipe is vertical, pick arbitrary lateral
-        lateral.set(1, 0, 0);
+        // pipe is vertical: lateral = model North
+        lateral.set(0, 0, -1);
     }
     lateral.normalize();
 

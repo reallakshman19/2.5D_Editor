@@ -1,3 +1,4 @@
+import {sceneXYZ} from '../core/engineering/scene-axes.js';
 import {accessibleBoundaryArea} from '../core/engineering/material-boundary-areas.js';
 import {Earcut} from '../vendor/earcut-r160/earcut.js';
 import {plateDirections,finiteVector} from '../core/engineering/physical-frame-transform.js';
@@ -82,7 +83,7 @@ export function perforatedPolygonSection(outline,holeText){
 function prismBuffers(section,depth,offset,normal,direction,precision){
  const w={x:normal.y*direction.z-normal.z*direction.y,y:normal.z*direction.x-normal.x*direction.z,z:normal.x*direction.y-normal.y*direction.x},positions=[],indices=[],N=section.points.length;
  for(const z of [offset-depth/2,offset+depth/2])for(const [x,y] of section.points){
-  const m=k=>.001*(x*direction[k]+y*w[k]+z*normal[k]);positions.push(m('y'),m('z'),m('x'));
+  const m=k=>x*direction[k]+y*w[k]+z*normal[k];positions.push(...sceneXYZ(m('x'),m('y'),m('z')));
  }
  for(const [a,b,c] of section.faces)indices.push(a,c,b,a+N,b+N,c+N);
  for(const ring of section.rings||[section.points.map((_,i)=>i)])for(let k=0;k<ring.length;k++){const i=ring[k],j=ring[(k+1)%ring.length];indices.push(i,j,j+N,i,j+N,i+N);}

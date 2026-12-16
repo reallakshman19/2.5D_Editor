@@ -1,9 +1,10 @@
+import {sceneRadialReference} from '../core/engineering/scene-axes.js';
 import {Earcut} from '../vendor/earcut-r160/earcut.js';
 const sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z}),add=(a,b,k)=>({x:a.x+b.x*k,y:a.y+b.y*k,z:a.z+b.z*k}),dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
 const mag=v=>Math.hypot(v.x,v.y,v.z),unit=v=>{const m=mag(v);return m?add({x:0,y:0,z:0},v,1/m):null;},cross=(a,b)=>({x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x});
 function frame(a,b,reference){
  const delta=sub(b,a),length=mag(delta),axis=unit(delta);if(!axis)return null;
- const ref=reference||(Math.abs(axis.x)<.9?{x:1,y:0,z:0}:{x:0,y:1,z:0}),u=unit(add(ref,axis,-dot(ref,axis)));return u?{axis,length,u,v:cross(axis,u)}:null;
+ const ref=reference||sceneRadialReference(axis),u=unit(add(ref,axis,-dot(ref,axis)));return u?{axis,length,u,v:cross(axis,u)}:null;
 }
 // Plate with an integral tapered hub and through bolt holes. All cap
 // triangulations reuse the exact same vertex IDs as the adjacent walls.

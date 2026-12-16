@@ -1,4 +1,5 @@
 // One analytic trim path for radial and meridional oblique joints.
+import {sceneXYZ} from '../core/engineering/scene-axes.js';
 import {radialLaneAngles,radialLaneSurface} from './radial-opening-lanes.js';
 import {validEquipmentJoints,equipmentBands,angularConflict,jointSection,finitePoint,vectorSub,vectorScale,vectorAdd,vectorDot,vectorCross,vectorNorm,positive} from '../core/engineering/equipment-joint-projection.js';
 export function shellOpeningBuffers(component,radialSegments){
@@ -7,7 +8,7 @@ export function shellOpeningBuffers(component,radialSegments){
  const first=joints[0],{axis,shellRadiusMm:R,shellInnerRadiusMm:I,shellLengthMm:L}=first;
  if(Math.abs(g.odMm/2-R)>1e-6||Math.abs(g.wallThicknessMm-(R-I))>1e-6||!positive(g.odMm)||!positive(g.wallThicknessMm)||vectorNorm(vectorSub(vectorSub(g.ep2,g.ep1),vectorScale(axis,L)))>1e-6)return null;
  const ref=first.normal,side=vectorCross(axis,ref),n=Math.ceil(radialSegments/4)*4,half=n/2,positions=[],indices=[],TAU=2*Math.PI,wrap=a=>(a%TAU+TAU)%TAU;
- function vertex(x,radius,phi){const p=vectorAdd(vectorAdd(vectorScale(axis,x),vectorScale(ref,radius*Math.cos(phi))),vectorScale(side,radius*Math.sin(phi))),id=positions.length/3;positions.push(p.y*.001,p.z*.001,p.x*.001);return id;}
+ function vertex(x,radius,phi){const p=vectorAdd(vectorAdd(vectorScale(axis,x),vectorScale(ref,radius*Math.cos(phi))),vectorScale(side,radius*Math.sin(phi))),id=positions.length/3;positions.push(...sceneXYZ(p.x,p.y,p.z));return id;}
  function tri(a,b,c,reverse=false){if(a!==b&&b!==c&&a!==c)indices.push(...(reverse?[a,c,b]:[a,b,c]));}
  function strip(lo,hi,reverse=false){for(let i=0;i<lo.length;i++){const k=(i+1)%lo.length;tri(lo[i],lo[k],hi[i],reverse);tri(lo[k],hi[k],hi[i],reverse);}}
  function zip(lo,hi,reverse){const a=lo.slice().sort((u,v)=>u.angle-v.angle),b=hi.slice().sort((u,v)=>u.angle-v.angle);let i=0,k=0;

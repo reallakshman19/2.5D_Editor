@@ -1,3 +1,4 @@
+import {modelPoint,sceneXYZ} from '../core/engineering/scene-axes.js';
 import {supportPrism} from './support-polygon-prism.js';
 import {plateDirections,finiteVector} from '../core/engineering/physical-frame-transform.js';
 import {authoredShellGroups} from '../core/engineering/closed-shell-containment.js';
@@ -30,8 +31,8 @@ function sourceParts(c){
   if(!b?.closed)return null;
   const positions=new Float64Array(b.positions.length);
   for(let i=0;i<positions.length;i+=3){
-   const local=[b.positions[i+2]+p.originMm.x*.001,b.positions[i]+p.originMm.y*.001,b.positions[i+1]+p.originMm.z*.001],m=k=>axes.reduce((n,v,j)=>n+v[k]*local[j],0);
-   positions[i]=m('y');positions[i+1]=m('z');positions[i+2]=m('x');
+   const q=modelPoint({x:b.positions[i],y:b.positions[i+1],z:b.positions[i+2]},1),local=[q.x+p.originMm.x*.001,q.y+p.originMm.y*.001,q.z+p.originMm.z*.001],m=k=>axes.reduce((n,v,j)=>n+v[k]*local[j],0);
+   positions.set(sceneXYZ(m('x'),m('y'),m('z'),1),i);
   }
   const mesh={positions,indices:b.indices};records.push({id:p.id,material:p.material,density:p.densityKgM3,mesh,rows:toRows(mesh),volume:b.metalVolumeM3});
  }

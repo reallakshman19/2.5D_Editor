@@ -102,7 +102,7 @@ try{
   const refIds=[...renderer._compIndex.keys()].filter(id=>id.startsWith('glb-ref:'));require(refIds.length===1,'Reference selection identity not namespaced');
   const {captureSolidContactSnapshot,solidSnapshotTransfers}=await import('/js/renderer/engineering-solid-snapshot.js');
   // A pipe crossing the exact reference box, plus a separated control pipe.
-  const modelPoint=(x,y,z)=>({x:z*1000,y:x*1000,z:y*1000});
+  const modelPoint=(x,y,z)=>({x:x*1000,y:-z*1000+0,z:y*1000});
   const makePipe=(id,a,b)=>({id,type:'PIPE',attributes:{SOURCE:'route-engine'},geometry:{ep1:a,ep2:b,bore:150}});
   const {EngineeringGeometryClient}=await import('/runtime/engineering/geometry-client.js');
   const geometryClient=new EngineeringGeometryClient();
@@ -137,7 +137,7 @@ try{
     vector.fromBufferAttribute(position,i).applyMatrix4(live.matrixWorld);target.fromBufferAttribute(world,i).applyMatrix4(expected.matrixWorld);
     for(const k of ['x','y','z']){const error=Math.abs(vector[k]-target[k]),bound=Math.max(1,Math.abs(target[k]))*2**-22;maxWorldError=Math.max(maxWorldError,error);require(error<=bound,'Live worker transformed vertex mismatch: '+error+' > '+bound);}
    }
-   const twin={...revised,id:'worker-reducer-twin',geometry:{...revised.geometry,ep1:{x:40000,y:1000,z:0},ep2:{x:40750,y:1000,z:0}}};
+   const twin={...revised,id:'worker-reducer-twin',geometry:{...revised.geometry,ep1:{x:40000,y:-1000,z:0},ep2:{x:40750,y:-1000,z:0}}};
    renderer.addComponent(twin,domain,false);const twinDeadline=performance.now()+15000;while(renderer._liveFittings.pending.size&&performance.now()<twinDeadline)await new Promise(r=>setTimeout(r,10));
    const twinMesh=[...(renderer._componentRoots.roots.get(twin.id)||[])].find(n=>n.isMesh);require(twinMesh?.geometry===live.geometry,'Translated fitting did not reuse actual mesh geometry');
    const {createRuntimeSettings}=await import('/core/engineering/runtime-settings.js');const renderSettings=createRuntimeSettings();renderSettings.update({fittingOverviewThresholdPx:0,fittingDetailInstancing:0});const previousSettings=renderer._engineeringSettings;renderer._engineeringSettings=renderSettings;renderer.highlight(null);renderer.renderNow();const individualCalls=renderer._renderer.info.render.calls;

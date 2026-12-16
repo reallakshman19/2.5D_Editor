@@ -1,3 +1,4 @@
+import {sceneXYZ} from '../../core/engineering/scene-axes.js';
 /**
  * js/renderer/hud-preview-builder.js
  * Dynamic CAD drafting preview builder for Line, Polyline, Spline, Circle, Arc, and Insert tools.
@@ -11,7 +12,7 @@ export function buildHudPreviewObject(hudState, THREE, isCadMode, theme = 'Navis
 
   const toV = (p) => (isCadMode
     ? new THREE.Vector3(p.x, p.y, p.z || 0)
-    : new THREE.Vector3(p.y * SCENE_SCALE, p.z * SCENE_SCALE, p.x * SCENE_SCALE));
+    : new THREE.Vector3(...sceneXYZ(p.x, p.y, p.z, SCENE_SCALE)));
   const isLight = theme === 'DraftLight' || theme === 'DrawLight';
   const mat = new THREE.LineBasicMaterial({ color: isLight ? 0x0284c7 : 0xffff00, depthTest: false });
 

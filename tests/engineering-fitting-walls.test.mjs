@@ -99,7 +99,7 @@ test('explicit axisymmetric valve body profile has open bore and true face lengt
  const c={id:'valve',type:'VALVE',geometry:g},mesh=buildValveDraft(c,'NavisDark');assert.match(mesh.geometry?.userData.geometryBasis||'',/internal trim/);
  const expected=Math.PI*(100*100**2+80*60**2+120*(100**2+100*60+60**2)/3-300*50**2)*1e-9;
  assert.ok(Math.abs(wallVolume(mesh.geometry)-expected)/expected<.025);
- mesh.updateMatrixWorld(true);assert.equal(new FittingThree.Raycaster(new FittingThree.Vector3(0,0,-1),new FittingThree.Vector3(0,0,1)).intersectObject(mesh).length,0);
+ mesh.updateMatrixWorld(true);assert.equal(new FittingThree.Raycaster(new FittingThree.Vector3(-1,0,0),new FittingThree.Vector3(1,0,0)).intersectObject(mesh).length,0);
  assert.notEqual(buildValveDraft({...c,geometry:{...g,valveProfile:undefined}},'NavisDark').geometry?.userData.physicalWall,true);
  assert.notEqual(buildValveDraft({...c,geometry:{...g,faceToFaceMm:400}},'NavisDark').geometry?.userData.physicalWall,true);
 });
@@ -117,7 +117,7 @@ import {componentQuantities} from '../core/engineering/engineering-quantities.js
 test('physical support plate requires all dimensions and explicit placement, and agrees with analytic quantities',()=>{
  const c={id:'plate-support',type:'SUPPORT',geometry:{origin:{x:100,y:200,z:300},supportProfile:'RECTANGULAR_PLATE',supportPlateLengthMm:300,supportPlateWidthMm:200,supportPlateThicknessMm:20,supportPlateOffsetMm:-150,supportPlateAzimuthDeg:90},attributes:{'MATERIAL-DENSITY-KG-M3':7850}};
  const mesh=buildSupportPlate(c,'NavisDark');assert.equal(mesh.geometry.userData.physicalSolid,true);assert.deepEqual(mesh.position.toArray(),fittingPoint({x:100,y:200,z:150}).toArray());
- mesh.updateMatrixWorld(true);const box=new FittingThree.Box3().setFromObject(mesh),size=box.getSize(new FittingThree.Vector3());assert.ok(Math.abs(size.x-.3)<1e-7&&Math.abs(size.y-.02)<1e-7&&Math.abs(size.z-.2)<1e-7);
+ mesh.updateMatrixWorld(true);const box=new FittingThree.Box3().setFromObject(mesh),size=box.getSize(new FittingThree.Vector3());assert.ok(Math.abs(size.x-.2)<1e-7&&Math.abs(size.y-.02)<1e-7&&Math.abs(size.z-.3)<1e-7);
  const q=componentQuantities(c);assert.equal(q.metalVolumeM3,.0012);assert.equal(q.dryMassKg,9.42);assert.equal(buildSupportPlate({...c,geometry:{...c.geometry,supportPlateAzimuthDeg:undefined}},'NavisDark'),null);
  assert.equal(componentQuantities({...c,geometry:{...c.geometry,supportPlateOffsetMm:undefined}}).metalVolumeM3,null);
 });
@@ -239,12 +239,12 @@ import {FittingShapeCache,releaseFittingMeshGeometry,FittingMaterialPool,release
 test('PERF-01 translated physical fittings share exact local geometry and independent lifetime',()=>{
  const c={id:'a',type:'TEE',geometry:{ep1:{x:0,y:0,z:0},ep2:{x:800,y:0,z:0},bp:{x:400,y:300,z:0},odMm:200,wallThicknessMm:10,branchOdMm:100,branchWallThicknessMm:5}};
  const translated={...c,id:'b',geometry:{...c.geometry,...Object.fromEntries(['ep1','ep2','bp'].map(k=>[k,{x:c.geometry[k].x+500000,y:c.geometry[k].y+1200,z:c.geometry[k].z+3000}]))}};
- const a=translatedFittingShape(c,{}),b=translatedFittingShape(translated,{});assert.equal(a.key,b.key);assert.deepEqual(b.origin,{x:1.2,y:3,z:500});
+ const a=translatedFittingShape(c,{}),b=translatedFittingShape(translated,{});assert.equal(a.key,b.key);assert.deepEqual(b.origin,{x:500,y:3,z:-1.2});
  assert.notEqual(a.key,translatedFittingShape({...translated,geometry:{...translated.geometry,branchWallThicknessMm:6}},{}).key);
  assert.notEqual(a.key,translatedFittingShape(c,{teeRadialSegments:96}).key);
  const cache=new FittingShapeCache(),packet=buildSolidGeometryPacket([a.component],{}, {render:true}).records[0],geometry=cache.create(packet);assert.ok(geometry);let disposals=0;geometry.addEventListener('dispose',()=>disposals++);
  cache.put(a.key,geometry,1);const m1=cache.mesh(geometry,new FittingThree.MeshBasicMaterial(),a.origin),m2=cache.mesh(cache.get(b.key),new FittingThree.MeshBasicMaterial(),b.origin);
- assert.equal(m1.geometry,m2.geometry);assert.deepEqual(m2.position.toArray(),[1.2,3,500]);assert.ok(wallVolume(geometry)>0);
+ assert.equal(m1.geometry,m2.geometry);assert.deepEqual(m2.position.toArray(),[500,3,-1.2]);assert.ok(wallVolume(geometry)>0);
  cache.clear();assert.equal(disposals,0);assert.equal(releaseFittingMeshGeometry(m1),true);assert.equal(disposals,0);assert.equal(releaseFittingMeshGeometry(m2),true);assert.equal(disposals,1);m1.material.dispose();m2.material.dispose();
 });
 
@@ -354,8 +354,8 @@ test('C04R explicit elliptical valve body and independent sleeve preserve clock,
  const mesh=buildValveDraft(c,'NavisDark'),complete=buildValveDraft(withTrim,'NavisDark'),packet=buildSolidGeometryPacket([withTrim],{}, {render:true}).records[0];
  assert.equal(complete.geometry.userData.physicalWall,true);assert.match(packet.geometryBasis,/separate authored through-bore internal sleeve/);assert.deepEqual(packet.geometries[0].positions,complete.geometry.attributes.position.array);assert.deepEqual(packet.geometries[0].indices,complete.geometry.index.array);
  const expected=Math.PI*(30**2-20**2)*200*1e-9;assert.ok(Math.abs(wallVolume(complete.geometry)-wallVolume(mesh.geometry)-expected)/expected<.02);
- const ray=(x,y)=>new FittingThree.Raycaster(new FittingThree.Vector3(x,y,-1),new FittingThree.Vector3(0,0,1));complete.updateMatrixWorld(true);assert.equal(ray(0,0).intersectObject(complete).length,0);assert.ok(ray(.025,0).intersectObject(complete).length>0);
- const rotated=buildValveDraft({...c,geometry:{...c.geometry,valveSectionClockDeg:90}},'NavisDark');mesh.geometry.computeBoundingBox();rotated.geometry.computeBoundingBox();assert.ok(Math.abs(mesh.geometry.boundingBox.max.x-rotated.geometry.boundingBox.max.y)<1e-6);assert.ok(Math.abs(mesh.geometry.boundingBox.max.y-rotated.geometry.boundingBox.max.x)<1e-6);
+ const ray=(x,y)=>new FittingThree.Raycaster(new FittingThree.Vector3(-1,y,-x),new FittingThree.Vector3(1,0,0));complete.updateMatrixWorld(true);assert.equal(ray(0,0).intersectObject(complete).length,0);assert.ok(ray(.025,0).intersectObject(complete).length>0);
+ const rotated=buildValveDraft({...c,geometry:{...c.geometry,valveSectionClockDeg:90}},'NavisDark');mesh.geometry.computeBoundingBox();rotated.geometry.computeBoundingBox();assert.ok(Math.abs(-mesh.geometry.boundingBox.min.z-rotated.geometry.boundingBox.max.y)<1e-6);assert.ok(Math.abs(mesh.geometry.boundingBox.max.y+rotated.geometry.boundingBox.min.z)<1e-6);
  for(const g of [{valveSectionClockDeg:undefined},{valveSections:'0,100,60,80,70;300,100,60,80,70'},{valveTrimSections:'50,85,40;250,85,40'},{valveTrimSections:'50,84,40;150,95,40;250,84,40'},{valveTrimSections:'50,60,70;250,60,40'}]){
   const malformed={...c,geometry:{...c.geometry,...g}};assert.equal(buildSolidGeometryPacket([malformed],{}, {render:true}).records[0].fallback,true);
  }
@@ -395,7 +395,7 @@ test('C06 arbitrary-axis rotation preserves flange bolt pattern, elliptical body
  for(const c of fixtures){
   const moved=rotateLegacy(c,rotation.point,rotation.vector),a=build(c),b=build(moved);assert.ok(a&&b);a.updateMatrixWorld(true);b.updateMatrixWorld(true);
   const pos=a.geometry.attributes.position,next=b.geometry.attributes.position;assert.equal(pos.count,next.count);
-  for(let i=0;i<pos.count;i++){const v=new FittingThree.Vector3().fromBufferAttribute(pos,i).applyMatrix4(a.matrixWorld),p=rotation.point({x:v.z*1000,y:v.x*1000,z:v.y*1000}),expected=fittingPoint(p),actual=new FittingThree.Vector3().fromBufferAttribute(next,i).applyMatrix4(b.matrixWorld);assert.ok(expected.distanceTo(actual)<2e-6,c.id+' vertex '+i+' '+expected.distanceTo(actual));}
+  for(let i=0;i<pos.count;i++){const v=new FittingThree.Vector3().fromBufferAttribute(pos,i).applyMatrix4(a.matrixWorld),p=rotation.point({x:v.x*1000,y:-v.z*1000,z:v.y*1000}),expected=fittingPoint(p),actual=new FittingThree.Vector3().fromBufferAttribute(next,i).applyMatrix4(b.matrixWorld);assert.ok(expected.distanceTo(actual)<2e-6,c.id+' vertex '+i+' '+expected.distanceTo(actual));}
   if(c.type!=='SUPPORT')assert.ok(Math.abs(wallVolume(a.geometry)-wallVolume(b.geometry))<1e-7);a.geometry.dispose();b.geometry.dispose();a.material.dispose();b.material.dispose();
  }
  const route={id:'r',spec:{},nodes:[{id:'a',x:0,y:0,z:0},{id:'b',x:300,y:0,z:0}],segments:[{id:'p',from:'a',to:'b'}],engineering:[{id:'s',type:'SUPPORT',anchor:{segmentId:'p',fraction:.5},payload:{supportProfile:'RECTANGULAR_PLATE',supportPlateLengthMm:300,supportPlateWidthMm:200,supportPlateThicknessMm:20,supportPlateOffsetMm:-150,supportPlateAzimuthDeg:35}}]};

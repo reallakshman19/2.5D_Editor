@@ -1,6 +1,7 @@
 // Canonical engineering WCS mm; view is an initial plane suggestion only.
 const axes=['x','y','z'],fixed={XY:'z',XZ:'y',YZ:'x'};
-export const constructionPlaneForView=p=>['front','back'].includes(p)?'YZ':['left','right'].includes(p)?'XZ':'XY';
+// E-05: Front/Back look along North (XZ plane); Left/Right look along East (YZ plane).
+export const constructionPlaneForView=p=>['front','back'].includes(p)?'XZ':['left','right'].includes(p)?'YZ':'XY';
 export function constructionFrame(plane,origin){
  if(!Object.hasOwn(fixed,plane)||!axes.every(k=>Number.isFinite(origin?.[k])))throw Error('Choose a finite construction plane');
  const u=plane==='YZ'?{x:0,y:1,z:0}:{x:1,y:0,z:0},v=plane==='XY'?{x:0,y:1,z:0}:{x:0,y:0,z:1};

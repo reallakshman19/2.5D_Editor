@@ -14,7 +14,7 @@ for(const profile of ['draft2d','stick'])test(profile+' batches preserve exact o
  const expected=profile==='draft2d'?[...old.children[0].geometry.attributes.position.array,...old.children[1].geometry.attributes.position.array,...old.children[3].geometry.attributes.position.array]:[...old.children[0].geometry.attributes.position.array];
  assert.deepEqual(Array.from(pos.array.slice(0,expected.length)),expected);
  if(profile==='draft2d'){const d=page.layers[1].mesh.geometry.getAttribute('lineDistance');assert.equal(d.getX(0),0);assert.ok(Math.abs(d.getX(1)-Math.sqrt(1.01))<1e-6);}
- batch.flushBounds();group.updateMatrixWorld(true);const ray=new THREE.Raycaster(new THREE.Vector3(0,1,.5),new THREE.Vector3(0,-1,0));ray.params.Line.threshold=.1;
+ batch.flushBounds();group.updateMatrixWorld(true);const ray=new THREE.Raycaster(new THREE.Vector3(.5,1,0),new THREE.Vector3(0,-1,0));ray.params.Line.threshold=.1;
  assert.ok(ray.intersectObjects(group.children,false).some(h=>batch.hit(h)?.comp.id===c.id));
  batch.select([c.id]);const colors=edge.mesh.geometry.getAttribute('color');const color=new THREE.Color().fromBufferAttribute(colors,0);assert.equal(color.getHex(),0xf59e0b);
  batch.update(pipe(c.id,40000));assert.ok(batch.selected.has(c.id));assert.notEqual(batch.entries.get(c.id).page,page);
@@ -67,7 +67,7 @@ test('IR physical page ray index preserves exact ray hits, tolerance, long cross
    for(let i=0;i<400;i++)batch.add(pipe('b'+i,i*20000));
    const crossing=pipe('long',-1000000);crossing.geometry.ep2={x:1000000,y:0,z:0};batch.add(crossing);
    const compare=(x,z)=>{
-    batch.flushBounds();group.updateMatrixWorld(true);const ray=new THREE.Raycaster(new THREE.Vector3(z,10,x),new THREE.Vector3(0,-1,0));ray.params.Line.threshold=.15;
+    batch.flushBounds();group.updateMatrixWorld(true);const ray=new THREE.Raycaster(new THREE.Vector3(x,10,-z),new THREE.Vector3(0,-1,0));ray.params.Line.threshold=.15;
     const actual=ray.intersectObjects(group.children,false).map(h=>batch.hit(h)?.comp.id).filter(Boolean).sort();
     const candidates=batch.pickCandidates(ray);assert.ok(candidates.size<group.children.length/5);
     const indexed=ray.intersectObjects(group.children.filter(o=>candidates.has(o)),false).map(h=>batch.hit(h)?.comp.id).filter(Boolean).sort();
@@ -122,9 +122,9 @@ test('R26 indexed CAD page bounds equal direct scene after local edit and shrink
 import {stationFromRay} from '../js/ui/three-edit-station-pick.js';
 test('R26 graphical station is spatial, clamps endpoints and rejects axial ambiguity',()=>{
  const a={x:0,y:0,z:0},b={x:6000,y:0,z:0};
- for(const station of [0,1234.5,2500,6000]){const ray=new THREE.Ray(new THREE.Vector3(0,5,station*.001),new THREE.Vector3(0,-1,0));assert.ok(Math.abs(stationFromRay(THREE,ray,a,b)-station)<1e-8);}
- assert.equal(stationFromRay(THREE,new THREE.Ray(new THREE.Vector3(0,5,-1),new THREE.Vector3(0,-1,0)),a,b),0);
- assert.equal(stationFromRay(THREE,new THREE.Ray(new THREE.Vector3(0,0,-1),new THREE.Vector3(0,0,1)),a,b),null);
+ for(const station of [0,1234.5,2500,6000]){const ray=new THREE.Ray(new THREE.Vector3(station*.001,5,0),new THREE.Vector3(0,-1,0));assert.ok(Math.abs(stationFromRay(THREE,ray,a,b)-station)<1e-8);}
+ assert.equal(stationFromRay(THREE,new THREE.Ray(new THREE.Vector3(-1,5,0),new THREE.Vector3(0,-1,0)),a,b),0);
+ assert.equal(stationFromRay(THREE,new THREE.Ray(new THREE.Vector3(-1,0,0),new THREE.Vector3(1,0,0)),a,b),null);
  assert.equal(stationFromRay(THREE,new THREE.Ray(new THREE.Vector3(),new THREE.Vector3(1,0,0)),a,a),null);
 });
 
