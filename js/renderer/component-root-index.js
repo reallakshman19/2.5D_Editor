@@ -34,6 +34,15 @@ export class ComponentRootIndex{
  clear(){this.overview?.clear();this.draftPick?.clear();this.roots.clear();}
 }
 
+// WT-01 E-18: batched route pipes have no mesh root of their own, but their line label does.
+export function attachBatchLabel(renderer,comp,domain){
+ const label=domain.buildLabel(comp);if(!label)return;
+ renderer._labelGroup.add(label);renderer._labelPublication?.add(comp.id,label,comp.type);renderer._componentRoots.add(comp.id,label);
+}
+export function detachBatchLabel(renderer,id){
+ renderer._labelPublication?.remove(id);const roots=renderer._componentRoots.roots.get(id);if(!roots)return;
+ for(const root of roots){root.parent?.remove(root);renderer._disposeObjectTree(root);}renderer._componentRoots.roots.delete(id);
+}
 export function attachComponentRoots(renderer,comp,domain,mesh){
     renderer._renderDirty=true;
     const symbol = domain.buildSymbol(comp);
