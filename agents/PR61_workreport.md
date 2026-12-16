@@ -10,7 +10,7 @@
 | HEAD | Resolve live ref; prior 2c43f9f042f27386a87e35644265d460a62bec38 |
 | Stage | Stage 2 — consolidated continuation |
 | Engineering status | IMPLEMENTED, full original batch IN_PROGRESS |
-| Exact next action | Actual mounted pair inspection and 30 independently checked oblique mixed-material intersections, including exclusions and unresolved geometry. |
+| Exact next action | Execute 20 actual mounted pair isolations and verify remaining arbitrary mixed-solid contact cases. |
 
 Handover: Actual captured triangle pair isolation canvas (XY/XZ/YZ, renderer coordinates), source/revision guard and pair-only projections; 20 source pairs, 60 projected views verified. Prepared contact scope now includes coupled equipment shell/nozzle geometry and topology-only connection changes; verifies host change on nozzle diameter edit/removal/wall loss, exact authored linkage, unrelated geometry unchanged. 21/21 targeted tests including 14 new falsifiers. Browser mounted view remains pending; arbitrary mixed-contact intersection matrix remains pending, no structural certification. Next: Actual mounted pair inspection and 30 independently checked oblique mixed-material intersections, including exclusions and unresolved geometry. No merge without Approved.
 
@@ -53,3 +53,7 @@ Source https://drive.google.com/file/d/1xnSqaAuRLvrhNRFOyXMrUcajDl1gfT7b/view . 
 Actual captured triangle pair isolation canvas (XY/XZ/YZ, renderer coordinates), source/revision guard and pair-only projections; 20 source pairs, 60 projected views verified. Prepared contact scope now includes coupled equipment shell/nozzle geometry and topology-only connection changes; verifies host change on nozzle diameter edit/removal/wall loss, exact authored linkage, unrelated geometry unchanged. 21/21 targeted tests including 14 new falsifiers. Browser mounted view remains pending; arbitrary mixed-contact intersection matrix remains pending, no structural certification.
 Exact next action: Actual mounted pair inspection and 30 independently checked oblique mixed-material intersections, including exclusions and unresolved geometry.
 63/63 combined targeted tests across B02/B04/B05; 28 new falsifiers, 2 architecture checks; local extracted CI source with exact overlays, not complete isolated checkouts. Six changed existing source baseline blobs matched. Source https://drive.google.com/file/d/1dlvo8SLpdzEifxdCuK4igitygre6jq3P/view . All draft, no merge or main write.
+
+## Next-nine consolidated checkpoint — 16 December 2026
+30 actual oblique support-plate vs pipe/gasket/valve/reducer/nozzle intersections checked using independent oriented section integration; 7/7 test groups including rigid rotation and separated bodies. This is controlled oblique material-overlap validation, not arbitrary solid certification; no new production change needed.
+PR56 f7c905a actual compact browser 405/405; all draft/unmerged. Source manifest https://drive.google.com/file/d/1lN7WO95QFvRdiKD7ivhjXAYWuz58db6Q/view . Local extracted CI source with verified changed-path custody, not separate full exact checkouts. Next: Execute 20 actual mounted pair isolations and verify remaining arbitrary mixed-solid contact cases.
