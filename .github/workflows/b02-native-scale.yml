@@ -7,6 +7,8 @@ on:
       - 'js/ui/cad/**'
       - 'tests/performance/m01-sparse-transaction-pairs.mjs'
       - 'tests/performance/m01-cold-open-pairs.mjs'
+      - 'formats/dxf/writer/**'
+      - 'tests/performance/m01-first-save-pairs.mjs'
       - '.github/workflows/b02-native-scale.yml'
   workflow_dispatch:
 permissions:
@@ -44,6 +46,16 @@ jobs:
           trap 'rm -f formats/dxf/parser/.m01-prior-adoption.js runtime/cad/.m01-prior-index.js runtime/cad/.m01-prior-checkpoint.js' EXIT
           NODE_OPTIONS=--max-old-space-size=8192 node tests/performance/m01-native-adoption-pairs.mjs tokens ${{ matrix.entities }} 3 | tee artifacts/m01/adoption-${{ matrix.entities }}.jsonl
           NODE_OPTIONS=--max-old-space-size=8192 node tests/performance/m01-native-adoption-pairs.mjs graph ${{ matrix.entities }} 2 | tee artifacts/m01/restore-${{ matrix.entities }}.jsonl
+      - name: Matched complete native worker first-save and edited-save performance
+        timeout-minutes: 18
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/m01
+          git fetch --no-tags --depth=1 origin eaf69bc7eb4391b2e46bb5b26eaffc436fcef8a9
+          baseline="$RUNNER_TEMP/m01-prior-save"
+          git worktree add --detach "$baseline" eaf69bc7eb4391b2e46bb5b26eaffc436fcef8a9
+          trap 'git worktree remove --force "$baseline"' EXIT
+          NODE_OPTIONS=--max-old-space-size=8192 node tests/performance/m01-first-save-pairs.mjs ${{ matrix.entities }} 2 "$baseline" | tee artifacts/m01/first-save-${{ matrix.entities }}.jsonl
       - name: Real worker paired full and sparse transactions
         run: |
           set -o pipefail

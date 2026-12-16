@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DxfDocumentParser as P} from '../../../formats/dxf/parser/dxf-document-parser.js';
+import {DxfDocumentWriter as W} from '../../../formats/dxf/writer/dxf-document-writer.js';
+import {semantic,same} from '../../../formats/dxf/writer/dxf-field-overlays.js';
+import {mixedWorkload} from '../../performance/native-mixed-workload.mjs';
+import {CadDocumentSession} from '../../../js/ui/cad/cad-document-session.js';
+import {MoveEntitiesCommand,DeleteEntitiesCommand,CreateLayerCommand} from '../../../core/commands/cad/index.js';
+import {Worker} from 'node:worker_threads';
+const old=(a,b)=>JSON.stringify(semantic(a))===JSON.stringify(semantic(b));
+const check=(a,b)=>assert.equal(same(a,b),old(a,b));
+const raw=mixedWorkload(80);
+test('CF1 unchanged and individually modified native records match canonical comparison',()=>{
+ const a=P.parse(raw),b=P.parse(raw);for(let i=0;i<a.entities.length;i++){const x=a.entities[i],y=b.entities[i];assert.equal(same(x,y),true);check(x,y);y.style.colorIndex=3;assert.equal(same(x,y),false);check(x,y);}assert.deepEqual(W.writeBytes(a),raw);
+});
+test('CF2 direct edits not marked dirty are detected and saved',()=>{const d=P.parse(raw);const x=d.entities[0];assert.equal(x.state.modified,false);x.geometry.start.x+=17;const saved=W.writeBytes(d),p=P.parse(saved);assert.equal(p.entities[0].geometry.start.x,17);assert.notDeepEqual(saved,raw);assert.deepEqual(p.entities[4].geometry,d.entities[4].geometry);});
+test('CF3 opaque, inherited, undefined, nonfinite, maps, sparse arrays and key order preserve canonical rules',()=>{const vals=[null,undefined,NaN,Infinity,-Infinity,-0,0,1,'1',true,[],[undefined],[null],Array(1),{}, {x:undefined},{x:NaN},{x:null},{x:1,y:2},{y:2,x:1},{source:1,id:2},new Map([['x',1]]),[['x',1]],Object.assign(Object.create(null),{x:1}),{toJSON(){return 5;}},{toJSON(){return 6;}}, new Date(0),{start:1,code:5,value:'A'}, {start:2,code:5,value:'A'},{start:2,code:{id:1},value:'A'},{start:2,code:{id:2},value:'A'}];for(const a of vals)for(const b of vals)check(a,b);});
+test('CF4 independent actual save detects altered resource and rejects unsupported mutation',()=>{const d=P.parse(raw);d.header.set('$INSUNITS',[{code:70,value:4}]);assert.equal(P.parse(W.writeBytes(d)).units.insunits,4);d.entities[0].geometry.start.x=Infinity;assert.throws(()=>W.writeBytes(d));});
+test('CF5 ASCII/binary native record preservation and edited geometry',()=>{for(const bytes of [raw,W.writeAsFormat(P.parse(raw),'binary')]){const d=P.parse(bytes);assert.deepEqual(W.writeBytes(d),bytes);d.entities[0].geometry.end.x+=7;assert.equal(P.parse(W.writeBytes(d)).entities[0].geometry.end.x,17);}});
+test('GF1 real worker first save, edit, undo, redo, structural fallback and resource save',async()=>{const s=new CadDocumentSession({transactionWorkerFactory:()=>new Worker(new URL('./real-worker-entry.mjs',import.meta.url),{workerData:'document'})});try{s.loadDxf(raw);const saved=await s.submitSave();assert.equal(saved.execution,'worker-lease');assert.deepEqual(saved.bytes,raw);const id=s.document.entities[0].id;await s.submitCommand(new MoveEntitiesCommand([id],5,0,0));const changed=(await s.submitSave()).bytes;assert.equal(P.parse(changed).entities[0].geometry.start.x,5);await s.submitUndo();assert.deepEqual((await s.submitSave()).bytes,raw);await s.submitRedo();assert.deepEqual((await s.submitSave()).bytes,changed);await s.submitCommand(new DeleteEntitiesCommand([s.document.entities[4].id]));assert.equal(P.parse((await s.submitSave()).bytes).entities.length,79);await s.submitCommand(new CreateLayerCommand({name:'EVIDENCE'}));assert.ok(P.parse((await s.submitSave()).bytes).getLayer('EVIDENCE'));}finally{s.clear();}});
+test('GF2 canonical equivalence survives distinct record field values and generated nested semantic cases',()=>{let seed=125;const rand=n=>((seed=Math.imul(seed,1664525)+1013904223>>>0)%n);function v(depth){if(!depth||rand(4)===0)return [null,undefined,1,-0,'abc',false,NaN][rand(7)];if(rand(2))return Array.from({length:rand(4)},()=>v(depth-1));const o={};for(let j=0,n=rand(4);j<n;j++)o[['x','id','state','source','w','z'][rand(6)]]=v(depth-1);return o;}for(let i=0;i<400;i++){const a=v(4),b=i%2?structuredClone(a):v(4);check(a,b);}});

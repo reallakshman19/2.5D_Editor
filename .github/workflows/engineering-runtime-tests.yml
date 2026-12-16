@@ -127,7 +127,7 @@ jobs:
       - name: Macro engineering workbench actual source falsifiers
         env:
           PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
-        run: node --test tests/m02-engineering-scope-workbench.test.mjs tests/m02-scoped-rigid-edit.test.mjs tests/m03-support-batch-workbench.test.mjs tests/m04-revision-quantity-workbench.test.mjs tests/m05-integrated-engineering-workbench.test.mjs tests/m02-source-replacement-workbench.test.mjs tests/m02-pipe-change-witness.test.mjs tests/m03-route-physical-authority.test.mjs tests/m04-revision-field-witness.test.mjs tests/m02-hosted-family-replacement.test.mjs tests/m02-reducer-gasket-assembly.test.mjs tests/m03-support-isolation.test.mjs tests/m03-contact-source-precision.test.mjs tests/m02-mounted-family-fixture.test.mjs tests/m05-main-reconciliation.test.mjs
+        run: node --test tests/m02-engineering-scope-workbench.test.mjs tests/m02-scoped-rigid-edit.test.mjs tests/m03-support-batch-workbench.test.mjs tests/m04-revision-quantity-workbench.test.mjs tests/m05-integrated-engineering-workbench.test.mjs tests/m02-source-replacement-workbench.test.mjs tests/m02-pipe-change-witness.test.mjs tests/m03-route-physical-authority.test.mjs tests/m04-revision-field-witness.test.mjs tests/m02-hosted-family-replacement.test.mjs tests/m02-reducer-gasket-assembly.test.mjs tests/m03-support-isolation.test.mjs tests/m03-contact-source-precision.test.mjs tests/m02-mounted-family-fixture.test.mjs tests/m05-main-reconciliation.test.mjs tests/m05-mounted-wt01-fixture.test.mjs
       - name: Native planar CAD page fidelity observations
         run: node --test tests/cad-b02-planar-pages.test.mjs tests/cad-r01-demand-pages.test.mjs
       - name: Advisory offline PEFS replay source custody
@@ -156,7 +156,7 @@ jobs:
           path: ${{ runner.temp }}/pefs-replay-source.zip
           if-no-files-found: warn
       - name: Streaming source and real worker progress falsifiers
-        run: node --test tests/dxf/m01-streaming-source.test.mjs tests/cad/A04/m01-worker-progress-coalescing.test.mjs tests/cad/A04/m01-native-adoption.test.mjs
+        run: node --test tests/dxf/m01-streaming-source.test.mjs tests/cad/A04/m01-worker-progress-coalescing.test.mjs tests/cad/A04/m01-native-adoption.test.mjs tests/cad/A04/m01-native-save-equivalence.test.mjs
       - name: Cooperative native acquisition and real worker authority regressions
         continue-on-error: true
         run: node --test tests/dxf/r01-runtime-cooperative.test.mjs tests/cad/A04/revisioned-render-view.test.mjs tests/cad/A04/worker-authority-real.test.mjs tests/pr45-source-intent.test.mjs tests/cad/A04/native-transaction-lease.test.mjs tests/cad/A04/native-audit-acknowledgement.test.mjs tests/cad/A04/native-open-recovery.test.mjs tests/cad/A04/b02-native-line-adoption.test.mjs tests/cad/A04/b02-compact-class.test.mjs tests/cad/A04/b02-token-list.test.mjs tests/cad/A04/b02-compact-token-index.test.mjs tests/cad/A04/b02-sparse-endpoint-history.test.mjs tests/cad/A04/native-checkpoint-delta.test.mjs tests/cad/A04/native-recovery.test.mjs tests/cad/A04/native-controller-transactions.test.mjs tests/p3b-physical-exchange.test.mjs tests/cad/A04/native-checkpoint-slices.test.mjs tests/cad/A04/checkpoint-wire-pages.test.mjs tests/cad/A04/m01-checkpoint-batch.test.mjs tests/cad/A04/m01-cold-open-profile.test.mjs tests/cad/A04/p9-compact-checkpoint.test.mjs tests/cad/A04/p9-durable-recovery.test.mjs tests/cad/A04/release-inspector-hatch.test.mjs tests/cad/A04/native-async-save.test.mjs tests/cad/A04/native-workspace-reliability.test.mjs tests/cad/A04/m01-sparse-native-receipts.test.mjs tests/cad/A04/b01-cold-delete-policy.test.mjs tests/cad/A04/b01-acknowledgement-receipt.test.mjs
@@ -389,6 +389,11 @@ jobs:
         env:
           PR41_BENCHMARK: ${{ runner.temp }}/pr41-revision-panel
         run: node tests/engineering-browser-r09.mjs --m02-mounted-families
+      - name: WT-01 mounted free-end, reducer, support labels and dock fit
+        timeout-minutes: 10
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-revision-panel
+        run: node tests/engineering-browser-r09.mjs --wt01-mounted
       - name: M03 mounted physical support pair isolation
         timeout-minutes: 8
         env:

@@ -46,6 +46,7 @@ const set = (v, path, value) => {
   if (value === undefined) delete o[key]; else o[key] = value;
 };
 
+const NON_SEMANTIC_FIELDS = new Set(['source', 'state', 'id', 'documentId', 'definitionId', 'spaceId', 'rawTags', 'sourceEntityId']);
 // Compare semantic fields, excluding immutable source tokens and derived identity links.
 export function semantic(value) {
   if (value instanceof Map) return [...value].map(semantic);
@@ -53,10 +54,46 @@ export function semantic(value) {
   if (!value || typeof value !== 'object') return value;
   if (typeof value.start === 'number' && 'code' in value && 'value' in value) return { code: value.code, value: value.value };
   return Object.fromEntries(Object.entries(value)
-    .filter(([key]) => !['source', 'state', 'id', 'documentId', 'definitionId', 'spaceId',
-      'rawTags', 'sourceEntityId'].includes(key)).map(([key, v]) => [key, semantic(v)]));
+    .filter(([key]) => !NON_SEMANTIC_FIELDS.has(key)).map(([key, v]) => [key, semantic(v)]));
 }
-export function same(a, b) { return JSON.stringify(semantic(a)) === JSON.stringify(semantic(b)); }
+// The overwhelmingly common writer comparison is two unchanged native records.
+// Prove equal ordered semantic data directly, without cloning both trees and
+// serializing them. Any unusual shape or possible difference goes through the
+// original canonical comparison (including JSON omission/coercion semantics).
+function scalarEqual(a,b) {
+  return a===b && (a===null || typeof a==='string' || typeof a==='boolean' ||
+    typeof a==='number' && Number.isFinite(a) || typeof a==='undefined');
+}
+function directlyEqual(a,b,depth=0) {
+  if (scalarEqual(a,b)) return true;
+  if (!a || !b || typeof a!=='object' || typeof b!=='object' || depth>64) return false;
+  const next=depth+1;
+  if (Array.isArray(a)||Array.isArray(b)) {
+    if (!Array.isArray(a)||!Array.isArray(b)||Object.getPrototypeOf(a)!==Array.prototype||Object.getPrototypeOf(b)!==Array.prototype||a.length!==b.length||'toJSON' in a||'toJSON' in b) return false;
+    if (a.map!==Array.prototype.map||b.map!==Array.prototype.map||a.constructor!==Array||b.constructor!==Array) return false;
+    for(let i=0;i<a.length;i++) if(!Object.hasOwn(a,i)||!Object.hasOwn(b,i)||!directlyEqual(a[i],b[i],next)) return false;
+    return true;
+  }
+  if (a instanceof Map||b instanceof Map) {
+    if (Object.getPrototypeOf(a)!==Map.prototype||Object.getPrototypeOf(b)!==Map.prototype||a.size!==b.size||a[Symbol.iterator]!==Map.prototype[Symbol.iterator]||b[Symbol.iterator]!==Map.prototype[Symbol.iterator]||b.entries!==Map.prototype.entries) return false;
+    const other=b.entries();
+    for(const [key,value] of a){const row=other.next().value;if(!row||!directlyEqual(key,row[0],next)||!directlyEqual(value,row[1],next))return false;}
+    return true;
+  }
+  const token=v=>typeof v.start==='number'&&'code' in v&&'value' in v;
+  if(token(a)||token(b))return token(a)&&token(b)&&scalarEqual(a.code,b.code)&&scalarEqual(a.value,b.value);
+  const ka=Object.keys(a),kb=Object.keys(b);
+  let i=0,j=0;
+  for(;;){
+    while(i<ka.length&&NON_SEMANTIC_FIELDS.has(ka[i]))i++;
+    while(j<kb.length&&NON_SEMANTIC_FIELDS.has(kb[j]))j++;
+    if(i===ka.length||j===kb.length)return i===ka.length&&j===kb.length;
+    const key=ka[i++];if(key!==kb[j++]||key==='toJSON'||!directlyEqual(a[key],b[key],next))return false;
+  }
+}
+export function same(a, b) {
+  return directlyEqual(a,b)||JSON.stringify(semantic(a))===JSON.stringify(semantic(b));
+}
 
 export function encodeValue(value, encoding) {
   if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('Invalid non-finite DXF field');
