@@ -10,8 +10,8 @@
 | HEAD | Resolve live ref |
 | Stage | Stage 2 — initial production comparison |
 | Status | IMPLEMENTED, VALIDATION partial |
-| Exact next action | Actual browser panel and scene selection, independent saved project pairs, all occurrence split/merge lineage. |
-Handover: Explicit authored route split/join segment lineage, copies strip inherited lineage, saved-project persistence; read-only XY/XZ/YZ before/after source point SVG comparison. Seven new falsifiers including actual PR41 archived original/rotated model pair (20 changed, 6 relocated, 14 modified, zero ambiguous, 40 before/after paths, 9 pipe lengths total 7146.6 mm unchanged). 12 serialized saved lineage exchanges. Primary added/removed counts remain separate; full occurrence lineage and 15 independent external pairs not established. Next: Actual browser panel and scene selection, independent saved project pairs, all occurrence split/merge lineage. No merge without Approved.
+| Exact next action | Independent project pairs and actual browser projection/selection/export journeys. |
+Handover: Actual tee branch projected in XY/XZ/YZ, exact occurrence and status filtering, captured comparison stale-export warning. Seven new falsifiers and 12 archived comparisons across 3 CI execution cohorts including second saved original/rotated pair, unrelated execution identity checks and staged models. Not twelve independent projects; actual panel browser journey outstanding. Next: Independent project pairs and actual browser projection/selection/export journeys. No merge without Approved.
 
 ## 1. Mission and engineering intent
 Read-only change register; no forced correspondence or fabricated quantities.
@@ -33,3 +33,7 @@ Read-only saved baseline/current comparison and export JSON via project settings
 ## Next-five consolidated checkpoint — 16 December 2026
 Explicit authored route split/join segment lineage, copies strip inherited lineage, saved-project persistence; read-only XY/XZ/YZ before/after source point SVG comparison. Seven new falsifiers including actual PR41 archived original/rotated model pair (20 changed, 6 relocated, 14 modified, zero ambiguous, 40 before/after paths, 9 pipe lengths total 7146.6 mm unchanged). 12 serialized saved lineage exchanges. Primary added/removed counts remain separate; full occurrence lineage and 15 independent external pairs not established.
 93/93 integrated local tests plus 2 architecture checks. Local CI merge source with exact changed-path custody; 13/13 existing changed base files matched live candidates, not full branch checkout. PR56 actual full browser 404/405, remaining 1100px Delete/Undo timeout. Source https://drive.google.com/file/d/1ny2yUDgkb5QBz5dYzIBBBuRix9xH3UlC/view . No main write or merge.
+
+## Consolidated next-five checkpoint — 16 December 2026
+Actual tee branch projected in XY/XZ/YZ, exact occurrence and status filtering, captured comparison stale-export warning. Seven new falsifiers and 12 archived comparisons across 3 CI execution cohorts including second saved original/rotated pair, unrelated execution identity checks and staged models. Not twelve independent projects; actual panel browser journey outstanding.
+133/133 integrated local tests (35 new falsifiers). Local extracted CI merge source with prior overlays; not an isolated full branch checkout. Nine of nine existing changed blobs verified against live parents. Source https://drive.google.com/file/d/1_jd-wkH5vvaoZN4Eva_cvcrBXcO-dRDd/view . No main write or merge.

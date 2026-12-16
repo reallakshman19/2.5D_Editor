@@ -54,6 +54,26 @@ jobs:
         env:
           PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
         run: node --test tests/b05-revision-lineage-view.test.mjs
+      - name: Retrieve actual PR56 compact archive
+        uses: actions/download-artifact@v4
+        with:
+          name: compact20-real-browser
+          run-id: 49695502533
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pr56-next6-compact
+      - name: Retrieve actual PR56 three-edit archive
+        uses: actions/download-artifact@v4
+        with:
+          name: three-edit-browser-evidence
+          run-id: 49695502362
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pr56-next6-three
+      - name: Archived revision comparison corpus
+        env:
+          PR41_BENCHMARK: ${{ runner.temp }}/pr41-next5
+          PR56_COMPACT_BENCHMARK: ${{ runner.temp }}/pr56-next6-compact
+          PR56_THREE_BENCHMARK: ${{ runner.temp }}/pr56-next6-three
+        run: node --test tests/b05-archived-revision-corpus.test.mjs
       - name: Install browser-matched Three.js test dependency
         run: |
           npm install --prefix "$RUNNER_TEMP/engineering-render-deps" --no-save --ignore-scripts --no-audit --no-fund three@0.160.0
