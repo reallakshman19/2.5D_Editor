@@ -31,6 +31,7 @@ import {setRouteSpecificationProperty} from '../core/engineering/specification-r
 import {insertPipeAttachment,trimSegmentEndpoint,segmentFrame,resolvePipeAttachment,createAttachmentLookup,extendTeeBranch,removePipeAttachment,setSupportRestraint} from '../core/engineering/pipe-attachments.js';
 import {reviseDesignerProfileField} from '../core/engineering/designer-profile-revision.js';
 import {setEngineeringProperty,pressureBasisFor} from '../core/engineering/engineering-properties.js';
+import {nominallyResizePipe} from '../core/engineering/connected-pipe-specification.js';
 import { createEmptyRoute } from '../editor/route-contract.js';
 import { CommandTypes } from './command-types.js';
 import { getCommandHandler, registerCommandHandler } from './command-handlers.js';
@@ -177,7 +178,8 @@ export function registerDefaultRouteHandlers() {
     if(key==='insulation'&&value!==(props.insulation??entity.payload?.insulation??route.spec?.insulation)){delete props.insulationDensityKgM3;if(entity.payload)delete entity.payload.insulationDensityKgM3;}
     if(key==='fluid'&&value!==(props.fluid??entity.payload?.fluid??route.spec?.fluid)){delete props.fluidDensityKgM3;if(entity.payload)delete entity.payload.fluidDensityKgM3;props.fluidDensityKgM3=null;}
     if(command.payload.designerProfileEdit)reviseDesignerProfileField(entity,key,value);
-    setEngineeringProperty(props,key,value);}else setRouteSpecificationProperty(next,key,value);
+    if(command.payload.reselectPipeSection===true){if(!segmentId||id||key!=='size'||entity.kind&&entity.kind!=='PIPE'||typeof value!=='string'||!value.trim())throw Error('Nominal resize requires a physical pipe and nominal size');entity.properties=nominallyResizePipe(route,entity,value);}
+    else setEngineeringProperty(props,key,value);}else setRouteSpecificationProperty(next,key,value);
     if(value===null&&entity?.payload){const keys=[key,pressureBasisFor(key)].filter(Boolean);for(const k of keys){delete entity.payload[k];if(entity.payload.custom)delete entity.payload.custom[k];}}
     return patchStateWithRoute(state,replaceFixedRecords(state.model.routes,[[index,next]]),route.id,command.type);
   });

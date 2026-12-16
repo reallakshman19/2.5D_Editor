@@ -21,6 +21,16 @@ export function effectivePipeSpecification(route,segment){
 }
 function clearAliases(p,k){for(const a of aliases[k]){delete p[a];if(p.custom)delete p.custom[a];}}
 export function writePipeSpecification(segment,values){const properties={...segment.properties,custom:{...segment.properties?.custom}};for(const k of fields){clearAliases(properties,k);if(values[k]!==undefined)properties[k]=values[k];}return {...segment,properties};}
+// A nominal-only resizing command is not a catalogue selection. Preserve the
+// old record ID as history, but never assert that the former OD/wall belong to
+// the new size. Explicit nulls also suppress inherited route physical fields.
+export function nominallyResizePipe(route,segment,size){
+ const prior=segment.properties||{},original=prior.custom?.['CATALOGUE-RECORD-ID']??prior.custom?.['ENGINEERING-ORIGINAL-CATALOGUE-ID']??route.spec?.custom?.['CATALOGUE-RECORD-ID'];
+ const next=writePipeSpecification(segment,{size,schedule:prior.schedule,odMm:null,wallThicknessMm:null}).properties;
+ for(const bag of [next,next.custom])for(const k of Object.keys(bag))if(k.startsWith('CATALOGUE-')||['catalogueWeightKgPerM','catalogueNominalNps','catalogueClassManaged'].includes(k))delete bag[k];
+ if(original)next.custom['ENGINEERING-ORIGINAL-CATALOGUE-ID']=original;
+ return next;
+}
 // Traverse pipes and explicit endpoint links, not fitting port closures.
 // No implicit connection by proximity and no fabricated catalog dimensions.
 export function propagatePipeSpecification({command,originals,connections}){

@@ -17,7 +17,7 @@ export function dnToNps(dn){
 export function nominalSizeToDn(value){
   const s=String(value??'').trim().toUpperCase();if(!s)return null;
   const dn=s.match(/^DN\s*(\d+(?:\.\d+)?)$/);if(dn)return Number(dn[1]);
-  const m=s.match(/^(?:NPS\s*)?(\d+(?:\.\d+)?)?(?:[\s-]*(\d+)\/(\d+))?\s*(?:"|IN|INCH)?$/);
+  const m=s.match(/^(?:NPS\s*)?(\d+(?:\.\d+)?)?(?:[\s+\-]*(\d+)\/(\d+))?\s*(?:"|IN|INCH)?$/);
   const marked=/^NPS/.test(s)||/("|IN|INCH)$/.test(s);
   if(!m||!marked||(m[1]===undefined&&m[2]===undefined))return null;
   const inches=Number(m[1]??0)+(m[2]!==undefined?Number(m[2])/Number(m[3]):0);
