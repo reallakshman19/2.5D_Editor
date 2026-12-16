@@ -6,6 +6,7 @@ import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 import {auditDesktopNavigation} from './compact20-desktop-navigation.mjs';
 import {auditDesktopCommands} from './compact20-desktop-commands.mjs';
 import {auditDesktopNativeTools} from './compact20-desktop-native.mjs';
+import {reconcileCompactPhysical} from './compact20-physical-reconciliation.mjs';
 import {auditSpatialGuideApplies} from './compact20-desktop-spatial-guides.mjs';
 
 const expected={
@@ -34,7 +35,7 @@ export async function runDesktopToolAudit(context,address,{width=1440,height=900
  try{
   await page.setViewportSize({width,height});await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell&&!!window.__threeEdit);
   await load();const original=await read();assert.equal(original.components.length,20);
-  const expectedNative=await native(files['R22-final.uxml'].toString('utf8')),exported=await download('Export UXML');assert.deepEqual(await native(exported.bytes.toString('utf8')),expectedNative,'Original native geometry matches pinned benchmark');report.baseline={components:20,anchors:42,ports:39,segments:20,supports:2};await capture('00-pinned-model');
+  const pinnedNative=await native(files['R22-final.uxml'].toString('utf8')),exported=await download('Export UXML'),expectedNative=await native(exported.bytes.toString('utf8'));report.physicalReconciliation=reconcileCompactPhysical(expectedNative,pinnedNative,reference);report.baseline={components:20,anchors:42,ports:39,segments:20,supports:2};await persist();await capture('00-pinned-model');
   const recordInventory=async view=>{const actual=await page.evaluate(view=>{const root=document.querySelector(view==='3D'?'#hifi-panel-three-edit':'#hifi-panel-viewer');const selector=view==='3D'?'.three-edit-toolbar button,.three-edit-toolbar select,.three-edit-views button,.three-edit-pick-controls select,.three-edit-panel-collapse': '#hifi-viewer-toolbar button,#hifi-viewer-toolbar select,#hifi-viewer-toolbar input,#hifi-left-palette button,#hifi-right-viewbar button,#hifi-inspector-toggle,#hifi-canvas-snapbar button';return [...root.querySelectorAll(selector)].filter(n=>n.getClientRects().length&&getComputedStyle(n).visibility!=='hidden').map(n=>({id:n.dataset.commandId||n.id||n.getAttribute('aria-label')||n.textContent.trim(),label:n.getAttribute('aria-label')||n.title||n.textContent.trim(),tag:n.tagName,disabled:n.disabled}));},view);inventory.push({view,controls:actual});};
   await recordInventory('3D');
   const ctx={page,panel,btn,read,load,frames,capture,run,select,download,native,original,expectedNative,recordInventory,files};

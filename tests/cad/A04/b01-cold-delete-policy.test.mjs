@@ -1,0 +1,19 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {Worker} from 'node:worker_threads';
+import {CadDocumentSession} from '../../../js/ui/cad/cad-document-session.js';
+import {createRuntimeSettings} from '../../../core/engineering/runtime-settings.js';
+import {DeleteEntitiesCommand,MoveEntitiesCommand} from '../../../core/commands/cad/index.js';
+import {DxfDocumentWriter as W} from '../../../formats/dxf/writer/dxf-document-writer.js';
+import {mixedWorkload} from '../../performance/native-mixed-workload.mjs';
+const entry=new URL('./real-worker-entry.mjs',import.meta.url);
+const normal=()=>new Worker(entry,{workerData:'document'});
+const paused=()=>new Worker(entry,{workerData:{pauseBeforeHost:new SharedArrayBuffer(4)}});
+function make(n=80,factory=normal,budget=16384){let spawned=0;const settings=createRuntimeSettings();settings.update({nativeCadColdDeleteWorkBudget:budget,nativeCadOpenStallMs:1000});const s=new CadDocumentSession({runtimeSettings:settings,transactionWorkerFactory:()=>{spawned++;return factory();}});s.loadDxf(mixedWorkload(n));return {s,settings,spawned:()=>spawned};}
+const bytes=s=>W.writeBytes(s.document),del=s=>new DeleteEntitiesCommand([s.document.entities[0].id]),receipt=s=>s.getTransactionStatus().lastAcknowledgement;
+test('CF1 bounded cold delete does not start a suspended worker; one committed revision',async()=>{const {s,spawned}=make(80,paused);try{const id=s.document.entities[0].id;await s.submitCommand(del(s),{documentId:s.document.id,baseRevision:0});assert.equal(spawned(),0);assert.equal(s.document.revision,1);assert.equal(s.commandHistory.undoCount,1);assert.equal(receipt(s).publication,'local-bounded-delete');assert.ok(!s.getEntity(id));}finally{s.clear();}});
+test('CF2 cold undo/redo preserves bytes and single history',async()=>{const {s,spawned}=make();try{const before=bytes(s);await s.submitCommand(del(s));const after=bytes(s);await s.submitUndo();assert.deepEqual(bytes(s),before);await s.submitRedo();assert.deepEqual(bytes(s),after);assert.equal(s.document.revision,3);assert.equal(spawned(),0);assert.equal(s.commandHistory.undoCount,1);}finally{s.clear();}});
+test('CF3 existing worker lease remains authoritative for delete and history',async()=>{const {s,spawned}=make();try{const r=await s.submitCommand(new MoveEntitiesCommand([s.document.entities[0].id],1,0,0));assert.equal(r.execution,'worker-lease');const before=bytes(s);assert.equal((await s.submitCommand(del(s))).execution,'worker-lease');await s.submitUndo();assert.deepEqual(bytes(s),before);assert.equal(spawned(),1);}finally{s.clear();}});
+test('CF4 configurable budget sends larger work to actual worker',async()=>{const {s,spawned}=make(300,normal,100);try{assert.equal((await s.submitCommand(del(s))).execution,'worker-lease');assert.equal(spawned(),1);}finally{s.clear();}});
+test('CF5 queued stale delete cannot cross document ownership',async()=>{const {s,spawned}=make();try{const p=s.submitCommand(del(s));const settled=Promise.allSettled([p]);s.loadDxf(mixedWorkload(80));assert.equal((await settled)[0].status,'rejected');assert.equal(s.document.revision,0);assert.equal(spawned(),0);assert.equal(receipt(s),null);}finally{s.clear();}});
+test('GF1 live settings can disable bounded dispatch',async()=>{const {s,settings,spawned}=make();try{settings.update({nativeCadColdDeleteWorkBudget:0});assert.equal((await s.submitCommand(del(s))).execution,'worker-lease');assert.equal(spawned(),1);}finally{s.clear();}});
+test('GF2 30 actual local delete/undo/reopen cycles match exact native bytes',async()=>{const {s,spawned}=make();try{for(let i=0;i<30;i++){s.loadDxf(mixedWorkload(80));const before=bytes(s);await s.submitCommand(del(s));await s.submitUndo();assert.deepEqual(bytes(s),before);assert.equal(s.getTransactionStatus().pending,0);}assert.equal(spawned(),0);}finally{s.clear();}});

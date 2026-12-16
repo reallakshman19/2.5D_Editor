@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {auditCataloguePipeApplies} from './compact20-desktop-pipe-applies.mjs';
 import {auditSupportApplies} from './compact20-desktop-support-applies.mjs';
 export async function auditDesktopCommands(c){
  const {page,panel,btn,read,load,frames,capture,run,select,download,native,original,expectedNative,files}=c;
@@ -18,6 +19,7 @@ export async function auditDesktopCommands(c){
  await run('3D engineering','Catalogue',async()=>{await select('PIPE');await btn('Catalogue').click();const dialog=page.getByRole('dialog',{name:'Component catalogue'});await dialog.waitFor();await dialog.locator('[data-record-id]').first().waitFor({timeout:15000});await capture('3D-catalogue');await pure();await page.keyboard.press('Escape');return {catalogueRows:true};},{reset:true});
  await run('3D settings','Precision HUD placement',async()=>{await select('PIPE');await btn('Move').click();const form=page.getByRole('form',{name:'Viewport XYZ endpoint editor'});await form.waitFor();const q=panel.getByLabel('Precision HUD placement');await q.selectOption('floating');assert.equal(await form.evaluate(e=>!!e.closest('.three-edit-floating-hud')),true);await q.selectOption('docked');assert.equal(await form.evaluate(e=>!!e.closest('.three-edit-floating-hud')),false);await close();await pure();return {floating:true,docked:true};},{reset:true});
  await run('3D file','Open model — native UXML',async()=>{const chooser=page.waitForEvent('filechooser');await btn('Open model').click();await(await chooser).setFiles({name:'R22-final.uxml',mimeType:'application/xml',buffer:files['R22-final.uxml']});await page.waitForFunction(()=>window.__viewerShell.getRouteEngine().getState().model.uxmlSource?.graph&&window.__threeEdit.getComponents().length===20,null,{timeout:20000});const d=await download('Export UXML'),g=await native(d.bytes.toString('utf8'));assert.equal(g.Components.length,20);assert.equal(g.Anchors.length,42);assert.equal(g.Supports.length,2);const base=expectedNative.Anchors;for(const a of g.Anchors){const b=base.find(x=>x.id===a.id);assert.ok(b&&Math.hypot(a.point.x-b.point.x,a.point.y-b.point.y,a.point.z-b.point.z)<1e-6,'Native anchor '+a.id);}await capture('3D-open-uxml');return {components:20,anchors:42,supports:2};},{reset:true});
+ await auditCataloguePipeApplies(c);
  await auditSupportApplies(c);
  await load();
 }

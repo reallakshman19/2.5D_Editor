@@ -482,7 +482,7 @@ export function initViewerTab() {
   });
   let storage;try{storage=globalThis.localStorage;}catch{}
   const runtimeSettings=createRuntimeSettings({storage,onWarning:message=>appLogger.warn('ENGINEERING_SETTINGS',{message})});
-  configureFittingResolution(runtimeSettings.get());
+  _cad.session.setRuntimeSettings(runtimeSettings);configureFittingResolution(runtimeSettings.get());
   let previousFittingPolicy=runtimeSettings.get(),fittingEpoch=0,closedFittingPolicy=false;
   const unsubscribeFittings=runtimeSettings.subscribe(next=>{
     const viewChanged=['showPipeInsulation','insulationOpacityPercent','pipeInstanceCapacity','pipeLineCapacity','pipeSpatialCellMm','pipeOverviewThresholdPx','pipeFarThresholdPx','pipeOverviewRadialSegments','pipeOverviewMode','pipeOverviewCapacity','pipeOverviewCellMm'].some(k=>next[k]!==previousFittingPolicy[k]);

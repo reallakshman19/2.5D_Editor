@@ -1,6 +1,7 @@
 import {appendNativeAttributeEditor} from './native-attribute-editor.js';
 import {inspectorPointPatch} from './inspector-point3.js';
 import {bindInspectorInputCommit} from './inspector-input-commit.js';
+import {sameInspectorSnapshot} from './inspector-selection-snapshot.js';
 /**
  * js/ui/cad/cad-inspector-controller.js
  *
@@ -63,7 +64,7 @@ export class CadInspectorController {
   }
 
   setContainer(container) {
-    this.cancelOverview();this.container = container;
+    this.cancelOverview();this._sheetSnapshot=null;this.container = container;
   }
 
   cancelOverview(){if(this._overviewTimer!==null){clearTimeout(this._overviewTimer);this._overviewTimer=null;}this._overviewJob=null;this._overviewHost=null;}
@@ -74,7 +75,7 @@ export class CadInspectorController {
       try{const started=performance.now();do{job.step();}while(!job.done&&performance.now()-started<8);if(job.done){const s=job.summary;for(const [key,value] of Object.entries({occurrenceCount:String(s.occurrenceCount),totalLength:s.totalLength.toFixed(2)+' '+s.unit,totalArea:s.totalArea.toFixed(2)+' '+s.unit+'²'})){const node=host.querySelector('[data-overview-metric="'+key+'"]');if(node)node.textContent=value;}}else this.resumeOverview();}catch(e){for(const node of host.querySelectorAll('[data-overview-metric]'))node.textContent='Unavailable';this.emit('debug:trace',{scope:'cad-inspector',event:'OVERVIEW_ERROR',message:e.message});}
     },0);
   }
-  destroy(){this.cancelOverview();}
+  destroy(){this.cancelOverview();this._sheetSnapshot=null;}
 
   /**
    * Render single-entity, multi-entity, or drawing overview sheet.
@@ -84,7 +85,9 @@ export class CadInspectorController {
     if (!this.container || typeof document === 'undefined') return;
     const list = Array.isArray(entities) ? entities.filter(Boolean) : (entities ? [entities] : []);
     const doc=this.cadSession?.document;if(!list.length&&!this.selectedEntities.length&&this._overviewJob?.document===doc&&this._overviewJob.current&&this._overviewHost?.isConnected){this.resumeOverview();return;}
-    this.cancelOverview();this.selectedEntities = list;
+    const snapshot={container:this.container,document:doc,revision:doc?.revision,entities:list};
+    if(list.length&&this.container.firstChild&&sameInspectorSnapshot(this._sheetSnapshot,snapshot))return;
+    this.cancelOverview();this.selectedEntities = list;this._sheetSnapshot=snapshot;
 
     this.container.innerHTML = '';
     this.container.classList.remove('empty');
