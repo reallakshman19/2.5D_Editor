@@ -61,7 +61,7 @@ function lineDraftHtml(state) {
   const ac      = TOOL_COLOR['line-draw'];
   const waiting = state.awaitingAnchorClick || !draft.anchorPoint;
   if (waiting) {
-    return fieldRow([{id:'startElevationMm',label:'Start elevation mm',type:'number',val:String(draft.startElevationMm??0),flex:2}])+infoStrip(['Start', 'Click canvas to set start point']) + actionsBar([{ label:'Esc', action:'cancel', danger:true }], ac);
+    return fieldRow([{id:'startElevationMm',label:'Start elevation mm',type:'number',val:String(draft.startElevationMm??0),flex:2}])+infoStrip(['Start', 'Click canvas or type x,y,z in the command bar']) + actionsBar([{ label:'Esc', action:'cancel', danger:true }], ac);
   }
   return [
     '<div class="hud-fields-section">',
@@ -74,6 +74,7 @@ function lineDraftHtml(state) {
     fieldRow([{id:'offsetAngle',label:'Offset angle',type:'select',opts:[{value:'90',label:'90°'},{value:'45',label:'45°'}],val:String(draft.offsetAngle??90),flex:1},{id:'offsetMode',label:'Offset input',type:'select',opts:[{value:'relative',label:'Relative rise / lateral / run'},{value:'target',label:'Absolute destination XYZ'}],val:draft.offsetMode||'relative',flex:2}]),
     fieldRow([{id:'targetX',label:'Target X mm',type:'number',val:draft.targetX??'',flex:1},{id:'targetY',label:'Target Y mm',type:'number',val:draft.targetY??'',flex:1},{id:'targetZ',label:'Target Z mm',type:'number',val:draft.targetZ??'',flex:1}]),
     '</div>',
+    ...(state.notice?[infoStrip(['Typed', state.notice])]:[]),
     infoStrip(['Mode', draft.inputMode || draft.lastParsed?.mode || 'Length', 'Anchor', formatPt(draft.anchorPoint), 'Preview', formatPt(draft.previewPoint), 'Last', formatMm(state.lastLengthMm), 'Offset', draft.offsetSummary||'Enter offset values; target XYZ is a destination, not an inferred connection']),
     actionsBar([{ label:'↵ Commit', action:'commit-line', primary:true }, { label:'Repeat', action:'repeat-line' }, { label:'↑ Rise', action:'rise' }, { label:'↓ Drop', action:'drop' }, { label:'Offset + run', action:'riser-run' }, { label:'Esc', action:'cancel', danger:true }], ac),
   ].join('');

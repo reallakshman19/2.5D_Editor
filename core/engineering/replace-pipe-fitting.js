@@ -1,3 +1,4 @@
+import {hostedReplacementFamily,replaceHostedFamily} from './hosted-family-replacement.js';
 import {fittingPipeEndWitness,mismatchMessage} from './fitting-port-dimensions.js';
 import {PHYSICAL_DIMENSION_FIELDS} from './physical-dimensions.js';
 import {routeDependencies,routeNode} from './route-dependencies.js';
@@ -5,8 +6,8 @@ import {replaceFixedRecords} from '../../editor/fixed-collection-change.js';
 import {planReplacementFit} from './replacement-fit-plan.js';
 import {closeFittingInlet} from './blind-closure.js';
 import {uid} from '../../editor/route-engine-utils.js';
-const types=new Set(['VALVE','FLANGE','TEE','REDUCER']);
-const dimensional=new Set([...PHYSICAL_DIMENSION_FIELDS,'odMm','OD_MM','OUTSIDE-DIAMETER','length','branchLength','branchCenterToEnd','branchSize','reducerAxis','eccentricFacing','eccentricDirection','smallSchedule','catalogueFieldSources','fittingRadialReference','flangeBoltClockDeg','flangeMatingFace','valveProfile','valveSections','valveTrimSections','valveSectionClockDeg','dryMassKg','subtype','facing','endType','matchKey','provenance','catalogueRecordId','catalogueSource','datasetVersion','revision','rating','schedule','size','weight','angle','standard','centerToEnd','tangentLength','runCenterToEnd','runSize','radiusType','boreType','catalogueNominalNps','catalogueNominalDn','catalogueOverrides','materialGrade','catalogueWeightKgPerM','CATALOGUE-RECORD-ID','CATALOGUE-SOURCE','CATALOGUE-VERSION','CATALOGUE-REVISION','CATALOGUE-FIELD-SOURCES','CATALOGUE-OVERRIDES','CATALOGUE-IDENTITY','ENGINEERING-ORIGINAL-CATALOGUE-ID','DRY-MASS-KG','MATERIAL-GRADE']);
+const types=new Set(['VALVE','FLANGE','TEE','REDUCER','ELBOW','SUPPORT']);
+const dimensional=new Set([...PHYSICAL_DIMENSION_FIELDS,'odMm','OD_MM','OUTSIDE-DIAMETER','length','branchLength','branchCenterToEnd','branchSize','reducerAxis','eccentricFacing','eccentricDirection','smallSchedule','catalogueFieldSources','fittingRadialReference','flangeBoltClockDeg','flangeMatingFace','valveProfile','valveSections','valveTrimSections','valveSectionClockDeg','dryMassKg','subtype','facing','endType','matchKey','provenance','catalogueRecordId','catalogueSource','datasetVersion','revision','rating','schedule','size','weight','angle','standard','centerToEnd','tangentLength','runCenterToEnd','runSize','radiusType','radiusMm','bendRadiusMm','supportProfile','supportPlateNormal','supportPlateLengthDirection','supportPlateAzimuthDeg','supportPlateOffsetMm','supportAssemblySections','supportPrismVertices','supportPrismHoles','supportSolidParts','boreType','catalogueNominalNps','catalogueNominalDn','catalogueOverrides','materialGrade','catalogueWeightKgPerM','CATALOGUE-RECORD-ID','CATALOGUE-SOURCE','CATALOGUE-VERSION','CATALOGUE-REVISION','CATALOGUE-FIELD-SOURCES','CATALOGUE-OVERRIDES','CATALOGUE-IDENTITY','ENGINEERING-ORIGINAL-CATALOGUE-ID','DRY-MASS-KG','MATERIAL-GRADE']);
 const clear=o=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>!dimensional.has(k)&&k!=='custom'));
 const cleaned=o=>({...clear(o),...(o?.custom?{custom:clear(o.custom)}:{})});
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
@@ -17,7 +18,7 @@ const validPoint=p=>p&&['x','y','z'].every(k=>Number.isFinite(p[k]));
 // neighboring pipe and links, even when the new catalog size is incompatible.
 export function replacePipeFitting(route,{id,component,fields={},retainDimensions=false,branchPoint,placementMode,protectedPorts,hasUnboundRouteComponents}){
  const index=routeDependencies(route),i=index.attachments.get(id),old=route.engineering?.[i];
- if(!old||!types.has(old.type)||!types.has(component))throw Error('Choose an existing valve, flange, tee or reducer and replacement type');
+ if(!old||!types.has(old.type)||!types.has(component))throw Error('Choose an existing authored fitting or support and replacement type');
  if(old.fixed||old.locked||old.payload?.fixed||old.payload?.locked)return {route,warnings:['Fixed/locked fitting retained; remove its authored constraint to replace']};
  const retain=retainDimensions===true&&old.type===component;
  const prior=retain?old.payload:cleaned(old.payload),properties=retain?old.properties:cleaned(old.properties);
@@ -27,6 +28,7 @@ export function replacePipeFitting(route,{id,component,fields={},retainDimension
  for(const k of Object.keys(fields)){delete props[k];delete props.custom[k];}
  for(const k of Object.keys(fields.custom||{}))delete props.custom[k];
  const next={...old,type:component,payload,properties:props},warnings=[];
+ if(hostedReplacementFamily(old.type)||hostedReplacementFamily(component))return replaceHostedFamily(route,old,next,{placementMode,protectedPorts,hasUnboundRouteComponents});
  if(component!=='REDUCER'&&(!placementMode||placementMode==='keep'))for(const row of fittingPipeEndWitness([route],[],route,next,payload))if(row.conflicts.length)warnings.push(mismatchMessage(row));
  if(payload.catalogueRecordId&&old.payload?.size&&payload.size&&String(old.payload.size)!==String(payload.size))warnings.push('Replacement nominal size differs from previous fitting; existing physical ports retained');delete next.warning;
  delete next.geometryStatus;delete next.placement;delete next.closure;
