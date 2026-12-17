@@ -74,6 +74,7 @@ export class CadDocumentSession {
     this.commandHistory = null;
     this.selectionManager = null;
     this.sourceName = null;
+    this.dwgBinding = null;
     this.activeLayer = '0';
     this.dirty = false;
     this._savedContentStateId = null;
@@ -204,7 +205,7 @@ export class CadDocumentSession {
   }
 
   cancelPendingLoad(){this._loadTicket++;this._sourcePreparation?.abort();this._sourcePreparation=null;}
-  async loadDxfAsync(input,fileName='untitled.dxf',{onProgress,yieldControl,clock,prepareView,sourceWorkerFactory=nativeSourceWorker,isCurrent:sourceCurrent=()=>true}={}){
+  async loadDxfAsync(input,fileName='untitled.dxf',{onProgress,yieldControl,clock,prepareView,sourceWorkerFactory=nativeSourceWorker,isCurrent:sourceCurrent=()=>true,bindSource=null}={}){
     this.cancelPendingLoad();
     const ticket=this._loadTicket,previous=this.document,revision=previous?.revision;
     const abort=new AbortController();this._sourcePreparation=abort;
@@ -223,13 +224,15 @@ export class CadDocumentSession {
       const view=await runCadSteps(prepare(),{isCurrent,onProgress,yieldControl,clock});
       if(prepareView)prepared=await prepareView(view.renderModel,{isCurrent,onProgress,yieldControl,clock});
       if(!isCurrent())throw cadLoadCancelled();
-      return {...self._publishLoad(candidate,view,fileName),prepared};
+      const binding=bindSource?.(candidate.document)??null;
+      if(!isCurrent())throw cadLoadCancelled();
+      return {...self._publishLoad(candidate,view,fileName,binding),prepared};
     }catch(error){prepared?.dispose?.();candidate.close();if(error.code==='CAD_LOAD_SUPERSEDED'&&sameRequest()){const e=new Error('Import cancelled because the active document changed during preparation; existing edits retained');e.code='CAD_LOAD_SOURCE_CHANGED';throw e;}throw error;}finally{if(this._sourcePreparation===abort)this._sourcePreparation=null;}
   }
-  _publishLoad(authority,view,fileName){
+  _publishLoad(authority,view,fileName,binding=null){
     this.transactionLease.retire();
     const old=this.authority;this.authority=authority;if(old!==authority)old.close();
-    this.sourceName=fileName;this.recoveryRecordKey=null;
+    this.sourceName=fileName;this.dwgBinding=binding;this.recoveryRecordKey=null;
     this._generation++;this._editTail=Promise.resolve();this._pendingEdits=0;this._lastNativeAcknowledgement=null;
     this.document=authority.document;
     this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
@@ -274,7 +277,7 @@ export class CadDocumentSession {
     return this._deliverNativeSave(this.authority.save(options),fileName,options,this.document);
   }
   _deliverNativeSave(save,fileName,options,sourceDocument){
-    const name = fileName || this.sourceName || 'document.dxf';
+    const name = fileName || (this.dwgBinding?this.sourceName.replace(/\.dwg$/i,'.dxf'):this.sourceName) || 'document.dxf';
     const checkpoint=sourceDocument.contentStateId,bytes=save.bytes;
     let delivery='bytes-returned', error=null;
     if(typeof window!=='undefined' && typeof document!=='undefined' && typeof document.createElement==='function'){
@@ -297,7 +300,7 @@ export class CadDocumentSession {
         }
       }
     }
-    if(!options.format && !options.version && this.document===sourceDocument && delivery!=='download-failed')this._savedContentStateId=checkpoint;
+    if(!this.dwgBinding && !options.format && !options.version && this.document===sourceDocument && delivery!=='download-failed')this._savedContentStateId=checkpoint;
     this._syncDirtyFlag();
     this._notify('save',{fileName:name,dirty:this.dirty,delivery,error});
     return {bytes,fileName:name,delivery,error,dirty:this.dirty,format:options.format||sourceDocument.source?.format||'ascii',...(save.versionReport?{versionReport:save.versionReport}:{})};
@@ -371,6 +374,7 @@ export class CadDocumentSession {
     this.commandHistory = null;
     this.selectionManager = null;
     this.sourceName = null;
+    this.dwgBinding = null;
     this.recoveryRecordKey=null;
     this.activeLayer = '0';
     this.dirty = false;

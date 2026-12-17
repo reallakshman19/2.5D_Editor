@@ -1,0 +1,54 @@
+import {DWG_VERSIONS} from '../../../formats/dwg/probe.js';
+import {createDwgClient} from '../../../runtime/dwg/client.js';
+export function downloadBytes(bytes,name,type='application/octet-stream'){
+  const url=URL.createObjectURL(new Blob([bytes],{type}));
+  try{const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();}
+  finally{setTimeout(()=>URL.revokeObjectURL(url),30000);}
+}
+export function chooseDwgSave(session,status){
+  const doc=session.document;if(!doc)return;
+  const source=session.dwgBinding,documentId=doc.id;
+  const dialog=document.createElement('dialog');
+  const title=document.createElement('h3');title.textContent='Save DWG As';dialog.append(title);
+  const note=document.createElement('p');note.textContent='Binary encoding is experimental. Independent CAD verification is not established; the original and editable drawing are retained.';dialog.append(note);
+  const select=document.createElement('select');select.setAttribute('aria-label','DWG target version');
+  for(const v of DWG_VERSIONS){const option=document.createElement('option');option.value=v;option.textContent=v;select.append(option);}
+  select.value=source?.version||doc.source.acadVersion||'';dialog.append(select);
+  const mode=document.createElement('select');mode.setAttribute('aria-label','DWG save method');
+  for(const [value,label] of (source?[['patch','Native patch (supported changes only)'],['convert','Explicit DXF conversion copy']]:[['convert','Create DWG from current CAD document']])){
+    const option=document.createElement('option');option.value=value;option.textContent=label;mode.append(option);
+  }dialog.append(mode);
+  const action=document.createElement('button');action.textContent='Encode DWG';dialog.append(action);
+  const cancel=document.createElement('button');cancel.textContent='Cancel';dialog.append(cancel);
+  const report=document.createElement('button');report.textContent='Download compatibility report';report.hidden=true;dialog.append(report);
+  const output=document.createElement('button');output.textContent='Download unverified DWG copy';output.hidden=true;dialog.append(output);
+  if(source){const original=document.createElement('button');original.textContent='Download Original (unchanged)';original.onclick=()=>downloadBytes(source.file,session.sourceName||'original.dwg');dialog.append(original);}
+  const client=createDwgClient();let receipt=null;
+  const base=String(session.sourceName||'drawing').replace(/\.(dwg|dxf)$/i,'');
+  dialog.addEventListener('close',()=>{client.cancel();dialog.remove();},{once:true});
+  cancel.onclick=()=>dialog.close();
+  action.onclick=async()=>{
+    action.disabled=true;output.hidden=true;report.hidden=true;receipt=null;
+    try{
+      if(session.document?.id!==documentId)throw Error('Drawing changed; reopen Save DWG As');
+      if(!DWG_VERSIONS.includes(select.value))throw Error('Choose a target DWG version');
+      const snapshot=session.authority.save(),version=select.value;
+      note.textContent='Encoding captured revision '+snapshot.revision+'…';
+      const patch=source&&mode.value==='patch';
+      receipt=await client.run(patch?'apply':'create',patch?{
+        bytes:await source.file.arrayBuffer(),sourceSha256:source.sourceSha256,
+        originalProjection:source.projection,editedProjection:snapshot.bytes,version,
+      }:{bytes:snapshot.bytes,version},{generation:session._generation,revision:snapshot.revision});
+      if(session.document?.id!==documentId)throw Error('Save superseded by document switch');
+      report.hidden=false;
+      report.onclick=()=>downloadBytes(JSON.stringify({...receipt,bytes:undefined,inventory:undefined},null,2),base+'-dwg-report.json','application/json');
+      if(receipt.requiresConversion){note.textContent='Some edits cannot be patched without loss. Choose explicit conversion copy or Export DXF. '+receipt.issues.length+' issues.';return;}
+      note.textContent='Binary prepared; independent verification pending. '+receipt.issues.length+' compatibility observations. Captured revision '+snapshot.revision+(session.document.contentStateId!==snapshot.contentStateId?'; newer edits retained.':'.');
+      output.hidden=false;
+      output.onclick=()=>{if(session.document?.id!==documentId){note.textContent='Document switched; output not delivered';return;}downloadBytes(receipt.bytes,base+'-'+version+'.dwg');status('DWG copy download requested; original and edits retained','active');};
+      report.onclick=()=>downloadBytes(JSON.stringify({...receipt,bytes:undefined,inventory:undefined},null,2),base+'-dwg-report.json','application/json');
+    }catch(error){note.textContent=error.message+' — edits retained; Export DXF remains available.';status(note.textContent,'error');}
+    finally{action.disabled=false;}
+  };
+  document.body.append(dialog);dialog.showModal();
+}

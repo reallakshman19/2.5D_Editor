@@ -1,0 +1,61 @@
+import {requireDwg,sha256} from '../../formats/dwg/probe.js';
+import {diffProjection} from '../../formats/dwg/diff.js';
+import {compareInventory} from '../../formats/dwg/compatibility.js';
+const CRITICAL=128;
+const file=(m,path)=>m.FS.readFile(path);
+const json=(m,path)=>JSON.parse(new TextDecoder().decode(file(m,path)));
+const ccall=(m,name,types,args)=>m.ccall(name,'number',types,args);
+function flag(flags,stage,issues){
+  if(flags>=CRITICAL||flags<0)throw Error(stage+' failed: codec flags '+flags);
+  if(flags)issues.push({code:'CODEC_FLAGS',stage,outcome:'unknown',message:'LibreDWG flags '+flags});
+}
+function read(m,bytes,dxf,issues){
+  m.FS.writeFile('/input',new Uint8Array(bytes));
+  flag(ccall(m,'bridge_open',['string','number'],['/input',dxf?1:0]),'read',issues);
+  flag(ccall(m,'bridge_inventory',['string'],['/inventory']),'inventory',issues);
+  return json(m,'/inventory');
+}
+function patch(m,p){
+  const size=p.before.length*8,ptr=m._malloc(size*2);
+  if(!ptr)throw Error('Patch allocation failed');
+  try{
+    m.HEAPF64.set(p.before,ptr/8);m.HEAPF64.set(p.after,(ptr+size)/8);
+    const code=ccall(m,'bridge_patch',['string','string','string','number','number','number'],[
+      p.ref.handleHex,p.ref.ownerHex,p.field,ptr,ptr+size,p.before.length]);
+    if(code)throw Error('Patch rejected: '+p.ref.handleHex+' '+p.field+' ('+code+')');
+  }finally{m._free(ptr);}
+}
+export async function executeCodec(job,createModule){
+  // Always reopen immutable bytes; no mutated C heap survives the operation.
+  const m=await createModule(),issues=[],started=performance.now();
+  const {op,payload}=job,bytes=new Uint8Array(payload.bytes),isCreate=op==='create';
+  try{
+    const version=isCreate?null:requireDwg(bytes),sourceSha256=await sha256(bytes);
+    if(payload.sourceSha256&&sourceSha256!==payload.sourceSha256)throw Error('Original DWG hash mismatch');
+    const before=read(m,bytes,isCreate,issues);
+    if(op==='open'||op==='probe'){
+      flag(ccall(m,'bridge_project',['string'],['/projection.dxf']),'projection',issues);
+      const projection=file(m,'/projection.dxf');
+      if(!projection.length)throw Error('Empty projection');
+      return {version,sourceSha256,inventory:before,projection,issues,elapsedMs:performance.now()-started};
+    }
+    let patches=[];
+    if(op==='apply'){
+      const delta=diffProjection(payload.originalProjection,payload.editedProjection,before);
+      if(delta.issues.length)return {requiresConversion:true,issues:[...issues,...delta.issues],elapsedMs:performance.now()-started};
+      patches=delta.patches;
+      for(const p of patches)patch(m,p);
+    }
+    flag(ccall(m,'bridge_write',['string','string'],['/output.dwg',payload.version]),'encode',issues);
+    const output=file(m,'/output.dwg');
+    if(requireDwg(output)!==payload.version)throw Error('Codec returned a different DWG version');
+    m._bridge_close();
+    const after=read(m,output,false,issues);
+    issues.push(...compareInventory(before,after,patches));
+    return {bytes:output,inventory:after,patches,sourceSha256,outputSha256:await sha256(output),version:payload.version,
+      issues,elapsedMs:performance.now()-started,verification:'codec-self-read-only'};
+  } finally {
+    m._bridge_close();
+    for(const path of ['/input','/inventory','/projection.dxf','/output.dwg'])try{m.FS.unlink(path);}catch{}
+  }
+}

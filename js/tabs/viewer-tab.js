@@ -1,3 +1,7 @@
+import {createDwgClient} from '../../runtime/dwg/client.js';
+import {bindProjection} from '../../formats/dwg/identity.js';
+import {requireDwg} from '../../formats/dwg/probe.js';
+import {chooseDwgSave} from '../ui/cad/dwg-save.js';
 import {createSourceIntent} from '../../core/source-intent.js';
 import {engineeringDraftRevision} from '../../editor/catalogue-source-custody.js';
 import {resolveEngineeringEditOwner} from '../../editor/engineering-edit-owner.js';
@@ -138,7 +142,8 @@ function showInspector(){_viewerUiStore?.dispatch({type:VIEWER_UI_ACTIONS.setPan
 function canDesignerPick(){if(!_viewerActive||_sharedEdit?.isAcquiring())return false;const mode=_hudApi?.getState?.()?.mode;return Boolean(_sceneRenderer&&!_cad.hasDocument()&&!_cad.isAnyToolActive()&&!_cad.shouldSuppressCanvasClick?.()&&(!mode||mode==='idle'));}
 function pickDesigner(ev){const rect=_sceneRenderer?._renderer?.domElement?.getBoundingClientRect();if(!rect?.width||!rect.height)return null;return _sceneRenderer?.pick(((ev.clientX-rect.left)/rect.width)*2-1,1-((ev.clientY-rect.top)/rect.height)*2);}
 const sourceIntent=createSourceIntent();
-function beginSourceIntent(){const current=sourceIntent.begin();_cad.session?.cancelPendingLoad?.();glbImport.invalidate();return current;}
+const dwgClient=createDwgClient();
+function beginSourceIntent(){const current=sourceIntent.begin();dwgClient.cancel();_cad.session?.cancelPendingLoad?.();glbImport.invalidate();return current;}
 async function openTextModel(textOrBytes, sourceName = 'text-model') {
   const current=beginSourceIntent(),engine=_routeEngine,model=engine?.getState().model,modelRevision=engine?.getModelRevision?.();
   const domain = getDomain();
@@ -148,6 +153,21 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
   try {
     const lowerName = String(sourceName || '').toLowerCase();
     if (lowerName.endsWith('.json') || lowerName.endsWith('.sjson')) return openSjsonModelOp(textOrBytes, sourceName, getViewerShellApi(), getSceneComponents, setViewerStatus, appLogger,current);
+    if(lowerName.endsWith('.dwg')){
+      const file=textOrBytes instanceof Blob?textOrBytes:new File([textOrBytes],sourceName);
+      const bytes=await file.arrayBuffer();requireDwg(bytes);
+      if(!current())return [];
+      const active=()=>current()&&engine===_routeEngine&&engine?.getState().model===model&&engine?.getModelRevision?.()===modelRevision;
+      const result=await dwgClient.run('open',{bytes});
+      if(!active())return [];
+      const opened=await _cad.openDxfAsync(result.projection,sourceName,{isCurrent:active,sourceType:'dwg',bindSource:doc=>{
+        const mapping=bindProjection(doc,result.inventory,result.sourceSha256);
+        return {file,sourceSha256:result.sourceSha256,version:result.version,projection:result.projection,readerOnly:result.readerOnly===true,
+          inventory:result.inventory,issues:[...result.issues,...mapping.issues],byEditorId:mapping.byEditorId,originalContentStateId:doc.contentStateId};
+      }});
+      if(opened&&current())setViewerStatus('DWG '+result.version+' — '+opened.document.entities.length+' editable projection entities; native retention unverified','active');
+      return [];
+    }
     const isDxf = lowerName.endsWith('.dxf');
     if (isDxf) {
       const source=textOrBytes instanceof Blob?new Uint8Array(await textOrBytes.arrayBuffer()):textOrBytes;
@@ -256,6 +276,7 @@ function buildViewerUiBindingsConfig() {
       else setViewerStatus(`GLB export failed: ${res?.error || 'no 3D geometry'}`, 'error');
     },
     onDxfVersion:()=>{if(!_cad.hasDocument()){setViewerStatus('Open native DXF to choose a source-compatible version','active');return;}chooseNativeDxfVersion({session:_cad.session,save:(name,options)=>_cad.saveDxf(name,options),status:m=>setViewerStatus(m,'active')});},
+    onSaveDwg:()=>{if(!_cad.hasDocument()){setViewerStatus('Open or create a native 2D drawing first','active');return;}chooseDwgSave(_cad.session,setViewerStatus);},
     onExportDxf: async () => {
       if (_cad.hasDocument()) {
         await _cad.submitSaveDxf();

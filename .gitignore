@@ -15,3 +15,4 @@ data/catalogue/snapshot/
 .pcd-upstream/
 data/catalogue/snapshot/
 runtime/engineering/generated-uxml-export.js
+runtime/dwg/generated/

@@ -176,6 +176,7 @@ export function initViewerUiBindings(config) {
     onLabelsVisibleChange,
     onExportGlb,
     onExportDxf,
+    onSaveDwg,
     onDxfVersion,
     onExportUxml,
     onOpenMasterDb,
@@ -274,7 +275,7 @@ export function initViewerUiBindings(config) {
       const lower = String(file.name || '').toLowerCase();
       if (lower.endsWith('.glb') || lower.endsWith('.gltf')) {
         await onOpenGlbFile?.(file);
-      } else if (/\.(dxf|pcf|pcfx|uxml|xml|json|sjson)$/.test(lower)) {
+      } else if (/\.(dwg|dxf|pcf|pcfx|uxml|xml|json|sjson)$/.test(lower)) {
         await onOpenTextModel?.(file, file.name);
       }
     };
@@ -322,6 +323,7 @@ export function initViewerUiBindings(config) {
   }, unsubs);
 
   bindClick(VIEWER_UI_IDS.exportGlb, () => onExportGlb?.(), unsubs);
+  bindClick('hifi-btn-save-dwg', () => onSaveDwg?.(), unsubs);
   bindClick(VIEWER_UI_IDS.exportDxf, () => onExportDxf?.(), unsubs);
   const exportDxf=byId(VIEWER_UI_IDS.exportDxf);if(exportDxf&&onDxfVersion){const b=document.createElement('button');b.type='button';b.className=exportDxf.className;b.textContent='DXF version';b.title='Export forward-version native DXF copy';b.addEventListener('click',onDxfVersion);exportDxf.after(b);unsubs.push(()=>{b.removeEventListener('click',onDxfVersion);b.remove();});}
   bindClick(VIEWER_UI_IDS.exportUxml, () => onExportUxml?.(), unsubs);

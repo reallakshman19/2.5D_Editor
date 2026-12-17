@@ -8,8 +8,10 @@ const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.CAD_TEST_PORT || 3098);
 const localThree=process.env.ENGINEERING_TEST_DEPS?path.resolve(process.env.ENGINEERING_TEST_DEPS,'node_modules','three'):null;
 const html=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
-const app=localThree?html.replace(/<script type="importmap">([\s\S]*?)<\/script>/,(_,raw)=>{const map=JSON.parse(raw);map.imports.three='/__three/build/three.module.js';map.imports['three/addons/']='/__three/examples/jsm/';return '<script type="importmap">'+JSON.stringify(map)+'</script>';}):html;
+let app=localThree?html.replace(/<script type="importmap">([\s\S]*?)<\/script>/,(_,raw)=>{const map=JSON.parse(raw);map.imports.three='/__three/build/three.module.js';map.imports['three/addons/']='/__three/examples/jsm/';return '<script type="importmap">'+JSON.stringify(map)+'</script>';}):html;
+if(process.env.DWG_TEST_DXF_PARSER)app=app.replace('https://esm.sh/dxf-parser@1.1.2','/runtime/dwg/generated/dxf-parser-test.mjs');
 const MIME = {
+  '.wasm': 'application/wasm',
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.mjs': 'application/javascript; charset=utf-8',
