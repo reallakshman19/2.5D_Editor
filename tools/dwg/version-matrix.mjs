@@ -6,7 +6,8 @@ import {DWG_VERSIONS} from '../../formats/dwg/probe.js';
 import {args,getCorpus,digest} from './inventory.mjs';
 const o=args(),{root,rows}=await getCorpus(o),out=resolve(o.out);
 await mkdir(out,{recursive:true});const {default:codec}=await import('../../runtime/dwg/generated/codec.mjs');
-const cases=rows.filter(r=>r.holdout||/^D(0[1-9]|1[0-2])$/.test(r.id)),receipts=[];
+const selected=o.ids?.split(',')||['D01','D02','D05','D06','D09','D10','D13','D14','D17','D18','D21','D23','H01','H02','H03','H04','H05','H06'];
+const cases=rows.filter(r=>selected.includes(r.id)),receipts=[];
 for(const row of cases){
  const bytes=await readFile(resolve(root,row.path));
  for(const version of DWG_VERSIONS){

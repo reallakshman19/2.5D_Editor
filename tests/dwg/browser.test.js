@@ -92,7 +92,7 @@ test('C1/G1 corrupted replacement, durable source recovery and supersession',asy
 
 const corpusRoot=process.env.DWG_CORPUS_ROOT;
 const manifest=JSON.parse(await fs.readFile(new URL('./corpus.json',import.meta.url),'utf8'));
-for(const fixture of manifest.sources.filter(f=>/^D(0[1-9]|1[0-2])$/.test(f.id))){
+for(const fixture of manifest.sources.filter(f=>/^D(0[1-9]|1[0-2])$/.test(f.id)||['D13','D14','D17','D18','D21','D23'].includes(f.id))){
   test('Pilot '+fixture.id+' native production open',async({page})=>{
     test.skip(!corpusRoot,'Set DWG_CORPUS_ROOT to the checked source corpus');
     await fs.mkdir(out,{recursive:true});await page.goto('http://127.0.0.1:3098/index.html');
