@@ -12,8 +12,17 @@ export function inventoryIndex(inventory){
   }
   return {out,ambiguous};
 }
+// DXF exposes model/paper and block/compound ownership separately. Native
+// entmode=0 is owned (not a root); model/paper entmode must match a root.
+export function projectionSpaceMatches(entity,ref,rootIds){
+  if(!entity||!ref)return false;
+  const root=rootIds.has(entity.id);
+  if(ref.space==='owned')return !root&&!!entity.ownerHandle&&canonicalHandle(entity.ownerHandle)===canonicalHandle(ref.ownerHex);
+  return root&&(ref.space==='model'||ref.space==='paper')&&entity.space===ref.space;
+}
 export function bindProjection(doc, inventory, sourceSha256) {
   const {out,ambiguous}=inventoryIndex(inventory),byEditorId=new Map(),issues=[];
+  const rootIds=new Set(doc.entities.map(e=>e.id));
   for(const entity of doc.entityIndex.values()){
     const h=canonicalHandle(entity.handle),ref=out.get(h);
     if(!ref||!ref.entity||ref.type!==entity.type||ambiguous.has(h)){
@@ -22,6 +31,9 @@ export function bindProjection(doc, inventory, sourceSha256) {
     }
     if(entity.ownerHandle&&canonicalHandle(entity.ownerHandle)!==canonicalHandle(ref.ownerHex)){
       issues.push({code:'OWNER_MISMATCH',handleHex:h,entityType:entity.type,outcome:'unknown'});continue;
+    }
+    if(!projectionSpaceMatches(entity,ref,rootIds)){
+      issues.push({code:'SPACE_MISMATCH',handleHex:h,entityType:entity.type,outcome:'unknown'});continue;
     }
     byEditorId.set(entity.id,{sourceSha256,handleHex:h,ownerHex:canonicalHandle(ref.ownerHex),space:ref.space});
   }

@@ -1,5 +1,5 @@
 import {DxfDocumentParser} from '../dxf/parser/dxf-document-parser.js';
-import {canonicalHandle,inventoryIndex} from './identity.js';
+import {canonicalHandle,inventoryIndex,projectionSpaceMatches} from './identity.js';
 const point=(record,codes)=>codes.map(code=>Number(record.rawTags.find(t=>t.code===code)?.value??0));
 const fields={
   LINE:{start:[10,20,30],end:[11,21,31]},
@@ -18,6 +18,7 @@ export function diffProjection(original,edited,inventory){
   const report=(code,handleHex,entityType,message)=>issues.push({code,stage:'diff',handleHex,entityType,outcome:'unknown',message});
   if(a.readOnly||b.readOnly){report('PROJECTION_PARSE',null,null,'DXF projection invalid');return {patches,issues};}
   const ar=a.raw.records,br=b.raw.records;
+  const aRoots=new Set(a.entities.map(e=>e.id)),bRoots=new Set(b.entities.map(e=>e.id));
   if(ar.length!==br.length){report('STRUCTURAL_EDIT',null,null,'Added/deleted records require explicit conversion copy');return {patches,issues};}
   for(let i=0;i<ar.length;i++){
     const x=ar[i],y=br[i];
@@ -30,6 +31,9 @@ export function diffProjection(original,edited,inventory){
     if(!dx||!dy||(dx.ownerHandle&&canonicalHandle(dx.ownerHandle)!==canonicalHandle(source.ownerHex))||
       dx.ownerHandle!==dy.ownerHandle){
       report('IDENTITY_MISMATCH',h,x.type,'Owner or identity is not unique');continue;
+    }
+    if(!projectionSpaceMatches(dx,source,aRoots)||!projectionSpaceMatches(dy,source,bRoots)){
+      report('SPACE_MISMATCH',h,x.type,'Native and projected model/paper/owned spaces disagree');continue;
     }
     const allowed=Object.values(spec).flat();
     if(!same(tokenKey(x,allowed),tokenKey(y,allowed))){
