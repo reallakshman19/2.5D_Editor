@@ -1,4 +1,5 @@
 import {executeCodec} from './codec-engine.js';
+import {executeGeometryCopy} from './geometry-copy-engine.js';
 import {readOnlyDwg} from './read-only-codec.js';
 self.onmessage=async({data:job})=>{
   const {jobId,generation,revision}=job;
@@ -9,6 +10,12 @@ self.onmessage=async({data:job})=>{
       if(job.op!=='open'&&job.op!=='probe')throw Error('Binary writer not installed. Build the pinned codec locally; Export DXF remains available.');
       const {default:reader}=await import('./generated/read-only.mjs');
       result=await readOnlyDwg(new Uint8Array(job.payload.bytes),reader);
+    }
+    if(!result&&job.op==='create-simple'){
+      let writer;
+      try{({default:writer}=await import('./generated/geometry-copy.mjs'));}
+      catch{if(job.payload.version!=='AC1015')throw Error('Modern geometry-copy writer not installed; build the optional local libdxfrw codec or choose AC1015');}
+      if(writer)result=await executeGeometryCopy(job,writer,createModule);
     }
     if(!result)result=await executeCodec(job,createModule);
     const transfers=[];

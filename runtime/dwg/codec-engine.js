@@ -2,6 +2,7 @@ import {requireDwg,sha256} from '../../formats/dwg/probe.js';
 import {diffProjection} from '../../formats/dwg/diff.js';
 import {repairLegacyMtextProjection} from '../../formats/dwg/projection-repair.js';
 import {simpleGeometryInput,verifySimpleGeometry} from '../../formats/dwg/simple-creation.js';
+import {compareProjectedRecords} from '../../formats/dwg/projection-audit.js';
 import {compareInventory} from '../../formats/dwg/compatibility.js';
 const CRITICAL=128;
 const file=(m,path)=>m.FS.readFile(path);
@@ -16,6 +17,13 @@ function read(m,bytes,dxf,issues){
   flag(ccall(m,'bridge_open',['string','number'],['/input',dxf?1:0]),'read',issues);
   flag(ccall(m,'bridge_inventory',['string'],['/inventory']),'inventory',issues);
   return json(m,'/inventory');
+}
+function project(m,issues){
+ flag(ccall(m,'bridge_project',['string'],['/projection.dxf']),'projection',issues);
+ const {bytes,repairs}=repairLegacyMtextProjection(file(m,'/projection.dxf'));
+ if(repairs)issues.push({code:'MTEXT_PROJECTION_CONTINUATION',stage:'projection',outcome:'unknown',message:repairs+' MTEXT missing-group continuations restored; original binary retained'});
+ if(!bytes.length)throw Error('Empty projection');
+ return bytes;
 }
 function patch(m,p){
   const size=p.before.length*8,ptr=m._malloc(size*2);
@@ -47,15 +55,21 @@ export async function executeCodec(job,createModule){
       issues.push({code:'GEOMETRY_ONLY_COPY',stage:'create',outcome:'changed',message:'New handles, layer 0, default styles/dictionaries; model geometry and units only'});
     }else before=read(m,bytes,isCreate,issues);
     if(op==='open'||op==='probe'){
-      flag(ccall(m,'bridge_project',['string'],['/projection.dxf']),'projection',issues);
-      const repaired=repairLegacyMtextProjection(file(m,'/projection.dxf')),projection=repaired.bytes;
-      if(repaired.repairs)issues.push({code:'MTEXT_PROJECTION_CONTINUATION',stage:'projection',outcome:'unknown',message:repaired.repairs+' MTEXT missing-group continuations restored; original binary retained'});
-      if(!projection.length)throw Error('Empty projection');
+      const projection=project(m,issues);
       return {version,sourceSha256,inventory:before,projection,issues,elapsedMs:performance.now()-started};
     }
-    let patches=[];
+    let patches=[],expectedProjection=null,projectionAudit=null;
+    if(op==='rewrite')try{expectedProjection=project(m,issues);}catch(error){issues.push({code:'PROJECTION_AUDIT_UNAVAILABLE',stage:'projection-audit',outcome:'unknown',message:error.message});}
+    if(op==='create')expectedProjection=bytes;
     if(op==='apply'){
-      const delta=diffProjection(payload.originalProjection,payload.editedProjection,before);
+      // Recompute from immutable original bytes, not from a caller-selected
+      // projection. Preserve the explicit conversion/recovery path on mismatch.
+      const actualProjection=project(m,issues);
+      if(await sha256(actualProjection)!==await sha256(new Uint8Array(payload.originalProjection))){
+        return {requiresConversion:true,issues:[...issues,{code:'SOURCE_PROJECTION_MISMATCH',stage:'diff',outcome:'unknown',message:'Original projection does not match the reopened binary source; reopen or choose explicit conversion copy'}],elapsedMs:performance.now()-started};
+      }
+      expectedProjection=payload.editedProjection;
+      const delta=diffProjection(actualProjection,payload.editedProjection,before);
       if(delta.issues.length)return {requiresConversion:true,issues:[...issues,...delta.issues],elapsedMs:performance.now()-started};
       patches=delta.patches;
       for(const p of patches)patch(m,p);
@@ -65,9 +79,14 @@ export async function executeCodec(job,createModule){
     if(requireDwg(output)!==payload.version)throw Error('Codec returned a different DWG version');
     m._bridge_close();
     const after=read(m,output,false,issues);
-    if(simple)verifySimpleGeometry(simple,after);else issues.push(...compareInventory(before,after,patches));
+    if(simple)verifySimpleGeometry(simple,after);else{
+      issues.push(...compareInventory(before,after,patches));
+      if(expectedProjection)try{
+        const audit=compareProjectedRecords(expectedProjection,project(m,issues));issues.push(...audit.issues);projectionAudit=audit.summary;
+      }catch(error){issues.push({code:'PROJECTION_AUDIT_UNAVAILABLE',stage:'projection-audit',outcome:'unknown',message:error.message});}
+    }
     return {bytes:output,inventory:after,patches,sourceSha256,outputSha256:await sha256(output),version:payload.version,
-      issues,elapsedMs:performance.now()-started,verification:'codec-self-read-only'};
+      issues,projectionAudit,elapsedMs:performance.now()-started,verification:'codec-self-read-only'};
   } finally {
     m._bridge_close();
     for(const path of ['/input','/inventory','/projection.dxf','/output.dwg'])try{m.FS.unlink(path);}catch{}

@@ -4,7 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = path.resolve(process.env.CAD_TEST_ROOT || path.resolve(__dirname, '..'));
+const testRuntime = path.resolve(__dirname, '../runtime/dwg/generated');
 const PORT = Number(process.env.CAD_TEST_PORT || 3098);
 const localThree=process.env.ENGINEERING_TEST_DEPS?path.resolve(process.env.ENGINEERING_TEST_DEPS,'node_modules','three'):null;
 const html=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
@@ -25,8 +26,8 @@ const MIME = {
 const server = http.createServer((req, res) => {
   const urlPath = decodeURIComponent(String(req.url || '/').split('?')[0]);
   if(urlPath==='/'||urlPath==='/index.html'){res.writeHead(200,{'Content-Type':MIME['.html']});res.end(app);return;}
-  const isThree=Boolean(localThree&&urlPath.startsWith('/__three/')),base=isThree?localThree:ROOT;
-  const filePath=path.resolve(base,isThree?urlPath.slice(9):'.'+urlPath),relative=path.relative(base,filePath);
+  const isThree=Boolean(localThree&&urlPath.startsWith('/__three/')),isParser=Boolean(process.env.DWG_TEST_DXF_PARSER&&urlPath==='/runtime/dwg/generated/dxf-parser-test.mjs'),base=isThree?localThree:isParser?testRuntime:ROOT;
+  const filePath=path.resolve(base,isThree?urlPath.slice(9):isParser?'dxf-parser-test.mjs':'.'+urlPath),relative=path.relative(base,filePath);
   if(relative.startsWith('..')||path.isAbsolute(relative)){res.writeHead(403);res.end('Forbidden');return;}
   fs.stat(filePath, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404); res.end('Not Found'); return; }

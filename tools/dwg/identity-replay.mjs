@@ -24,7 +24,14 @@ try{
  const mapping=bindProjection(session.document,source.inventory,row.sha256);
  result.editorRefs=[mapping.byEditorId.get(e.id),mapping.byEditorId.get(other.id)];
  assert.equal(result.editorRefs[0]?.ownerHex,a.ownerHex);assert.equal(result.editorRefs[1]?.ownerHex,b.ownerHex);
- const old=other.geometry.end;session.executeCommand(new EditGeometryCommand(e.id,{end:{...e.geometry.end,x:e.geometry.end.x+12.5}}));
+ const old=structuredClone(other.geometry.end),before=structuredClone(e.geometry.end),target={...before,x:before.x+12.5};
+ assert.throws(()=>session.executeCommand(new EditGeometryCommand(e.id,{end:target})),/non-root/);
+ const command=new EditGeometryCommand(e.id,{blockDefinitionId:e.definitionId,end:target});
+ const definition=[...session.document.blocks.values()].find(x=>x.id===e.definitionId);
+ if(definition?.isAnonymous){assert.throws(()=>session.executeCommand(command),/non-root/);result.projectionIdentity='PASS_PROTECTED_ANONYMOUS';result.nativeRewrite='NOT_APPLICABLE_GENERATED_DIMENSION';await writeFile(resolve(out,'identity.json'),JSON.stringify(result,null,2));session.authority.close();process.exit(0);}
+ session.executeCommand(command);assert.deepEqual(session.document.getEntity(e.id).geometry.end,target);
+ session.undo();assert.deepEqual(session.document.getEntity(e.id).geometry.end,before);
+ session.redo();assert.deepEqual(session.document.getEntity(e.id).geometry.end,target);
  assert.deepEqual(session.document.getEntity(other.id).geometry.end,old);
  const projection=session.authority.save().bytes,delta=diffProjection(source.projection,projection,source.inventory);
  result.delta=delta;assert.equal(delta.issues.length,0);assert.equal(delta.patches.length,1);assert.equal(delta.patches[0].ref.handleHex,a.handleHex);

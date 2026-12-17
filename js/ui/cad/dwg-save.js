@@ -1,4 +1,4 @@
-import {DWG_VERSIONS} from '../../../formats/dwg/probe.js';
+import {DWG_VERSIONS,sha256} from '../../../formats/dwg/probe.js';
 import {createDwgClient} from '../../../runtime/dwg/client.js';
 export function downloadBytes(bytes,name,type='application/octet-stream'){
   const url=URL.createObjectURL(new Blob([bytes],{type}));
@@ -39,11 +39,15 @@ export function chooseDwgSave(session,status){
         bytes:await source.file.arrayBuffer(),sourceSha256:source.sourceSha256,
         originalProjection:source.projection,editedProjection:snapshot.bytes,version,
       }:{bytes:snapshot.bytes,version},{generation:session._generation,revision:snapshot.revision});
+      // The encoder input can be a DXF projection, not the source DWG.
+      // Keep both byte identities and the captured revision in the receipt.
+      receipt.lineage={inputKind:patch?'DWG_BINARY':'DXF_PROJECTION',inputSha256:receipt.sourceSha256??(patch?source.sourceSha256:null),
+        originalDwgSha256:source?.sourceSha256??null,capturedProjectionSha256:await sha256(snapshot.bytes),capturedRevision:snapshot.revision};
       if(session.document?.id!==documentId)throw Error('Save superseded by document switch');
       report.hidden=false;
       report.onclick=()=>downloadBytes(JSON.stringify({...receipt,bytes:undefined,inventory:undefined},null,2),base+'-dwg-report.json','application/json');
       if(receipt.requiresConversion){note.textContent='Some edits cannot be patched without loss. Choose explicit conversion copy or Export DXF. '+receipt.issues.length+' issues.';return;}
-      note.textContent='Binary prepared; independent verification pending. '+receipt.issues.length+' compatibility observations. Captured revision '+snapshot.revision+(session.document.contentStateId!==snapshot.contentStateId?'; newer edits retained.':'.');
+      note.textContent=(receipt.verification==='separate-codec-geometry-readback'?'Geometry copy reopened with a separate codec; native objects not retained. ':'Binary prepared; independent verification pending. ')+receipt.issues.length+' compatibility observations. Captured revision '+snapshot.revision+(session.document.contentStateId!==snapshot.contentStateId?'; newer edits retained.':'.');
       output.hidden=false;
       output.onclick=()=>{if(session.document?.id!==documentId){note.textContent='Document switched; output not delivered';return;}downloadBytes(receipt.bytes,base+'-'+version+'.dwg');status('DWG copy download requested; original and edits retained','active');};
       report.onclick=()=>downloadBytes(JSON.stringify({...receipt,bytes:undefined,inventory:undefined},null,2),base+'-dwg-report.json','application/json');
