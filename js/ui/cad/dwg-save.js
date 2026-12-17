@@ -15,7 +15,7 @@ export function chooseDwgSave(session,status){
   for(const v of DWG_VERSIONS){const option=document.createElement('option');option.value=v;option.textContent=v;select.append(option);}
   select.value=source?.version||doc.source.acadVersion||'';dialog.append(select);
   const mode=document.createElement('select');mode.setAttribute('aria-label','DWG save method');
-  for(const [value,label] of (source?[['patch','Native patch (supported changes only)'],['convert','Explicit DXF conversion copy']]:[['convert','Create DWG from current CAD document']])){
+  for(const [value,label] of (source?[['patch','Native patch (supported changes only)'],['convert','Experimental full DXF conversion copy'],['simple','Simple model geometry copy (new handles/layer 0)']]:[['simple','Simple model geometry copy (new handles/layer 0)'],['convert','Experimental full DXF conversion copy']])){
     const option=document.createElement('option');option.value=value;option.textContent=label;mode.append(option);
   }dialog.append(mode);
   const action=document.createElement('button');action.textContent='Encode DWG';dialog.append(action);
@@ -35,7 +35,7 @@ export function chooseDwgSave(session,status){
       const snapshot=session.authority.save(),version=select.value;
       note.textContent='Encoding captured revision '+snapshot.revision+'…';
       const patch=source&&mode.value==='patch';
-      receipt=await client.run(patch?'apply':'create',patch?{
+      receipt=await client.run(patch?'apply':mode.value==='simple'?'create-simple':'create',patch?{
         bytes:await source.file.arrayBuffer(),sourceSha256:source.sourceSha256,
         originalProjection:source.projection,editedProjection:snapshot.bytes,version,
       }:{bytes:snapshot.bytes,version},{generation:session._generation,revision:snapshot.revision});

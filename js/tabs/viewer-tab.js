@@ -1,6 +1,6 @@
 import {createDwgClient} from '../../runtime/dwg/client.js';
 import {bindProjection} from '../../formats/dwg/identity.js';
-import {requireDwg} from '../../formats/dwg/probe.js';
+import {requireDwg,signature,DWG_VERSIONS} from '../../formats/dwg/probe.js';
 import {chooseDwgSave} from '../ui/cad/dwg-save.js';
 import {createSourceIntent} from '../../core/source-intent.js';
 import {engineeringDraftRevision} from '../../editor/catalogue-source-custody.js';
@@ -153,19 +153,23 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
   try {
     const lowerName = String(sourceName || '').toLowerCase();
     if (lowerName.endsWith('.json') || lowerName.endsWith('.sjson')) return openSjsonModelOp(textOrBytes, sourceName, getViewerShellApi(), getSceneComponents, setViewerStatus, appLogger,current);
-    if(lowerName.endsWith('.dwg')){
+    const candidateDxf=lowerName.endsWith('.dxf');
+    const prefix=candidateDxf?(textOrBytes instanceof Blob?new Uint8Array(await textOrBytes.slice(0,6).arrayBuffer()):textOrBytes instanceof ArrayBuffer||ArrayBuffer.isView(textOrBytes)?new Uint8Array(textOrBytes.buffer||textOrBytes,textOrBytes.byteOffset||0,Math.min(6,textOrBytes.byteLength)):new TextEncoder().encode(String(textOrBytes).slice(0,6))):null;
+    const mislabeled=prefix&&DWG_VERSIONS.includes(signature(prefix));
+    if(lowerName.endsWith('.dwg')||mislabeled){
       const file=textOrBytes instanceof Blob?textOrBytes:new File([textOrBytes],sourceName);
       const bytes=await file.arrayBuffer();requireDwg(bytes);
       if(!current())return [];
       const active=()=>current()&&engine===_routeEngine&&engine?.getState().model===model&&engine?.getModelRevision?.()===modelRevision;
       const result=await dwgClient.run('open',{bytes});
+      if(mislabeled)result.issues.push({code:'EXTENSION_MISMATCH',stage:'probe',outcome:'unknown',message:'Binary DWG signature found in file named .dxf'});
       if(!active())return [];
-      const opened=await _cad.openDxfAsync(result.projection,sourceName,{isCurrent:active,sourceType:'dwg',bindSource:doc=>{
+      const opened=await _cad.openDxfAsync(result.projection,mislabeled?sourceName.replace(/\.dxf$/i,'.dwg'):sourceName,{isCurrent:active,sourceType:'dwg',bindSource:doc=>{
         const mapping=bindProjection(doc,result.inventory,result.sourceSha256);
         return {file,sourceSha256:result.sourceSha256,version:result.version,projection:result.projection,readerOnly:result.readerOnly===true,
           inventory:result.inventory,issues:[...result.issues,...mapping.issues],byEditorId:mapping.byEditorId,originalContentStateId:doc.contentStateId};
       }});
-      if(opened&&current())setViewerStatus('DWG '+result.version+' — '+opened.document.entities.length+' editable projection entities; native retention unverified','active');
+      if(opened&&current())setViewerStatus(opened.document.readOnly?'DWG '+result.version+' — invalid/read-only projection; original retained, do not treat as editable':'DWG '+result.version+' — '+opened.document.entities.length+' editable projection entities; native retention unverified'+(mislabeled?' — .dxf extension corrected from binary signature':''),opened.document.readOnly?'error':'active');
       return [];
     }
     const isDxf = lowerName.endsWith('.dxf');

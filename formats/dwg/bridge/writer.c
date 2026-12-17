@@ -33,8 +33,12 @@ int bridge_patch(const char *handle,const char *owner,const char *kind,
     if(!strcmp(kind,"radius")&&count==1&&after[0]>0&&match(p->radius,before[0])){p->radius=after[0];return 0;}
     if(!strcmp(kind,"center")&&count==3&&MATCH_P(p->center)){SET_P(p->center);return 0;}
   }
-  if(o->fixedtype==DWG_TYPE_ARC && count==3 && !strcmp(kind,"center")) {
-    Dwg_Entity_ARC *p=e->tio.ARC;if(p&&MATCH_P(p->center)){SET_P(p->center);return 0;}
+  if(o->fixedtype==DWG_TYPE_ARC) {
+    Dwg_Entity_ARC *p=e->tio.ARC;if(!p)return 2;
+    if(count==3&&!strcmp(kind,"center")&&MATCH_P(p->center)){SET_P(p->center);return 0;}
+    if(count==1&&!strcmp(kind,"radius")&&after[0]>0&&match(p->radius,before[0])){p->radius=after[0];return 0;}
+    if(count==2&&!strcmp(kind,"angles")&&match(p->start_angle,before[0])&&match(p->end_angle,before[1])){
+      p->start_angle=atan2(sin(after[0]),cos(after[0]));p->end_angle=atan2(sin(after[1]),cos(after[1]));return 0;}
   }
   if(o->fixedtype==DWG_TYPE_POINT && count==3 && !strcmp(kind,"point")) {
     Dwg_Entity_POINT *p=e->tio.POINT;

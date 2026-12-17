@@ -1,6 +1,8 @@
 import {captureNativeCheckpoint,restoreNativeCheckpoint} from './native-authority-checkpoint.js';
 import {DocumentAuthority} from './document-authority.js';
 import {legacyRecoveryCheckpointSteps} from './recovery-checkpoint-encoding.js';
+import {sha256,requireDwg} from '../../formats/dwg/probe.js';
+import {bindProjection} from '../../formats/dwg/identity.js';
 import {runCadSteps} from '../../core/cad-work-slices.js';
 const DB='native-dxf-recovery-v1',STORE='checkpoints',META='metadata',PREFERENCE='native-dxf-recovery-enabled';
 const schema='native-dxf-recovery/v1';
@@ -12,9 +14,23 @@ export const recoveryKey=()=>globalThis.crypto.randomUUID();
 export function captureRecoveryRecord(session,key){
  const a=session.authority,d=a.document;
  const record={schema,key,documentId:d.id,revision:d.revision,contentStateId:d.contentStateId,sourceName:session.sourceName,dirty:session.isDirty(),savedContentStateId:session._savedContentStateId,activeLayer:session.activeLayer,selection:session.selectionManager?.getIds()||[],updatedAt:Date.now()};
+ if(session.dwgBinding){
+   const {file,sourceSha256,version,projection,inventory,issues,readerOnly,originalContentStateId}=session.dwgBinding;
+   record.dwgSource={file,sourceSha256,version,projection,inventory,issues,readerOnly,originalContentStateId};
+ }
  try{const checkpoint=session.transactionLease?.owner?.checkpoint;record.checkpoint=checkpoint&&checkpoint.documentId===d.id&&checkpoint.revision===d.revision&&checkpoint.contentStateId===d.contentStateId?{...checkpoint,source:d.tokenStream.preparedPacket()}:captureNativeCheckpoint(a);record.mode='checkpoint';}
  catch(error){record.bytes=a.save().bytes;record.mode='bytes';record.warning='Drawing bytes retained; native undo history could not be persisted: '+error.message;}
  return record;
+}
+export async function restoreDwgBinding(record,doc){
+ const source=record.dwgSource;
+ if(!source)return {binding:null,warning:null};
+ try{
+   const bytes=await source.file.arrayBuffer();
+   if(requireDwg(bytes)!==source.version||await sha256(bytes)!==source.sourceSha256)throw Error('Original DWG identity differs');
+   const mapping=bindProjection(doc,source.inventory,source.sourceSha256);
+   return {binding:{...source,byEditorId:mapping.byEditorId,issues:[...source.issues,...mapping.issues]},warning:null};
+ }catch(error){return {binding:null,warning:'Original DWG not verified; recovered editable DXF projection only: '+error.message};}
 }
 export function restoreRecoveryAuthority(record){
  if(record?.schema!==schema||!record.key||!Number.isSafeInteger(record.revision)||record.revision<0)throw Error('Invalid native recovery record');
@@ -41,7 +57,7 @@ export async function persistRecoveryRecord(db,record){
  const t=db.transaction([STORE,META],'readwrite'),done=completion(t),s=t.objectStore(STORE),meta=t.objectStore(META);done.catch(()=>{});
  try{const old=await request(meta.get(record.key));
   if(old&&(old.documentId!==record.documentId||old.revision>record.revision||old.revision===record.revision&&old.contentStateId!==record.contentStateId))throw Error('Native recovery revision conflict');
-  const {checkpoint,bytes,selection,...metadata}=record;s.put(record);meta.put(metadata);await done;return {key:record.key,revision:record.revision,mode:record.mode,warning:record.warning};
+  const {checkpoint,bytes,selection,dwgSource,...metadata}=record;s.put(record);meta.put(metadata);await done;return {key:record.key,revision:record.revision,mode:record.mode,warning:record.warning};
  }catch(e){try{t.abort();}catch{}await done.catch(()=>{});throw e;}
 }
 export async function readRecoveryRecord(db,key){

@@ -7,7 +7,7 @@ const {default:createModule}=await import('../../runtime/dwg/generated/codec.mjs
 await mkdir(o.out,{recursive:true});
 const receipt=[];
 for(const row of rows){
- if(row.status!=='PASS'||row.holdout&&!o.holdout){receipt.push({...row,status:'UNTESTED',reason:row.reason||'Blind case reserved'});continue;}
+ if(row.status!=='PASS'||(row.holdout&&!o.holdout)||(o.holdout==='only'&&!row.holdout)){receipt.push({...row,status:'UNTESTED',reason:row.reason||'Blind case reserved'});continue;}
  const bytes=await readFile(resolve(root,row.path));
  const run=async(op,payload)=>executeCodec({op,payload},createModule);
  for(const op of ['open','rewrite']){

@@ -1,5 +1,7 @@
 import {requireDwg,sha256} from '../../formats/dwg/probe.js';
 import {diffProjection} from '../../formats/dwg/diff.js';
+import {repairLegacyMtextProjection} from '../../formats/dwg/projection-repair.js';
+import {simpleGeometryInput,verifySimpleGeometry} from '../../formats/dwg/simple-creation.js';
 import {compareInventory} from '../../formats/dwg/compatibility.js';
 const CRITICAL=128;
 const file=(m,path)=>m.FS.readFile(path);
@@ -28,14 +30,26 @@ function patch(m,p){
 export async function executeCodec(job,createModule){
   // Always reopen immutable bytes; no mutated C heap survives the operation.
   const m=await createModule(),issues=[],started=performance.now();
-  const {op,payload}=job,bytes=new Uint8Array(payload.bytes),isCreate=op==='create';
+  const {op,payload}=job,bytes=new Uint8Array(payload.bytes),isCreate=op==='create'||op==='create-simple';
   try{
     const version=isCreate?null:requireDwg(bytes),sourceSha256=await sha256(bytes);
     if(payload.sourceSha256&&sourceSha256!==payload.sourceSha256)throw Error('Original DWG hash mismatch');
-    const before=read(m,bytes,isCreate,issues);
+    let simple=null,before=null;
+    if(op==='create-simple'){
+      simple=simpleGeometryInput(bytes);
+      flag(ccall(m,'bridge_new',['number'],[simple.units]),'create new native drawing',issues);
+      for(const item of simple.items){
+        const ptr=m._malloc(item.values.length*8);
+        if(!ptr)throw Error('Geometry allocation failed');
+        try{m.HEAPF64.set(item.values,ptr/8);if(ccall(m,'bridge_add_simple',['string','number','number'],[item.type,ptr,item.values.length]))throw Error('Native creation failed: '+item.type);}
+        finally{m._free(ptr);}
+      }
+      issues.push({code:'GEOMETRY_ONLY_COPY',stage:'create',outcome:'changed',message:'New handles, layer 0, default styles/dictionaries; model geometry and units only'});
+    }else before=read(m,bytes,isCreate,issues);
     if(op==='open'||op==='probe'){
       flag(ccall(m,'bridge_project',['string'],['/projection.dxf']),'projection',issues);
-      const projection=file(m,'/projection.dxf');
+      const repaired=repairLegacyMtextProjection(file(m,'/projection.dxf')),projection=repaired.bytes;
+      if(repaired.repairs)issues.push({code:'MTEXT_PROJECTION_CONTINUATION',stage:'projection',outcome:'unknown',message:repaired.repairs+' MTEXT missing-group continuations restored; original binary retained'});
       if(!projection.length)throw Error('Empty projection');
       return {version,sourceSha256,inventory:before,projection,issues,elapsedMs:performance.now()-started};
     }
@@ -51,7 +65,7 @@ export async function executeCodec(job,createModule){
     if(requireDwg(output)!==payload.version)throw Error('Codec returned a different DWG version');
     m._bridge_close();
     const after=read(m,output,false,issues);
-    issues.push(...compareInventory(before,after,patches));
+    if(simple)verifySimpleGeometry(simple,after);else issues.push(...compareInventory(before,after,patches));
     return {bytes:output,inventory:after,patches,sourceSha256,outputSha256:await sha256(output),version:payload.version,
       issues,elapsedMs:performance.now()-started,verification:'codec-self-read-only'};
   } finally {

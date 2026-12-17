@@ -11,7 +11,7 @@ export function compareInventory(before,after,patches=[]){
       if(k==='unknownBits')continue;
       const patch=patches.find(p=>p.ref.handleHex===h&&p.field===k);
       const expected=patch?(Array.isArray(v)?patch.after:patch.after[0]):v;
-      if(!close(expected,other[k]))add('FIELD_DRIFT',obj,k+' differs from intended state','changed');
+      if(!(k==='angles'&&Array.isArray(expected)&&Array.isArray(other[k])&&expected.length===other[k].length?expected.every((v,i)=>close(Math.atan2(Math.sin(v-other[k][i]),Math.cos(v-other[k][i])),0)):close(expected,other[k])))add('FIELD_DRIFT',obj,k+' differs from intended state','changed');
     }
     if(obj.unknownBits||!['LINE','CIRCLE','ARC','POINT','INSERT'].includes(obj.type))
       add('UNVERIFIED_FIELDS',obj,'Only inventory identity and exposed fields compared');

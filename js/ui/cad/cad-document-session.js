@@ -1,5 +1,5 @@
 import {useColdLocalDelete} from '../../../runtime/cad/native-cold-delete-policy.js';
-import {NativeRecoveryJournal,captureRecoveryRecord,restoreRecoveryAuthority,recoveryEnabled,recoveryKey} from '../../../runtime/cad/native-recovery-journal.js';
+import {NativeRecoveryJournal,captureRecoveryRecord,restoreRecoveryAuthority,restoreDwgBinding,recoveryEnabled,recoveryKey} from '../../../runtime/cad/native-recovery-journal.js';
 import {NativeTransactionLease} from '../../../runtime/cad/native-transaction-lease.js';
 import {prepareSourceInWorker,nativeSourceWorker} from '../../../runtime/cad/source-preparation-client.js';
 /**
@@ -264,11 +264,13 @@ export class CadDocumentSession {
     const current=()=>isCurrent()&&this.document===previous&&this._generation===generation&&previous?.revision===revision;
     const candidate=restoreRecoveryAuthority(record);
     try{const view=await runCadSteps(candidate.localViewSteps(),{isCurrent:current});if(!current())throw Object.assign(Error('Native recovery superseded'),{code:'CAD_LOAD_SUPERSEDED'});
-      this.cancelPendingLoad();const result=this._publishLoad(candidate,view,record.sourceName);
+      const recovered=await restoreDwgBinding(record,candidate.document);if(!current())throw Object.assign(Error('Native recovery superseded'),{code:'CAD_LOAD_SUPERSEDED'});
+      const name=recovered.warning?String(record.sourceName||'recovered.dwg').replace(/\.dwg$/i,'.dxf'):record.sourceName;
+      this.cancelPendingLoad();const result=this._publishLoad(candidate,view,name,recovered.binding);
       this._savedContentStateId=record.mode==='checkpoint'?record.savedContentStateId:(record.dirty?null:this.document.contentStateId);
       if(hasDocumentLayerOrImplicit(this.document,record.activeLayer))this.activeLayer=record.activeLayer;
       if(record.mode==='checkpoint')this.selectionManager.select((record.selection||[]).filter(id=>this.getEntity(id)&&!this.getEntity(id).state?.deleted));
-      this._syncDirtyFlag();this._notify('recovery-restored',{dirty:this.dirty,warning:record.warning});return result;
+      this._syncDirtyFlag();this._notify('recovery-restored',{dirty:this.dirty,warning:[record.warning,recovered.warning].filter(Boolean).join('; ')||undefined});return result;
     }catch(error){if(this.authority!==candidate)candidate.close();throw error;}
   }
 

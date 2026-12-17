@@ -4,14 +4,14 @@ const point=(record,codes)=>codes.map(code=>Number(record.rawTags.find(t=>t.code
 const fields={
   LINE:{start:[10,20,30],end:[11,21,31]},
   CIRCLE:{center:[10,20,30],radius:[40]},
-  ARC:{center:[10,20,30]},
+  ARC:{center:[10,20,30],radius:[40],angles:[50,51]},
   POINT:{point:[10,20,30]},
   INSERT:{rotation:[50]},
 };
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const tokenKey=(record,exclude=[])=>record.rawTags.filter(t=>!exclude.includes(t.code)).map(t=>[t.code,t.value]);
 const equalNumber=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=1e-8;
-const radians=(type,key,value)=>type==='INSERT'&&key==='rotation'?value.map(x=>x*Math.PI/180):value;
+const radians=(type,key,value)=>(type==='INSERT'&&key==='rotation'||type==='ARC'&&key==='angles')?value.map(x=>x*Math.PI/180):value;
 export function diffProjection(original,edited,inventory){
   const a=DxfDocumentParser.parse(original),b=DxfDocumentParser.parse(edited);
   const {out}=inventoryIndex(inventory),patches=[],issues=[];
@@ -39,7 +39,7 @@ export function diffProjection(original,edited,inventory){
       const p=radians(x.type,key,point(x,codes)),q=radians(x.type,key,point(y,codes));
       if(same(p,q))continue;
       const actual=Array.isArray(source[key])?source[key]:[source[key]];
-      if(actual.length!==p.length||!p.every((v,j)=>equalNumber(v,actual[j]))||!q.every(Number.isFinite)){
+      if(actual.length!==p.length||!p.every((v,j)=>(key==='angles'?equalNumber(Math.atan2(Math.sin(v-actual[j]),Math.cos(v-actual[j])),0):equalNumber(v,actual[j])))||!q.every(Number.isFinite)){
         report('GEOMETRY_MISMATCH',h,x.type,'Native baseline and projected field disagree');continue;
       }
       patches.push({ref:{handleHex:h,ownerHex:source.ownerHex,space:source.space},entityType:x.type,field:key,before:actual,after:q});
