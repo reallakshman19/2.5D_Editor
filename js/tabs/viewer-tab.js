@@ -1,7 +1,4 @@
-import {createDwgClient} from '../../runtime/dwg/client.js';
-import {bindProjection} from '../../formats/dwg/identity.js';
-import {requireDwg,signature,DWG_VERSIONS} from '../../formats/dwg/probe.js';
-import {chooseDwgSave} from '../ui/cad/dwg-save.js';
+import {cancelViewerDwg,openViewerCadSource,chooseDwgSave} from './viewer-cad-source.js';
 import {createSourceIntent} from '../../core/source-intent.js';
 import {engineeringDraftRevision} from '../../editor/catalogue-source-custody.js';
 import {resolveEngineeringEditOwner} from '../../editor/engineering-edit-owner.js';
@@ -142,8 +139,7 @@ function showInspector(){_viewerUiStore?.dispatch({type:VIEWER_UI_ACTIONS.setPan
 function canDesignerPick(){if(!_viewerActive||_sharedEdit?.isAcquiring())return false;const mode=_hudApi?.getState?.()?.mode;return Boolean(_sceneRenderer&&!_cad.hasDocument()&&!_cad.isAnyToolActive()&&!_cad.shouldSuppressCanvasClick?.()&&(!mode||mode==='idle'));}
 function pickDesigner(ev){const rect=_sceneRenderer?._renderer?.domElement?.getBoundingClientRect();if(!rect?.width||!rect.height)return null;return _sceneRenderer?.pick(((ev.clientX-rect.left)/rect.width)*2-1,1-((ev.clientY-rect.top)/rect.height)*2);}
 const sourceIntent=createSourceIntent();
-const dwgClient=createDwgClient();
-function beginSourceIntent(){const current=sourceIntent.begin();dwgClient.cancel();_cad.session?.cancelPendingLoad?.();glbImport.invalidate();return current;}
+function beginSourceIntent(){const current=sourceIntent.begin();cancelViewerDwg();_cad.session?.cancelPendingLoad?.();glbImport.invalidate();return current;}
 async function openTextModel(textOrBytes, sourceName = 'text-model') {
   const current=beginSourceIntent(),engine=_routeEngine,model=engine?.getState().model,modelRevision=engine?.getModelRevision?.();
   const domain = getDomain();
@@ -153,34 +149,8 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
   try {
     const lowerName = String(sourceName || '').toLowerCase();
     if (lowerName.endsWith('.json') || lowerName.endsWith('.sjson')) return openSjsonModelOp(textOrBytes, sourceName, getViewerShellApi(), getSceneComponents, setViewerStatus, appLogger,current);
-    const candidateDxf=lowerName.endsWith('.dxf');
-    const prefix=candidateDxf?(textOrBytes instanceof Blob?new Uint8Array(await textOrBytes.slice(0,6).arrayBuffer()):textOrBytes instanceof ArrayBuffer||ArrayBuffer.isView(textOrBytes)?new Uint8Array(textOrBytes.buffer||textOrBytes,textOrBytes.byteOffset||0,Math.min(6,textOrBytes.byteLength)):new TextEncoder().encode(String(textOrBytes).slice(0,6))):null;
-    const mislabeled=prefix&&DWG_VERSIONS.includes(signature(prefix));
-    if(lowerName.endsWith('.dwg')||mislabeled){
-      const file=textOrBytes instanceof Blob?textOrBytes:new File([textOrBytes],sourceName);
-      const bytes=await file.arrayBuffer();requireDwg(bytes);
-      if(!current())return [];
-      const active=()=>current()&&engine===_routeEngine&&engine?.getState().model===model&&engine?.getModelRevision?.()===modelRevision;
-      const result=await dwgClient.run('open',{bytes});
-      if(mislabeled)result.issues.push({code:'EXTENSION_MISMATCH',stage:'probe',outcome:'unknown',message:'Binary DWG signature found in file named .dxf'});
-      if(!active())return [];
-      const opened=await _cad.openDxfAsync(result.projection,mislabeled?sourceName.replace(/\.dxf$/i,'.dwg'):sourceName,{isCurrent:active,sourceType:'dwg',bindSource:doc=>{
-        const mapping=bindProjection(doc,result.inventory,result.sourceSha256);
-        return {file,sourceSha256:result.sourceSha256,version:result.version,projection:result.projection,readerOnly:result.readerOnly===true,
-          inventory:result.inventory,issues:[...result.issues,...mapping.issues],byEditorId:mapping.byEditorId,originalContentStateId:doc.contentStateId};
-      }});
-      if(opened&&current())setViewerStatus(opened.document.readOnly?'DWG '+result.version+' — invalid/read-only projection; original retained, do not treat as editable':'DWG '+result.version+' — '+opened.document.entities.length+' editable projection entities; native retention unverified'+(mislabeled?' — .dxf extension corrected from binary signature':''),opened.document.readOnly?'error':'active');
-      return [];
-    }
-    const isDxf = lowerName.endsWith('.dxf');
-    if (isDxf) {
-      const source=textOrBytes instanceof Blob?new Uint8Array(await textOrBytes.arrayBuffer()):textOrBytes;
-      if(!current())return [];
-      const opened=await _cad.openDxfAsync(source,sourceName,{isCurrent:()=>current()&&engine===_routeEngine&&engine?.getState().model===model&&engine?.getModelRevision?.()===modelRevision});if(!opened||!current())return [];
-      const {document:cadDoc,renderModel}=opened;
-      appLogger.info('VIEWER_TAB_OPEN_DXF_NATIVE_DONE', { sourceName, entityCount: cadDoc.entities.length, primitiveCount: renderModel.primitives.length });
-      return [];
-    }
+    if(await openViewerCadSource({input:textOrBytes,sourceName,cad:_cad,current,
+      active:()=>current()&&engine===_routeEngine&&engine?.getState().model===model&&engine?.getModelRevision?.()===modelRevision,status:setViewerStatus}))return [];
     const file=textOrBytes instanceof Blob?textOrBytes:null;
     let text=file?(lowerName.endsWith('.uxml')?file:await file.slice(0,65536).text()):typeof textOrBytes==='string'?textOrBytes:new TextDecoder('utf-8').decode(textOrBytes);
     let isUxml=lowerName.endsWith('.uxml')||(lowerName.endsWith('.xml')&&looksLikeUxml(text));
