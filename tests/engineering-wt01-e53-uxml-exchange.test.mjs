@@ -10,8 +10,8 @@ import {publishPipelines,springStiffnessDiagnostics} from '../formats/uxml/nativ
 import {createRouteEngine} from '../editor/route-engine.js';
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/phase08-editor-native-ceg.json',import.meta.url),'utf8'));
 // The fixture's three components sit on line LINE-A (layerId). Move the support to a second line.
-const twoLines=()=>{const g=structuredClone(fixture);g.components.S1.layerId='LINE-B';return g;};
-const unlined=()=>{const g=structuredClone(fixture);for(const c of Object.values(g.components))delete c.layerId;return g;};
+const twoLines=()=>({...fixture,components:{...fixture.components,S1:{...fixture.components.S1,layerId:'LINE-B'}}});
+const unlined=()=>({...fixture,components:Object.fromEntries(Object.entries(fixture.components).map(([id,{layerId,...c}])=>[id,c]))});
 
 test('E-53a every two-anchor segment carries its length in mm',()=>{
  const raw=fromUxmlXml(cegToUxmlXml(fixture)),points=new Map(raw.anchors.map(a=>[a.id,a.point]));
