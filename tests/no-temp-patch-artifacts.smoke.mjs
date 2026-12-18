@@ -6,6 +6,19 @@ const forbiddenFiles = [
   'patch.py',
   'tmp_patch.py',
   'temp_patch.py',
+  'fix-heatmap-clean.cjs',
+  'fix-heatmap.cjs',
+  'get-colors.cjs',
+  'patch_create_guide.py',
+  'patch_create_polyline.py',
+  'patch_delete.py',
+  'patch_html.py',
+  'patch_hud.py',
+  'patch_toolbar.py',
+  'patch_viewer_tab.py',
+  'serve_output.log',
+  'smoke_modify.js',
+  'test_validate_matrix.js',
 ];
 
 for (const file of forbiddenFiles) {

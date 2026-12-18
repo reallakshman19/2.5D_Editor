@@ -2478,6 +2478,8 @@ body {
   overflow-y: auto;
 }
 #hifi-stage-top-left > .hud-overlay.is-active {
+  flex-shrink: 1;
+  min-height: 0;
   max-height: calc(100% - 38px);
 }
 #hifi-stage-top-left > .hud-overlay.is-hidden {

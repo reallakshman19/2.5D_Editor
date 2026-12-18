@@ -1,4 +1,4 @@
-import {runNativeControllerAction,retireNativeAction,nativeActionPending} from './cad-interactive-transaction.js';
+import {runNativeControllerAction,retireNativeAction,queueNativeControllerInput} from './cad-interactive-transaction.js';
 import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-annotate-controller.js
@@ -253,7 +253,29 @@ export class CadAnnotateController {
     ev.stopPropagation();
   }
 
-  processAction(point, hitEntity = null, options = {}) {return runNativeControllerAction(this,this._processActionSteps(point,hitEntity,options));}
+  processAction(point, hitEntity = null, options = {}) {
+    const p={...point},id=hitEntity?.id,input={...options};
+    return queueNativeControllerInput(this,()=>{
+      const target=id?this.cadSession.getEntity(id):hitEntity;
+      if(id&&(!target||target.state?.deleted)){
+        this.onPromptChange('Selected annotation target is no longer available.');
+        return null;
+      }
+      return runNativeControllerAction(this,this._processActionSteps(p,target,input));
+    });
+  }
+  placeLeader(tip, landing, text, height) {
+    const start={...tip},end={...landing};
+    return queueNativeControllerInput(this,()=>runNativeControllerAction(this,this._placeLeaderSteps(start,end,text,height)));
+  }
+
+  *_placeLeaderSteps(tip, landing, text, height) {
+    const result=yield* this._commitLeader(tip,landing,text,height);
+    this.points=[];
+    this._clearPreview();
+    return result;
+  }
+
   *_processActionSteps(point, hitEntity = null, options = {}) {
     if (!this.activeTool || !this.cadSession?.hasDocument?.()) return null;
     const p = { x: point.x, y: point.y, z: point.z ?? 0 };
@@ -271,10 +293,7 @@ export class CadAnnotateController {
         return { step: 2, point: p };
       }
       const [tip, landing] = this.points;
-      const res = yield* this._commitLeader(tip, landing, options.text || this.leaderText, options.height || this.textHeight);
-      this.points = [];
-      this._clearPreview();
-      return res;
+      return yield* this._placeLeaderSteps(tip,landing,options.text||this.leaderText,options.height||this.textHeight);
     }
 
     if (this.activeTool === CadAnnotateTool.HATCH) {

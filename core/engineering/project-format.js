@@ -72,7 +72,7 @@ export function serializeProject(project,{compact=false}={}){
  return JSON.stringify(compact?packPortableProject(portable):portable);
 }
 export function parseProject(text){const decoded=unpackPortableProject(JSON.parse(text)),result=validateProject(decoded.project);result.warnings.push(...decoded.warnings);return result;}
-export function useBinaryProjectReference(project){const ref=project.model.reference;if(ref?.kind!=='glb'||ref.bytes instanceof ArrayBuffer)return project;return {...project,model:{...project.model,reference:binaryGlbReference(ref.name,glbReferenceBytes(ref))}};}
+export function useBinaryProjectReference(project){const ref=project.model.reference;if(ref?.kind!=='glb'||ref.bytes instanceof ArrayBuffer)return project;return {...project,model:{...project.model,reference:binaryGlbReference(ref.name,glbReferenceBytes(ref),ref.metresPerUnit)}};}
 export function projectChangeSet(previous,next,{compact=false}={}){
  const changes=[];
  for(const kind of kinds){

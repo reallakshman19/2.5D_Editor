@@ -27,22 +27,40 @@ test('Tool & Context Menu Remediation E2E: Previews, Zoom-to-Sel, MTEXT dblclick
   await page.waitForFunction(() => Boolean(window.__cadCoordinator && window.__hudApi && window.__macroTerminal), null, { timeout: 20000 });
 
   // 1. Non-CAD Route/PCF PIPE create -> Delete key & HUD cleanup when entering CAD
-  await page.evaluate(() => {
-    window.__macroTerminal.executeInputLine('PIPE 0,0,0 3000,0,0');
-    const c = window.__viewerShell.getComponents()[0];
-    window.__viewerShell.selectComponent(c, null, 'test');
+  await page.evaluate(async()=>{
+    const shell=window.__viewerShell;
+    await shell.getRouteEngine().createPolyline([{x:0,y:0,z:0},{x:3000,y:0,z:0}],{size:'100',odMm:114.3,wallThicknessMm:6.02});
+    const c=shell.getSceneComponents().find(row=>row.type==='PIPE');
+    shell.selectComponent(c,null,'test');
   });
-  expect(await page.evaluate(() => window.__viewerShell.getComponents().length)).toBe(1);
+  const pipeCount=()=>page.evaluate(()=>window.__viewerShell.getSceneComponents().filter(c=>c.type==='PIPE').length);
+  expect(await pipeCount()).toBe(1);
   await page.click('#hifi-tool-delete');
-  expect(await page.evaluate(() => window.__viewerShell.getComponents().length)).toBe(0);
+  const apply=page.getByRole('button',{name:'Apply deletion',exact:true});
+  await expect(apply).toBeVisible();
+  expect(await pipeCount()).toBe(1);
+  await apply.click();
+  await expect.poll(pipeCount).toBe(0);
 
-  // Also test Del key in non-CAD mode
-  await page.evaluate(() => {
-    window.__macroTerminal.executeInputLine('PIPE 0,0,0 2000,0,0');
-    window.__viewerShell.selectComponent(window.__viewerShell.getComponents()[0], null, 'test');
+  await page.evaluate(async()=>{
+    await window.__viewerShell.getRouteEngine().undoAsync();
+    const c=window.__viewerShell.getSceneComponents().find(row=>row.type==='PIPE');
+    window.__viewerShell.selectComponent(c,null,'test');
   });
+  expect(await pipeCount()).toBe(1);
   await page.keyboard.press('Delete');
-  expect(await page.evaluate(() => window.__viewerShell.getComponents().length)).toBe(0);
+  await expect(apply).toBeVisible();
+  expect(await pipeCount()).toBe(1);
+  await apply.click();
+  await expect.poll(pipeCount).toBe(0);
+
+  await page.evaluate(()=>{
+    const c={id:'audit-standalone-support',type:'SUPPORT',geometry:{origin:{x:0,y:0,z:0}},attributes:{}};
+    window.__viewerShell.appendComponent(c);
+    window.__viewerShell.selectComponent(c,null,'test');
+  });
+  await page.click('#hifi-tool-delete');
+  await expect.poll(()=>page.evaluate(()=>window.__viewerShell.getComponents().length)).toBe(0);
 
   // Stale non-CAD modify-tool clears cleanly upon clicking New 2D
   await page.click('#hifi-tool-move');
@@ -93,7 +111,7 @@ test('Tool & Context Menu Remediation E2E: Previews, Zoom-to-Sel, MTEXT dblclick
   await page.keyboard.press('Control+a');
   await page.keyboard.type('EDITED DBLCLICK');
   await page.keyboard.press('Enter');
-  expect(await page.evaluate((id) => window.__cadSession.getEntity(id)?.attributes?.text, mtextScreen.id)).toBe('EDITED DBLCLICK');
+  await expect.poll(()=>page.evaluate(id=>window.__cadSession.getEntity(id)?.attributes?.text,mtextScreen.id)).toBe('EDITED DBLCLICK');
 
   // 4. Zoom to Selection after wheel Zoom-In / Out + ViewCube / Front / Right sync
   const rectId = await page.evaluate(() => window.__cadSession.document.entities.find((e) => e.type === 'LWPOLYLINE')?.id);
@@ -122,8 +140,8 @@ test('Tool & Context Menu Remediation E2E: Previews, Zoom-to-Sel, MTEXT dblclick
   await page.locator('.hud-open-btn').click();
   await page.locator('.hud-overlay [data-field="cmdInput"]').fill('LINE 0,0 500,500');
   await page.locator('.hud-overlay [data-action="cad-cmd-run"]').click();
-  const countAfterCmd = await page.evaluate(() => window.__cadSession.document.entities.filter((e) => !e.state?.deleted).length);
-  expect(countAfterCmd).toBe(countBeforeCmd + 1);
+  const entityCount=()=>page.evaluate(()=>window.__cadSession.document.entities.filter(e=>!e.state?.deleted).length);
+  await expect.poll(entityCount).toBe(countBeforeCmd+1);
   await expect(page.locator('.hud-overlay [data-field="cmdInput"]')).toHaveValue('');
   await page.locator('.hud-overlay [data-action="hide"]').click();
 
@@ -134,7 +152,7 @@ test('Tool & Context Menu Remediation E2E: Previews, Zoom-to-Sel, MTEXT dblclick
   await hudCoord.click();
   await page.keyboard.type('400,0');
   await page.keyboard.press('Enter');
-  expect(await page.evaluate(() => window.__cadSession.document.entities.filter((e) => !e.state?.deleted).length)).toBe(beforeEnterLine + 1);
+  await expect.poll(entityCount).toBe(beforeEnterLine+1);
   await expect(hudCoord).toHaveValue('');
   await page.keyboard.press('Escape');
 
@@ -146,7 +164,7 @@ test('Tool & Context Menu Remediation E2E: Previews, Zoom-to-Sel, MTEXT dblclick
   await page.click('#hifi-cad-cmd-input');
   await page.keyboard.type('RAY 0,0 1000,0');
   await page.keyboard.press('Enter');
-  expect(await page.evaluate(() => window.__cadSession.document.entities.some((e) => e.type === 'RAY'))).toBe(true);
+  await page.waitForFunction(()=>window.__cadSession.document.entities.some(e=>e.type==='RAY'));
 
   // 6. AB/AT activation (F24), right-click unselected pick-before-menu + Delete, Export GLB status, 1440x900 & real STD-98 DXF
   await page.click('#hifi-btn-convert-bend');

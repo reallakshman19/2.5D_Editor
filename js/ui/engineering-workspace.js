@@ -13,7 +13,7 @@ const download=(text,name,mime='application/json')=>{
  const url=URL.createObjectURL(text instanceof Blob?text:new Blob(Array.isArray(text)?text:[text],{type:mime})),a=document.createElement('a');
  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
-export function attachEngineeringWorkspace({engine,activate,isCadActive,onSourceIntent,onRecoverNative,status,onRestore,restoreReference,scheduler,getExportSnapshot,getSolidSnapshot,runtimeSettings,getSelectedId,onSelectContactSource,onEquipmentView,onEquipmentSelect,onEquipmentFit,onPipingPlanView}){
+export function attachEngineeringWorkspace({engine,activate,isCadActive,subscribeCad,onSourceIntent,onRecoverNative,status,onRestore,restoreReference,scheduler,getExportSnapshot,getSolidSnapshot,runtimeSettings,getSelectedId,onSelectContactSource,onEquipmentView,onEquipmentSelect,onEquipmentFit,onPipingPlanView}){
  const nodes=['hifi-btn-piping','hifi-btn-project-save','hifi-btn-project-open','hifi-btn-project-recover','hifi-input-project','hifi-project-state'].map(id=>document.getElementById(id));
  const [piping,save,open,recover,file,label]=nodes;
  if(nodes.some(n=>!n))return {dispose(){},isPiping:()=>false};
@@ -29,16 +29,25 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,onSource
  const disposePropertySchema=attachPropertySchema(anchor,engine,status,runtimeSettings),disposeMaterials=attachMaterialRegistry(anchor,engine,status);
  let active=false,closed=false,epoch=0;
  const client=new EngineeringProjectClient({deferWrites:true,scheduler,settings:runtimeSettings,onStatus:s=>{
-  label.textContent=s.state==='saved'?(s.recoveryWarning?'Recovery copy saved r':'Recovery saved r')+s.revision:s.state==='pending'?'Recovery saving…':'Recovery unavailable — use Save project';
-  label.title=s.recoveryWarning||s.message||'Local recovery contains authored engineering routes, fittings and supports';
+  label.textContent=s.state==='saved'?(s.recoveryWarning?'Recovery copy saved r':'Recovery saved r')+s.revision+(s.referenceOmitted?' · large GLB omitted':''):s.state==='pending'?'Recovery saving…':'Recovery unavailable — use Save project';
+  label.title=[s.recoveryWarning,s.referenceOmitted,s.message].filter(Boolean).join(' ')||'Local recovery contains authored engineering routes, fittings and supports';
  }});
  const listeners=[];
+ const syncPiping=()=>{
+  if(isCadActive())active=false;
+  piping.classList.toggle('active',active);
+  piping.setAttribute('aria-pressed',String(active));
+  label.style.display=active?'inline-block':'none';
+ };
+ const unsubscribeCad=subscribeCad?.(syncPiping);
+ if(unsubscribeCad)listeners.push(unsubscribeCad);
+ syncPiping();
  const on=(n,event,fn)=>{n.addEventListener(event,fn);listeners.push(()=>n.removeEventListener(event,fn));};
  const switchPiping=(current)=>{
   if(current&&!current())return false;
   if(isCadActive()&&!activate())return false;
   if(!current)onSourceIntent?.();
-  active=true;piping.classList.add('active');piping.setAttribute('aria-pressed','true');return true;
+  active=true;syncPiping();return true;
  };
  const restore=async({project,warnings=[],recovery,takeUxmlSourceOwnership=false,takeFreshUxmlModelOwnership=false,restoreMeta=null,sourceCurrent},resume=false)=>{
   const current=sourceCurrent||onSourceIntent?.()||(()=>true);
@@ -52,19 +61,36 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,onSource
  on(save,'click',async()=>{try{const text=await client.serialize(engine.getState());if(!closed)download(text,'piping-project.eng25d');client.retry();}catch(e){status(e.message,'error');}});
  on(open,'click',()=>file.click());
  on(file,'change',async()=>{const f=file.files?.[0],id=++epoch;file.value='';if(!f)return;const current=onSourceIntent?.()||(()=>true);try{const text=await f.text(),result=/\.dxf$/i.test(f.name)?readEngineeringDxfProject(text):await client.parse(text);if(!closed&&id===epoch&&current()){if(result.project)await restore({...result,sourceCurrent:current});else status(result.warnings.join('; '),'active');}}catch(e){if(current())status(e.message,'error');}});
+ let retireRecovery;
+ listeners.push(()=>retireRecovery?.());
  on(recover,'click',async()=>{
+  if(activeWorkspace()!=='viewer')return;
+  retireRecovery?.();
+  let valid=true,modal;
+  const isCurrent=()=>valid&&!closed&&activeWorkspace()==='viewer';
+  const release=workspaceOverlays.register('viewer',recover,{isOpen:()=>valid,contains:target=>modal?.contains(target),close:()=>retire()});
+  const retire=()=>{valid=false;release();modal?.close();};
+  retireRecovery=retire;
   try{
-   const rows=await client.list();if(closed)return;
-   if(!rows.length){if(onRecoverNative)return onRecoverNative();status('No locally saved engineering recovery projects','idle');return;}
+   const rows=await client.list();if(!isCurrent())return;
+   if(!rows.length){try{if(onRecoverNative)return await onRecoverNative(isCurrent);status('No locally saved engineering recovery projects','idle');}finally{retire();}return;}
    const dialog=document.createElement('dialog'),heading=document.createElement('h3');dialog.className='engineering-dialog engineering-dialog--compact';heading.textContent='Recover authored piping project';dialog.append(heading);
    const select=document.createElement('select');
    for(const r of rows){const o=document.createElement('option');o.value=r.id;o.textContent=r.name+' · '+new Date(r.updatedAt).toLocaleString()+' · r'+r.revision+(r.recoveryLineage?' · recovered copy':'');select.append(o);}
    const load=document.createElement('button'),resume=document.createElement('button'),cancel=document.createElement('button');load.textContent='Restore copy';resume.textContent='Resume recovery';cancel.textContent='Cancel';dialog.append(select,load,resume,cancel);if(onRecoverNative){const native=document.createElement('button');native.textContent='Recover DXF';native.onclick=()=>{dialog.close();void onRecoverNative();};dialog.append(native);}
-   document.body.append(dialog);ownWorkspaceDialog(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});cancel.onclick=()=>dialog.close();
-   const recoverSelected=async resume=>{const current=onSourceIntent?.()||(()=>true);try{const result=await client.load(select.value);dialog.close();if(!closed&&current())await restore({...result,sourceCurrent:current},resume);}catch(e){if(current())status(e.message,'error');}};
+   modal=dialog;
+   document.body.append(dialog);dialog.addEventListener('close',()=>{retire();dialog.remove();},{once:true});cancel.onclick=retire;
+   const recoverSelected=async resume=>{
+    const sourceCurrent=onSourceIntent?.()||(()=>true);
+    const current=()=>isCurrent()&&sourceCurrent();
+    load.disabled=resume.disabled=true;
+    try{const result=await client.load(select.value);if(current())await restore({...result,sourceCurrent:current},resume);}
+    catch(e){if(current())status(e.message,'error');}
+    finally{retire();}
+   };
    load.onclick=()=>recoverSelected(false);resume.onclick=()=>recoverSelected(true);
    dialog.showModal();
-  }catch(e){status('Engineering recovery unavailable: '+e.message,'error');if(onRecoverNative&&!closed)await onRecoverNative();}
+  }catch(e){try{if(isCurrent()){status('Engineering recovery unavailable: '+e.message,'error');if(onRecoverNative)await onRecoverNative(isCurrent);}}finally{retire();}}
  });
  const pcf=document.getElementById('hifi-btn-export-pcf'),nativeJobs=new Set(),cancelNative=document.createElement('button');
  cancelNative.className='hifi-btn engineering-cancel-export';cancelNative.type='button';cancelNative.textContent='Cancel native exports';cancelNative.hidden=true;cancelNative.id='hifi-btn-cancel-native-exports';(pcf||save).insertAdjacentElement('afterend',cancelNative);

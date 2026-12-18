@@ -253,18 +253,19 @@ export class SceneRenderer {
 
   applyVisualProfile(profileName) {
     const next = profileName === '3d' ? '3d' : (profileName === 'stick' ? 'stick' : 'draft2d');
+    if(next==='3d'&&this._visualProfile!=='3d')this._activeViewPreset=null;
     this._visualProfile = next;
     this._lineDiagram = next === 'stick';
     this._applyCameraForProfile(next);
     this._applyControlsForProfile(next);
     if (this._lastComponents && this._lastDomain) {
       this.loadComponents(this._lastComponents, this._lastDomain);
-      if (next !== '3d') this.setView(this._isCadMode ? 'plan' : 'front');
+      if (next !== '3d') this.setView(this._isCadMode || !this._sceneBoundsSphere() ? 'plan' : 'front');
       return;
     }
     if(!this._pipeBatches.size){this._pipeBatches.clear();this._pipeBatches=next==='3d'?new EngineeringPipeBatches(this._meshGroup,pipeBatchOptions(this._theme,this._engineeringSettings)):new EngineeringLineBatches(this._meshGroup,next,pipeLineOptions(this._theme,this._engineeringSettings));}
     this.fitAll();
-    if (next !== '3d') this.setView(this._isCadMode ? 'plan' : 'front');
+    if (next !== '3d') this.setView(this._isCadMode || !this._sceneBoundsSphere() ? 'plan' : 'front');
   }
 
   async loadGLB(url) {
@@ -359,12 +360,12 @@ export class SceneRenderer {
   _syncOrthoFrustum(radius) { syncOrthoFrustum(this, radius); }
   _perspectiveFitDistance(radius) { return perspectiveFitDistance(THREE, this, radius); }
   _sceneBoundsSphere() { this._pipeBatches.flushBounds();if(this._isCadMode&&this._cadLinePages){const box=this._sceneBoundsBox();return box?.getBoundingSphere(new THREE.Sphere())??null;}return computeSceneBoundsSphere(THREE, this._meshGroup, this._symbolGroup); }
-  _fitCameraToSphere(sphere, preset = null) {
+  _fitCameraToSphere(sphere, preset = null, {empty=false} = {}) {
     const r = Math.max(sphere.radius || 1, 0.001);
     let insetShift=0;
     if (this._camera === this._orthoCamera) {const H=Math.max(this._container.clientHeight,1),aspect=Math.max(this._container.clientWidth,1)/H;
       // WT-01 E-19: fit into the band the bottom dock leaves visible.
-      const fit=insetFit(H,overlapInsets(this._container.getBoundingClientRect(),stageOverlayRects(this._container)));
+      const fit=empty?{scale:1,shiftPx:0}:insetFit(H,overlapInsets(this._container.getBoundingClientRect(),stageOverlayRects(this._container)));
       const half=r * (preset ? 1.05 : 1.1)/Math.min(1,aspect)*fit.scale;this._syncOrthoFrustum(half);insetShift=fit.shiftPx*2*half/H;}
     const dist = this._camera === this._perspectiveCamera ? this._perspectiveFitDistance(r) : (r * 2.2);
     const dir = new THREE.Vector3(0, 0, 1);
@@ -397,16 +398,23 @@ export class SceneRenderer {
     this.updateGrid();
     this.renderNow();
   }
-  setView(preset) { this._fitCameraToSphere(this._sceneBoundsSphere() || new THREE.Sphere(new THREE.Vector3(0, 0, 0), 500), preset); }
+  _fitSceneSphere(preset) {
+    const bounds=this._sceneBoundsSphere();
+    if(bounds){this._fitCameraToSphere(bounds,preset);return;}
+    const radius=this._isCadMode?500:5000*SCENE_SCALE;
+    this._fitCameraToSphere(new THREE.Sphere(new THREE.Vector3(),radius),preset||(this._visualProfile==='3d'?null:'plan'),{empty:true});
+  }
+  setView(preset) { this._fitSceneSphere(preset); }
   _sceneBoundsBox() { return (this._isCadMode&&this._cadLinePages?nativeCadSceneBounds(this):null)??computeSceneBoundsBox(THREE, this._meshGroup, this._symbolGroup); }
   fitBox(box, marginRatio = 0.04, options = {}) { fitCameraToBox(THREE, this, box, marginRatio, options); }
   pickViewPlane(ndcX, ndcY, anchor = null, options={}) { return pickViewPlanePoint(THREE, this, ndcX, ndcY, anchor,options); }
   fitAll({ preserveOrientation = false } = {}) {
+    preserveOrientation ||= this._camera===this._perspectiveCamera&&Boolean(this._activeViewPreset);
     this._pipeBatches.flushBounds();
     if (preserveOrientation && this._camera && this._controls?.target) {
       const box = this._sceneBoundsBox();
       if (box) { this.fitBox(box, 0.04, { preserveOrientation: true }); this._liveFittings?.markFit(); return; }
-      this._fitCameraToSphere(this._sceneBoundsSphere() || new THREE.Sphere(new THREE.Vector3(0, 0, 0), 500), this._activeViewPreset || null);
+      this._fitSceneSphere(this._activeViewPreset);
       this.updateGrid(); this._liveFittings?.markFit();
       return;
     }
@@ -417,7 +425,7 @@ export class SceneRenderer {
       const preserveOrientation = !this._isCadMode && this._lastDomain?.name === 'piping' && Boolean(this._activeViewPreset);
       if (box) { this.fitBox(box, 0.04, {preserveOrientation}); this._liveFittings?.markFit(); return; }
     }
-    this._fitCameraToSphere(this._sceneBoundsSphere() || new THREE.Sphere(new THREE.Vector3(0, 0, 0), 500));
+    this._fitSceneSphere();
     this.updateGrid();this._liveFittings?.markFit();
   }
 

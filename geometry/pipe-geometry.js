@@ -67,7 +67,8 @@ export function generateDiscreteColor(val) {
 }
 
 export function colorForMode(el, mode, range = { min: 0, max: 100 }) {
-  const theme = state.viewerSettings?.themePreset || 'NavisDark';
+  const preset = state.viewerSettings?.themePreset || 'NavisDark';
+  const theme = ({DrawLight:'DraftLight',DrawDark:'DraftDark'})[preset] || preset;
   const pipeTheme = {
     NavisDark: {
       default: 0xb8c4d2,
@@ -78,7 +79,7 @@ export function colorForMode(el, mode, range = { min: 0, max: 100 }) {
         '168.3': 0x86ccb6,
       }
     },
-    DrawLight: {
+    DraftLight: {
       default: 0x2d3748,
       material: { CS: 0x3a7bd5, SS: 0x27ae60, AS: 0xe67e22, CU: 0x8e44ad, AL: 0x16a085 },
       od: {
@@ -87,7 +88,7 @@ export function colorForMode(el, mode, range = { min: 0, max: 100 }) {
         '168.3': 0x1a9c7a,
       }
     },
-    DrawDark: {
+    DraftDark: {
       default: 0xcbd5e1,
       material: { CS: 0x7db0ff, SS: 0x82d8a1, AS: 0xffba75, CU: 0xc59cff, AL: 0x7ce7d8 },
       od: {
@@ -145,7 +146,7 @@ export function createPipeLine(a, b, color, lineWidth = 3, renderer) {
 export function createSolidCylinder(startVec, endVec, radius, color) {
     const diff = new THREE.Vector3().subVectors(endVec, startVec);
     const length = diff.length();
-    if (length < 0.1) return null;
+    if (!Number.isFinite(length) || length < 0.001 || !Number.isFinite(radius) || radius <= 0) return null;
 
     const mid = new THREE.Vector3().addVectors(startVec, endVec).multiplyScalar(0.5);
     const axis = new THREE.Vector3(0, 1, 0);

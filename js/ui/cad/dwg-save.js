@@ -1,5 +1,6 @@
 import {DWG_VERSIONS,sha256} from '../../../formats/dwg/probe.js';
 import {createDwgClient} from '../../../runtime/dwg/client.js';
+import {ownWorkspaceDialog} from '../workspace-overlay-lifecycle.js';
 export function downloadBytes(bytes,name,type='application/octet-stream'){
   const url=URL.createObjectURL(new Blob([bytes],{type}));
   try{const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();}
@@ -9,6 +10,8 @@ export function chooseDwgSave(session,status){
   const doc=session.document;if(!doc)return;
   const source=session.dwgBinding,documentId=doc.id;
   const dialog=document.createElement('dialog');
+  dialog.className='engineering-dialog engineering-dialog--compact';
+  dialog.setAttribute('aria-label','Save DWG As');
   const title=document.createElement('h3');title.textContent='Save DWG As';dialog.append(title);
   const note=document.createElement('p');note.textContent='Binary encoding is experimental. Independent CAD verification is not established; the original and editable drawing are retained.';dialog.append(note);
   const select=document.createElement('select');select.setAttribute('aria-label','DWG target version');
@@ -44,6 +47,7 @@ export function chooseDwgSave(session,status){
       // Keep both byte identities and the captured revision in the receipt.
       receipt.lineage={inputKind:patch?'DWG_BINARY':'DXF_PROJECTION',inputSha256:receipt.sourceSha256??(patch?source.sourceSha256:null),
         originalDwgSha256:source?.sourceSha256??null,capturedProjectionSha256:await sha256(snapshot.bytes),capturedRevision:snapshot.revision};
+      if(!dialog.open)return;
       if(session.document?.id!==documentId)throw Error('Save superseded by document switch');
       report.hidden=false;
       report.onclick=()=>downloadBytes(JSON.stringify({...receipt,bytes:undefined,inventory:undefined},null,2),base+'-dwg-report.json','application/json');
@@ -61,8 +65,8 @@ export function chooseDwgSave(session,status){
       if(receipt.writerReceipt){const w=receipt.writerReceipt,g=receipt.nativeGraphAudit;note.textContent+=' Encoded '+w.emittedEntities+' drawing entities from '+w.capturedEntities+' typed entities.'+(g?' Native object correspondence '+g.mapped+'/'+g.source+'.':'')+(w.emittedEntities===0?' WARNING: no drawing entities encoded; original retained.':'');}
       output.hidden=false;
       output.onclick=()=>{if(session.document?.id!==documentId){note.textContent='Document switched; output not delivered';return;}downloadBytes(receipt.bytes,base+'-'+version+'.dwg');status('DWG copy download requested; original and edits retained','active');};
-    }catch(error){note.textContent=error.message+' — edits retained; Export DXF remains available.';status(note.textContent,'error');}
+    }catch(error){if(dialog.open){note.textContent=error.message+' — edits retained; Export DXF remains available.';status(note.textContent,'error');}}
     finally{action.disabled=false;}
   };
-  document.body.append(dialog);dialog.showModal();
+  document.body.append(dialog);ownWorkspaceDialog(dialog);dialog.showModal();
 }

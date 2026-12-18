@@ -34,6 +34,7 @@ function walk(dir, out = []) {
   for (const name of readdirSync(dir).sort()) {
     if (shouldSkipDirectory(name)) continue;
     const path = join(dir, name);
+    if (path === join(ROOT, 'runtime', 'dwg', 'generated') || path === join(ROOT, '.pcd-upstream')) continue;
     const stat = statSync(path);
     if (stat.isDirectory()) walk(path, out);
     else if (stat.isFile() && EXTENSIONS.has(extname(name))) out.push(path);

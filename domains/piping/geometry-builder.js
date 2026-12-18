@@ -285,7 +285,6 @@ const MESH_DISPATCH = {
   'TEE':                 buildTeeDraft,
   'EQUAL-TEE':           buildTeeDraft,
   'REDUCING-TEE':        buildTeeDraft,
-  'OLET':                buildTeeDraft,
   'WELDOLET':            buildTeeDraft,
   'SOCKOLET':            buildTeeDraft,
   'THREADOLET':          buildTeeDraft,

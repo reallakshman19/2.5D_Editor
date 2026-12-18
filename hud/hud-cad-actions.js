@@ -7,12 +7,12 @@
 
 import { parseDraftCommandOrThrow } from '../editor/draft-command-parser.js';
 import { DxfEntity } from '../formats/dxf/model/dxf-entity.js';
-import {
-  AddEntityCommand,
-} from '../core/commands/cad/index.js';
+
 import { buildEllipseGeometry, buildRegularPolygonVertices } from '../core/geometry/cad-primitive-generators.js';
 import { formatToolMacroPreview } from './hud-cad-schema.js';
 import {formatDistanceMeasurement} from '../js/renderer/cad-utility-tools-controller.js';
+import {finishNativeAction,retireNativeAction,queueNativeControllerInput} from '../js/renderer/cad-interactive-transaction.js';
+import {submitDraftHudPoint,commitDraftHudEntity} from './cad-draft-input.js';
 
 const numOr = (v, fb) => (String(v ?? '').trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : fb);
 export const clonePt = (p) => (p ? { x: Number(p.x) || 0, y: Number(p.y) || 0, z: Number(p.z) || 0 } : null);
@@ -47,18 +47,25 @@ export function executeHudCadAction(action, ctx) {
   const insert = coordinator.insertController;
   const mod = coordinator.modifyController;
   const layerId = coordinator.session?.activeLayer || '0';
+  const sourceId=coordinator.session?.document?.id;
+  const afterEdit=(result,apply)=>finishNativeAction(result,value=>{
+    if(coordinator.session?.document?.id!==sourceId||value===null)return;
+    const applied=apply(value);
+    sync();
+    return applied;
+  });
 
   const recordMacro = (line, message = '') => {
     if (line) macroTerm?.recordCadMacro?.(line, { message });
   };
 
   const commitCadEntity = (entity, macroLine, message) => {
-    const res = coordinator.session.executeCommand(new AddEntityCommand(entity));
-    coordinator._ctx?.renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-    coordinator._ctx?.syncCadTree?.();
-    recordMacro(macroLine, message);
-    setViewerStatus?.(message, 'ok');
-    return res;
+    return finishNativeAction(commitDraftHudEntity(draft,entity),committed=>{
+      if(!committed)return;
+      coordinator._ctx?.syncCadTree?.();
+      recordMacro(macroLine, message);
+      setViewerStatus?.(message, 'ok');
+    });
   };
 
   const resolveTransformIds = (controller) => {
@@ -68,28 +75,31 @@ export function executeHudCadAction(action, ctx) {
     return ids.filter((id) => Boolean(coordinator.session?.getEntity?.(id)));
   };
 
-  const finishHudTransform = (tc, out, macroLine, message, errText) => {
-    if (!out) throw new Error(errText || `${tool} produced no change`);
+  const finishHudTransform = (tc, out, macroLine, message, errText) => afterEdit(out,committed=>{
+    if (!committed) throw new Error(errText || `${tool} produced no change`);
     coordinator._ctx?.syncCadTree?.();
     recordMacro(macroLine, message);
     setViewerStatus?.(message, 'ok');
     tc.cancelTool?.();
     coordinator._ctx?.clearActiveToolUi?.();
     clearField?.('coordInput');
-    return out;
-  };
+    return committed;
+  });
 
   if (action === 'cad-cmd-run') {
     const raw = String(inputs.cmdInput || '').trim();
     if (!raw) return;
     const cmdRes = coordinator.commandBar?.submit?.(raw);
-    const res = cmdRes !== undefined ? cmdRes : macroTerm?.executeInputLine?.(raw);
-    if (res?.ok === false) throw new Error(res.error || `Command failed: ${raw}`);
-    if (res?.result?.message) setViewerStatus?.(res.result.message, 'ok');
-    if (res && !res.result) recordMacro(raw, `CMD ${raw}`);
+    const submitted = cmdRes !== undefined ? cmdRes : macroTerm?.executeInputLine?.(raw);
+    const docId=coordinator.session.document?.id;
     clearField?.('cmdInput');
-    sync();
-    return;
+    return finishNativeAction(submitted,res=>{
+      if(coordinator.session.document?.id!==docId)return;
+      if(res?.ok===false)throw new Error(res.error||`Command failed: ${raw}`);
+      if(res?.result?.message)setViewerStatus?.(res.result.message,'ok');
+      if(res&&!res.result)recordMacro(raw,`CMD ${raw}`);
+      sync();
+    });
   }
 
   if (action === 'cad-toggle-macro') {
@@ -139,28 +149,21 @@ export function executeHudCadAction(action, ctx) {
   }
 
   if (family === 'draft' && draft) {
-    const base = draft.anchorPoint || { x: 0, y: 0, z: 0 };
     if (action === 'cad-draft-add') {
-      let pt = parsePt(inputs.coordInput, base, inputs.axis || 'X');
-      const hasCoord = Boolean(pt);
-      if (!pt) {
-        const len = Math.max(0.01, Math.abs(numOr(inputs.length, 1000))) * (Number(inputs.sign) < 0 ? -1 : 1);
-        const ax = inputs.axis || 'X';
-        if (ax === 'Y') pt = { x: base.x, y: base.y + len, z: base.z };
-        else if (ax === 'Z') pt = { x: base.x, y: base.y, z: base.z + len };
-        else pt = { x: base.x + len, y: base.y, z: base.z };
-      }
-      if (!draft.anchorPoint && (!hasCoord || tool === 'line')) draft.handlePointClick(base);
-      const prevCount = coordinator.session.document.entities.length;
-      draft.handlePointClick(pt);
+      const {coordInput,length,sign,axis='X'}=inputs;
+      const result=submitDraftHudPoint(draft,anchor=>{
+        const typed=parsePt(coordInput,anchor,axis);
+        const axisKey=(['Y','Z'].includes(axis)?axis:'X').toLowerCase();
+        const delta=Math.max(0.01,Math.abs(numOr(length,1000)))*(Number(sign)<0?-1:1);
+        return {point:typed||{...anchor,[axisKey]:anchor[axisKey]+delta},seed:!typed||tool==='line'};
+      });
       clearField?.('coordInput');
-      if (tool === 'line' && coordinator.session.document.entities.length > prevCount) {
-        recordMacro(`LINE ${fmtPtTok(base)} ${fmtPtTok(pt)}`, 'Line segment created');
-      }
-      sync();
-      return;
+      return finishNativeAction(result,committed=>{
+        if(committed?.line)recordMacro(`LINE ${fmtPtTok(committed.line.start)} ${fmtPtTok(committed.line.end)}`, 'Line segment created');
+        if(committed!==null)sync();
+      });
     }
-    if (action === 'cad-draft-undo-pt') {
+    if (action === 'cad-draft-undo-pt') return queueNativeControllerInput(draft,()=>{
       if (draft.chainPoints.length > 1) {
         draft.chainPoints.pop();
         draft.anchorPoint = { ...draft.chainPoints.at(-1) };
@@ -171,24 +174,22 @@ export function executeHudCadAction(action, ctx) {
         draft._clearPreview?.();
       }
       sync();
-      return;
-    }
+    });
     if (action === 'cad-draft-close' || action === 'cad-draft-finish') {
       const close = action === 'cad-draft-close' || inputs.closed === 'Closed';
-      const ptsSnapshot = [...(draft.chainPoints || [])];
-      const ok = draft.commitActiveChain(close);
-      if (ok && ptsSnapshot.length >= 2) {
+      const result=draft.commitActiveChain(close,ptsSnapshot=>{
+        if(ptsSnapshot.length<2)return;
         if (tool === 'line') {
           if (close) recordMacro(`LINE ${fmtPtTok(ptsSnapshot.at(-1))} ${fmtPtTok(ptsSnapshot[0])}`, 'Line closed');
         } else {
           const cmdName = tool === 'spline' ? 'SPLINE' : 'POLYLINE';
           recordMacro(`${cmdName} ${ptsSnapshot.map(fmtPtTok).join(' ')}${close ? ' C' : ''}`, `${cmdName} committed`);
         }
-      }
-      sync();
-      return;
+      });
+      return finishNativeAction(result,committed=>{if(committed!==null)sync();});
     }
     if (action === 'cad-draft-reset') {
+      retireNativeAction(draft);
       draft.anchorPoint = null;
       draft.chainPoints = [];
       draft._clearPreview?.();
@@ -291,25 +292,24 @@ export function executeHudCadAction(action, ctx) {
         const bName = inputs.blockName || insert.activeBlockName;
         const scale = Math.max(0.01, numOr(inputs.scale, 1));
         const rot = numOr(inputs.rotOffset, 0);
-        const ent = insert.insertBlock?.(bName, pt, rot, scale);
-        if (!ent) throw new Error(`Unknown DXF block: ${bName}`);
-        coordinator._ctx?.syncCadTree?.();
+        if(!bName)throw new Error('Choose a DXF block');
         clearField?.('coordInput');
-        recordMacro(`INSERT ${bName} ${fmtPtTok(pt)} ROT=${rot} SCALE=${scale}`, `Block ${bName} inserted`);
+        return afterEdit(insert.insertBlock(bName,pt,rot,scale),ent=>{
+          if(!ent)throw new Error(`Unknown DXF block: ${bName}`);
+          coordinator._ctx?.syncCadTree?.();
+          recordMacro(`INSERT ${bName} ${fmtPtTok(pt)} ROT=${rot} SCALE=${scale}`,`Block ${bName} inserted`);
+        });
       } else {
         const align = insert.computeAlignment?.(pt) || { point: pt, angleDeg: numOr(inputs.rotOffset, 0) };
         const rot = numOr(inputs.rotOffset, 0) ? numOr(inputs.rotOffset, 0) : align.angleDeg;
-        const ent = insert.insertComponent?.(tool, align.point, rot);
-        if (!ent) throw new Error(`Unable to insert ${tool}`);
-        if (inputs.size) ent.attributes.size = String(inputs.size);
-        if (inputs.rating) ent.attributes.rating = String(inputs.rating);
-        if (inputs.subtype) ent.attributes.subtype = String(inputs.subtype);
-        coordinator._ctx?.syncCadTree?.();
         clearField?.('coordInput');
-        recordMacro(formatToolMacroPreview({ ...snap, previewPoint: align.point }), `${tool} inserted`);
+        const macroLine=formatToolMacroPreview({...snap,previewPoint:align.point});
+        return afterEdit(insert.insertComponent(tool,align.point,rot,inputs),ent=>{
+          if(!ent)throw new Error(`Unable to insert ${tool}`);
+          coordinator._ctx?.syncCadTree?.();
+          recordMacro(macroLine,`${tool} inserted`);
+        });
       }
-      sync();
-      return;
     }
   }
 
@@ -333,20 +333,18 @@ export function executeHudCadAction(action, ctx) {
         const deltaTok = `${dx},${dy}${dz ? `,${dz}` : ''}`;
         if (tool === 'COPY') {
           const out = tc._executeCopy?.(ids, dx, dy, dz);
-          finishHudTransform(tc, out, `COPY ${deltaTok}`, `COPY applied to ${ids.length} entity(s)`);
+          return finishHudTransform(tc, out, `COPY ${deltaTok}`, `COPY applied to ${ids.length} entity(s)`);
         } else if (tool === 'STRETCH') {
           const rawBox=String(inputs.stretchBox??'').trim();
           if(rawBox&&!tc.crossingBox){setViewerStatus?.('Stretch box requires four finite coordinates. Correct the box or clear it to move all selected vertices.','idle');sync();return;}
           const box = tc.crossingBox;
           const boxTok = box ? ` BOX=${Math.round(box.minX)},${Math.round(box.minY)},${Math.round(box.maxX)},${Math.round(box.maxY)}` : '';
           const out = tc._executeStretch?.(ids, dx, dy, dz);
-          finishHudTransform(tc, out, `STRETCH ${deltaTok}${boxTok}`, `STRETCH applied to ${ids.length} entity(s)`, 'STRETCH requires non-zero displacement matching crossing box');
+          return finishHudTransform(tc, out, `STRETCH ${deltaTok}${boxTok}`, `STRETCH applied to ${ids.length} entity(s)`, 'STRETCH requires non-zero displacement matching crossing box');
         } else {
           const out = tc._executeMove?.(ids, dx, dy, dz);
-          finishHudTransform(tc, out, `MOVE ${deltaTok}`, `MOVE applied to ${ids.length} entity(s)`, 'MOVE requires non-zero displacement');
+          return finishHudTransform(tc, out, `MOVE ${deltaTok}`, `MOVE applied to ${ids.length} entity(s)`, 'MOVE requires non-zero displacement');
         }
-        sync();
-        return;
       }
       if (tool === 'ROTATE' && tc) {
         const ids = resolveTransformIds(tc);
@@ -354,9 +352,7 @@ export function executeHudCadAction(action, ctx) {
         const pivot = parsePt(inputs.pivot) || tc.basePoint || { x: 0, y: 0, z: 0 };
         const angle = numOr(inputs.angle, 90);
         const out = tc._executeRotate?.(ids, pivot, angle);
-        finishHudTransform(tc, out, `ROTATE ${angle} ${fmtPtTok(pivot)}`, `Rotated ${ids.length} entity(s) by ${angle}°`, 'ROTATE requires non-zero angle');
-        sync();
-        return;
+        return finishHudTransform(tc, out, `ROTATE ${angle} ${fmtPtTok(pivot)}`, `Rotated ${ids.length} entity(s) by ${angle}°`, 'ROTATE requires non-zero angle');
       }
       if (tool === 'SCALE' && tc) {
         const ids = resolveTransformIds(tc);
@@ -365,9 +361,7 @@ export function executeHudCadAction(action, ctx) {
         const factor = inputs.scaleMode === 'XYZ' ? { x: numOr(inputs.sx, 1), y: numOr(inputs.sy, 1), z: numOr(inputs.sz, 1) } : numOr(inputs.factor, 1);
         const fTxt = typeof factor === 'object' ? `${factor.x},${factor.y},${factor.z}` : String(factor);
         const out = tc._executeScale?.(ids, base, factor);
-        finishHudTransform(tc, out, `SCALE ${fTxt} ${fmtPtTok(base)}`, `Scaled ${ids.length} entity(s)`, 'SCALE requires positive factor != 1');
-        sync();
-        return;
+        return finishHudTransform(tc, out, `SCALE ${fTxt} ${fmtPtTok(base)}`, `Scaled ${ids.length} entity(s)`, 'SCALE requires positive factor != 1');
       }
       if (tool === 'MIRROR' && tc) {
         const ids = resolveTransformIds(tc);
@@ -375,39 +369,36 @@ export function executeHudCadAction(action, ctx) {
         const p1 = parsePt(inputs.p1) || tc.basePoint || { x: 0, y: 0, z: 0 };
         const p2 = parsePt(inputs.p2, p1) || { x: p1.x + 1000, y: p1.y, z: p1.z };
         const out = tc._executeMirror?.(ids, p1, p2);
-        finishHudTransform(tc, out, `MIRROR ${fmtPtTok(p1)} ${fmtPtTok(p2)}`, `Mirrored ${ids.length} entity(s)`, 'MIRROR requires two distinct axis points');
-        sync();
-        return;
+        return finishHudTransform(tc, out, `MIRROR ${fmtPtTok(p1)} ${fmtPtTok(p2)}`, `Mirrored ${ids.length} entity(s)`, 'MIRROR requires two distinct axis points');
       }
       if (tool === 'ARRAY' && uc) {
         const params = inputs.arrayMode === 'POLAR'
           ? { mode: 'POLAR', count: numOr(inputs.count, 6), center: parsePt(inputs.center) || { x: 0, y: 0, z: 0 }, fillAngleDeg: numOr(inputs.fillAngle, 360), rotateItems: inputs.rotateItems !== false }
           : { mode: 'RECT', rows: numOr(inputs.rows, 2), cols: numOr(inputs.cols, 2), rowSpacing: numOr(inputs.rowSpacing, 500), colSpacing: numOr(inputs.colSpacing, 500) };
-        const out = uc.executeArray(params);
-        if (!out?.ok) throw new Error(out?.error || 'ARRAY failed');
-        coordinator._ctx?.syncCadTree?.();
-        recordMacro(formatToolMacroPreview(snap), `ARRAY ${params.mode} committed`);
-        sync();
-        return;
+        return afterEdit(uc.executeArray(params),out=>{
+          if(!out?.ok)throw new Error(out?.error||'ARRAY failed');
+          coordinator._ctx?.syncCadTree?.();
+          recordMacro(formatToolMacroPreview(snap),`ARRAY ${params.mode} committed`);
+        });
       }
       if (tool === 'EXPLODE' && uc) {
         const ids = coordinator.session.selectionManager?.getIds?.() || [];
         if (!ids.length) throw new Error('Select INSERT or LWPOLYLINE first');
-        const out = uc._executeExplode(ids);
-        if (!out?.ok) throw new Error(out?.error || 'EXPLODE failed');
-        coordinator._ctx?.syncCadTree?.();
-        coordinator._ctx?.clearActiveToolUi?.();
-        recordMacro('EXPLODE', 'Exploded selection');
-        uc.cancelTool?.();
-        sync();
-        return;
+        return afterEdit(uc._executeExplode(ids),out=>{
+          if(!out?.ok)throw new Error(out?.error||'EXPLODE failed');
+          coordinator._ctx?.syncCadTree?.();
+          coordinator._ctx?.clearActiveToolUi?.();
+          recordMacro('EXPLODE','Exploded selection');
+          uc.cancelTool?.();
+        });
       }
       if (tool === 'DELETE') {
-        if (!mod?.deleteSelection?.()) throw new Error('Select entities to delete first');
-        coordinator._ctx?.syncCadTree?.();
-        recordMacro('DELETE', 'Deleted selection');
-        sync();
-        return;
+        if(!coordinator.session.selectionManager?.getIds().length)throw new Error('Select entities to delete first');
+        return afterEdit(mod?.deleteSelection?.(),out=>{
+          if(!out?.ok)throw new Error(out?.error||'Delete failed');
+          coordinator._ctx?.syncCadTree?.();
+          recordMacro('DELETE','Deleted selection');
+        });
       }
       if (tool === 'DIST' && uc) {
         const a = parsePt(inputs.p1) || uc.firstPoint;
@@ -438,10 +429,11 @@ export function executeHudCadAction(action, ctx) {
       } else if ((tool === 'BREAK' || tool === 'JOIN') && bc) {
         const brkTarget = bc.targetEntity?.id;
         const brkPt = bc.breakPoint1 ? fmtPtTok(bc.breakPoint1) : '';
-        const res = bc.confirmAction?.();
-        if (!res?.ok) throw new Error(res?.error || (tool === 'BREAK' ? 'Click entity first' : 'Pick at least 2 joinable entities first'));
-        coordinator._ctx?.syncCadTree?.();
-        recordMacro(tool === 'BREAK' && brkTarget ? `BREAK ${brkTarget} ${brkPt}` : 'JOIN', `${tool} applied`);
+        return afterEdit(bc.confirmAction?.(),res=>{
+          if(!res?.ok)throw new Error(res?.error||(tool==='BREAK'?'Click entity first':'Pick at least 2 joinable entities first'));
+          coordinator._ctx?.syncCadTree?.();
+          recordMacro(tool==='BREAK'&&brkTarget?`BREAK ${brkTarget} ${brkPt}`:'JOIN',`${tool} applied`);
+        });
       }
       sync();
       return;
@@ -471,23 +463,24 @@ export function executeHudCadAction(action, ctx) {
         const pt = parsePt(inputs.coordInput) || { x: 0, y: 0, z: 0 };
         const txt = inputs.mtextText || 'PIPE NOTE';
         const h = numOr(inputs.textHeight, 220);
-        const res = ann.processAction(pt, null, { text: txt, height: h });
-        if (res?.ok === false) throw new Error(res.error || 'MText failed');
         clearField?.('coordInput');
-        recordMacro(`MTEXT ${fmtPtTok(pt)} "${txt}" H=${h}`, 'MText placed');
+        return afterEdit(ann.processAction(pt,null,{text:txt,height:h}),res=>{
+          if(!res?.ok)throw new Error(res?.error||'MText failed');
+          coordinator._ctx?.syncCadTree?.();
+          recordMacro(`MTEXT ${fmtPtTok(pt)} "${txt}" H=${h}`,'MText placed');
+        });
       } else if (tool === 'leader') {
         const tip = parsePt(inputs.tipPt) || ann.points?.[0] || { x: 0, y: 0, z: 0 };
         const land = parsePt(inputs.landingPt, tip) || { x: tip.x + 500, y: tip.y + 500, z: tip.z };
         const txt = inputs.leaderText || 'NOTE';
         const h = numOr(inputs.textHeight, 220);
-        ann.points = [tip];
-        const res = ann.processAction(land, null, { text: txt, height: h });
-        if (res?.ok === false) throw new Error(res.error || 'Leader failed');
-        clearField?.('tipPt'); clearField?.('landingPt');
-        recordMacro(`LEADER ${fmtPtTok(tip)} ${fmtPtTok(land)} "${txt}" H=${h}`, 'Leader placed');
+        clearField?.('tipPt');clearField?.('landingPt');
+        return afterEdit(ann.placeLeader(tip,land,txt,h),res=>{
+          if(!res?.ok)throw new Error(res?.error||'Leader failed');
+          coordinator._ctx?.syncCadTree?.();
+          recordMacro(`LEADER ${fmtPtTok(tip)} ${fmtPtTok(land)} "${txt}" H=${h}`,'Leader placed');
+        });
       }
-      coordinator._ctx?.syncCadTree?.();
-      sync();
     }
   }
 }

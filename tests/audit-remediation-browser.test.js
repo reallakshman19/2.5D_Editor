@@ -17,6 +17,154 @@ async function openFreshApp(page) {
   await page.waitForFunction(() => Boolean(window.__viewerShell && window.__threeEdit && window.__cadCoordinator), null, { timeout: 30000 });
 }
 
+test('Designer cold view, narrow drawers, native modal and source state',async({page})=>{
+  await openFreshApp(page);
+  await expect(page.locator('#hifi-right-viewbar [data-view="plan"]')).toHaveClass(/active/);
+  await page.click('#hifi-btn-piping');
+  const origin=await page.evaluate(()=>window._sceneRenderer.pickPlane(0,0,0));
+  expect(Math.hypot(origin.x,origin.y,origin.z)).toBeLessThan(1);
+  await expect(page.locator('#hifi-btn-piping')).toHaveAttribute('aria-pressed','true');
+  await page.click('#hifi-btn-new-dxf');
+  await expect(page.locator('#hifi-btn-piping')).toHaveAttribute('aria-pressed','false');
+  await page.click('#hifi-btn-save-dwg');
+  const dialog=page.getByRole('dialog',{name:'Save DWG As'});
+  await expect(dialog).toBeVisible();
+  const rect=await dialog.boundingBox();
+  expect(rect.x+rect.width/2).toBeCloseTo(720,0);
+  expect(rect.y+rect.height/2).toBeCloseTo(450,0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  const rightFit=await page.evaluate(async()=>{
+    const cad=window.__cadCoordinator,renderer=window._sceneRenderer;
+    await cad.commandBar.submit('LINE 0,0 1000,0');
+    const line=cad.session.document.entities.find(e=>e.type==='LINE');
+    cad.session.selectionManager.select([line.id]);
+    renderer.setView('right');
+    cad.zoomToSelection();
+    return renderer._orthoCamera.top-renderer._orthoCamera.bottom;
+  });
+  expect(rightFit).toBeGreaterThanOrEqual(1000);
+  await page.setViewportSize({width:390,height:844});
+  const stage=page.locator('#hifi-viewer-stage');
+  await expect.poll(async()=>(await stage.boundingBox()).width).toBeGreaterThanOrEqual(350);
+  expect((await page.locator('#hifi-viewer-toolbar').boundingBox()).height).toBeLessThan(80);
+  const view=page.getByRole('button',{name:'Views',exact:true});
+  await view.click();
+  await expect(view).toHaveAttribute('aria-expanded','true');
+  await expect(page.locator('#hifi-right-viewbar [data-view="plan"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(view).toHaveAttribute('aria-expanded','false');
+  await page.click('#hifi-tab-debug');
+  const source=await page.evaluate(()=>window.__debugSnapshot().meta);
+  expect(source.domain).toBe('native-cad');
+  expect(source.sourceRevision).toBe(1);
+});
+
+test('Plain GLB preserves authored sources and a retired recovery request stays closed',async({page})=>{
+  await openFreshApp(page);
+  const readback=await page.evaluate(async()=>{
+    const shell=window.__viewerShell;
+    const macro=await window.__macroTerminal.executeInputLine('SUPPORT 2500,0,0 KIND=REST');
+    const legacy=shell.getComponents().map(c=>c.id);
+    const owned=await shell.getRouteEngine().createPolyline([{x:0,y:0,z:0},{x:3000,y:0,z:0}],{size:'100',odMm:114.3,wallThicknessMm:6.02});
+    const blob=await (await fetch('/test/RHBG.glb')).blob();
+    const receipt=await shell.openGLBFile(new File([blob],'RHBG.glb'));
+    return {macroOk:macro?.ok,legacy,after:shell.getComponents().map(c=>c.id),owned,routeIds:shell.getRouteEngine().getState().model.routes.map(r=>r.id),editable:receipt.editable};
+  });
+  expect(readback.legacy).toHaveLength(1);
+  expect(readback.after).toEqual(readback.legacy);
+  expect(readback.routeIds).toContain(readback.owned);
+  expect(readback.editable).toBe(false);
+  await page.evaluate(async()=>{
+    const {EngineeringProjectClient}=await import('/runtime/engineering/project-client.js');
+    EngineeringProjectClient.prototype.list=()=>new Promise(resolve=>{window.finishRecoveryList=resolve;});
+  });
+  await page.click('#hifi-btn-project-recover');
+  await page.waitForFunction(()=>typeof window.finishRecoveryList==='function');
+  await page.click('#hifi-tab-debug');
+  await page.click('#hifi-tab-viewer');
+  await page.evaluate(()=>window.finishRecoveryList([{id:'receipt',name:'Old request',updatedAt:1,revision:1}]));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('3D Edit shows a scaled external GLB and deletes a standalone support with Undo',async({page})=>{
+  await openFreshApp(page);
+  await page.evaluate(async()=>{
+    const e=window.__viewerShell.getRouteEngine();
+    await e.executeAsync({type:'ADD_AUTHORED_COMPONENTS',payload:{components:[{id:'audit-standalone-support',type:'SUPPORT',geometry:{origin:{x:0,y:0,z:0}},attributes:{}}]}});
+  });
+  await page.getByLabel('GLB reference units').selectOption('0.001');
+  await page.locator('#hifi-input-glb').setInputFiles(path.resolve('test/RHBG.glb'));
+  await expect.poll(()=>page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model.reference?.metresPerUnit)).toBe(.001);
+  await expect(page.locator('#hifi-project-state')).toContainText('Recovery saved');
+  const camera=await page.evaluate(()=>{
+    const r=window._sceneRenderer;
+    r.setView('right');
+    const before=r._camera.getWorldDirection(new (r.getThree().Vector3)());
+    r.fitAll();
+    return {direction:before.dot(r._camera.getWorldDirection(new (r.getThree().Vector3)())),preset:r._activeViewPreset};
+  });
+  expect(camera.preset).toBe('right');
+  expect(camera.direction).toBeCloseTo(1,8);
+  await page.click('#hifi-tab-three-edit');
+  const panel=page.locator('#hifi-panel-three-edit');
+  const reference=await page.evaluate(()=>{
+    const r=window.__threeEdit.renderer,t=r.getThree(),{root,display}=r._glbReference;
+    const count={triangles:r._renderer.info.render.triangles,calls:r._renderer.info.render.calls};
+    let sourceMeshes=0;root.traverse(node=>{if(node.isMesh)sourceMeshes++;});
+    const bounds=object=>new t.Box3().setFromObject(object,true).getSize(new t.Vector3()).x;
+    return {...count,sourceMeshes,extent:bounds(root),displayExtent:display&&bounds(display),borrowed:root!==window._sceneRenderer._glbReference.root};
+  });
+  expect(reference.borrowed).toBe(true);
+  expect(reference.extent).toBeCloseTo(1.738,3);
+  expect(reference.displayExtent).toBeCloseTo(reference.extent,5);
+  expect(reference.sourceMeshes).toBe(283);
+  expect(reference.calls).toBeLessThan(15);
+  expect(reference.triangles).toBeGreaterThan(10000);
+  console.log('AUDIT_RHBG '+JSON.stringify(reference));
+  const toggle=panel.getByRole('button',{name:'GLB reference',exact:true});
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed','false');
+  expect(await page.evaluate(()=>window.__threeEdit.renderer._glbReference.root.parent)).toBe(null);
+  await toggle.click();
+  await page.evaluate(()=>window.__threeEdit.select('audit-standalone-support'));
+  await panel.locator('[data-command-id="3d.delete"]').click();
+  await expect(panel.locator('.three-edit-status')).toContainText('Support deleted');
+  await expect(panel.getByRole('region',{name:'Delete engineering scope'})).toHaveCount(0);
+  await panel.locator('[data-command-id="3d.undo"]').click();
+  await expect.poll(()=>page.evaluate(()=>window.__viewerShell.getRouteEngine().getInlineComponents().some(c=>c.id==='audit-standalone-support'))).toBe(true);
+});
+
+test('Large external GLB preserves responsive authored recovery and opts out of contacts by default',async({page})=>{
+  await openFreshApp(page);
+  const start=Date.now();
+  await page.locator('#hifi-input-glb').setInputFiles(path.resolve('test/modern_residential_building_.glb (1).glb'));
+  await expect(page.locator('#hifi-project-state')).toContainText('large GLB omitted',{timeout:45_000});
+  const loadAndRecoveryMs=Date.now()-start;
+  const model=await page.evaluate(()=>({bytes:window.__viewerShell.getRouteEngine().getState().model.reference.bytes.byteLength,triangles:window._sceneRenderer._renderer.info.render.triangles}));
+  expect(model.bytes).toBe(84_508_024);
+  expect(model.triangles).toBeGreaterThan(1_400_000);
+  const ray=await page.evaluate(()=>{
+    const r=window._sceneRenderer,T=r.getThree(),root=r._glbReference.root,cast=new T.Raycaster();
+    cast.setFromCamera(new T.Vector2(0,0),r._camera);
+    const start=performance.now(),fast=cast.intersectObject(root,true),fastMs=performance.now()-start,restore=[];
+    root.traverse(mesh=>{if(mesh.isMesh&&mesh.raycast!==T.Mesh.prototype.raycast){const fn=mesh.raycast;mesh.raycast=T.Mesh.prototype.raycast;restore.push(()=>{mesh.raycast=fn;});}});
+    const rawStart=performance.now();
+    try{
+      const raw=cast.intersectObject(root,true);
+      return {fastMs,rawMs:performance.now()-rawStart,hits:raw.length,acceleratedMeshes:restore.length,parity:fast.length===raw.length&&fast.every((h,i)=>h.object===raw[i].object&&h.faceIndex===raw[i].faceIndex)};
+    }finally{for(const reset of restore)reset();}
+  });
+  expect(ray.acceleratedMeshes).toBeGreaterThan(0);
+  expect(ray.parity).toBe(true);
+  await page.click('#hifi-btn-engineering-diagnostics');
+  await expect(page.getByLabel('Include external GLB reference')).not.toBeChecked();
+  const contactStart=Date.now();
+  await page.getByRole('button',{name:'Detailed physical contacts',exact:true}).click();
+  await expect(page.getByText(/0 solids · 0 candidate pairs/)).toBeVisible({timeout:15_000});
+  console.log('AUDIT_LARGE_GLB '+JSON.stringify({...model,loadAndRecoveryMs,...ray,contactMs:Date.now()-contactStart}));
+});
+
 test('F-AUD-01..03 & Debug: Toolbar fit, buildValveDraft orientation, POLAR toggle, Move+Esc, Debug table', async ({ page }) => {
   await openFreshApp(page);
 
@@ -27,9 +175,10 @@ test('F-AUD-01..03 & Debug: Toolbar fit, buildValveDraft orientation, POLAR togg
   }));
   expect(overflow.scrollW).toBeLessThanOrEqual(overflow.clientW);
 
-  // buildValveDraft aligns cone tips along pipe axis (PCF X->Three Z, PCF Y->Three X, PCF Z->Three Y)
+  // The schematic must meet both source ports in the current scene axes.
   const valveAlignments = await page.evaluate(async () => {
     const { buildValveDraft } = await import('/js/vendor/buildDraftingScene.js');
+    const { toThree } = await import('/geometry/pipe-geometry.js');
     const THREE = window.__viewerShell.renderer.getThree();
     const cases = [
       { id: 'vx', type: 'VALVE', geometry: { bore: 100, ep1: { x: 0, y: 0, z: 0 }, ep2: { x: 400, y: 0, z: 0 }, cp: { x: 200, y: 0, z: 0 } }, attributes: { OD_MM: 114.3, 'FACE-TO-FACE-MM': 400 } },
@@ -40,15 +189,24 @@ test('F-AUD-01..03 & Debug: Toolbar fit, buildValveDraft orientation, POLAR togg
     for (const c of cases) {
       const grp = buildValveDraft(c, 'dark');
       grp.updateMatrixWorld(true);
-      const size = new THREE.Box3().setFromObject(grp).getSize(new THREE.Vector3());
-      out[c.id] = { x: size.x, y: size.y, z: size.z };
+      const a=toThree(c.geometry.ep1),b=toThree(c.geometry.ep2),axis=b.clone().sub(a).normalize(),p=new THREE.Vector3();
+      let min=Infinity,max=-Infinity;
+      grp.traverse(mesh=>{
+        const vertices=mesh.geometry?.attributes.position;
+        if(!vertices)return;
+        for(let i=0;i<vertices.count;i++){
+          const distance=p.fromBufferAttribute(vertices,i).applyMatrix4(mesh.matrixWorld).sub(a).dot(axis);
+          min=Math.min(min,distance);max=Math.max(max,distance);
+        }
+      });
+      out[c.id]={min,max,expected:a.distanceTo(b)};
     }
     return out;
   });
-  expect(valveAlignments.vx.z).toBeGreaterThan(valveAlignments.vx.x * 2);
-  expect(valveAlignments.vx.z).toBeGreaterThan(valveAlignments.vx.y * 2);
-  expect(valveAlignments.vy.x).toBeGreaterThan(valveAlignments.vy.y * 2);
-  expect(valveAlignments.vz.y).toBeGreaterThan(valveAlignments.vz.x * 2);
+  for(const {min,max,expected} of Object.values(valveAlignments)){
+    expect(min).toBeCloseTo(0,6);
+    expect(max).toBeCloseTo(expected,6);
+  }
 
   // POLAR toggles cleanly Off -> 45 deg -> Off; non-CAD Move + Esc resets active pill
   await expect(page.locator('#hifi-polar-mode')).toHaveText('POLAR: Off');

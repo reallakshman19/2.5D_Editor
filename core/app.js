@@ -10,7 +10,7 @@ import { registerDomain } from './domain-registry.js';
 import { appLogger } from '../js/debug/logger.js';
 import { capabilities } from '../js/capabilities/capability-registry.js';
 import { domain as pipingDomain } from '../domains/piping/index.js';
-import { initViewerTab } from '../js/tabs/viewer-tab.js';
+import { initViewerTab, getViewerShellApi } from '../js/tabs/viewer-tab.js';
 import {createEditTransfer} from '../editor/shared-edit-transfer.js';
 import {createThreeEditTab} from '../js/tabs/three-edit-tab.js';
 import { initDebugTab } from '../js/tabs/debug-tab.js';
@@ -149,7 +149,7 @@ async function boot() {
     initBm1Dashboard();
     threeEdit=createThreeEditTab(document.getElementById(PANEL_IDS.threeEdit),()=>window.__viewerShell);
     window.__threeEdit=threeEdit;
-    initDebugTab();
+    initDebugTab(getViewerShellApi);
 
     appLogger.info('APP_BOOT_COMPLETE');
     console.info(`[${APP_NAME}] Boot complete.`);

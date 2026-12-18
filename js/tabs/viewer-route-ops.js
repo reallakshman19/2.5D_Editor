@@ -6,6 +6,7 @@
  */
 
 import { emit as emitBus } from '../../core/event-bus.js';
+import {resolveEngineeringEditOwner,standaloneSupportOwner} from '../../editor/engineering-edit-owner.js';
 import { readStagedSjson } from '../../formats/sjson/staged-sjson-import.js';
 
 
@@ -86,8 +87,17 @@ export async function autoTeeRouteOp(ctx, meta = {}) {
   return inserted;
 }
 
-export function deleteSelectedRouteComponentOp({ cad, routeEngine, selectedComponent, selectedComponentId, components, setComponents, selectComponent, setViewerStatus }) {
+export function deleteSelectedRouteComponentOp({ cad, routeEngine, selectedComponent, selectedComponentId, components, setComponents, selectComponent, setViewerStatus, refreshScene },{getSelection,openScope,isCurrent}={}) {
   if (cad?.hasDocument?.() || (!selectedComponent && !selectedComponentId)) return false;
+  const model=routeEngine?.getState().model;
+  if(openScope&&resolveEngineeringEditOwner(model,selectedComponent)){
+    const support=standaloneSupportOwner(model,selectedComponent);
+    if(!support||getSelection().length!==1)return openScope(selectedComponent,'delete');
+    routeEngine.executeNetwork({type:'deleteInlineOwner',ownerId:support.id,disposition:'retain-open-ends'},{isCurrent:()=>isCurrent(routeEngine)&&routeEngine.getState().model===model&&!cad.hasDocument()&&getSelection()[0]===support.id})
+      .then(result=>{if(result)setViewerStatus('Support deleted · Undo available','ok');})
+      .catch(error=>setViewerStatus(error.message,'error'));
+    return true;
+  }
   const attrs = selectedComponent?.attributes || {};
   const routeId = selectedComponent?.metadata?.routeId || attrs.ROUTE_ID || null;
   const segmentId = selectedComponent?.metadata?.segmentId || attrs.SEGMENT_ID || null;
@@ -99,7 +109,7 @@ export function deleteSelectedRouteComponentOp({ cad, routeEngine, selectedCompo
     if(routeEngine.executeAsync)routeEngine.executeAsync(command).then(result=>{if(result)done();}).catch(e=>setViewerStatus?.(e.message,'error'));else{routeEngine.execute(command);done();}
     return true;
   }
-  if (routeId && routeEngine) {
+  if (routeId && routeEngine?.getState().model.routes.some(route=>route.id===routeId)) {
     const command=attrs.ENGINEERING_ATTACHMENT_ID?{type:'DELETE_PIPE_ATTACHMENT',payload:{routeId,id:attrs.ENGINEERING_ATTACHMENT_ID},meta:{source:'delete-selected'}}:{
       type: 'ROUTE_DELETE',
       payload: segmentId ? { routeId, segmentId } : (nodeId ? { routeId, nodeId } : { routeId }),
@@ -113,6 +123,7 @@ export function deleteSelectedRouteComponentOp({ cad, routeEngine, selectedCompo
   if (targetId && Array.isArray(components) && components.some((c) => c?.id === targetId)) {
     setComponents(components.filter((c) => c?.id !== targetId));
     selectComponent?.(null, null, 'delete-selected');
+    refreshScene?.('delete-selected');
     setViewerStatus?.('Deleted selected component', 'ok');
     return true;
   }
@@ -133,7 +144,7 @@ export async function openSjsonModelOp(textOrBytes, sourceName, shell, getSceneC
 export function handleNonCadDeleteKey(ev, isCad, deleteSelectedRouteComponent) {
   if (isCad || ev?.defaultPrevented || ev?.ctrlKey || ev?.metaKey || ev?.altKey) return;
   const tag = String(ev.target?.tagName || (typeof document !== 'undefined' ? document.activeElement?.tagName : '') || '').toUpperCase();
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || ev.target?.isContentEditable || ev.target?.closest?.('dialog[open]')) return;
   if (ev.key === 'Delete' || ev.key === 'Backspace') {
     if (deleteSelectedRouteComponent()) { ev.preventDefault?.(); ev.stopPropagation?.(); }
   }

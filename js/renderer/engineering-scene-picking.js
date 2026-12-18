@@ -4,9 +4,11 @@ import {hasIdentityWorld} from './engineering-page-ray-index.js';
 import {FITTING_DETAIL_LAYER} from './engineering-fitting-overview.js';
 import {worldPerCssPixel,rankScreenOwners,intersectionMissDistance,isExactSurfaceHit,pickBroadPhaseDepth,withinPickClip} from './engineering-screen-pick-policy.js';
 import {rankEngineeringLineHit} from './engineering-line-pick.js';
+import {GLB_SOURCE_MESH_LAYER} from './glb-reference-display.js';
 
 export function pickSceneComponent(renderer,ndcX,ndcY,options={}) {
     const raycaster = new THREE.Raycaster();raycaster.layers.enable(FITTING_DETAIL_LAYER);
+    if(options.includeGlbReference!==false)raycaster.layers.enable(GLB_SOURCE_MESH_LAYER);
     const zoom = Math.max(renderer._camera?.zoom || 1, 1e-6);
     const pixelSize = renderer._camera?.isOrthographicCamera
       ? ((renderer._camera.top - renderer._camera.bottom) / (Math.max(renderer._container?.clientHeight || 600, 1) * zoom))
@@ -26,7 +28,7 @@ export function pickSceneComponent(renderer,ndcX,ndcY,options={}) {
     const fittingCandidates=policy?.fittingSpatialPicking!==0&&fittings?.entries.size&&!renderer._isCadMode&&renderer._visualProfile==='3d'&&hasIdentityWorld(renderer._meshGroup)&&hasIdentityWorld(renderer._symbolGroup)?fittings.pickCandidates(raycaster.ray,threshold):null;
     const draft=renderer._componentRoots?.draftPick,draftCandidates=policy?.fittingSpatialPicking!==0&&!renderer._isCadMode&&renderer._visualProfile!=='3d'?draft?.candidates(raycaster.ray,threshold,renderer._meshGroup,renderer._symbolGroup):null;
     const fits=root=>(!fittingCandidates||!fittings.pickRoots.has(root)||fittingCandidates.has(root))&&(!draftCandidates||!draft.roots.has(root)||draftCandidates.has(root));
-    const meshRoots=renderer._meshGroup.children.filter(root=>!root.userData?.engineeringPipeOverview&&(!candidates||!renderer._pipeBatches.byMesh.has(root)||candidates.has(root))&&fits(root));
+    const meshRoots=renderer._meshGroup.children.filter(root=>!root.userData?.engineeringPipeOverview&&(options.includeGlbReference!==false||!root.userData?.engineeringReference)&&(!candidates||!renderer._pipeBatches.byMesh.has(root)||candidates.has(root))&&fits(root));
     const symbolRoots=fittingCandidates||draftCandidates?renderer._symbolGroup.children.filter(fits):renderer._symbolGroup.children;
     const cadPages=renderer._cadLinePages;
     const roots=cadPages?meshRoots.flatMap(root=>root===cadPages.root?cadPages.pickCandidates(raycaster):[root]):meshRoots;

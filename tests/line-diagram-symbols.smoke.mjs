@@ -65,6 +65,30 @@ assertStickOnly(buildLineDiagramMesh(comp('ELBOW', {
   ep2: { x: 1000, y: 0, z: 0 },
 }), 'DraftLight'), 'ELBOW');
 
+const rising=buildLineDiagramMesh(comp('ELBOW',{
+ ep1:{x:1000,y:500,z:0},cp:{x:1000,y:1000,z:0},ep2:{x:1000,y:1000,z:500}
+}),'DraftLight');
+const curve=rising.children[0].geometry.getAttribute('position');
+assert.equal(curve.getY(0),0);
+assert.equal(curve.getY(curve.count-1),.5);
+for(let i=0;i<curve.count;i++){
+ assert.equal(curve.getX(i),1);
+ assert.ok(curve.getY(i)>=0&&curve.getY(i)<=.5);
+ assert.ok(curve.getZ(i)>=-1&&curve.getZ(i)<=-.5);
+}
+
+for(const type of ['VALVE','FLANGE','REDUCER-CONCENTRIC','REDUCER-ECCENTRIC']){
+ const symbol=buildLineDiagramMesh(comp(type,{odMm:200,reducerSmallOdMm:100}),'DraftLight');
+ const extent=new THREE.Box3().setFromObject(symbol).getSize(new THREE.Vector3());
+ assert.ok(extent.y>0&&extent.z>0,type+' must have a section in plan and elevation');
+}
+
+const verticalOlet=buildLineDiagramMesh(comp('OLET',{bp:{x:500,y:0,z:300}}),'DraftLight');
+const ring=verticalOlet.children.find(child=>child.geometry.getAttribute('position').count===25);
+assert.ok(ring);
+const ringBox=new THREE.Box3().setFromObject(ring);
+assert.ok(ringBox.max.x-ringBox.min.x>.06&&ringBox.max.z-ringBox.min.z>.06);
+
 assertStickOnly(buildLineDiagramMesh(comp('TEE', {
   bp: { x: 500, y: 500, z: 0 },
 }), 'DraftLight'), 'TEE');

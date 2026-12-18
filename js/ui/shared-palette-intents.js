@@ -44,7 +44,10 @@ const rows=[
  ['convertTee','auto-tee','onAutoTee',null],
  ['convertOcr','ocr','onOcrConvert',null],
 ];
-export const COMMON_PALETTE=Object.freeze(rows.map(([key,id,callback,arg])=>Object.freeze({key,elementId:VIEWER_UI_IDS[key],id,callback,arg,conversion:key.startsWith('convert')})));
+const commandAliases={spline:['SP'],valve:['V'],tee:['T'],support:['S'],block:['BL','BLOCK'],rotate:['R'],trim:['TR'],offset:['OF'],fillet:['FL']};
+export const COMMON_PALETTE=Object.freeze(rows.map(([key,id,callback,arg])=>Object.freeze({key,elementId:VIEWER_UI_IDS[key],id,callback,arg,conversion:key.startsWith('convert'),aliases:Object.freeze(commandAliases[id]||[])})));
+const byAlias=new Map(COMMON_PALETTE.flatMap(definition=>definition.aliases.map(alias=>[alias,definition])));
+export const paletteCommandFor=command=>byAlias.get(command);
 const byId=new Map(COMMON_PALETTE.map(d=>[d.id,d]));
 export function dispatchPaletteIntent(id,handlers){
  const d=byId.get(id);if(!d)throw Error('Unknown common palette command '+id);

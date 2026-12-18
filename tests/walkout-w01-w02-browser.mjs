@@ -28,7 +28,7 @@ export async function runWalkoutBatchOne(context,address){
  for(const [selector,key] of [['#hifi-snap-mode','snapEnabled'],['#hifi-ortho-mode','orthoEnabled'],['#hifi-polar-mode','polarEnabled']]){
   if(await page.evaluate(k=>!!window.__hudApi.getSnapController()[k],key))await page.locator(selector).click();
  }
- for(const [view,plane,fixed] of [['plan','XY','z'],['front','YZ','x'],['right','XZ','y']])for(const [tool,kind,count] of [['rectangle','RECTANGLE',2],['polygon','POLYGON',2],['circle','CIRCLE',2],['arc','ARC',3],['ellipse','ELLIPSE',3]])await run('F5 '+view+' '+kind,async()=>{
+ for(const [view,plane,fixed] of [['plan','XY','z'],['front','XZ','y'],['right','YZ','x']])for(const [tool,kind,count] of [['rectangle','RECTANGLE',2],['polygon','POLYGON',2],['circle','CIRCLE',2],['arc','ARC',3],['ellipse','ELLIPSE',3]])await run('F5 '+view+' '+kind,async()=>{
   await page.keyboard.press('Escape');await page.keyboard.press('Escape');await page.locator('[data-view="'+view+'"]').click();await frames();
   const before=await read(),old=before.guides||[],ids=new Set(old.map(g=>g.id));
   await page.locator('#hifi-tool-'+tool).click();

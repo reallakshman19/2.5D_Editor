@@ -16,7 +16,7 @@ function meshPart(p){
  const vertices=p.positionsMm,indices=p.indices,frame=plateDirections({supportPlateNormal:p.normal,supportPlateLengthDirection:p.direction});
  if(!frame||!Array.isArray(vertices)||vertices.length<9||vertices.length%3||!vertices.every(Number.isFinite)||!Array.isArray(indices)||indices.length<3||indices.length%3||!indices.every(i=>Number.isSafeInteger(i)&&i>=0&&i<vertices.length/3))return null;
  const width=cross(frame.normal,frame.direction),axes=[frame.direction,width,frame.normal],positions=new Float64Array(vertices.length);
- for(let i=0;i<vertices.length;i+=3){const m=k=>axes.reduce((sum,v,j)=>sum+v[k]*vertices[i+j]*.001,0);positions[i]=m('y');positions[i+1]=m('z');positions[i+2]=m('x');}
+ for(let i=0;i<vertices.length;i+=3){const m=k=>axes.reduce((sum,v,j)=>sum+v[k]*vertices[i+j]*.001,0);positions.set(sceneXYZ(m('x'),m('y'),m('z'),1),i);}
  return {positions,indices:Uint32Array.from(indices),metalVolumeM3:null,closed:true};
 }
 function sourceParts(c){
