@@ -71,10 +71,11 @@ test('C6 actual typed output projection ledger uses only unique matching type co
  assert(diff.issues.some(x=>x.code==='PROJECTED_MAPPING_UNRESOLVED'&&x.handleHex===patch.ref.handleHex));
  assert(diff.issues.some(x=>x.code==='PROJECTED_RECORD_MISSING'&&x.handleHex===patch.ref.handleHex));
 });
-test('G3 authentic unsupported modeler drawing emits explicit zero-entity warning instead of silent completeness',opts,async()=>{
+test('G3 authentic unsupported typed modeler drawing requires explicit nonempty native recovery',opts,async()=>{
  await modules();const corpus=JSON.parse(await readFile(new URL('./corpus.json',import.meta.url))).sources;
  const fixture=corpus.find(x=>x.id==='D04'),bytes=await readFile(resolve(root,fixture.path));
  const r=await executeTypedDrawing({op:'typed-rewrite',payload:{bytes,version:fixture.version}},writer,reader);
- assert(r.bytes);assert.equal(r.writerReceipt.emittedEntities,0);
- assert(r.issues.some(x=>x.code==='TYPED_NO_SOURCE_ENTITIES_ENCODED'&&x.outcome==='omitted'));
+ assert(r.bytes);assert.equal(r.typedFailureReceipt.emittedEntities,0);
+ assert.equal(r.codec,'libredwg-native-recovery');assert.equal(r.nativeGraphAudit.modelerPayloads.matched,1);
+ assert(r.issues.some(x=>x.code==='TYPED_NATIVE_RECOVERY'&&x.outcome==='changed'));
 });

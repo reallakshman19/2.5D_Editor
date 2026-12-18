@@ -6,7 +6,7 @@ function equal(a,b){
   if(a&&b&&typeof a==='object'&&typeof b==='object')return Object.keys(a).length===Object.keys(b).length&&Object.entries(a).every(([k,v])=>Object.hasOwn(b,k)&&equal(v,b[k]));
   return scalarEqual(a,b);
 }
-const references=new Set(['owner','layer','linetype','material','plotStyle','shadow','fullVisualStyle','faceVisualStyle','edgeVisualStyle','extensionDictionary','reactors','dictionaryChildren','dictionaryDefault','ownedEntities','inserts','viewports','xrecordRefs','typedRefs']);
+const references=new Set(['owner','layer','linetype','material','plotStyle','shadow','fullVisualStyle','faceVisualStyle','edgeVisualStyle','extensionDictionary','reactors','dictionaryChildren','dictionaryDefault','ownedEntities','inserts','viewports','xrecordRefs','typedRefs','compoundChildren','modelerHistory','underlayDefinition']);
 function refMap(value,fn){
   if(Array.isArray(value))return value.map(x=>refMap(x,fn));
   if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,refMap(v,fn)]));
@@ -16,6 +16,7 @@ export function compareNativeGraph(before,after,{mapping=null,patches=[]}={}){
   const a=inventoryIndex(before),b=inventoryIndex(after),issues=[],families=new Map(),forward=new Map(),reverse=new Map();
   const add=(code,obj,message,outcome='unknown')=>issues.push({code,stage:'native-graph-audit',handleHex:obj?.handleHex??null,entityType:obj?.type??null,message,outcome});
   const family=type=>{if(!families.has(type))families.set(type,{type,expected:0,matched:0,missing:0,changed:0,unverified:0});return families.get(type);};
+  const modelerPayloads={expected:0,matched:0,changed:0,missing:0,unverified:0};
   const supplied=mapping??[...a.out.keys()].map(h=>[h,h]);
   const sourceUses=new Map(),receiverUses=new Map();
   for(const row of supplied){const h=handle(row?.[0]),k=handle(row?.[1]);if(h&&k){sourceUses.set(h,(sourceUses.get(h)??0)+1);receiverUses.set(k,(receiverUses.get(k)??0)+1);}}
@@ -32,7 +33,15 @@ export function compareNativeGraph(before,after,{mapping=null,patches=[]}={}){
   const patchFields=new Map(patches.map(p=>[handle(p.ref.handleHex)+':'+p.field,p.after]));
   for(const [h,obj] of a.out){
     const f=family(obj.type);f.expected++;
-    const other=b.out.get(forward.get(h));if(!other){f.missing++;add('NATIVE_OBJECT_UNMAPPED',obj,'No unique receiver record of matching family','omitted');continue;}
+    const other=b.out.get(forward.get(h));
+    if(obj.graph&&Object.hasOwn(obj.graph,'modelerPayload')){
+      modelerPayloads.expected++;
+      if(!other)modelerPayloads.missing++;
+      else if(!obj.graph.modelerPayloadComplete||!other.graph?.modelerPayloadComplete)modelerPayloads.unverified++;
+      else if(equal(obj.graph.modelerPayload,other.graph.modelerPayload))modelerPayloads.matched++;
+      else modelerPayloads.changed++;
+    }
+    if(!other){f.missing++;add('NATIVE_OBJECT_UNMAPPED',obj,'No unique receiver record of matching family','omitted');continue;}
     if(!obj.graph||!other.graph){f.unverified++;add('NATIVE_FIELDS_UNAVAILABLE',obj,'Native graph observations missing');continue;}
     let changed=false,unverified=false;
     for(const key of fields)if(Object.hasOwn(obj,key)){
@@ -42,7 +51,7 @@ export function compareNativeGraph(before,after,{mapping=null,patches=[]}={}){
     for(const [key,v] of Object.entries(obj.graph)){
       if(key==='schema'||key==='metadataFieldCount')continue;
       const received=other.graph[key];
-      if(key==='opaque'&&obj.graph.opaqueBits>0&&v===null||key==='opaqueRest'&&obj.graph.opaqueRestBits>0&&v===null||key==='eed'&&Array.isArray(v)&&v.some(x=>x.size>0&&x.raw===null)||key==='dictionaryKeys'&&(v===null||v.some(x=>x===null))||key==='xrecordPayload'&&(v===null||!obj.graph.xrecordPayloadComplete||v.some(x=>x.value?.bytes===null))){
+      if(key==='modelerPayload'&&!obj.graph.modelerPayloadComplete||key==='compoundChildren'&&v===null||key==='underlayClip'&&v===null||key==='opaque'&&obj.graph.opaqueBits>0&&v===null||key==='opaqueRest'&&obj.graph.opaqueRestBits>0&&v===null||key==='eed'&&Array.isArray(v)&&v.some(x=>x.size>0&&x.raw===null)||key==='dictionaryKeys'&&(v===null||v.some(x=>x===null))||key==='xrecordPayload'&&(v===null||!obj.graph.xrecordPayloadComplete||v.some(x=>x.value?.bytes===null))){
         unverified=true;add('NATIVE_OPAQUE_UNVERIFIED',obj,key+' populated but bytes unavailable');continue;
       }
       const expected=references.has(key)?refMap(v,mapped):key==='xrecordPayload'&&Array.isArray(v)?v.map(x=>Object.hasOwn(x,'reference')?{...x,reference:mapped(x.reference)}:x):v;
@@ -67,5 +76,5 @@ export function compareNativeGraph(before,after,{mapping=null,patches=[]}={}){
   const receiverUnmapped=[...b.out.keys()].filter(h=>!reverse.has(h)).length;
   if(receiverUnmapped)add('NATIVE_RECEIVER_UNMAPPED',null,receiverUnmapped+' receiver records lack verified source correspondence');
   add('NATIVE_GRAPH_SCOPE',null,'Typed scalar/reference observations and bounded opaque bytes only; unrepresented fields, full binary framing and semantic closure remain unverified');
-  return {issues,summary:{status:'BOUNDED_NATIVE_OBSERVATIONS',source:a.out.size,receiver:b.out.size,mapped:forward.size,receiverUnmapped,expectedPatches:patches.length,verifiedPatches,families:[...families.values()]}};
+  return {issues,summary:{status:'BOUNDED_NATIVE_OBSERVATIONS',source:a.out.size,receiver:b.out.size,mapped:forward.size,receiverUnmapped,expectedPatches:patches.length,verifiedPatches,modelerPayloads,families:[...families.values()]}};
 }

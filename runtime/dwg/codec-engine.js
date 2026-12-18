@@ -81,10 +81,10 @@ export async function executeCodec(job,createModule){
     m._bridge_close();
     const after=read(m,output,false,issues,!!before?.objects.some(x=>x.graph));
     if(simple)verifySimpleGeometry(simple,after);else{
-      issues.push(...compareInventory(before,after,patches));
-      if(before?.objects.some(x=>x.graph)){const graph=compareNativeGraph(before,after,{patches});issues.push(...graph.issues);nativeGraphAudit=graph.summary;}
+      for(const observation of compareInventory(before,after,patches))issues.push(observation);
+      if(before?.objects.some(x=>x.graph)){const graph=compareNativeGraph(before,after,{patches});for(const observation of graph.issues)issues.push(observation);nativeGraphAudit=graph.summary;}
       if(expectedProjection)try{
-        const audit=compareProjectedRecords(expectedProjection,project(m,issues));issues.push(...audit.issues);projectionAudit=audit.summary;
+        const audit=compareProjectedRecords(expectedProjection,project(m,issues));for(const observation of audit.issues)issues.push(observation);projectionAudit=audit.summary;
       }catch(error){issues.push({code:'PROJECTION_AUDIT_UNAVAILABLE',stage:'projection-audit',outcome:'unknown',message:error.message});}
     }
     return {bytes:output,inventory:after,patches,sourceSha256,outputSha256:await sha256(output),version:payload.version,

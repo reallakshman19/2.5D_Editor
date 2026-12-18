@@ -20,6 +20,9 @@ public:
     std::function<bool(dwgRW&)> emit;
     std::uint32_t sourceHandle, sourceOwner;
     std::size_t block;
+    bool eligible=true;
+    std::vector<std::pair<DRW_Entity*,std::uint32_t>> children;
+    std::uint32_t sourceSeqEnd=0;
   };
   struct Block { DRW_Block data; std::uint32_t outputHandle=0; };
   std::vector<Entry> entities;
@@ -29,6 +32,7 @@ public:
   std::map<std::uint32_t,std::uint32_t> mapping;
   std::vector<DRW_Dictionary> dictionaries;
   std::vector<DRW_XRecord> xrecords;
+  std::vector<DRW_UnderlayDefinition> underlayDefinitions;
   std::set<std::uint32_t> closedObjects;
   std::vector<DRW_Dictionary::Entry> rootEntries;
   std::uint32_t rootSource=0;
@@ -36,6 +40,7 @@ public:
   dwgRW* writer=nullptr;
   std::size_t current=0, failures=0;
   bool inputIsDwg=false;
+  DRW::Version targetVersion=DRW::UNKNOWNV;
   void omitted(const std::string& family) { ++omissions[family]; }
   void addDwgFramePublication(const DRW_DwgFramePublication& frame) override { sourceFrames.push_back(frame); }
   void addHeader(const DRW_Header* data) override { if(data)header=*data; }
@@ -57,6 +62,8 @@ public:
   void addModelerGeometry(const DRW_ModelerGeometry&) override { omitted("MODELER_GEOMETRY"); }
   void addProxyEntity(const DRW_ProxyEntity&) override { omitted("PROXY_ENTITY"); }
   void addProxyObject(const DRW_ProxyObject&) override { omitted("PROXY_OBJECT"); }
+  void addUnderlay(const DRW_Underlay* data) override {if(data)entity(*data,"UNDERLAY",&dwgRW::writeUnderlay);}
+  void linkUnderlay(const DRW_UnderlayDefinition* data) override {if(data){underlayDefinitions.push_back(*data);++readFamilies["UNDERLAYDEFINITION"];}}
   void addImage(const DRW_Image*) override { omitted("IMAGE"); }
   void linkImage(const DRW_ImageDef*) override { omitted("IMAGEDEF"); }
   void addKnot(const DRW_Entity&) override { omitted("SPLINE_KNOT_CALLBACK"); }

@@ -20,10 +20,11 @@ void remapRootOwner(DRW_TableEntry& object,Hash root){
 std::string key(std::string s){for(auto& c:s)c=static_cast<char>(std::toupper(static_cast<unsigned char>(c)));return s;}
 }
 bool TypedDrawing::prepareObjectClosure(){
-  std::map<Hash,DRW_Dictionary*> ds;std::map<Hash,DRW_XRecord*> xs;std::set<Hash> duplicate,entityHandles;
+  std::map<Hash,DRW_Dictionary*> ds;std::map<Hash,DRW_XRecord*> xs;std::map<Hash,DRW_UnderlayDefinition*> us;std::set<Hash> duplicate,entityHandles;
   for(auto& e:entities)if(e.sourceHandle)entityHandles.insert(e.sourceHandle);
   for(auto& d:dictionaries){if(!d.handle||!ds.emplace(d.handle,&d).second)duplicate.insert(d.handle);}
   for(auto& x:xrecords){if(!x.handle||ds.count(x.handle)||!xs.emplace(x.handle,&x).second)duplicate.insert(x.handle);}
+  for(auto& u:underlayDefinitions)if(!u.handle||ds.count(u.handle)||xs.count(u.handle)||!us.emplace(u.handle,&u).second)duplicate.insert(u.handle);
   DRW_Dictionary* root=nullptr;for(auto& d:dictionaries)if(!d.parentHandle){if(root){root=nullptr;break;}root=&d;}
   if(!root||duplicate.count(root->handle)||!(inputIsDwg?root->hasCompleteDwgEntries():root->hasCompleteDxfEntries())){
     omissions["NAMED_DICTIONARY_ROOT_UNRESOLVED"]++;return true;}
@@ -31,6 +32,21 @@ bool TypedDrawing::prepareObjectClosure(){
   std::function<bool(Hash,Hash,std::set<Hash>&,unsigned)> visit=[&](Hash h,Hash owner,std::set<Hash>& branch,unsigned depth){
     if(!h)return true; // Explicit null dictionary entry.
     if(depth>128||duplicate.count(h)||entityHandles.count(h)||closedObjects.count(h)||!branch.insert(h).second)return false;
+    if(auto i=us.find(h);i!=us.end()){
+      const auto& u=*i->second;
+      if(u.parentHandle!=owner||u.handle<0x30||u.xDictHandle||!u.extData.empty()||!u.appData.empty()||u.hasDataStorageBinaryData()||u.filename.empty())return false;
+      // The definition's persistent reactors may be its own dictionary and
+      // exact references to the underlay entities, not arbitrary objects.
+      for(auto r:u.reactorHandles){
+        if(r==owner)continue;
+        const auto matched=std::find_if(entities.begin(),entities.end(),[&](const Entry& e){
+          auto* ref=dynamic_cast<DRW_Underlay*>(e.entity.get());
+          return e.eligible&&e.sourceHandle==r&&r>=0x30&&ref&&ref->definitionHandle==h&&int(ref->kind)==int(u.kind);
+        });
+        if(matched==entities.end())return false;
+      }
+      return targetVersion>=DRW::AC1018;
+    }
     if(auto i=xs.find(h);i!=xs.end())return i->second->parentHandle==owner&&scalarData(*i->second);
     auto i=ds.find(h);if(i==ds.end())return false;auto& d=*i->second;
     if(d.parentHandle!=owner||!common(d)||!(inputIsDwg?d.hasCompleteDwgEntries():d.hasCompleteDxfEntries()))return false;
@@ -46,12 +62,21 @@ bool TypedDrawing::prepareObjectClosure(){
   return true;
 }
 void TypedDrawing::writeDwgClasses(){
+  for(auto& u:underlayDefinitions)if(closedObjects.count(u.handle)&&!writer->registerUnderlayDefinitionObjectClass(&u)){++failures;writer->markDwgWriteFailure();}
+  for(auto& e:entities)if(e.eligible)if(auto* u=dynamic_cast<DRW_Underlay*>(e.entity.get()))
+    if(closedObjects.count(u->definitionHandle)){
+      const auto cls=u->kind==DRW_Underlay::PDF?DRW_Underlay::kDwgClassNumPdf:u->kind==DRW_Underlay::DGN?DRW_Underlay::kDwgClassNumDgn:DRW_Underlay::kDwgClassNumDwf;
+      if(!writer->registerUnderlayEntityClass(u->kind)||!writer->registerDwgEntityClassInstance(cls,u->handle)){++failures;writer->markDwgWriteFailure();}
+    }
   for(auto& e:rootEntries)if(!writer->registerDwgNamedObjectDictionaryEntry(e.m_name,e.m_handle)){++failures;writer->markDwgWriteFailure();}
 }
 void TypedDrawing::writeObjects(){
   for(auto& d:dictionaries){if(d.handle==rootSource)continue;if(!closedObjects.count(d.handle)){omitted("DICTIONARY_UNQUALIFIED_CLOSURE");continue;}
     remapRootOwner(d,rootSource);
     if(!writer->writeDictionary(&d)){++failures;writer->markDwgWriteFailure();return;}mapping[d.handle]=d.handle;++emitFamilies["DICTIONARY"];}
+  for(auto& u:underlayDefinitions){if(!closedObjects.count(u.handle)){omitted("UNDERLAYDEFINITION_UNQUALIFIED_CLOSURE");continue;}
+    remapRootOwner(u,rootSource);
+    if(!writer->writeUnderlayDefinition(&u)){++failures;writer->markDwgWriteFailure();return;}mapping[u.handle]=u.handle;++emitFamilies["UNDERLAYDEFINITION"];}
   for(auto& x:xrecords){if(!closedObjects.count(x.handle)){omitted("XRECORD_UNQUALIFIED_CLOSURE");continue;}
     remapRootOwner(x,rootSource);
     if(!writer->writeXRecord(&x)){++failures;writer->markDwgWriteFailure();return;}mapping[x.handle]=x.handle;++emitFamilies["XRECORD"];}

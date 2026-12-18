@@ -17,6 +17,35 @@ static void blob(FILE* f,const unsigned char* p,unsigned n){
   // Count/absence stay explicit; exact bytes only within the receipt budget.
   if(n>65536||(!p&&n)){fputs("null",f);return;}fputc('"',f);for(unsigned i=0;i<n;i++)fprintf(f,"%02x",p[i]);fputc('"',f);
 }
+// Bounded actual modeler carrier bytes (not reconstructed surfaces).
+static void modeler(FILE* f,Dwg_Entity__3DSOLID* x){
+  if(!x)return;
+  fprintf(f,",\"modelerVersion\":%u,\"modelerEmpty\":%u,\"modelerBlockCount\":%u,\"modelerPayload\":",x->version,x->acis_empty,x->num_blocks);
+  int complete=1;
+  if(x->acis_empty)fputs("[]",f);
+  else if(x->version==1&&x->num_blocks<=256&&x->block_size&&x->encr_sat_data){
+    unsigned total=0;fputc('[',f);
+    for(unsigned i=0;i<x->num_blocks;i++){
+      unsigned n=x->block_size[i];if(i)fputc(',',f);
+      if(n>65536-total||(!x->encr_sat_data[i]&&n)){fputs("null",f);complete=0;}
+      else{blob(f,(unsigned char*)x->encr_sat_data[i],n);total+=n;}
+    }
+    fputc(']',f);
+  }else if(x->version==2&&x->sab_size<=65536&&x->acis_data){
+    fputc('[',f);blob(f,x->acis_data,x->sab_size);fputc(']',f);
+  }else{fputs("null",f);complete=0;}
+  fprintf(f,",\"modelerPayloadComplete\":%s",complete?"true":"false");
+  fieldref(f,"modelerHistory",x->history_id);
+}
+static void underlay(FILE* f,Dwg_Entity_UNDERLAY* x){
+  if(!x)return;fieldref(f,"underlayDefinition",x->definition_id);
+  fputs(",\"underlayTransform\":[",f);
+  const double values[]={x->ins_pt.x,x->ins_pt.y,x->ins_pt.z,x->scale.x,x->scale.y,x->scale.z,x->angle,x->extrusion.x,x->extrusion.y,x->extrusion.z};
+  for(unsigned i=0;i<sizeof(values)/sizeof(values[0]);i++){if(i)fputc(',',f);if(isfinite(values[i]))fprintf(f,"%.17g",values[i]);else fputs("null",f);}
+  fprintf(f,"],\"underlayAppearance\":[%u,%u,%u]",x->flag,x->contrast,x->fade);
+  fputs(",\"underlayClip\":",f);if(x->num_clip_verts>5000||(!x->clip_verts&&x->num_clip_verts))fputs("null",f);
+  else{fputc('[',f);for(unsigned i=0;i<x->num_clip_verts;i++){if(i)fputc(',',f);if(isfinite(x->clip_verts[i].x)&&isfinite(x->clip_verts[i].y))fprintf(f,"[%.17g,%.17g]",x->clip_verts[i].x,x->clip_verts[i].y);else fputs("null",f);}fputc(']',f);}
+}
 static void eeds(FILE* f,Dwg_Eed* p,unsigned n){
   if(n>100000||(!p&&n)){fputs("null",f);return;}
   fputc('[',f);for(unsigned i=0;i<n;i++){if(i)fputc(',',f);fprintf(f,"{\"size\":%u,\"appId\":",p[i].size);hx(f,p[i].handle.value);fputs(",\"raw\":",f);blob(f,p[i].raw,p[i].size);fputc('}',f);}fputc(']',f);
@@ -111,7 +140,16 @@ void bridge_native_graph(FILE* f,Dwg_Object* o){
     fieldref(f,"fullVisualStyle",e->full_visualstyle);fieldref(f,"faceVisualStyle",e->face_visualstyle);fieldref(f,"edgeVisualStyle",e->edge_visualstyle);
     fieldref(f,"extensionDictionary",e->xdicobjhandle);arrayref(f,"reactors",e->reactors,e->num_reactors);fputs(",\"eed\":",f);eeds(f,e->eed,e->num_eed);
     fprintf(f,",\"dataStorage\":%d,\"lineweight\":%u,\"invisible\":%u,\"linetypeScale\":",e->has_ds_data,e->linewt,e->invisible);num(f,e->ltype_scale);
+    fprintf(f,",\"linetypeMode\":%u",e->ltype_flags);
     typed_fields(f,o,e->tio.LINE);
+    switch(o->fixedtype){
+    case DWG_TYPE__3DSOLID:case DWG_TYPE_REGION:case DWG_TYPE_BODY:modeler(f,e->tio._3DSOLID);break;
+    case DWG_TYPE_PDFUNDERLAY:case DWG_TYPE_DGNUNDERLAY:case DWG_TYPE_DWFUNDERLAY:underlay(f,e->tio.PDFUNDERLAY);break;
+    case DWG_TYPE_INSERT:if(e->tio.INSERT)arrayref(f,"compoundChildren",e->tio.INSERT->attribs,e->tio.INSERT->num_owned);break;
+    case DWG_TYPE_POLYLINE_2D:if(e->tio.POLYLINE_2D)arrayref(f,"compoundChildren",e->tio.POLYLINE_2D->vertex,e->tio.POLYLINE_2D->num_owned);break;
+    case DWG_TYPE_POLYLINE_3D:if(e->tio.POLYLINE_3D)arrayref(f,"compoundChildren",e->tio.POLYLINE_3D->vertex,e->tio.POLYLINE_3D->num_owned);break;
+    default:break;
+    }
   }else if(object){Dwg_Object_Object* d=o->tio.object;
     fieldref(f,"extensionDictionary",d->xdicobjhandle);arrayref(f,"reactors",d->reactors,d->num_reactors);fputs(",\"eed\":",f);eeds(f,d->eed,d->num_eed);fprintf(f,",\"dataStorage\":%d",d->has_ds_data);
     typed_fields(f,o,d->tio.DICTIONARY);

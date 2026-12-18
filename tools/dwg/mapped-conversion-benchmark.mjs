@@ -12,7 +12,7 @@ for(const c of cases){
   const sourceBytes=await readFile(resolve(o.root||'.',c.path)),source=DxfDocumentParser.parse(sourceBytes);
   row.sourceSHA=digest(sourceBytes);row.sourceUnits=source.units;row.sourceEntities=source.entityIndex.size;
   const dst=resolve(o.matrix,c.id+'.dwg'),bytes=await readFile(dst),dest=DxfDocumentParser.parse(await readFile(dst+'.native.dxf'));
-  const receipt=JSON.parse(await readFile(dst+'.receipt.json')),mapping=new Map(receipt.writerReceipt.mapping),used=new Set();
+  const receipt=JSON.parse(await readFile(dst+'.receipt.json')),mapping=new Map(receipt.writerReceipt?.mapping??(receipt.codec==='libredwg-native-recovery'?[...source.entityIndex.values()].map(e=>[canonicalHandle(e.handle),canonicalHandle(e.handle)]):[])),used=new Set();
   if(source.readOnly||dest.readOnly)throw Error('Source or independently read output projection is not editable');
   row.outputSHA=digest(bytes);row.outputUnits=dest.units;row.destinationEntities=dest.entityIndex.size;row.lineChecks=[];row.otherChecks=[];
   for(const e of source.entityIndex.values()){
@@ -26,6 +26,11 @@ for(const c of cases){
      check.sameLayer=e.layerId===actual.layerId;check.status=check.endpointError<=1e-8&&check.lengthError<=1e-8?'GEOMETRY_EQUAL':'DRIFT';
     }else check.status='UNMAPPED_OR_AMBIGUOUS';
     row.lineChecks.push(check);
+   }else if(e.type==='INSERT'){
+    const check={handle:h,mapped,type:e.type,receiverType:actual?.type??null,expected:e.geometry,observed:actual?.geometry,expectedBlock:e.attributes.blockName,observedBlock:actual?.attributes.blockName};
+    const same=unique&&actual?.type==='INSERT'&&check.expectedBlock.toUpperCase()===check.observedBlock?.toUpperCase()&&
+      ['insertionPoint','scale','extrusion'].every(k=>dist(e.geometry[k],actual.geometry[k])<=1e-8)&&Math.abs(e.geometry.rotation-actual.geometry.rotation)<=1e-8;
+    check.status=same?'INSERT_TRANSFORM_EQUAL':'NOT_VERIFIED';row.otherChecks.push(check);
    }else row.otherChecks.push({handle:h,mapped,type:e.type,receiverType:actual?.type??null,status:unique&&actual?.type===e.type?'FAMILY_PRESENT_ONLY':'NOT_VERIFIED'});
   }
   row.unitEqual=source.units.insunits===dest.units.insunits;
