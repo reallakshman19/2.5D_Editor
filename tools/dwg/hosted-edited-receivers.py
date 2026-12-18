@@ -41,9 +41,13 @@ def assess(reader, name, path, patch, handle, owner, expected, temp):
             matches = [item for item in data['entities'] if item['handle'] == handle]
             if len(matches) == 1:
                 item = matches[0]
-                state['owner'] = item['owner']
-                # libdxfrw retains the null owner of an implicitly owned root entity.
-                owner_ok = item['owner'] == owner or (patch['ref']['space'] == 'model' and item['owner'] == '0')
+                state.update(owner=item['owner'], space=item['space'])
+                # libdxfrw retains a null owner for an implicitly owned root entity.
+                # Require the decoded space as well, since paper-space roots can also have null owners.
+                expected_space = patch['ref']['space']
+                owner_ok = item['space'] == expected_space and (
+                    item['owner'] == owner or (expected_space in ('model', 'paper') and item['owner'] == '0')
+                )
         else:
             data = json.loads(inventory.read_bytes())
             matches = [item for item in data['objects'] if item.get('entity') and item['handleHex'] == handle]

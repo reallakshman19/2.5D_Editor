@@ -54,6 +54,8 @@ int main(int argc,char** argv){
     if(entry.family!="LINE"&&entry.family!="CIRCLE"&&entry.family!="ARC"&&entry.family!="POINT"&&!helix)continue;
     if(!first)std::cout<<',';first=false;
     std::cout<<"{\"handle\":\""<<std::uppercase<<std::hex<<entry.sourceHandle<<"\",\"owner\":\""<<entry.sourceOwner<<"\""<<std::dec<<",\"type\":\""<<entry.family<<"\"";
+    const char* space=entry.block ? "owned" : d.space==DRW::PaperSpace ? "paper" : "model";
+    std::cout<<",\"space\":\""<<space<<"\"";
     auto coord=[](const DRW_Coord& p){std::cout<<'['<<p.x<<','<<p.y<<','<<p.z<<']';};
     if(entry.family=="LINE"&&line){std::cout<<",\"start\":";coord(line->basePoint);std::cout<<",\"end\":";coord(line->secPoint);}
     else if(entry.family=="CIRCLE"&&circle){std::cout<<",\"radius\":"<<circle->radious;}
