@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {supportSolidAssembly} from '../geometry/support-solid-assembly.js';
+import {modelPoint} from '../core/engineering/scene-axes.js';
 import {componentQuantities} from '../core/engineering/engineering-quantities.js';
 import {supportScheduleRecord} from '../core/engineering/support-schedule.js';
 import {physicalDxfMesh} from '../formats/dxf/engineering-mesh-export.js';
@@ -11,6 +12,23 @@ import {cegToUxmlXml,uxmlToCeg} from '../formats/uxml/ceg-uxml-bridge.js';
 const p=(x=0,y=0,z=0)=>({x,y,z}),close=(a,b,t=1e-10)=>assert.ok(Math.abs(a-b)<t,a+' != '+b);
 const part=(id,x,material='CS',densityKgM3=7850)=>({id,outline:'0,0;100,0;100,100;0,100',depthMm:20,offsetMm:0,originMm:p(x),normal:p(0,0,1),direction:p(1,0,0),material,densityKgM3});
 const assembly=(parts,extra={})=>({id:'mixed',type:'SUPPORT',geometry:{origin:p(1000,2000,3000),supportProfile:'SOLID_ASSEMBLY',supportPlateAzimuthDeg:0,supportUnionMaxWork:20000000,supportUnionToleranceUm:0.1,supportSolidParts:JSON.stringify(parts),...extra},attributes:{'INSULATION-THICKNESS':0},metadata:{}});
+test('a plate authored as MESH has the same assembly orientation as PRISM',()=>{
+ const plate={...part('plate',0),outline:'0,0;100,0;100,50;0,50'};
+ const inspect=part=>supportSolidAssembly(assembly([part]),{mesh:true,precision:Float64Array});
+ const prism=inspect(plate),positionsMm=[];
+ for(let i=0;i<prism.positions.length;i+=3){
+  const q=modelPoint(p(...prism.positions.subarray(i,i+3)),.001);
+  positionsMm.push(q.x,q.y,q.z);
+ }
+ const mesh=inspect({...plate,kind:'MESH',positionsMm,indices:[...prism.indices]});
+ assert.ok(mesh.closed,mesh.materialWarnings.join('; '));
+ close(mesh.metalVolumeM3,prism.metalVolumeM3);
+ const bounds=s=>[0,1,2].flatMap(axis=>{
+  const values=s.positions.filter((_,i)=>i%3===axis);
+  return [Math.min(...values),Math.max(...values)];
+ });
+ bounds(mesh).forEach((value,index)=>close(value,bounds(prism)[index]));
+});
 test('G03D4 CF01 mixed-material overlap is owned once with explicit unresolved mass',()=>{
  const c=assembly([part('a',0),part('b',50,'AL',2700)]),a=supportSolidAssembly(c,{mesh:true}),q=componentQuantities(c);
  assert.ok(a.closed,a.materialWarnings.join('; '));close(a.metalVolumeM3,.0003);close(a.externalAreaM2,.04);close(a.conflictVolumeM3,.0001);close(a.knownMetalMassKg,1.055);assert.equal(q.dryMassKg,null);close(q.metalVolumeM3,.0003);assert.equal(supportScheduleRecord(c).physicalParts,2);

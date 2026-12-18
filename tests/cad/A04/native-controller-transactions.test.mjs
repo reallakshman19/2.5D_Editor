@@ -34,6 +34,29 @@ async function pair(name,setup,actions,check){
  }finally{a.clear();b.clear();}
 }
 const noSetup=()=>null;
+test('burst Line and Hatch inputs follow acknowledged geometry and retire on source replacement', {timeout:30000}, async()=>{
+ const s=open(true),line=new CadDraftController({cadSession:s}),hatch=new CadAnnotateController({cadSession:s});
+ s.transactionLease.openStallMs=()=>0;
+ try{
+  line.activateTool('line');line.handlePointClick(pt(0,0));
+  await Promise.all([line.handlePointClick(pt(10,0)),line.handlePointClick(pt(30,0))]);
+  assert.deepEqual(s.document.entities.map(e=>e.geometry),[
+   {start:pt(0,0),end:pt(10,0)},{start:pt(10,0),end:pt(30,0)},
+  ]);
+  const boundaries=[50,100].map(x=>{
+   const e=new DxfEntity({type:'CIRCLE',layerId:'0',geometry:{center:pt(x,0),radius:10}});
+   s.executeCommand(new AddEntityCommand(e));return e;
+  });
+  hatch.activateTool('HATCH');
+  await Promise.all(boundaries.map(e=>hatch.processAction(e.geometry.center,e,{isSolid:true})));
+  assert.equal(s.document.entities.filter(e=>e.type==='HATCH').length,2);
+  const pending=[line.handlePointClick(pt(40,0)),line.handlePointClick(pt(50,0))];
+  s.createBlankDocument('replacement.dxf');
+  await Promise.all(pending);
+  assert.equal(s.document.revision,0);
+  assert.equal(s.document.entities.length,0);
+ }finally{s.clear();}
+});
 test('CF1 ten drafted objects via actual worker with exact direct parity',()=>pair('draft',noSetup,[
  (s)=>draft(s,'line',[pt(0,0),pt(10,0)]),(s)=>draft(s,'line',[pt(10,0),pt(20,0)]),(s)=>draft(s,'rectangle',[pt(30,0),pt(40,10)]),(s)=>draft(s,'circle',[pt(60,0),pt(65,0)]),(s)=>draft(s,'arc',[pt(80,0),pt(85,0),pt(80,5)]),(s)=>draft(s,'polyline',[pt(100,0),pt(110,0),pt(110,10)],true),(s)=>draft(s,'polygon',[pt(130,0),pt(135,0)]),(s)=>draft(s,'ellipse',[pt(150,0),pt(160,0),pt(150,5)]),(s)=>draft(s,'spline',[pt(170,0),pt(175,5),pt(180,0)]),(s)=>draft(s,'line',[pt(200,0,3),pt(210,0,7)])],s=>{assert.equal(s.document.entities.length,10);assert.deepEqual(s.document.entities[0].geometry.end,pt(10,0));assert.equal(s.document.entities[3].geometry.radius,5);assert.equal(s.document.entities.at(-1).geometry.end.z,7);}));
 test('CF2 six native transforms incl distinct pointer grip / stretch',()=>pair('transform',s=>({id:addLine(s,pt(0,0,3),pt(10,0,3)),c:new CadTransformController({cadSession:s})}),[

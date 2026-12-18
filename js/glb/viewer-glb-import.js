@@ -1,4 +1,4 @@
-import {captureGlbReference} from '../../core/engineering/glb-reference.js';
+import {binaryGlbReference} from '../../core/engineering/glb-reference.js';
 import {restoreEngineeringGLB} from './restoreEngineeringGLB.js';
 /** One ordered import receipt. A newer request or a different source
  * invalidates older completion messages. Renderer still owns mesh custody.
@@ -6,17 +6,19 @@ import {restoreEngineeringGLB} from './restoreEngineeringGLB.js';
 export function createViewerGlbImport(){
  let epoch=0,tail=Promise.resolve();
  const invalidate=()=>++epoch;
- return {invalidate,open(file,context){
+ return {invalidate,open(file,context,metresPerUnit){
   if(!file)return Promise.reject(Error('No GLB file provided'));
   const ticket=++epoch,current=()=>ticket===epoch&&context.isCurrent();
   const task=async()=>{
    if(!current())return {cancelled:true};
    context.status('Loading '+file.name+'...','active');
    try{
-    const restored=await restoreEngineeringGLB(file,context.workspace,current);
+    const source=await file.arrayBuffer();
+    if(!current())return {cancelled:true};
+    const restored=await restoreEngineeringGLB(file,context.workspace,current,source);
     if(!current())return {cancelled:true};
     if(restored){const receipt={sourceName:file.name,sourceType:'glb',editable:true,bytes:file.size};context.complete(receipt);return receipt;}
-    const reference=await captureGlbReference(file);
+    const reference=binaryGlbReference(file.name||'Reference.glb',source,metresPerUnit);
     if(!current())return {cancelled:true};
     const loaded=await context.renderer.loadReferenceGLB(reference,{isCurrent:current});
     if(!current()||loaded===false)return {cancelled:true};

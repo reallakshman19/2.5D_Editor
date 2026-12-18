@@ -643,19 +643,18 @@
   inset: 0;
   z-index: 18;
   padding: 10px 12px 8px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  display: grid;
+  grid-template-rows: minmax(0,1fr) auto;
   pointer-events: none;
 }
 
 .hifi-stage-top-row {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 8px;
-  flex: 1 1 auto;
   min-height: 0;
+  overflow: hidden;
 }
 
 #hifi-stage-top-left {
@@ -668,14 +667,10 @@
   max-width: 100%;
   min-width: 0;
   min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   pointer-events: none;
-}
-
-@media (max-width: 760px) {
-  #hifi-left-palette:not(.collapsed) { width: 68px; }
-  #hifi-right-viewbar { width: 48px; }
-  #hifi-inspector-shell { width: 210px; }
-  #hifi-viewer-inspector { width: 190px; padding: 8px; }
 }
 
 #hifi-stage-top-right {
@@ -684,6 +679,10 @@
   align-items: flex-end;
   gap: 6px;
   flex-shrink: 0;
+  min-height: 0;
+  max-height: 100%;
+  max-width: min(320px,48%);
+  overflow-y: auto;
   pointer-events: none;
 }
 
@@ -865,6 +864,12 @@
             <button class="hifi-btn" id="hifi-btn-open-pcf">Open PCF/DXF/DWG</button>
             <input type="file" id="hifi-input-glb" accept=".glb,.gltf" style="display:none">
             <button class="hifi-btn" id="hifi-btn-open-glb">Open GLB</button>
+            <select class="hifi-select" id="hifi-glb-scale" aria-label="GLB reference units" title="Units for external GLB geometry">
+              <option value="1">GLB metres</option>
+              <option value="0.001">GLB millimetres</option>
+              <option value="custom">Custom GLB units</option>
+            </select>
+            <input class="hifi-select" id="hifi-glb-metres-per-unit" type="number" step="any" value="1" aria-label="GLB metres per unit" title="GLB metres per unit" hidden>
             <button class="hifi-btn" id="hifi-btn-undo" title="Undo (Ctrl+Z)">Undo</button>
             <button class="hifi-btn" id="hifi-btn-redo" title="Redo (Ctrl+Y)">Redo</button>
           </div>
@@ -884,6 +889,7 @@
               <option value="T1">By Temp (T1)</option>
               <option value="P1">By Pressure (P1)</option>
             </select>
+            <span id="hifi-heatmap-legend" aria-live="polite" hidden></span>
             <select id="hifi-select-theme" class="hifi-select" title="Theme">
               <option value="NavisDark" selected>Dark Theme</option>
               <option value="DraftLight">Draft Light</option>
@@ -912,6 +918,11 @@
           <span id="hifi-viewer-status">Ready</span>
         </div>
 
+        <nav id="hifi-mobile-rail-controls" aria-label="Viewer panels">
+          <button type="button" class="hifi-btn" aria-controls="hifi-left-palette" aria-expanded="false">Tools</button>
+          <button type="button" class="hifi-btn" aria-controls="hifi-right-viewbar" aria-expanded="false">Views</button>
+          <button type="button" class="hifi-btn" aria-controls="hifi-inspector-shell" aria-expanded="false">Inspector</button>
+        </nav>
         <div id="hifi-viewer-workspace">
           <aside id="hifi-left-palette">
             <button class="hifi-rail-toggle" id="hifi-left-palette-toggle" title="Toggle left tools">&lsaquo;</button>

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import {sectionAxes,reducerRadii,reducerDirection,oletSymbol,sectionRing} from './schematic-section.js';
 import { toThree, SCALE } from '../../geometry/pipe-geometry.js';
 import { setUserData } from '../../js/vendor/buildDraftingScene.js';
+import { tangentBendCurve } from '../../geometry/tangent-bend-curve.js';
 
 const COLORS = {
   NavisDark:           { pipe: 0xb8c4d2, fitting: 0x8899aa, support: 0xf6b161 },
@@ -179,20 +181,13 @@ export function buildArcStick(comp, theme) {
 export function buildBendStick(comp, theme) {
   const c = stickPipePalette(theme);
   const g = comp.geometry || {};
-  const pts = arcPoints(g, 32);
-
-  const root = makeGroup(comp);
-
-  if (pts.length >= 2) {
-    root.add(makeLine(pts, c.pipe, comp));
-    return root;
-  }
-
   const { ep1, ep2 } = endpoints(g);
   const cp = g.cp ? v(g.cp) : midpoint(ep1, ep2);
-  const curvePts = new THREE.QuadraticBezierCurve3(ep1, cp, ep2).getPoints(16);
-
-  root.add(makeLine(curvePts, c.pipe, comp));
+  const curve=tangentBendCurve(ep1,cp,ep2)||new THREE.QuadraticBezierCurve3(ep1,cp,ep2);
+  const points=curve.getPoints(32);
+  points[0].copy(ep1);points[points.length-1].copy(ep2);
+  const root=makeGroup(comp);
+  root.add(makeLine(points,c.pipe,comp));
   return root;
 }
 
@@ -201,10 +196,16 @@ export function buildTeeStick(comp, theme) {
   const g = comp.geometry || {};
   const { ep1, ep2 } = endpoints(g);
   const root = makeGroup(comp);
+  if(oletSymbol(comp.type)&&!g.bp&&g.ep1&&g.ep2){
+    const axis=direction(ep1,ep2),across=perpDraftPlane(axis);
+    root.add(makeLine([ep1,ep2],c.pipe,comp));
+    root.add(makeLine(sectionRing(ep2,axis,across,36*SCALE),c.fitting,comp));
+    return root;
+  }
 
   root.add(makeLine([ep1, ep2], c.pipe, comp));
 
-  const mid = midpoint(ep1, ep2);
+  const mid = oletSymbol(comp.type)&&g.cp?v(g.cp):midpoint(ep1,ep2);
   const branchEnd = g.bp
     ? v(g.bp)
     : mid.clone().add(perpDraftPlane(direction(ep1, ep2)).multiplyScalar(140 * SCALE));
@@ -213,6 +214,10 @@ export function buildTeeStick(comp, theme) {
 
   const dir = direction(mid, branchEnd);
   const perp = perpDraftPlane(dir);
+  if(oletSymbol(comp.type)&&g.bp){
+    root.add(makeLine(sectionRing(branchEnd,dir,perp,36*SCALE),c.fitting,comp));
+    return root;
+  }
   const tick = 18 * SCALE;
 
   root.add(makeSegments([
@@ -249,6 +254,9 @@ export function buildValveStick(comp, theme) {
     left, right,
     top, bottom,
   ], c.fitting, comp));
+  const vertical=dir.clone().cross(perp).normalize();
+  const upper=mid.clone().addScaledVector(vertical,halfHt),lower=mid.clone().addScaledVector(vertical,-halfHt);
+  root.add(makeSegments([left,upper,upper,right,right,lower,lower,left,upper,lower],c.fitting,comp));
 
   const stemTop = top.clone().add(perp.clone().multiplyScalar(45 * SCALE));
   root.add(makeSegments([top, stemTop], c.fitting, comp));
@@ -272,12 +280,9 @@ export function buildFlangeStick(comp, theme) {
   const a = mid.clone().add(dir.clone().multiplyScalar(-spacing));
   const b = mid.clone().add(dir.clone().multiplyScalar( spacing));
 
-  root.add(makeSegments([
-    a.clone().add(perp.clone().multiplyScalar(-tickHalf)),
-    a.clone().add(perp.clone().multiplyScalar( tickHalf)),
-    b.clone().add(perp.clone().multiplyScalar(-tickHalf)),
-    b.clone().add(perp.clone().multiplyScalar( tickHalf)),
-  ], c.fitting, comp));
+  root.add(makeSegments(sectionAxes(dir,perp).flatMap(axis=>[a,b].flatMap(end=>[
+    end.clone().addScaledVector(axis,-tickHalf),end.clone().addScaledVector(axis,tickHalf),
+  ])),c.fitting,comp));
 
   return root;
 }
@@ -289,22 +294,15 @@ export function buildReducerStick(comp, theme) {
 
   root.add(makeLine([ep1, ep2], c.pipe, comp));
 
-  const mid = midpoint(ep1, ep2);
-  const dir = direction(ep1, ep2);
-  const perp = perpDraftPlane(dir);
-  const len = symbolSizeFromSpan(ep1, ep2, 60, 140, 0.16);
-  const h1 = 44 * SCALE;
-  const h2 = 22 * SCALE;
+  const dir=reducerDirection(comp,direction(ep1,ep2));
+  const [h1,h2]=reducerRadii(comp,44*SCALE);
 
-  const left = mid.clone().add(dir.clone().multiplyScalar(-len));
-  const right = mid.clone().add(dir.clone().multiplyScalar(len));
-
-  root.add(makeSegments([
-    left.clone().add(perp.clone().multiplyScalar( h1)),
-    right.clone().add(perp.clone().multiplyScalar( h2)),
-    left.clone().add(perp.clone().multiplyScalar(-h1)),
-    right.clone().add(perp.clone().multiplyScalar(-h2)),
-  ], c.fitting, comp));
+  const across=perpDraftPlane(dir);
+  root.add(makeSegments(sectionAxes(dir,across).flatMap(axis=>{
+    const aTop=ep1.clone().addScaledVector(axis,h1),bTop=ep2.clone().addScaledVector(axis,h2);
+    const aBottom=ep1.clone().addScaledVector(axis,-h1),bBottom=ep2.clone().addScaledVector(axis,-h2);
+    return [aTop,bTop,aBottom,bBottom,aTop,aBottom,bTop,bBottom];
+  }),c.fitting,comp));
 
   return root;
 }
@@ -390,6 +388,8 @@ export function buildLineDiagramMesh(comp, theme) {
     'REDUCER',
     'CONCENTRIC-REDUCER',
     'ECCENTRIC-REDUCER',
+    'REDUCER-CONCENTRIC',
+    'REDUCER-ECCENTRIC',
   ].includes(type)) {
     return buildReducerStick(comp, theme);
   }

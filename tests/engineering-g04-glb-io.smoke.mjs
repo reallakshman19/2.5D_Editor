@@ -27,10 +27,12 @@ test('G04 CF01 actual worker GLB compact mesh history roundtrip preserves BIN an
 });
 test('G04 CF02 worker binary reference and distinct historical GLB source survive compact metadata',async()=>{
  const io=client();try{
- const first=binaryGlbReference('first.glb',makeGlb(undefined,[5,6,7,8])),second=binaryGlbReference('second.glb',makeGlb(undefined,[9,10,11,12]));
+ const first=binaryGlbReference('first.glb',makeGlb(undefined,[5,6,7,8]),.002),second=binaryGlbReference('second.glb',makeGlb(undefined,[9,10,11,12]),.001);
  const state={model:{routes:[],components:[solid()],guides:[],reference:second},selection:{ids:[]},history:{undoStack:[{id:'reference-change',meta:{deltaFormat:1},patch:{model:{},values:{reference:{before:first,after:second}},selection:{before:{ids:[]},after:{ids:[]}}}}],redoStack:[]}};
  const encoded=await io.embedGlb(makeGlb(),state);assert.equal(encoded.warning,undefined);const result=await io.readGlb(encoded.buffer);assert.deepEqual(result.warnings,[]);
  assert.deepEqual(glbReferenceBytes(result.project.model.reference),glbReferenceBytes(second));assert.deepEqual(glbReferenceBytes(result.project.history.undoStack[0].patch.values.reference.before),glbReferenceBytes(first));assert.deepEqual(glbReferenceBytes(result.project.history.undoStack[0].patch.values.reference.after),glbReferenceBytes(second));
+ assert.equal(result.project.model.reference.metresPerUnit,.001);
+ assert.equal(result.project.history.undoStack[0].patch.values.reference.before.metresPerUnit,.002);
  const raw=chunks(encoded.buffer);assert.equal(raw.rest.filter(x=>x.type===0x46455245).length,1);assert.equal(raw.json.asset.extras.engineeringProject.model.reference.chunk,'EREF');
  }finally{io.dispose();}
 });

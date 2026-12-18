@@ -1,6 +1,7 @@
 import {buildGuidePresentation} from './guide-renderer.js';
 import {componentOutsideDiameter} from '../../core/engineering/physical-dimensions.js';
 import * as THREE from 'three';
+import {sectionAxes,reducerRadii,reducerDirection,oletSymbol,sectionRing} from './schematic-section.js';
 import { toThree, SCALE } from '../../geometry/pipe-geometry.js';
 import { setUserData } from '../../js/vendor/buildDraftingScene.js';
 import {tangentBendCurve} from '../../geometry/tangent-bend-curve.js';
@@ -233,10 +234,16 @@ export function buildDraft2dTee(comp, theme) {
   const g = comp.geometry || {};
   const { ep1, ep2 } = endpoints(g);
   const root = makeGroup(comp);
+  if(oletSymbol(comp.type)&&!g.bp&&g.ep1&&g.ep2){
+    const axis=direction(ep1,ep2),across=perpDraftPlane(axis);
+    root.add(makeLine([ep1,ep2],pal.centerline,comp));
+    root.add(makeLine(sectionRing(ep2,axis,across,pipeHalfWidth(comp)),pal.fitting,comp));
+    return root;
+  }
   addDoubleLinePipe(root, comp, ep1, ep2, pal.pipeEdge, pal.centerline, {
     endCaps: false,
   });
-  const mid = midpoint(ep1, ep2);
+  const mid = oletSymbol(comp.type)&&g.cp?v(g.cp):midpoint(ep1,ep2);
   const branchEnd = g.bp
     ? v(g.bp)
     : mid.clone().add(perpDraftPlane(direction(ep1, ep2)).multiplyScalar(260 * SCALE));
@@ -245,6 +252,10 @@ export function buildDraft2dTee(comp, theme) {
   });
   const branchDir = direction(mid, branchEnd);
   const branchPerp = perpDraftPlane(branchDir);
+  if(oletSymbol(comp.type)&&g.bp){
+    root.add(makeLine(sectionRing(branchEnd,branchDir,branchPerp,pipeHalfWidth(comp)),pal.fitting,comp));
+    return root;
+  }
   const tick = pipeHalfWidth(comp) * 1.15;
   root.add(makeSegments([
     branchEnd.clone().add(branchPerp.clone().multiplyScalar(-tick)),
@@ -276,6 +287,9 @@ export function buildDraft2dValve(comp, theme) {
     left, right,
     top, bottom,
   ], pal.fitting, comp));
+  const vertical=dir.clone().cross(perp).normalize();
+  const upper=mid.clone().addScaledVector(vertical,halfHt),lower=mid.clone().addScaledVector(vertical,-halfHt);
+  root.add(makeSegments([left,upper,upper,right,right,lower,lower,left,upper,lower],pal.fitting,comp));
   const stemTop = top.clone().add(perp.clone().multiplyScalar(55 * SCALE));
   const handLeft = stemTop.clone().add(dir.clone().multiplyScalar(-35 * SCALE));
   const handRight = stemTop.clone().add(dir.clone().multiplyScalar( 35 * SCALE));
@@ -299,37 +313,28 @@ export function buildDraft2dFlange(comp, theme) {
   const spacing = 25 * SCALE;
   const a = mid.clone().add(dir.clone().multiplyScalar(-spacing));
   const b = mid.clone().add(dir.clone().multiplyScalar( spacing));
-  root.add(makeSegments([
-    a.clone().add(perp.clone().multiplyScalar(-tick)),
-    a.clone().add(perp.clone().multiplyScalar( tick)),
-    b.clone().add(perp.clone().multiplyScalar(-tick)),
-    b.clone().add(perp.clone().multiplyScalar( tick)),
-  ], pal.fitting, comp));
+  root.add(makeSegments(sectionAxes(dir,perp).flatMap(axis=>[a,b].flatMap(end=>[
+    end.clone().addScaledVector(axis,-tick),end.clone().addScaledVector(axis,tick),
+  ])),pal.fitting,comp));
   return root;
 }
 export function buildDraft2dReducer(comp, theme) {
   const pal = draftPipePalette(theme);
   const { ep1, ep2 } = endpoints(comp.geometry || {});
   const root = makeGroup(comp);
-  const dir = direction(ep1, ep2);
-  const perp = perpDraftPlane(dir);
-  const h1 = pipeHalfWidth(comp) * 1.20;
-  const h2 = h1 * 0.55;
+  const dir=reducerDirection(comp,direction(ep1,ep2));
+  const [h1,h2]=reducerRadii(comp,pipeHalfWidth(comp)*1.20);
   root.add(makeLine([ep1, ep2], pal.centerline, comp, {
     dashed: true,
     dashSize: 0.12,
     gapSize: 0.06,
   }));
-  root.add(makeSegments([
-    ep1.clone().add(perp.clone().multiplyScalar( h1)),
-    ep2.clone().add(perp.clone().multiplyScalar( h2)),
-    ep1.clone().add(perp.clone().multiplyScalar(-h1)),
-    ep2.clone().add(perp.clone().multiplyScalar(-h2)),
-    ep1.clone().add(perp.clone().multiplyScalar( h1)),
-    ep1.clone().add(perp.clone().multiplyScalar(-h1)),
-    ep2.clone().add(perp.clone().multiplyScalar( h2)),
-    ep2.clone().add(perp.clone().multiplyScalar(-h2)),
-  ], pal.pipeEdge, comp));
+  const across=perpDraftPlane(dir);
+  root.add(makeSegments(sectionAxes(dir,across).flatMap(axis=>{
+    const aTop=ep1.clone().addScaledVector(axis,h1),bTop=ep2.clone().addScaledVector(axis,h2);
+    const aBottom=ep1.clone().addScaledVector(axis,-h1),bBottom=ep2.clone().addScaledVector(axis,-h2);
+    return [aTop,bTop,aBottom,bBottom,aTop,aBottom,bTop,bBottom];
+  }),pal.pipeEdge,comp));
   return root;
 }
 export function buildDraft2dSupport(comp, theme) {
@@ -350,7 +355,11 @@ export function buildDraft2dSupport(comp, theme) {
   ], pal.support, comp));
   return root;
 }
-export function buildDraft2dGuide(comp,theme){return buildGuidePresentation(comp,draftPipePalette(theme).guide,{legacyDashed:true});}
+export function buildDraft2dGuide(comp,theme){
+ const root=buildGuidePresentation(comp,draftPipePalette(theme).guide,{legacyDashed:true});
+ if(root)Object.assign(root.userData,{visualProfile:'draft2d',draft2d:true});
+ return root;
+}
 export function buildDraft2dGeneric(comp, theme) {
   const pal = draftPipePalette(theme);
   const { ep1, ep2 } = endpoints(comp.geometry || {});
@@ -407,6 +416,8 @@ export function buildDraft2dMesh(comp, theme) {
     'REDUCER',
     'CONCENTRIC-REDUCER',
     'ECCENTRIC-REDUCER',
+    'REDUCER-CONCENTRIC',
+    'REDUCER-ECCENTRIC',
   ].includes(type)) {
     return buildDraft2dReducer(comp, theme);
   }

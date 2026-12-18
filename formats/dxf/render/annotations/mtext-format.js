@@ -23,7 +23,7 @@ export function cleanMTextFormatting(raw) {
   text = text.replace(/%%%/g, '%');
 
   // Paragraph breaks & non-breaking spaces
-  text = text.replace(/\\P/g, '\n');
+  text = text.replace(/\\[Pn]/g, '\n');
   text = text.replace(/\\~/g, ' ');
 
   // Stacked fractions \S1/2; -> 1/2
@@ -137,7 +137,7 @@ export function parseMTextRuns(rawText, baseStyle = {}) {
       const next = rawText[i + 1];
 
       // Paragraph break
-      if (next === 'P') {
+      if (next === 'P' || next === 'n') {
         flushRun();
         runs.push({ isLineBreak: true });
         i += 2;

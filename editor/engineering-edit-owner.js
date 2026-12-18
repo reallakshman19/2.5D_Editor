@@ -1,4 +1,5 @@
 // Resolve a single editable source owner, not an incidental route/host reference.
+import {hasInlinePortBindings} from '../core/engineering/delete-inline-owner.js';
 import {resolveViewportEndpoints} from './viewport-endpoint-intent.js';
 export function resolveEngineeringEditOwner(model,component){
  if(!model||!component?.id)return null;
@@ -11,4 +12,11 @@ export function resolveEngineeringEditOwner(model,component){
  if(a.ENGINEERING_ATTACHMENT_ID){const attachment=route?.engineering?.find(e=>e.id===a.ENGINEERING_ATTACHMENT_ID);return attachment?{kind:'attachment',route,attachment}:null;}
  const context=resolveViewportEndpoints(model,component);
  return context&&component.type==='PIPE'?{kind:'span',...context}:null;
+}
+
+export function standaloneSupportOwner(model,component){
+ const {inline}=resolveEngineeringEditOwner(model,component)||{};
+ if(inline?.type!=='SUPPORT'||hasInlinePortBindings(inline))return null;
+ const a=inline.attributes,m=inline.metadata;
+ return a?.ROUTE_ID||a?.ENGINEERING_ATTACHMENT_ID||m?.routeId||m?.source?.routeId||m?.advisoryHostRouteId?null:inline;
 }

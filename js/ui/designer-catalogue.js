@@ -47,7 +47,7 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
   let rows=[],page=0,selected=null,index=createDiscoveryIndex([]),inspectEpoch=0,loadState='loading';
   const setLoadState=state=>{loadState=state;d.dataset.catalogueState=state;};
   const limit=node('select');limit.setAttribute('aria-label','Catalogue results per page');limit.append(...[20,50,100].map(x=>option(String(x))));pager.append(limit);
-  const prev=node('button','Previous'),next=node('button','Next'),pageLabel=node('span');pager.append(prev,pageLabel,next);
+  const prev=node('button','Previous'),next=node('button','Next'),pageLabel=node('span');pager.className='designer-catalogue-pager';pager.append(prev,pageLabel,next);
   function inspect(r){
    previewQueue.clear();const ticket=++inspectEpoch;selected=r;source.replaceChildren(node('h3',r.component+' '+r.subtype),node('p',label(r)),node('p',r.dataStatus||'Source status unspecified'));
    const raw=library.raw(r.id),items=node('dl');items.className='designer-catalogue-fields';

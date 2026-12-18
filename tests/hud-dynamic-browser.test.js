@@ -80,8 +80,7 @@ test('Dynamic CAD HUD: interactive tool switching, typing focus survival, previe
 
   // Commit Line segment via HUD Add Pt button
   await page.locator('.hud-overlay [data-action="cad-draft-add"]').click();
-  const afterLineCount = await page.evaluate(() => window.__cadCoordinator.session.document.entities.length);
-  expect(afterLineCount).toBe(1);
+  await expect.poll(()=>page.evaluate(()=>window.__cadCoordinator.session.document.entities.length)).toBe(1);
 
   // 4. Rubberband preview persistence across multiple requestAnimationFrame ticks
   await page.mouse.move(canvasBox.x + 360, canvasBox.y + 200);
@@ -102,8 +101,7 @@ test('Dynamic CAD HUD: interactive tool switching, typing focus survival, previe
   await page.locator('.hud-overlay [data-action="cad-macro-append"]').click();
   await page.locator('.hud-overlay [data-action="cad-draft-polygon"]').click();
 
-  const polyVertices = await page.evaluate(() => window.__cadCoordinator.session.document.entities.at(-1)?.geometry?.vertices?.length);
-  expect(polyVertices).toBe(7);
+  await expect.poll(()=>page.evaluate(()=>window.__cadCoordinator.session.document.entities.at(-1)?.geometry?.vertices?.length)).toBe(7);
 
   // 6. Array Polar toggle switches fields cleanly & executes
   await page.click('#hifi-tool-array');

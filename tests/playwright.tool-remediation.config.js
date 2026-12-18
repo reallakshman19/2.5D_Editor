@@ -18,6 +18,7 @@ export default defineConfig({
   timeout: 180000,
   use: {
     headless: true,
+    launchOptions: { args: ['--use-angle=swiftshader','--enable-unsafe-swiftshader'], ...(process.env.CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.CHROMIUM_EXECUTABLE_PATH}:{}) },
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: 1,
     screenshot: 'only-on-failure',

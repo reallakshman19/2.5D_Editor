@@ -1,8 +1,32 @@
 import {writableFittingMaterial} from '../renderer/fitting-shape-ownership.js';
-import {buildHeatmapRange,componentHeatmapColor} from '../../geometry/component-heatmap.js';
+import {assignedHeatmapRange,buildHeatmapRange,componentHeatmapColor} from '../../geometry/component-heatmap.js';
 export {buildHeatmapRange,componentHeatmapColor};
 import * as THREE from 'three';
 import { heatMapColor } from '../../geometry/pipe-geometry.js';
+
+const legendUnits={OD:'mm',T1:'°C',T2:'°C',T3:'°C',P1:'kPa'};
+export function updateHeatmapLegend(field,components){
+  const legend=document.getElementById('hifi-heatmap-legend');
+  if(!legend)return;
+  const units=legendUnits[field];
+  legend.hidden=!units;
+  if(!units)return;
+  const range=assignedHeatmapRange(components,field);
+  if(!range){legend.textContent=field+' · No assigned values';return;}
+  const format=value=>value.toLocaleString(undefined,{maximumFractionDigits:3});
+  const hex=t=>'#'+heatMapColor(t).toString(16).padStart(6,'0');
+  const ramp=document.createElement('span');
+  ramp.className='heatmap-legend-ramp';ramp.setAttribute('aria-hidden','true');
+  ramp.style.background=range.min===range.max?hex(0):'linear-gradient(90deg,'+[0,.25,.5,.75,1].map(hex).join(',')+')';
+  const label=range.min===range.max?format(range.min):format(range.min)+'–'+format(range.max);
+  legend.replaceChildren(ramp,document.createTextNode(field+' '+label+' '+units+' · Grey: unassigned'));
+}
+
+export function changeViewerHeatmap(renderer,components,field='none',status){
+  const result=renderer?.setHeatmap?.(field,components);
+  updateHeatmapLegend(result?.mode==='pcf'?field:'none',components);
+  status(field==='none'?'Heatmap cleared':'Heatmap: '+field+(result?.mode==='cad'?' (CAD)':''),field==='none'?'idle':'ok');
+}
 
 function setMaterialColor(material, colorHex) {
   if (!material || !material.color) return;

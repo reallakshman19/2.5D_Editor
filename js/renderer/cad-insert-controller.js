@@ -1,4 +1,4 @@
-import {runNativeControllerAction,retireNativeAction,nativeActionPending} from './cad-interactive-transaction.js';
+import {runNativeControllerAction,retireNativeAction,queueNativeControllerInput} from './cad-interactive-transaction.js';
 import {cadPointerNdc} from './cad-entity-pick.js';
 /**
  * js/renderer/cad-insert-controller.js
@@ -352,7 +352,10 @@ export class CadInsertController {
     }
   }
 
-  insertBlock(blockName, insertionPoint, rotationDeg = 0, scale = 1) {return runNativeControllerAction(this,this._insertBlockSteps(blockName,insertionPoint,rotationDeg,scale));}
+  insertBlock(blockName, insertionPoint, rotationDeg = 0, scale = 1) {
+    const point={...insertionPoint};
+    return queueNativeControllerInput(this,()=>runNativeControllerAction(this,this._insertBlockSteps(blockName,point,rotationDeg,scale)),JSON.stringify([blockName,point,rotationDeg,scale]));
+  }
   *_insertBlockSteps(blockName, insertionPoint, rotationDeg = 0, scale = 1) {
     const doc = this.cadSession?.document;
     if (!doc) return null;
@@ -387,8 +390,12 @@ export class CadInsertController {
     return insertEntity;
   }
 
-  insertComponent(componentType, insertionPoint, rotationDeg = 0) {return runNativeControllerAction(this,this._insertComponentSteps(componentType,insertionPoint,rotationDeg));}
-  *_insertComponentSteps(componentType, insertionPoint, rotationDeg = 0) {
+  insertComponent(componentType, insertionPoint, rotationDeg = 0, input = {}) {
+    const point={...insertionPoint};
+    const attributes=Object.fromEntries(['size','rating','subtype'].filter(key=>input[key]).map(key=>[key,String(input[key])]));
+    return queueNativeControllerInput(this,()=>runNativeControllerAction(this,this._insertComponentSteps(componentType,point,rotationDeg,attributes)),JSON.stringify([componentType,point,rotationDeg,attributes]));
+  }
+  *_insertComponentSteps(componentType, insertionPoint, rotationDeg = 0, attributes = {}) {
     if (!this.cadSession?.hasDocument?.()) return null;
     const comp = String(componentType || 'VALVE').toUpperCase();
     const defs = getStandardSymbolDefinitions();
@@ -408,6 +415,7 @@ export class CadInsertController {
       attributes: {
         blockName,
         componentType: comp,
+        ...attributes,
       },
     });
 

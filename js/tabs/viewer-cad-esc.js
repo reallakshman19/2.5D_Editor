@@ -6,10 +6,13 @@
  * 'step-first' (1st Esc clears active chain/step points; 2nd Esc exits tool).
  */
 
+import {retireNativeAction} from '../renderer/cad-interactive-transaction.js';
+
 export function resetCadActiveToolStep(coord) {
   if (!coord) return false;
   const dc = coord.draftController;
   if (dc?.isToolActive?.() && (dc.anchorPoint || dc.chainPoints?.length)) {
+    retireNativeAction(dc);
     dc.anchorPoint = null;
     dc.chainPoints = [];
     dc.currentPreviewPoint = null;
@@ -21,6 +24,7 @@ export function resetCadActiveToolStep(coord) {
   }
   const ac = coord.annotateController;
   if (ac?.isToolActive?.() && (ac.points?.length || ac.targetCurve)) {
+    retireNativeAction(ac);
     ac.points = [];
     ac.targetCurve = null;
     ac._clearPreview?.();

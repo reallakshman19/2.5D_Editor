@@ -1,15 +1,15 @@
 {
   "pcf-parse":       "verified",
-  "scene-renderer":  "placeholder",
-  "heatmap":         "placeholder",
-  "labels":          "placeholder",
+  "scene-renderer":  "verified",
+  "heatmap":         "verified",
+  "labels":          "verified",
   "component-panel": "verified",
-  "theme":           "placeholder",
-  "glb-load":        "placeholder",
-  "glb-export":      "placeholder",
-  "dxf-import":      "placeholder",
-  "dxf-export":      "placeholder",
-  "debug-tab":       "placeholder",
+  "theme":           "verified",
+  "glb-load":        "verified",
+  "glb-export":      "verified",
+  "dxf-import":      "verified",
+  "dxf-export":      "verified",
+  "debug-tab":       "verified",
   "support-symbols": "verified",
-  "css2d-labels":    "placeholder"
+  "css2d-labels":    "verified"
 }

@@ -3,6 +3,23 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 const source=process.env.DWG_LINE_SOURCE;
 const out=process.env.DWG_EVIDENCE||'reports/dwg-browser';
+test('Missing optional DWG codec keeps the editable drawing and DXF export available',async({page})=>{
+  await page.route('**/runtime/dwg/generated/codec.mjs',route=>route.fulfill({status:404,body:'Optional codec unavailable'}));
+  await page.goto('http://127.0.0.1:3098/index.html');
+  await page.waitForFunction(()=>window.__cadCoordinator);
+  await page.click('#hifi-btn-new-dxf');
+  await page.evaluate(()=>window.__cadCoordinator.commandBar.submit('LINE 0,0 1000,0'));
+  await page.click('#hifi-btn-save-dwg');
+  const dialog=page.getByRole('dialog',{name:'Save DWG As'});
+  await dialog.getByLabel('DWG target version').selectOption('AC1015');
+  await dialog.getByRole('button',{name:'Encode DWG'}).click();
+  await expect(dialog).toContainText('Binary writer not installed');
+  await expect(dialog.getByRole('button',{name:'Download unverified DWG copy'})).toBeHidden();
+  await dialog.getByRole('button',{name:'Cancel'}).click();
+  expect(await page.evaluate(()=>window.__cadCoordinator.session.document.entities.length)).toBe(1);
+  await expect(page.locator('#hifi-btn-export-dxf')).toBeEnabled();
+});
+
 test('D01 actual binary open, native endpoint edit, undo/redo and Save As',async({page})=>{
   test.skip(!source,'Set DWG_LINE_SOURCE to authentic AC1015 LINE drawing');
   await fs.mkdir(out,{recursive:true});

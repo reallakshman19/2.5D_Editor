@@ -4,6 +4,9 @@ import { capabilities } from '../capabilities/capability-registry.js';
 import { DEBUG_UI_IDS, DEBUG_SECTION_ATTR, byId, queryAll } from '../ui/viewer-ui-contract.js';
 
 let readComponents=()=>[];
+let getViewer=()=>null;
+let nativeDiagnostics=null;
+let sourceRevision=null;
 const debugState = {
   get components(){return readComponents();},
   domain: null,
@@ -51,6 +54,7 @@ function countsByType(components) {
 
 let validatedComponents=null,validatedDomain=null,validationCache=[];
 function getValidation() {
+  if(nativeDiagnostics)return nativeDiagnostics;
   if(validatedComponents!==debugState.components||validatedDomain!==debugState.domain){validatedComponents=debugState.components;validatedDomain=debugState.domain;validationCache=debugState.domain?.validate?.(debugState.components)||[];}
   return validationCache;
 }
@@ -67,11 +71,28 @@ function getMasterDbState() {
   return globalThis.window?.__viewerShell?.getMasterDbState?.() || debugState.masterDb || null;
 }
 
+function syncActiveSource(){
+  const viewer=getViewer();
+  if(!viewer)return;
+  const session=viewer.getCadSession(),doc=session?.document;
+  const components=doc?doc.entities.filter(entity=>!entity.state?.deleted):viewer.getSceneComponents();
+  readComponents=()=>components;
+  debugState.domain=doc?{name:'native-cad',label:session.dwgBinding?'Native DWG':'Native DXF'}:viewer.getDomain();
+  debugState.sourceName=doc?session.sourceName:viewer.getLastLoadMeta()?.sourceName;
+  debugState.selectedId=doc?session.selectionManager?.getIds().at(-1):viewer.getSelectedComponent()?.id;
+  sourceRevision=doc?.revision??viewer.getRouteEngine()?.getModelRevision?.();
+  nativeDiagnostics=doc?.diagnostics??null;
+  const label=byId(DEBUG_UI_IDS.domainLabel);
+  if(label)label.textContent=`domain: ${debugState.domain?.label||debugState.domain?.name||'—'}`;
+}
+
 function getDebugSnapshot() {
+  syncActiveSource();
   return {
     meta: {
       domain: debugState.domain?.name || null,
       sourceName: debugState.sourceName || null,
+      sourceRevision: sourceRevision ?? null,
       loadedAt: debugState.loadedAt || null,
       selectedId: debugState.selectedId || null,
       activeSection: debugState.activeSection,
@@ -130,7 +151,8 @@ function renderSummary(container) {
       <div class="panel-section-title">Model Summary</div>
       <table class="panel-table">
         <tr><td class="panel-label">Domain</td><td class="panel-value">${esc(debugState.domain?.label || debugState.domain?.name || '—')}</td></tr>
-        <tr><td class="panel-label">Components</td><td class="panel-value">${debugState.components.length}</td></tr>
+        <tr><td class="panel-label">${nativeDiagnostics?'Entities':'Components'}</td><td class="panel-value">${debugState.components.length}</td></tr>
+        <tr><td class="panel-label">Revision</td><td class="panel-value">${esc(sourceRevision??'—')}</td></tr>
         <tr><td class="panel-label">Selected</td><td class="panel-value">${esc(debugState.selectedId || '—')}</td></tr>
         <tr><td class="panel-label">Source</td><td class="panel-value">${esc(debugState.sourceName || '—')}</td></tr>
         <tr><td class="panel-label">Loaded At</td><td class="panel-value">${esc(formatTs(debugState.loadedAt))}</td></tr>
@@ -222,6 +244,7 @@ let scheduledFrame=null,debugRenderCount=0;
 function debugVisible(){return document.getElementById('hifi-panel-debug')?.classList.contains('active')===true;}
 function scheduleDebugRender(){if(!debugVisible()||scheduledFrame!==null)return;scheduledFrame=requestAnimationFrame(()=>{scheduledFrame=null;if(debugVisible())renderActiveSection();});}
 function renderActiveSection() {
+  syncActiveSource();
   if(!debugVisible())return;
   debugRenderCount++;const container = byId(DEBUG_UI_IDS.content);
   if (!container) return;
@@ -237,7 +260,8 @@ function syncSectionButtons() {
   });
 }
 
-export function initDebugTab() {
+export function initDebugTab(readViewer=()=>null) {
+  getViewer=readViewer;
   const domainLabel = byId(DEBUG_UI_IDS.domainLabel);
   const refreshBtn = byId(DEBUG_UI_IDS.refresh);
   const copyBtn = byId(DEBUG_UI_IDS.copyJson);

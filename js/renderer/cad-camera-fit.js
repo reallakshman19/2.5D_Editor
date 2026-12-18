@@ -166,7 +166,7 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
     }
     const rawW = maxX - minX;
     const rawH = maxY - minY;
-    const degenerateFloor = Math.max(rawW, rawH) < 1e-3 ? 1 : 0.001;
+    const degenerateFloor = Math.max(rawW, rawH) < 1e-3 ? Math.max(1,size.x,size.y,size.z) : 0.001;
     const boxW = Math.max(rawW, degenerateFloor);
     const boxH = Math.max(rawH, degenerateFloor);
     // WT-01 E-19: fit into the band the stage's bottom dock leaves visible (ortho only).
@@ -192,7 +192,7 @@ export function fitCameraToBox(THREE, renderer, box, marginRatio = 0.04, options
 
   const rawW = size.x;
   const rawH = size.y;
-  const degenerateFloor = Math.max(rawW, rawH) < 1e-3 ? 1 : 0.001;
+  const degenerateFloor = Math.max(rawW, rawH) < 1e-3 ? Math.max(1,size.x,size.y,size.z) : 0.001;
   const boxW = Math.max(rawW, degenerateFloor);
   const boxH = Math.max(rawH, degenerateFloor);
   const orthoRadius = aspect >= (boxW / boxH) ? (boxH / 2) * (1 + marginRatio) : ((boxW / aspect) / 2) * (1 + marginRatio);

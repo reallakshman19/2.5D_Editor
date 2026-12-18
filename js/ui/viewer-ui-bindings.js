@@ -1,5 +1,6 @@
 import {paletteToolId} from './palette-activation.js';
 import {COMMON_PALETTE,dispatchPaletteIntent} from './shared-palette-intents.js';
+import {workspaceOverlays} from './workspace-overlay-lifecycle.js';
 import {
   VIEWER_UI_IDS,
   byId,
@@ -220,6 +221,24 @@ export function initViewerUiBindings(config) {
 
   const pcfInput = byId(VIEWER_UI_IDS.pcfInput);
   const glbInput = byId(VIEWER_UI_IDS.glbInput);
+  const glbScale = byId('hifi-glb-scale');
+  const customGlbScale = byId('hifi-glb-metres-per-unit');
+  const referenceScale = () => glbScale?.value === 'custom' ? customGlbScale.valueAsNumber : Number(glbScale?.value ?? 1);
+  bindChange('hifi-glb-scale', () => {
+    customGlbScale.hidden = glbScale.value !== 'custom';
+    if (!customGlbScale.hidden) customGlbScale.focus();
+  }, unsubs);
+  const canOpenGlb = () => {
+    const scale = referenceScale();
+    const valid = Number.isFinite(scale) && scale > 0;
+    customGlbScale?.setCustomValidity(valid ? '' : 'Enter a positive number of metres per GLB unit.');
+    if (!valid) customGlbScale?.reportValidity();
+    return valid;
+  };
+  const importGlb = async file => {
+    if (!canOpenGlb()) return;
+    try { await onOpenGlbFile?.(file, referenceScale()); } catch { /* The importer publishes the error status. */ }
+  };
 
   bindClick(VIEWER_UI_IDS.newDxf, () => {
     if (!confirmDiscardIfDirty()) return;
@@ -230,7 +249,7 @@ export function initViewerUiBindings(config) {
     pcfInput?.click();
   }, unsubs);
   bindClick(VIEWER_UI_IDS.openGlb, () => {
-    if (!confirmDiscardIfDirty()) return;
+    if (!canOpenGlb() || !confirmDiscardIfDirty()) return;
     glbInput?.click();
   }, unsubs);
   bindClick(VIEWER_UI_IDS.undo, () => onUndo?.(), unsubs);
@@ -246,8 +265,8 @@ export function initViewerUiBindings(config) {
   bindChange(VIEWER_UI_IDS.glbInput, async (event) => {
     const file = event.target?.files?.[0];
     if (!file) return;
-    await onOpenGlbFile?.(file);
     event.target.value = '';
+    await importGlb(file);
   }, unsubs);
 
   const canvasEl = byId(VIEWER_UI_IDS.canvas);
@@ -274,7 +293,7 @@ export function initViewerUiBindings(config) {
       if (!confirmDiscardIfDirty()) return;
       const lower = String(file.name || '').toLowerCase();
       if (lower.endsWith('.glb') || lower.endsWith('.gltf')) {
-        await onOpenGlbFile?.(file);
+        await importGlb(file);
       } else if (/\.(dwg|dxf|pcf|pcfx|uxml|xml|json|sjson)$/.test(lower)) {
         await onOpenTextModel?.(file, file.name);
       }
@@ -380,7 +399,9 @@ export function initViewerUiBindings(config) {
   // The same dispatch and pending-state contract for every palette entry.
   // Pending is feedback, not a lock; a newer intent may retire the old one.
   const pendingPalette=new Map();
-  for(const d of COMMON_PALETTE)bindClick(d.elementId,async()=>{
+  const activatePalette=async id=>{
+    const d=COMMON_PALETTE.find(row=>row.id===id);
+    if(!d)return false;
     const el=byId(d.elementId),ticket=Symbol(d.id);
     pendingPalette.set(d.id,ticket);el?.setAttribute('aria-busy','true');
     try{
@@ -392,7 +413,15 @@ export function initViewerUiBindings(config) {
       if(result===false&&pendingPalette.get(d.id)===ticket)store.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool:null});
       return result;
     }finally{if(pendingPalette.get(d.id)===ticket){pendingPalette.delete(d.id);el?.removeAttribute('aria-busy');}}
-  },unsubs);
+  };
+  for(const d of COMMON_PALETTE){
+    const button=byId(d.elementId);
+    if(button&&d.aliases.length){
+      button.textContent=d.aliases[0];
+      button.title=`${String(button.title||'').replace(/\s*\([^)]*\)$/,'')} (${d.aliases[0]})`;
+    }
+    bindClick(d.elementId,()=>activatePalette(d.id),unsubs);
+  }
 
   bindClick(VIEWER_UI_IDS.macroToggle, () => {
     const current = store.getState();
@@ -455,6 +484,33 @@ export function initViewerUiBindings(config) {
     onPanelChange?.('inspector', nextOpen);
   }, unsubs);
 
+  const railNav=byId('hifi-mobile-rail-controls');
+  if(railNav&&typeof window.matchMedia==='function'){
+    const narrow=window.matchMedia('(max-width: 760px)');
+    let closeDrawer;
+    const close=()=>closeDrawer?.();
+    for(const toggle of railNav.querySelectorAll('[aria-controls]')){
+      const rail=byId(toggle.getAttribute('aria-controls'));
+      if(!rail)continue;
+      const open=()=>{
+        const wasOpen=rail.classList.contains('mobile-open');
+        close();
+        if(wasOpen||!narrow.matches)return;
+        rail.classList.add('mobile-open');toggle.setAttribute('aria-expanded','true');
+        const release=workspaceOverlays.register('viewer',rail,{isOpen:()=>true,contains:target=>rail.contains(target)||railNav.contains(target),close:reason=>closeDrawer?.(reason==='escape')});
+        closeDrawer=(focus=false)=>{
+          release();rail.classList.remove('mobile-open');toggle.setAttribute('aria-expanded','false');closeDrawer=null;
+          if(focus)toggle.focus();
+        };
+        rail.querySelector('.hifi-rail-content button, #hifi-viewer-inspector button')?.focus();
+      };
+      toggle.addEventListener('click',open);
+      unsubs.push(()=>toggle.removeEventListener('click',open));
+    }
+    narrow.addEventListener('change',close);
+    unsubs.push(()=>{close();narrow.removeEventListener('change',close);});
+  }
+
   const unsubscribeStore = store.subscribe((state) => {
     updateModeButtons(state);
     updateToolButtons(state);
@@ -470,6 +526,7 @@ export function initViewerUiBindings(config) {
   updateCanvasOverlays(store.getState());
 
   return {
+    activatePalette,
     setSelectedComponent(componentId) {
       store.dispatch({ type: VIEWER_UI_ACTIONS.setSelectedComponentId, componentId });
       onSelect?.(componentId || null);

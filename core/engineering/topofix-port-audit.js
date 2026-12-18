@@ -92,12 +92,12 @@ export function inspectTopoFix(model,limit,preparedPorts=null){
  for(const {a,b,kind} of p.declared.values())inspect(a,b,kind,kind==='reciprocal declared junction');
  for(const [a,b] of p.adjacent.values())inspect(a,b,'ordered source interface');
  // Spatial shortlist only exposed endpoints; unknown/external declarations
- // remain review, never inferred to be another in-scope branch.
+ // remain review. Separate route IDs may share a pipeline label.
  const cells=new Map(),width=25,cell=q=>xyz.map(k=>Math.floor(q[k]/width));
  const exposed=[...p.ports.values()].filter(q=>!p.occupied.has(q.key)&&p.boundaries.has(q.key)&&!q.closed);
  for(const q of exposed){const k=cell(q.point).join(',');if(!cells.has(k))cells.set(k,[]);cells.get(k).push(q);}
- for(const a of exposed){const c=cell(a.point);for(let x=-2;x<=2;x++)for(let y=-2;y<=2;y++)for(let z=-2;z<=2;z++)for(const b of cells.get([c[0]+x,c[1]+y,c[2]+z].join(','))||[]){if(a.key>=b.key||a.branch===b.branch&&a.branch||distance(a.point,b.point)>limit+1e-9)continue;
-  if(p.terminalRefs.get(a.key)||p.terminalRefs.get(b.key))continue;inspect(a,b,'exposed cross-branch interface');
+ for(const a of exposed){const c=cell(a.point);for(let x=-2;x<=2;x++)for(let y=-2;y<=2;y++)for(let z=-2;z<=2;z++)for(const b of cells.get([c[0]+x,c[1]+y,c[2]+z].join(','))||[]){if(a.key>=b.key||a.ref.routeId===b.ref.routeId||distance(a.point,b.point)>limit+1e-9)continue;
+  if(p.terminalRefs.get(a.key)||p.terminalRefs.get(b.key))continue;inspect(a,b,a.branch===b.branch?'exposed separate route interface':'exposed cross-branch interface');
  }}
  for(const row of candidates.values())if(counts.get(row.a)>1||counts.get(row.b)>1){row.status='REVIEW';row.reason='competing compatible counterparts';}
  const duplicates=inspectGeneratedDuplicates(model,p),duplicatePorts=new Set(duplicates.flatMap(d=>d.ports));for(const row of findings)if(duplicatePorts.has(row.a)||duplicatePorts.has(row.b)){row.status='REVIEW';row.reason='Exact source-generated duplicate; use dedicated reconciliation';}

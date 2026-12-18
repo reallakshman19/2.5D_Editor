@@ -1,15 +1,38 @@
+#hifi-mobile-rail-controls { display: none; }
+
 /* Narrow-view CAD HUD: keep touch targets in the viewport, independent of
    the remaining canvas width. Desktop dock and drag behavior are unchanged. */
 @media (max-width: 760px) {
+  #hifi-mobile-rail-controls { display: flex; gap: 6px; padding: 4px 8px; flex: 0 0 auto; }
+  #hifi-mobile-rail-controls button { min-height: 34px; }
+  #hifi-panel-viewer #hifi-viewer-toolbar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
+  #hifi-viewer-toolbar .hifi-tool-group { flex: 0 0 auto; flex-wrap: nowrap; max-width: none; }
+  #hifi-viewer-toolbar > * { flex-shrink: 0; }
+  #hifi-viewer-workspace { position: relative; }
+  #hifi-viewer-workspace > :is(#hifi-left-palette,#hifi-right-viewbar,#hifi-inspector-shell) { display: none; }
+  #hifi-viewer-workspace > :is(#hifi-left-palette,#hifi-right-viewbar,#hifi-inspector-shell).mobile-open {
+    display: flex; position: absolute; inset: 0 auto 0 0; z-index: 30;
+    width: 82px; max-width: 88vw; transition: none;
+  }
+  #hifi-viewer-workspace > :is(#hifi-right-viewbar,#hifi-inspector-shell).mobile-open { inset-inline: auto 0; }
+  #hifi-viewer-workspace > #hifi-inspector-shell.mobile-open { width: min(300px, 88vw); }
+  #hifi-left-palette.mobile-open .hifi-rail-content,
+  #hifi-right-viewbar.mobile-open .hifi-rail-content { display: flex; }
+  #hifi-inspector-shell.mobile-open #hifi-viewer-inspector { display: block; position: static; width: 100%; min-width: 0; }
+  #hifi-left-palette.mobile-open #hifi-left-palette-toggle,
+  #hifi-right-viewbar.mobile-open #hifi-right-viewbar-toggle,
+  #hifi-inspector-shell.mobile-open #hifi-inspector-toggle { display: none; }
+  #hifi-stage-bottom-dock { min-width: 0; }
+  #hifi-cad-cmdbar { min-width: 0; flex-wrap: wrap; }
+  #hifi-cad-cmdbar input { min-width: 0; }
   #hifi-viewer-stage .hud-overlay.is-active,
   #hifi-stage-top-left > .hud-overlay.is-active {
-    position: fixed !important;
-    inset: auto max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) auto !important;
+    position: relative !important;
+    inset: auto !important;
     box-sizing: border-box;
     width: min(320px, calc(100vw - 16px)) !important;
     max-width: calc(100vw - 16px);
-    max-height: min(62vh, 560px);
-    max-height: min(62dvh, 560px);
+    max-height: min(calc(100% - 36px), 560px);
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -30,23 +53,6 @@
     min-width: 0;
     white-space: normal;
   }
-  /* Keep the inspector toggle available without reserving 210px from the
-     narrow canvas during an active CAD tool. Open inspector remains usable
-     as an overlay; its own collapse state is not changed. */
-  #hifi-viewer-workspace:has(.hud-overlay.is-active) #hifi-inspector-shell {
-    width: 22px;
-    position: relative;
-    z-index: 17;
-  }
-  #hifi-viewer-workspace:has(.hud-overlay.is-active) #hifi-inspector-shell:not(.collapsed) #hifi-viewer-inspector {
-    position: absolute;
-    right: 100%;
-    top: 0;
-    bottom: 0;
-    box-sizing: border-box;
-    max-width: calc(100vw - 72px);
-    border-left: 1px solid var(--steel);
-  }
 }
 
 /* External editing retains HUD and form in one flow, even at narrow widths.
@@ -59,3 +65,8 @@
     max-width: 100%; max-height: none;
   }
 }
+
+#hifi-glb-metres-per-unit{max-width:85px}
+#hifi-heatmap-legend{align-items:center;gap:5px;white-space:nowrap}
+#hifi-heatmap-legend:not([hidden]){display:inline-flex}
+.heatmap-legend-ramp{display:inline-block;width:36px;height:8px;border-radius:2px}

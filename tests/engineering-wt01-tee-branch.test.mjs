@@ -41,3 +41,15 @@ test('SP-03: a typed branch OD wins over the table',()=>{
  const g=buildEngineeringExportGraph({model:m});
  assert.equal(Object.values(g.components).find(c=>c.type==='TEE').derived.engineeringGeometry.branchOdMm,115);
 });
+
+test('TopoFix closes a coaxial gap between separate routes with the default pipeline label',()=>{
+ const route=(id,start,end)=>({id,spec:{pipeline:'ROUTE-AUTHORED',size:'NPS4',odMm:114.3,wallThicknessMm:6.02},nodes:[{id:'from',x:start,y:0,z:0},{id:'to',x:end,y:0,z:0}],segments:[{id:'pipe',kind:'PIPE',from:'from',to:'to'}]});
+ const m={routes:[route('upstream',0,1000),route('downstream',1001.5,2000)],components:[],connections:[]};
+ const candidates=inspectTopoFix(m,2).eligible;
+ assert.equal(candidates.length,1);
+ assert.equal(candidates[0].gapMm,1.5);
+ const command={type:'topoFixClose',findingId:candidates[0].id,limitMm:2,connectionId:'closed-gap'};
+ const closed=prepareTopoFix({command,originals:m.routes,components:m.components,connections:m.connections});
+ assert.equal(closed.connections.length,1,JSON.stringify(closed.warnings));
+ assert.equal(inspectTopoFix({...m,routes:closed.routes,connections:closed.connections},2).eligible.length,0);
+});

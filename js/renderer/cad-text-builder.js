@@ -138,7 +138,8 @@ function resolveTextColorHex(prim, theme = 'NavisDark') {
  * @returns {import('three').Object3D|null}
  */
 export function buildCadPlanarText(prim, THREE, options = {}) {
-  const text = String(prim.text || '').trim();
+  const lines=Array.isArray(prim.lines)&&prim.lines.every(line=>typeof line==='string')?prim.lines:null;
+  const text = String(lines?.join('\n') ?? prim.text ?? '').trim();
   if (!text) return null;
 
   const height = Math.max(Number(prim.height) || 2.5, 0.05);

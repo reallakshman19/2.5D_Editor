@@ -2,6 +2,7 @@ import { affinePoint, affineVector, ocsAffine, boundsOfPoints } from '../../../g
 import { occurrenceIdentity } from './dxf-occurrence.js';
 import { cleanMTextFormatting } from './annotations/mtext-format.js';
 import { splitMTextFontAndData } from './annotations/mtext-font-codec.js';
+import { layoutMTextEntity } from './annotations/text-layout-engine.js';
 /**
  * formats/dxf/render/dxf-text-renderer.js
  *
@@ -192,8 +193,10 @@ export function projectTextPrimitive(entity, resolvedStyle, transform, blockCont
   const geomInfo = resolveTextGeometry(entity);
   const rawString = entity.attributes?.rawText || entity.attributes?.text || '';
   const cleanString = cleanMText(rawString);
-  const lines = cleanString.split('\n');
   const isMText = String(entity?.type || '').toUpperCase() === 'MTEXT';
+  const lines = isMText && entity.attributes?.rectWidth>0
+    ? layoutMTextEntity(entity).lines.map(line=>line.runs.map(run=>run.text).join(''))
+    : cleanString.split(/\r?\n/);
   const split = isMText ? splitMTextFontAndData(rawString) : null;
   const env = split?.envelope || {};
   const styleFont = resolvedStyle?.textFont || resolvedStyle?.fontFile || null;

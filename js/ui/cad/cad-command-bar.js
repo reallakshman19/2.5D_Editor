@@ -1,5 +1,6 @@
 import {nativeBarAction,committedBarCommand,nativeBarSave} from './cad-command-bar-native-action.js';
 import {finishNativeAction} from '../../renderer/cad-interactive-transaction.js';
+import {paletteCommandFor} from '../shared-palette-intents.js';
 import {isTypedPoint} from '../../../hud/hud-typed-point.js';
 import {submitCommandBarMacro} from './cad-command-macro-dispatch.js';
 import {BooleanRegionCommand,EditInsertAttributesCommand} from '../../../core/commands/cad/index.js';
@@ -429,12 +430,16 @@ export class CadCommandBar {
 
   _tryIdleCadCommand(raw) {
     const coord = this.coordinator;
-    if (!coord?.hasDocument?.()) return null;
-
     const tokens = String(raw || '').trim().split(/\s+/);
     const cmd = tokens[0]?.toUpperCase();
     const arg = tokens[1]?.toUpperCase();
     if (!cmd) return null;
+    const palette=tokens.length===1?paletteCommandFor(cmd):null;
+    if(palette&&coord?._ctx?.launchPaletteTool){
+      const result=coord._ctx.launchPaletteTool(palette.id);
+      return finishNativeAction(result,value=>({ok:value!==false,mode:'idle-tool-launch',tool:palette.id}));
+    }
+    if (!coord?.hasDocument?.()) return null;
 
     if (cmd === 'ORTHO' && tokens.length <= 2) {
       const next = arg === 'ON' || arg === '1' ? true : (arg === 'OFF' || arg === '0' ? false : null);

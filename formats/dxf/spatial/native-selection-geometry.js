@@ -6,26 +6,22 @@ import {sampleHatchBoundary,hatchBoundaryBoundsPoints} from '../../../geometry/c
 import {faceTopology} from '../../../geometry/cad/native-face.js';
 import {identityAffine, multiplyAffine, affinePoint, affineVector, ocsAffine, conicBasis, conicExtremaPoints} from '../../../geometry/cad/affine3d.js';
 import {projectBlockInstance,occurrenceWorldMatrix} from '../render/dxf-block-renderer.js';
+import {projectTextPrimitive} from '../render/dxf-text-renderer.js';
 import {bulgeArc, adaptiveNativeSpline, projectNativeConic, projectNativeSpline} from '../../../geometry/cad/native-curves.js';
 const tau=2*Math.PI, p=(x=0,y=0,z=0)=>({x,y,z}), mod=a=>(a%tau+tau)%tau;
 const inside=(a,start,sweep)=>Math.abs(sweep)>=tau-1e-12 || mod((a-start)*Math.sign(sweep))<=Math.abs(sweep)+1e-12;
 const curvePoint=(c,t)=>p(c.center.x+c.u.x*Math.cos(t)+c.v.x*Math.sin(t),c.center.y+c.u.y*Math.cos(t)+c.v.y*Math.sin(t),c.center.z+c.u.z*Math.cos(t)+c.v.z*Math.sin(t));
 export function nativeTextCorners(e) {
+  if(e.type==='MTEXT')return projectTextPrimitive(e,{}).bounds.corners;
   const g=e.geometry || {},a=e.attributes || {},height=Number(a.height??g.height)||2.5;
   let anchor=g.insertionPoint || g.point || p(),h=a.horizJust??0,v=a.vertJust??0;
-  if(e.type==='MTEXT') {h=([0,0,1,2,0,1,2,0,1,2][a.attachmentPoint??1]);v=([0,3,3,3,2,2,2,1,1,1][a.attachmentPoint??1]);}
-  else if((h || v) && g.alignmentPoint)anchor=g.alignmentPoint;
+  if((h || v) && g.alignmentPoint)anchor=g.alignmentPoint;
   const lines=String(a.text??e.text??'').split(/\r?\n|\\P/),width=Math.max(height,...lines.map(l=>l.length*height*(a.widthFactor??1)*.65)),totalHeight=lines.length*height*1.25;
   const dx=h===1||h===4?-width/2:h===2?-width:0,dy=v===3?-totalHeight:v===2?-totalHeight/2:v===0?-height*.2:0;
-  const angle=(a.rotation??0)*(e.type==='MTEXT'?1:Math.PI/180),c=Math.cos(angle),s=Math.sin(angle);
+  const angle=(a.rotation??0)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
   const plane=ocsAffine(g.extrusion);
-  return [[dx,dy],[dx+width,dy],[dx+width,dy+totalHeight],[dx,dy+totalHeight]].map(([x,y])=>{
-    if (e.type !== 'MTEXT') {
-      return affinePoint(p(anchor.x+x*c-y*s,anchor.y+x*s+y*c,anchor.z??0),plane);
-    }
-    const offset = affineVector(p(x*c-y*s, x*s+y*c, 0), plane);
-    return p(anchor.x+offset.x, anchor.y+offset.y, (anchor.z??0)+offset.z);
-  });
+  return [[dx,dy],[dx+width,dy],[dx+width,dy+totalHeight],[dx,dy+totalHeight]].map(([x,y])=>
+    affinePoint(p(anchor.x+x*c-y*s,anchor.y+x*s+y*c,anchor.z??0),plane));
 }
 /** Dense engineering samples are generated only when a refined query actually needs them.
  * Keep no unbounded per-entity sample cache; broad phase uses native extrema.

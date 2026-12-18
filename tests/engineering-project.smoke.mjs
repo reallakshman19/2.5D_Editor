@@ -31,6 +31,26 @@ test('recovery client coalesces edits while write pending; failed storage preser
  assert.equal(JSON.parse(await p).model.routes[0].nodes[0].z,2);c.dispose();
 });
 
+test('recovery omits oversized GLB bytes from its delta and history, preserving the live project',async()=>{
+ const messages=[],worker={postMessage:m=>messages.push(m),terminate(){}};
+ const statuses=[],c=new EngineeringProjectClient({workerFactory:()=>worker,onStatus:s=>statuses.push(s)});
+ const reference={kind:'glb',name:'large.glb',bytes:new ArrayBuffer(64*1024*1024+4)};
+ const record={id:'replace-reference',meta:{deltaFormat:1},patch:{model:{},values:{reference:{before:null,after:reference}},selection:{before:{ids:[]},after:{ids:[]}}}};
+ const original={model:{routes:[],components:[],guides:[],reference},history:{contractVersion:1,undoStack:[record],redoStack:[]},selection:{ids:[]}};
+ try{
+  c.sync(original);
+  const request=messages[0];
+  assert.match(request.referenceOmitted,/larger than 64 MiB/);
+  assert.equal(request.changes.find(change=>change.kind==='reference').value,null);
+  assert.equal(request.changes.find(change=>change.kind==='history').value.patch.values.reference.after,null);
+  worker.onmessage({data:{id:request.id,result:{revision:1}}});
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.match(statuses.at(-1).referenceOmitted,/Save project/);
+  assert.equal(original.model.reference,reference);
+  assert.equal(original.history.undoStack[0].patch.values.reference.after,reference);
+ }finally{c.dispose();}
+});
+
 import {selectInsertionCandidate,selectInsertionField,candidateOptions} from '../hud/engineering-elevation-selection.js';
 import {RoutePreparationClient} from '../runtime/engineering/route-preparation-client.js';
 test('elevation stack chooses actual riser and exact station',()=>{

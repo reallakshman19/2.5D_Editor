@@ -1,4 +1,4 @@
-import {runNativeControllerAction,retireNativeAction,nativeActionPending} from './cad-interactive-transaction.js';
+import {runNativeControllerAction,retireNativeAction,queueNativeControllerInput,finishNativeAction} from './cad-interactive-transaction.js';
 import {pickEventWorldPoint} from './cad-camera-fit.js';
 import {cadPointerNdc} from './cad-entity-pick.js';
 /**
@@ -276,7 +276,11 @@ export class CadDraftController {
     }
   }
 
-  handlePointClick(pt) {return runNativeControllerAction(this,this._handlePointClickSteps(pt));}
+  handlePointClick(pt) {
+    const point={...pt};
+    return queueNativeControllerInput(this,()=>runNativeControllerAction(this,this._handlePointClickSteps(point)),`point:${point.x},${point.y},${point.z??0}`);
+  }
+
   *_handlePointClickSteps(pt) {
     if (!this.activeTool || !this.cadSession?.hasDocument?.()) return;
     const spatial=[CadDraftTool.LINE,CadDraftTool.SPLINE].includes(this.activeTool);
@@ -308,12 +312,14 @@ export class CadDraftController {
         state: { generated: true, modified: true },
       });
 
-      if(!(yield* this._executeAddEntity(newLine)))return false;
+      const committed=yield* this._executeAddEntity(newLine);
+      if(!committed)return false;
 
       // Continuous chaining: advance anchor to committed point
       this.anchorPoint = { ...p };
       this.chainPoints.push({ ...p });
       this._updatePreview();
+      return {line:committed.geometry};
     } else if (this.activeTool === CadDraftTool.POLYLINE) {
       // Accumulate polyline vertices
       this.chainPoints.push({ ...p });
@@ -421,7 +427,7 @@ export class CadDraftController {
         type: entity.type,
         layer: entity.layerId,
       });
-      return true;
+      return entity;
     } catch (err) {
       this.onPromptChange(`Drafting error: ${err.message}`);
       return false;
@@ -458,7 +464,15 @@ export class CadDraftController {
     }
   }
 
-  commitActiveChain(close = false) {return runNativeControllerAction(this,this._commitActiveChainSteps(close));}
+  commitActiveChain(close = false, onCommit) {
+    return queueNativeControllerInput(this,()=>{
+      const points=onCommit?this.chainPoints.map(point=>({...point})):null;
+      return finishNativeAction(runNativeControllerAction(this,this._commitActiveChainSteps(close)),committed=>{
+        if(committed)onCommit?.(points);
+        return committed;
+      });
+    });
+  }
   *_commitActiveChainSteps(close = false) {
     if (!this.activeTool) return false;
     let committed = false;
@@ -514,7 +528,7 @@ export class CadDraftController {
     } else {
       this.deactivateTool();
     }
-    return committed;
+    return Boolean(committed);
   }
 
   _updatePreview() {

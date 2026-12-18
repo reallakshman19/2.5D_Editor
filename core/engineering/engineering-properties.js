@@ -16,8 +16,17 @@ export function occurrenceCustom(spec={},overrides={},inheritCatalogue=true){
  if(merged['CATALOGUE-IDENTITY']){let valid=false;try{const identity=JSON.parse(merged['CATALOGUE-IDENTITY']),effective={...spec,...overrides};valid=['size','schedule','odMm','wallThicknessMm'].every(k=>Object.hasOwn(identity,k)&&identity[k]===effective[k]);}catch{}if(!valid){const id=merged['CATALOGUE-RECORD-ID'];for(const k of Object.keys(merged))if(catalogueKey(k))delete merged[k];if(id)merged['ENGINEERING-ORIGINAL-CATALOGUE-ID']=id;}}
  return merged;
 }
+// Programmatic shorthand uses the same Celsius and kPa units as the canonical fields.
+const processSpecAliases={temp1:'temperature1C',temp2:'temperature2C',temp3:'temperature3C',pressure1:'pressure1KPa'};
+function canonicalProcessSpec(values){
+ const normalized={...values};
+ for(const [alias,key] of Object.entries(processSpecAliases)){
+  if(!Object.hasOwn(values,key)&&Object.hasOwn(values,alias))normalized[key]=values[alias];
+ }
+ return normalized;
+}
 export function engineeringAttributes(spec={},overrides={},options={}){
-  const values={...spec,...overrides},out={};
+  const values={...canonicalProcessSpec(spec),...canonicalProcessSpec(overrides)},out={};
   if(!Object.hasOwn(overrides,'dryMassKg'))delete values.dryMassKg;
   // Densities are material/medium-specific, not generic defaults.
   for(const [identity,density] of [['material','materialDensityKgM3'],['insulation','insulationDensityKgM3'],['fluid','fluidDensityKgM3']])if(Object.hasOwn(overrides,identity)&&overrides[identity]!==spec[identity]&&!Object.hasOwn(overrides,density))delete values[density];

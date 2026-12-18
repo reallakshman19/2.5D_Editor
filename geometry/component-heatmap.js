@@ -24,7 +24,7 @@ export function heatmapValue(comp,field){
   const n=Number(raw);return Number.isFinite(n)?n:null;
 }
 
-export function buildHeatmapRange(components, field) {
+export function assignedHeatmapRange(components, field) {
   let min = Infinity;
   let max = -Infinity;
 
@@ -37,11 +37,11 @@ export function buildHeatmapRange(components, field) {
     }
   }
 
-  if (min === Infinity || max === -Infinity) {
-    return { min: 0, max: 1 };
-  }
+  return min === Infinity ? null : { min, max };
+}
 
-  return { min, max };
+export function buildHeatmapRange(components,field){
+  return assignedHeatmapRange(components,field)??{min:0,max:1};
 }
 
 export function componentHeatmapColor(comp,field,range={min:0,max:1}){
