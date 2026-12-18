@@ -9,6 +9,7 @@ import {publishNativeDocumentMetadata} from './native-unit-authority.js';
 import {liveNativeProcessAttributes} from './native-process-publication.js';
 import {nativeDimensions} from './native-dimension-publication.js';
 import {publishNativeFittings} from './native-fitting-publication.js';
+import {publishExchangeSummary,exchangeWarnings} from './native-exchange-summary.js';
 export function prepareNativeUxmlAdapter(ceg) {
   if (!ceg) throw new Error('cegToUxmlXml: no CEG provided');
   const adapter=publishNativeDocumentMetadata(indexedNativeAdapter(ceg),ceg),byAnchor=new Map(adapter.anchors.map(a=>[a.id,a.componentId])),byComponent=new Map(adapter.components.map(c=>[c.id,c]));
@@ -49,9 +50,12 @@ export function prepareNativeUxmlAdapter(ceg) {
     }
   }
   const published=writeNativeSourceMetadata(writeNativeSupportHosts(writeNativePortLinks(publishNativeFittings(adapter,ceg),ceg),ceg),ceg);
-  return {...published,components:published.components.map(compactNativeEnvelope)};
+  return publishExchangeSummary({...published,components:published.components.map(compactNativeEnvelope)});
 }
 
 
 export function cegToUxmlXml(ceg){return [...nativeXmlChunks(prepareNativeUxmlAdapter(ceg))].join('');}
 export function cegToUxmlBlob(ceg){return nativeXmlBlob(prepareNativeUxmlAdapter(ceg));}
+// One adapter pass for both the file and its export warnings.
+export function cegToUxmlXmlWithWarnings(ceg){const adapter=prepareNativeUxmlAdapter(ceg);return {text:[...nativeXmlChunks(adapter)].join(''),warnings:exchangeWarnings(adapter)};}
+export function cegToUxmlBlobWithWarnings(ceg){const adapter=prepareNativeUxmlAdapter(ceg);return {blob:nativeXmlBlob(adapter),warnings:exchangeWarnings(adapter)};}
