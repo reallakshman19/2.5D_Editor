@@ -1,0 +1,15 @@
+{
+  "sources": [
+    {
+      "id": "B15",
+      "nominalMB": 15,
+      "path": "B15.dwg",
+      "url": "https://lodestarstructures.com/wp-content/uploads/2026/03/LSMBU288-Structural-Package-R1-Imperial.dwg",
+      "version": "AC1027",
+      "byteLength": 15729617,
+      "sha256": "d96ebafa296af04677c1065c0f22ff7fd047317d7816a24e5af694e69eba14f0",
+      "source": "Lodestar Building Systems, LSMBU288 Structural Package R1 Imperial",
+      "publisherPage": "https://lodestarstructures.com/cad-file/"
+    }
+  ]
+}

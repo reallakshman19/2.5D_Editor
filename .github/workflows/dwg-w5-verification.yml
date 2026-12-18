@@ -1,0 +1,54 @@
+name: DWG W5 validation
+
+on:
+  push:
+    branches: [ci/dwg-w5-verification, ci/dwg-w5-benchmarks]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build pinned DWG codecs and standalone readers
+        id: build
+        run: bash tools/dwg/hosted-build.sh
+      - name: Verify edited D22, N01 and P01 with both native readers
+        if: github.ref_name == 'ci/dwg-w5-verification'
+        run: |
+          set +e
+          out=artifacts/dwg-w5
+          for case in D22 N01 P01; do
+            manifest=tests/dwg/typed-corpus.json
+            if [ "$case" = D22 ]; then manifest=tests/dwg/corpus.json; fi
+            /usr/bin/time -v node --max-old-space-size=6144 --expose-gc tools/dwg/edited-scale-replay.mjs \
+              --root . --manifest "$manifest" --ids "$case" --repeat 1 --out "$out/edits-$case"
+          done
+          python3 tools/dwg/hosted-edited-receivers.py "$out" "$RUNNER_TEMP/dwg"
+      - name: Verify all REGION payloads with both native readers
+        if: always() && steps.build.outcome == 'success' && github.ref_name == 'ci/dwg-w5-verification'
+        run: |
+          node --expose-gc tools/dwg/region-replay.mjs --sources tests/dwg/typed-conversion-corpus.json \
+            --out artifacts/dwg-w5/regions --libdxfrw "$RUNNER_TEMP/dwg/receiver-probe" \
+            --libredwg "$RUNNER_TEMP/dwg/native-probe"
+      - name: Measure authentic DWG fixtures
+        if: github.ref_name == 'ci/dwg-w5-benchmarks'
+        run: bash tools/dwg/hosted-benchmarks.sh
+      - name: Retain observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dwg-w5-receipts
+          path: |
+            artifacts/dwg-w5/*.json
+            artifacts/dwg-w5/**/matrix.json
+            artifacts/dwg-w5/**/resource.txt
+          if-no-files-found: error
