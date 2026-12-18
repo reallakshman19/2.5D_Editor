@@ -1,6 +1,7 @@
 import {inspectorPoint3} from './inspector-point3.js';
 import {isMeshEntity,meshTopology,meshMetrics} from '../../../geometry/cad/native-mesh.js';
 import { nativeMeasurementUnits } from '../../../formats/dxf/native-units.js';
+import { editableLinearDimension, hasFixedDimensionText, linearDimension } from '../../../geometry/cad/linear-dimension.js';
 /**
  * js/ui/cad/cad-inspector-adapter.js
  *
@@ -246,14 +247,20 @@ export function formatCadInspectorSections(entity, renderPrim = null, cadDoc = n
     case 'DIMENSION': {
       const dp = geom.defPoints || {};
       const rawText = entity?.attributes?.text ?? renderPrim?.text ?? '';
-      const dimText = rawText || '<auto>';
       const dimType = (entity?.attributes?.dimType ?? 0) & 7;
-      const typeLabel = dimType === 1 ? 'Aligned' : dimType === 4 ? 'Radius' : 'Linear';
-      geomRows.push({ label: 'Measurement', value: dimText, highlight: true, editable: Boolean(entity), field: 'text', type: 'text', rawValue: String(rawText) });
+      const typeLabel = ['Linear', 'Aligned', 'Angular', 'Diameter', 'Radius', 'Angular (3-point)', 'Ordinate'][dimType] || 'Unknown';
+      const canEdit = Boolean(editableLinearDimension(entity) && !cadDoc?.readOnly && !cadDoc?.getLayer?.(layer)?.locked);
+      const length = linearDimension(entity)?.length ?? geom.actualMeasurement;
+      if (Number.isFinite(length)) geomRows.push({ label: 'Measurement', value: formatNum(length), highlight: true,
+        editable: canEdit, field: 'measurement', type: 'number', min: 1e-8, rawValue: length });
+      geomRows.push({ label: 'Dimension text', value: rawText || 'Automatic', editable: Boolean(entity),
+        field: 'text', type: 'text', rawValue: String(rawText), placeholder: 'Automatic',
+        canUseMeasurement: canEdit && hasFixedDimensionText(rawText) });
       geomRows.push({ label: 'Dim Type', value: typeLabel });
-      if (dp.p13) geomRows.push({ label: 'Origin 1', value: formatPoint(dp.p13) });
-      if (dp.p14) geomRows.push({ label: 'Origin 2', value: formatPoint(dp.p14) });
-      if (dp.p10) geomRows.push({ label: 'Dim Line Pt', value: formatPoint(dp.p10) });
+      for (const [label, field, point] of [['Origin 1', 'start', dp.p13], ['Origin 2', 'end', dp.p14], ['Dimension line', 'placement', dp.p10]]) {
+        if (point) geomRows.push({ label, value: formatPoint(point), editable: canEdit, field, type: 'point3',
+          axes: ['x', 'y'], rawPoint: point });
+      }
       break;
     }
 

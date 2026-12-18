@@ -1,6 +1,6 @@
 import {replaceBlockDefinition} from './edit-commands/block-definition-replacement.js';
 import {snapshotEntityState,restoreEntityState} from './change-set.js';
-import {attachBlockDefinition,attachLayerDefinition} from './edit-commands/generated-entity.js';
+import {attachBlockDefinition,attachLayerDefinition,detachBlockDefinition} from './edit-commands/generated-entity.js';
 const runtimeKeys=['createdEntity','createdArc','createdPolyline','createdEntities','removedEntities','createdBlock','createdBlocks','createdLayer','snapshots','deletedRecords','beforeSnapshot','beforeSnapshots','preSnapshot'];
 function caches(command,out=[]) {
   out.push([command,Object.fromEntries(runtimeKeys.filter(k=>k in command).map(k=>[k,command[k]]))]);
@@ -15,6 +15,7 @@ export function recordTransition(document,before,changeSet,command,beforeBlocks=
     added:document.entities.filter(e=>!old.has(e)).map(e=>[e,positions.get(e.id)]),removed:before.filter(e=>!present.has(e)),
     addedBlocks:(document.blockRecords || []).filter(b=>!oldBlocks.has(b)&&!beforeBlocks.some(x=>x.name.toUpperCase()===b.name.toUpperCase())),
     replacedBlocks:(document.blockRecords||[]).filter(b=>!oldBlocks.has(b)&&beforeBlocks.some(x=>x.id===b.id&&x.name.toUpperCase()===b.name.toUpperCase())),
+    removedBlocks:beforeBlocks.filter(b=>!document.getBlock(b.name)),
     addedLayers:(document.layerRecords || []).filter(l=>!oldLayers.has(l)),
     layerStates:[...(document.tables?.layers?.values?.() || document.layerRecords || [])].map(l=>[l,{off:Boolean(l.off),frozen:Boolean(l.frozen),locked:Boolean(l.locked),flags:Number(l.flags)||0,colorIndex:l.colorIndex,trueColor:l.trueColor??null}]),
     runtime:caches(command)};
@@ -24,6 +25,7 @@ export function replayTransition(document,plan) {
   for(const [layer,s] of plan.layerStates || []) Object.assign(layer,s);
   for(const block of plan.addedBlocks || [])if(!document.getBlock(block.name))attachBlockDefinition(document,block);
   for(const block of plan.replacedBlocks||[])replaceBlockDefinition(document,block);
+  for(const block of plan.removedBlocks||[])detachBlockDefinition(document,document.getBlock(block.name));
   if(plan.removed.length)document.removeEntities(plan.removed.map(e=>e.id));
   for(const [entity,image] of plan.images)restoreEntityState(entity,image,plan.localOnly?null:document);
   document.restoreOrderedEntities(plan.added.map(([entity,index])=>({entity,index})));

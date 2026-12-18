@@ -38,6 +38,12 @@ test('IR C3 source-space custody: actual D01, clean patch and two false paper pr
   const edited=session.authority.save().bytes;
   const good=diffProjection(source.projection,edited,source.inventory);
   assert.equal(good.issues.length,0);assert.equal(good.patches.length,1);
+  const saved=await executeCodec({op:'apply',payload:{bytes:original,sourceSha256:source.sourceSha256,
+    version:'AC1015',originalProjection:source.projection,editedProjection:edited}},createModule);
+  assert(saved.bytes);
+  assert.notEqual(saved.outputSha256,source.sourceSha256);
+  assert.equal(saved.editVerification.status,'verified');
+  assert.equal(saved.editVerification.verified,1);
   for(const [code,value] of [[67,'1'],[410,'Layout1']]){
     const badOriginal=insertSpaceTag(source.projection,'1CA',code,value);
     const badEdited=insertSpaceTag(edited,'1CA',code,value);

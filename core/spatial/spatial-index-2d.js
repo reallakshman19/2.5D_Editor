@@ -240,9 +240,10 @@ export class SpatialIndex2D {
    * Remove item(s) by id or matching predicate from spatial index.
    *
    * @param {string|Function} idOrPredicate
+   * @param {Object} [previousBounds] Restrict the search to a known item's old bounds.
    * @returns {number} count of items removed
    */
-  remove(idOrPredicate) {
+  remove(idOrPredicate, previousBounds = null) {
     const isMatch = typeof idOrPredicate === 'function'
       ? idOrPredicate
       : (item) => item?.id === idOrPredicate;
@@ -250,6 +251,7 @@ export class SpatialIndex2D {
     let removedCount = 0;
 
     function traverse(node) {
+      if (previousBounds && !intersects(node, previousBounds)) return false;
       if (node.leaf) {
         const initialLen = node.children.length;
         node.children = node.children.filter((child) => !isMatch(child));

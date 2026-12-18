@@ -3,6 +3,9 @@ import {captureNativeCheckpoint,restoreNativeCheckpointSteps} from './native-aut
 import {drainCadSteps} from '../../core/cad-work-slices.js';
 import {DxfSpatialIndex} from '../../formats/dxf/spatial/dxf-spatial-index.js';
 import {IncrementalUpdater} from '../../core/commands/cad/incremental-updater.js';
+import {isModelDimensionGrip,isModelLineGrip} from '../../core/grips/grip-edit-command.js';
+import {captureLineGripCheckpoint} from './line-grip-checkpoint.js';
+import {captureDimensionGripCheckpoint} from './dimension-grip-checkpoint.js';
 /**
  * runtime/cad/document-authority.js
  *
@@ -33,7 +36,7 @@ export class DocumentAuthority {
     this.originalBytes = null;
     this.status = 'CLOSED';
     this.options = { ...options };
-    this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;
+    this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;this._lastGrip=null;
   }
 
   get isReady() {
@@ -81,7 +84,7 @@ export class DocumentAuthority {
     this.commandHistory = new CommandHistory();
     this.committedTransactions.clear();
     this.status = 'READY';
-    this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;
+    this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;this._lastGrip=null;
 
     return this.getSummary();
   }
@@ -89,7 +92,7 @@ export class DocumentAuthority {
   adoptCheckpoint({document,history,transactions}){
     this.document=document;this.documentId=document.id;this.sourceRevision=document.revision;
     this.commandHistory=history;this.committedTransactions=transactions;this.originalBytes=document.originalBytes;
-    this.status='READY';this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;
+    this.status='READY';this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;this._lastGrip=null;
   }
 
   /**
@@ -131,7 +134,12 @@ export class DocumentAuthority {
     }
 
     // 3. Atomic Execution
+    const gripKind = transactionId ? null : isModelLineGrip(command,this.document) ? 'LINE' :
+      isModelDimensionGrip(command,this.document) ? 'DIMENSION' : null;
+    const gripBase = gripKind ? {documentId:this.documentId,revision:this.sourceRevision,contentStateId:this.document.contentStateId} : null;
+    const allocationSeed = gripKind === 'DIMENSION' ? this.document.handles.handseed : null;
     const changeSet = this.executeLocalCommand(command);
+    if(gripBase&&this.sourceRevision===gripBase.revision+1)this._lastGrip={kind:gripKind,base:gripBase,command,allocationSeed};
 
     // 4. Revision advanced by the shared local authority method
 
@@ -166,6 +174,7 @@ export class DocumentAuthority {
   _afterChange(changeSet){
     const from=this.sourceRevision;this.sourceRevision=this.document.revision;
     if(from===this.sourceRevision)return;
+    this._lastGrip=null;
     const ids=changeSet?.affectedIds||[],resources=changeSet?.resources||[];
     this._lastChange={fromRevision:from,toRevision:this.sourceRevision,affectedIds:[...ids],full:!ids.length||resources.length>0};
     const render=this._renderCache,spatial=this._spatialCache;
@@ -284,6 +293,8 @@ export class DocumentAuthority {
         return this.getSummary();
       case 'CHECKPOINT':return captureNativeCheckpoint(this,{includeSource:false});
       case 'CHECKPOINT_DELTA':{const next=captureNativeCheckpoint(this,{includeSource:false}),update=checkpointUpdate(this._checkpoint,next,params.base);this._checkpoint=next;return update;}
+      case 'LINE_GRIP_CHECKPOINT':return this._lastGrip?.kind==='LINE' ? captureLineGripCheckpoint(this,this._lastGrip,params.base) : null;
+      case 'DIMENSION_GRIP_CHECKPOINT':return this._lastGrip?.kind==='DIMENSION' ? captureDimensionGripCheckpoint(this,this._lastGrip,params.base) : null;
 
       case 'RENDER': {
         if(!this._renderCache||this._renderCache.revision!==this.sourceRevision||this._renderCache.canonical===false)this._renderCache={revision:this.sourceRevision,model:DxfRenderAdapter.buildRenderModel(this.document),canonical:true};
@@ -396,7 +407,7 @@ export class DocumentAuthority {
     this.committedTransactions.clear();
     this.originalBytes = null;
     this.status = 'CLOSED';
-    this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;
+    this._renderCache=null;this._spatialCache=null;this._lastChange=null;this._checkpoint=null;this._lastGrip=null;
   }
 
   dispose() {

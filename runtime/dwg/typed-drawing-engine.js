@@ -1,7 +1,7 @@
 import {requireDwg,sha256,DWG_VERSIONS} from '../../formats/dwg/probe.js';
 import {diffProjection} from '../../formats/dwg/diff.js';
 import {compareProjectedRecords} from '../../formats/dwg/projection-audit.js';
-import {compareNativeGraph} from '../../formats/dwg/native-graph-audit.js';
+import {compareNativeGraph,nativePatchVerification} from '../../formats/dwg/native-graph-audit.js';
 import {executeCodec} from './codec-engine.js';
 const issue=(code,message,outcome='unknown')=>({code,stage:'typed-drawing-copy',outcome,message});
 export function patchWire(patches){
@@ -40,7 +40,9 @@ export async function executeTypedDrawing(job,createWriter,createReader){
   const m=await createWriter(),files=['/typed-input','/typed-patches','/typed-output.dwg','/typed-receipt.json'];
   try{
     m.FS.writeFile(files[0],bytes);m.FS.writeFile(files[1],new TextEncoder().encode(patchWire(patches)));
+    const encodeStarted=performance.now();
     const code=m.ccall('bridge_typed_drawing','number',['string','string','string','string','string','string'],[files[0],files[2],version,native?'dwg':'dxf',files[1],files[3]]);
+    const timings={decodeAndEncodeMs:performance.now()-encodeStarted,readbackAndVerificationMs:null};
     let writerReceipt=null;
     try{writerReceipt=JSON.parse(new TextDecoder().decode(m.FS.readFile(files[3])));}catch{}
     if(code!==0||!writerReceipt){
@@ -62,15 +64,21 @@ export async function executeTypedDrawing(job,createWriter,createReader){
     }
     // An independent native decoder, not the writer's own reader, controls
     // acceptance of the actual binary and the intended patch values.
+    const reader='separate-codec-typed-copy-readback',readbackStarted=performance.now();
     let readback;
-    try{readback=await executeCodec({op:'probe',payload:{bytes:output,includeNativeGraph:native}},createReader);}catch(error){return {requiresConversion:true,sourceSha256,writerReceipt,issues:[...issues,issue('TYPED_RECEIVER_FAILED',error.message)]};}
+    try{readback=await executeCodec({op:'probe',payload:{bytes:output,includeNativeGraph:native}},createReader);}catch(error){return {requiresConversion:true,sourceSha256,writerReceipt,issues:[...issues,issue('TYPED_RECEIVER_FAILED',error.message)],editVerification:native?nativePatchVerification(patches,null,reader):null};}
     const projection=compareProjectedRecords(expectedProjection,readback.projection,{mapping:writerReceipt.mapping});for(const observation of projection.issues)issues.push(observation);for(const observation of readback.issues)issues.push(observation);
-    let nativeGraphAudit=null;
+    let nativeGraphAudit=null,editVerification=null;
     if(source){const graph=compareNativeGraph(source.inventory,readback.inventory,{mapping:writerReceipt.mapping,patches});for(const observation of graph.issues)issues.push(observation);nativeGraphAudit=graph.summary;
-      if(graph.summary.verifiedPatches!==patches.length)return {requiresConversion:true,sourceSha256,writerReceipt,nativeGraphAudit,issues};}
+      editVerification=nativePatchVerification(patches,graph,reader);
+      if(editVerification.status==='failed'){
+        timings.readbackAndVerificationMs=performance.now()-readbackStarted;
+        return {requiresConversion:true,sourceSha256,writerReceipt,nativeGraphAudit,editVerification,projectionAudit:projection.summary,issues,timings};
+      }}
     if(writerReceipt.emittedEntities===0)issues.push(issue('TYPED_NO_SOURCE_ENTITIES_ENCODED','Reconstructed binary contains no emitted drawing entities; original source geometry may be omitted.','omitted'));
     for(const [family,count] of Object.entries(writerReceipt.omissions))if(count)issues.push(issue('TYPED_OMISSION',family+': '+count,'omitted'));
     issues.unshift(issue('TYPED_RECONSTRUCTION_COPY','Typed table/block/entity reconstruction; handles may remap and unsupported native graph fields may be omitted. Original retained.','changed'));
-    return {bytes:output,inventory:readback.inventory,patches,sourceSha256,outputSha256:await sha256(output),version,issues,writerReceipt,nativeGraphAudit,projectionAudit:projection.summary,elapsedMs:performance.now()-started,verification:'separate-codec-typed-copy-readback',codec:'libdxfrw-typed-copy+differential-libredwg'};
+    timings.readbackAndVerificationMs=performance.now()-readbackStarted;
+    return {bytes:output,inventory:readback.inventory,patches,sourceSha256,outputSha256:await sha256(output),version,issues,writerReceipt,nativeGraphAudit,editVerification,projectionAudit:projection.summary,timings,elapsedMs:performance.now()-started,verification:reader,codec:'libdxfrw-typed-copy+differential-libredwg'};
   }finally{for(const p of files)try{m.FS.unlink(p);}catch{}}
 }

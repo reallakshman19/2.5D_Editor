@@ -74,6 +74,37 @@ export class CadPlanarMeshPages{
   for(const r of rows){r.mesh.removeFromParent();dispose(r.mesh);}
   this.stats.entities+=rows.length;this.stats.pages++;this.stats.triangles+=first/3;
  }
+ removeSource(id,dispose){
+  const removed=this.bySource.get(id);
+  if(!removed?.length)return;
+  for(const mesh of new Set(removed.map(entry=>entry.mesh))){
+   const entries=this.byMesh.get(mesh),keep=entries.filter(entry=>entry.info.sourceEntityId!==id);
+   const old=mesh.geometry,vertices=keep.reduce((n,entry)=>n+entry.count,0);
+   this.stats.triangles-=(old.getAttribute('position').count-vertices)/3;
+   if(!vertices){
+    mesh.removeFromParent();dispose(mesh);this.byMesh.delete(mesh);this.stats.pages--;continue;
+   }
+   const geometry=new THREE.BufferGeometry();
+   const buffers=Object.entries(old.attributes).map(([name,attribute])=>({
+    name,attribute,data:new attribute.array.constructor(vertices*attribute.itemSize),
+   }));
+   let first=0;
+   for(const entry of keep){
+    for(const {attribute,data} of buffers){
+     const size=attribute.itemSize,start=entry.first*size;
+     data.set(attribute.array.subarray(start,start+entry.count*size),first*size);
+    }
+    entry.first=first;first+=entry.count;
+   }
+   for(const {name,attribute,data} of buffers){
+    geometry.setAttribute(name,new THREE.BufferAttribute(data,attribute.itemSize,attribute.normalized).setUsage(attribute.usage));
+   }
+   geometry.computeBoundingBox();geometry.computeBoundingSphere();
+   mesh.geometry=geometry;old.dispose();this.byMesh.set(mesh,keep);
+  }
+  this.stats.entities-=removed.length;
+  this.bySource.delete(id);this.selected.delete(id);if(this.hover===id)this.hover=null;
+ }
  hit(intersection){
   const entries=this.byMesh.get(intersection.object);if(!entries||!Number.isInteger(intersection.faceIndex)||intersection.faceIndex<0)return null;const v=intersection.faceIndex*3;
   let lo=0,hi=entries.length;while(lo<hi){const m=(lo+hi)>>1,e=entries[m];if(v<e.first)hi=m;else if(v>=e.first+e.count)lo=m+1;else return {comp:e.info,mesh:{cadPlanarEntityId:e.info.sourceEntityId,userData:e.info}};}return null;

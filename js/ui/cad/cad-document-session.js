@@ -143,9 +143,13 @@ export class CadDocumentSession {
     if(!output){const result=kind==='execute'?this.executeCommand(command):kind==='undo'?this.undo():this.redo();record('local','local-fallback',{});return result;}
     if(output.result.sourceRevision===revision){if(output.candidate)this.authority.committedTransactions=new Map(output.candidate.committedTransactions);output.candidate?.close();record('worker-lease','unchanged',output.phaseMs);return {changeSet:output.result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:'unchanged'};}
     const {candidate,view,result}=output;
-    candidate.commandHistory._listeners=old.commandHistory._listeners;
-    this.authority=candidate;this.document=candidate.document;this.commandHistory=candidate.commandHistory;this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
-    old.close();
+    if(output.commit){try{output.commit();}catch(error){output.discard();throw error;}}
+    else{
+      candidate.commandHistory._listeners=old.commandHistory._listeners;
+      this.authority=candidate;this.document=candidate.document;this.commandHistory=candidate.commandHistory;
+      old.close();
+    }
+    this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
     for(const id of this.selectionManager?.getIds?.()||[])if(!this.document.entityIndex.has(id)||this.document.entityIndex.get(id).state?.deleted)this.selectionManager.remove(id);
     this._lastBlockCount=this.document.blockRecords?.length||0;this._lastLayerCount=this.document.layerRecords?.length||0;this._syncDirtyFlag();
     record('worker-lease',output.publication,output.phaseMs);

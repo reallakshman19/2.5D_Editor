@@ -12,6 +12,7 @@ import { CadCommand } from '../commands/cad/cad-command.js';
 import { ChangeSet, snapshotEntityState, restoreEntityState } from '../commands/cad/change-set.js';
 import { GripRole } from './grip-point.js';
 import { normalizeAngle } from '../geometry/cad-intersections.js';
+import { applyLinearDimensionEdit, undoLinearDimensionPicture } from '../commands/cad/edit-commands/dimension-picture.js';
 
 export class GripEditCommand extends CadCommand {
   /**
@@ -53,7 +54,7 @@ export class GripEditCommand extends CadCommand {
   validateOperands(document,[entity]) {
     const g=entity.geometry,role=this.grip.role,n=this.grip.vertexIndex,z=sourcePlaneZ(entity);
     if((z==null&&!isSpatialGripEntity(entity)) || this.grip.entityId!==entity.id)throw new Error('Unsupported or mismatched source grip');
-    const roles={LINE:['START','END','MID'],CIRCLE:['CENTER','QUADRANT'],ARC:['CENTER','START','END','MID'],LWPOLYLINE:['VERTEX','MID'],POLYLINE:['VERTEX','MID'],TEXT:['INSERTION'],MTEXT:['INSERTION'],INSERT:['INSERTION'],ELLIPSE:['CENTER','QUADRANT'],SPLINE:['VERTEX'],LEADER:['VERTEX']};
+    const roles={LINE:['START','END','MID'],DIMENSION:['START','END','MID'],CIRCLE:['CENTER','QUADRANT'],ARC:['CENTER','START','END','MID'],LWPOLYLINE:['VERTEX','MID'],POLYLINE:['VERTEX','MID'],TEXT:['INSERTION'],MTEXT:['INSERTION'],INSERT:['INSERTION'],ELLIPSE:['CENTER','QUADRANT'],SPLINE:['VERTEX'],LEADER:['VERTEX']};
     if(!roles[entity.type]?.includes(role))throw new Error('Unsupported native grip role');
     if(entity.type==='SPLINE' && (!Number.isInteger(n) || n<0 || n>=(g.controlPoints?.length||0)))throw new Error('Invalid native spline grip vertex');
     if(g.vertices && (!Number.isInteger(n) || n<0 || n>=g.vertices.length || (role==='MID' && !(g.closed ?? g.isClosed) && n===g.vertices.length-1)))throw new Error('Invalid native grip vertex');
@@ -84,9 +85,15 @@ export class GripEditCommand extends CadCommand {
 
     const g = entity.geometry;
     const role = this.grip.role;
+    const cs = new ChangeSet(this.name);
 
     // 2. Apply grip modification based on entity type and grip role
     switch (entity.type) {
+      case 'DIMENSION': {
+        const field = { START: 'start', END: 'end', MID: 'placement' }[role];
+        this.dimensionPicture = applyLinearDimensionEdit(document, entity, { [field]: this.newPosition }, cs, this.dimensionPicture);
+        break;
+      }
       case 'LINE': {
         if (role === GripRole.START) {
           g.start = { x: this.newPosition.x, y: this.newPosition.y, z: this.newPosition.z };
@@ -224,7 +231,6 @@ export class GripEditCommand extends CadCommand {
     this.executed = true;
 
     // 4. Return ChangeSet
-    const cs = new ChangeSet(this.name);
     cs.addModified(entity.id, entity, this.preSnapshot, snapshotEntityState(entity));
     return cs;
   }
@@ -245,7 +251,25 @@ export class GripEditCommand extends CadCommand {
 
     this.executed = false;
     const cs = new ChangeSet(`UNDO_${this.name}`);
+    undoLinearDimensionPicture(document, this.dimensionPicture, cs);
     cs.addModified(entity.id, entity, null, null);
     return cs;
   }
+}
+
+/** These grips change only the geometry and modified flag of one model-space LINE. */
+export function isModelLineGrip(command,document) {
+  return isModelGripOfType(command,document,'LINE');
+}
+
+export function isModelDimensionGrip(command,document) {
+  return isModelGripOfType(command,document,'DIMENSION');
+}
+
+function isModelGripOfType(command,document,type) {
+  if(!command||Object.getPrototypeOf(command)!==GripEditCommand.prototype||command.execute!==GripEditCommand.prototype.execute||command.undo!==GripEditCommand.prototype.undo)return false;
+  const entity=document.entityIndex.get(command.entityId);
+  return Boolean(entity?.type===type&&entity.space==='model'&&!entity.definitionId&&!entity.state.deleted&&
+    !entity.attributes?.attribs?.length&&!entity.attributes?.subEntities?.length&&document.modelSpace.includes(entity)&&
+    [GripRole.START,GripRole.END,GripRole.MID].includes(command.grip?.role));
 }

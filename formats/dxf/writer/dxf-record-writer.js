@@ -14,7 +14,7 @@ const GEOMETRY_CODES={RAY:[10,20,30,11,21,31],XLINE:[10,20,30,11,21,31],MESH:[71
   LWPOLYLINE:[10,20,38,40,41,42,43,70,90],POLYLINE:[10,20,30,40,41,66,70,71,72],VERTEX:[10,20,30,40,41,42,70,71,72,73,74],
   INSERT:[2,10,20,30,41,42,43,50,66,70,71,44,45],SPLINE:[10,20,30,11,21,31,40,41,70,71,72,73,74],
   ELLIPSE:[10,20,30,11,21,31,40,41,42],SOLID:[10,20,30,11,21,31,12,22,32,13,23,33],TRACE:[10,20,30,11,21,31,12,22,32,13,23,33],'3DFACE':[10,20,30,11,21,31,12,22,32,13,23,33,70],LEADER:[10,20,30,76],
-  DIMENSION:[1,2,10,20,30,11,21,31,13,23,33,14,24,34,70],HATCH:[2,10,20,30,41,52,70,71,72,73,75,76,77,78,91,92,93,97,98]};
+  DIMENSION:[1,2,3,10,20,30,11,21,31,13,23,33,14,24,34,42,50,52,70],HATCH:[2,10,20,30,41,52,70,71,72,73,75,76,77,78,91,92,93,97,98]};
 
 export function validateNativeEntity(entity, doc) {
   if (!SUBCLASS[entity.type]) throw new Error('Unsupported native record type: '+entity.type);
@@ -149,9 +149,11 @@ export function encodeRecord(entity, doc, newline, preserveFrom = null,targetVer
       const marker=rows.findIndex(x=>typeof x==='string' && x.startsWith('50'+newline));
       if(marker>=0)rows.splice(marker,0,'100'+newline+'AcDbArc'+newline);
     }
-    if(modern && entity.type==='DIMENSION' && ((entity.attributes?.dimType??0)&7)<=1) {
+    const dimType = (entity.attributes?.dimType ?? 0) & 7;
+    if(modern && entity.type==='DIMENSION' && dimType<=1) {
       const marker=rows.findIndex(x=>typeof x==='string' && x.startsWith('13'+newline));
       if(marker>=0)rows.splice(marker,0,'100'+newline+'AcDbAlignedDimension'+newline);
+      if(dimType===0) add(100,'AcDbRotatedDimension');
     }
   }
   const raw=entity.source?.affinePayloadRelocated?[]:(preserveFrom?.source?.rawTags || entity.source?.copiedRawTags || []);

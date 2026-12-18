@@ -5,13 +5,21 @@ import {ChangeSet} from './change-set.js';
 import {validateResult} from './command-validation.js';
 import {atomically,commandIds} from './transaction-state.js';
 import {captureAssociatedHatches,reconcileAssociatedHatches,restoreAssociatedHatches} from './hatch-associations.js';
+import {isModelLineGrip} from '../../grips/grip-edit-command.js';
 function fingerprint(command) {
   const keys=['name','leftIds','rightIds','operation','options','entityIds','sourceEntityIds','entityId','dx','dy','dz','basePoint','angleDeg','sx','sy','sz','properties','updates','gripKey','newPoint','entity1Id','entity2Id','cuttingEdgeIds','boundaryEdgeIds','clickPoint','pickPoint','sidePoint','radius','distance','newPosition','basePosition','grip'];
   return JSON.stringify(command.commands ? command.commands.map(fingerprint) : Object.fromEntries(keys.filter(k=>command[k]!==undefined).map(k=>[k,command[k]])));
 }
-// Only the exact built-in LINE MOVE implementation can borrow unchanged
-// source collections. No subclass, compound entity, or associated hatch.
-function localLineMove(command,document,captures){return !captures.length&&Object.getPrototypeOf(command)===MoveEntitiesCommand.prototype&&command.execute===MoveEntitiesCommand.prototype.execute&&command.undo===MoveEntitiesCommand.prototype.undo&&command.entityIds.length>0&&command.entityIds.every(id=>{const e=document.entityIndex.get(id);return e?.type==='LINE'&&!e.definitionId&&!e.attributes?.subEntities?.length&&!e.attributes?.attribs?.length;});}
+// Only exact built-in LINE edits can borrow unchanged source collections.
+function canUseLocalLineHistory(command,document,captures){
+  if(captures.length)return false;
+  if(isModelLineGrip(command,document))return true;
+  return Object.getPrototypeOf(command)===MoveEntitiesCommand.prototype&&command.execute===MoveEntitiesCommand.prototype.execute&&
+    command.undo===MoveEntitiesCommand.prototype.undo&&command.entityIds.length>0&&command.entityIds.every(id=>{
+      const e=document.entityIndex.get(id);
+      return e?.type==='LINE'&&!e.definitionId&&!e.attributes?.subEntities?.length&&!e.attributes?.attribs?.length;
+    });
+}
 /** Source transactions commit once; Undo advances revision but restores prior content identity. */
 export class CommandHistory {
   constructor(options={}) {
@@ -30,6 +38,12 @@ export class CommandHistory {
   }
   _check(document){if(!document || (this._document && this._document!==document))throw new Error('History belongs to another source document');}
   _advance(document,contentStateId){document.revision++;document.contentStateId=contentStateId;document.knownContentStates.add(contentStateId);}
+  _pushUndo(command){this.undoStack.push(command);if(this.undoStack.length>this.maxHistory)this.undoStack.shift();this.redoStack=[];}
+  /** Install a validated worker history entry without executing the grip again. */
+  adoptGrip(document,command,state){
+    this._document=document;this._serial++;document.committedHandleSeed=state.seedAfter;
+    this._advance(document,state.after);this._states.set(command,state);this._pushUndo(command);
+  }
   clear(){this.undoStack=[];this.redoStack=[];this._batch=null;this._notify('clear',null,new ChangeSet('CLEAR_HISTORY'));}
   beginBatch(name='BATCH_TRANSACTION'){if(this._batch)throw new Error('Batch already open');this._batch={name,commands:[],document:null};}
   endBatch(){
@@ -51,7 +65,7 @@ export class CommandHistory {
     if(this._states.has(command))throw new Error('Command already committed; use a new transaction');
     command.validate(document);
     if(this._batch){if(this._batch.document && this._batch.document!==document)throw new Error('Batch document mismatch');this._batch.document=document;this._batch.commands.push(command);return new ChangeSet(this._batch.name);}
-    const candidates=captureAssociatedHatches(document,commandIds(command,document)),localOnly=localLineMove(command,document,candidates);let hatchBefore=[];
+    const candidates=captureAssociatedHatches(document,commandIds(command,document)),localOnly=canUseLocalLineHistory(command,document,candidates);let hatchBefore=[];
     const sourceBefore=localOnly?null:[...document.entities];
     const blocksBefore=localOnly?[]:[...(document.blockRecords || [])];
     const layersBefore=localOnly?[]:[...(document.layerRecords || [])];
@@ -65,7 +79,7 @@ export class CommandHistory {
     const release=c=>{c.releaseCommittedInputs?.();c.commands?.forEach(release);};release(command);
     Object.assign(changeSet,{documentId:document.id,transactionId:transactionId || document.id+':local:'+this._serial,baseRevision:document.revision-1,resultRevision:document.revision,sourceContentStateId:after});
     if(transactionId)this._ledger.set(transactionId,{payload,document,changeSet});
-    this.undoStack.push(command);if(this.undoStack.length>this.maxHistory)this.undoStack.shift();this.redoStack=[];
+    this._pushUndo(command);
     this._notify('execute',command,changeSet);return changeSet;
   }
   undo(document){

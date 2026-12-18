@@ -26,6 +26,24 @@ void TypedDrawing::addText(const DRW_Text& d){
   else if(auto* a=dynamic_cast<const DRW_ArcAlignedText*>(&d))entity(*a,"ARCALIGNEDTEXT",&dwgRW::writeArcAlignedText);
   else entity(d,"TEXT",&dwgRW::writeText);
 }
+void TypedDrawing::writeDimstyles(){
+  for(auto& style:dimstyles){
+    const auto sourceHandle=style.handle;
+    // Table entries are registered before entity and object closure is known.
+    if(!style.reactorHandles.empty()||style.xDictHandle||style.hasDataStorageBinaryData())
+      omitted("DIMSTYLE:unresolved_common_references");
+    style.reactorHandles.clear();
+    style.xDictHandle=0;
+    style.setDwgCommonObjectState(0,1,false);
+    if(writer->addDimstyle(&style)){
+      if(sourceHandle)mapping[sourceHandle]=style.handle;
+      ++emitFamilies["DIMSTYLE"];
+    }else{
+      omitted("DIMSTYLE");
+      ++failures;
+    }
+  }
+}
 bool TypedDrawing::reserveEntities(){
   std::map<std::uint32_t,std::vector<Entry*>> groups;
   std::map<std::uint32_t,std::size_t> frames;
@@ -58,6 +76,15 @@ bool TypedDrawing::reserveEntities(){
   }
   for(auto& e:entities)if(e.eligible)for(auto [child,h]:e.children)if(!reserve(*child,h)){
     e.eligible=false;omitted(e.family+":ambiguous_child_handle");break;
+  }
+  if(inputIsDwg&&sourceVersion==targetVersion)for(const auto& e:entities){
+    const auto* leader=dynamic_cast<const DRW_Leader*>(e.entity.get());
+    if(!e.eligible||!e.sourceHandle||!leader||!leader->annotHandle)continue;
+    const auto target=groups.find(leader->annotHandle);
+    if(target==groups.end()||target->first<0x30||target->second.size()!=1)continue;
+    const auto& annotation=*target->second.front();
+    if(annotation.eligible&&annotation.family=="MTEXT"&&annotation.sourceOwner==e.sourceOwner&&annotation.block==e.block)
+      leaderAnnotations.emplace(e.sourceHandle,annotation.sourceHandle);
   }
   return true;
 }
@@ -97,7 +124,14 @@ void TypedDrawing::writeEntry(Entry& e,std::uint32_t owner){
     omitted(e.family+":unresolved_material_or_visual_reference");
     d.material=DRW::MaterialByLayer;d.plotStyle=DRW::DefaultPlotStyle;d.shadowHandle=0;d.fullVisualStyleHandle=0;d.faceVisualStyleHandle=0;d.edgeVisualStyleHandle=0;
   }
-  if(d.xDictHandle||!d.reactorHandles.empty()){omitted(e.family+":extension_or_reactors");d.xDictHandle=0;d.reactorHandles.clear();}
+  const auto extension=underlayExtensions.find(e.sourceHandle);
+  const bool retainExtension=extension!=underlayExtensions.end()&&extension->second==d.xDictHandle;
+  if((d.xDictHandle&&!retainExtension)||!d.reactorHandles.empty())omitted(e.family+":extension_or_reactors");
+  if(!retainExtension)d.xDictHandle=0;
+  d.reactorHandles.clear();
+  if(auto* leader=dynamic_cast<DRW_Leader*>(&d);leader&&leader->annotHandle&&!leaderAnnotations.count(e.sourceHandle)){
+    omitted("LEADER:unresolved_annotation");leader->annotHandle=0;
+  }
   if(e.emit(*writer)){
     if(e.sourceHandle)mapping[e.sourceHandle]=d.handle;
     for(auto [child,h]:e.children)if(h&&child->handle)mapping[h]=child->handle;
@@ -145,7 +179,7 @@ extern "C" int bridge_typed_drawing(const char* input,const char* output,const c
   if(version<DRW::AC1015||version>DRW::AC1032)return 2;
   TypedDrawing model;dwgRW writer(output);model.writer=&writer;model.targetVersion=version;
   bool read=false;
-  if(!std::strcmp(kind,"dwg")){model.inputIsDwg=true;dwgRW reader(input);read=reader.read(&model,false);
+  if(!std::strcmp(kind,"dwg")){model.inputIsDwg=true;dwgRW reader(input);read=reader.read(&model,false);model.sourceVersion=reader.getVersion();
     model.omissions["SOURCE_ENTITY_PARSE_FAILURES"]+=reader.getEntityParseFailures();model.omissions["SOURCE_OBJECT_PARSE_FAILURES"]+=reader.getObjectParseFailures();
     for(auto& [k,n]:reader.getSkippedUnsupportedObjects())model.omissions["SOURCE_UNSUPPORTED:"+k]+=n;
     for(auto& [k,n]:reader.getSkippedCustomClasses())model.omissions["SOURCE_CUSTOM:"+k]+=n;

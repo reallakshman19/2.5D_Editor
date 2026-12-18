@@ -4,10 +4,12 @@ import {legacyRecoveryCheckpointSteps} from './recovery-checkpoint-encoding.js';
 import {sha256,requireDwg} from '../../formats/dwg/probe.js';
 import {bindProjection} from '../../formats/dwg/identity.js';
 import {runCadSteps} from '../../core/cad-work-slices.js';
+import {applyLineGripCheckpoint,readLineGripCheckpoint} from './line-grip-checkpoint.js';
+import {applyDimensionGripCheckpoint,readDimensionGripCheckpoint} from './dimension-grip-checkpoint.js';
 const DB='native-dxf-recovery-v1',STORE='checkpoints',META='metadata',PREFERENCE='native-dxf-recovery-enabled';
 const schema='native-dxf-recovery/v1';
 const request=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
-const completion=t=>new Promise((resolve,reject)=>{t.oncomplete=resolve;t.onabort=t.onerror=()=>reject(t.error||Error('Native recovery transaction failed'));});
+const completion=t=>new Promise((resolve,reject)=>{t.oncomplete=resolve;t.onabort=t.onerror=event=>reject(event?.target?.error||t.error||Error('Native recovery transaction failed'));});
 export function recoveryEnabled(){try{return globalThis.localStorage?.getItem(PREFERENCE)!=='off';}catch{return true;}}
 export function setRecoveryEnabled(enabled){globalThis.localStorage?.setItem(PREFERENCE,enabled?'on':'off');}
 export const recoveryKey=()=>globalThis.crypto.randomUUID();
@@ -18,7 +20,16 @@ export function captureRecoveryRecord(session,key){
    const {file,sourceSha256,version,projection,inventory,issues,readerOnly,originalContentStateId}=session.dwgBinding;
    record.dwgSource={file,sourceSha256,version,projection,inventory,issues,readerOnly,originalContentStateId};
  }
- try{const checkpoint=session.transactionLease?.owner?.checkpoint;record.checkpoint=checkpoint&&checkpoint.documentId===d.id&&checkpoint.revision===d.revision&&checkpoint.contentStateId===d.contentStateId?{...checkpoint,source:d.tokenStream.preparedPacket()}:captureNativeCheckpoint(a);record.mode='checkpoint';}
+ try{
+   const lease=session.transactionLease?.owner,checkpoint=lease?.checkpoint;
+   if(checkpoint&&lease.gripCheckpoints?.length&&lease.documentId===d.id&&lease.revision===d.revision&&lease.contentStateId===d.contentStateId&&lease.recoverySource){
+     record.checkpoint={...checkpoint,source:lease.recoverySource};
+     record.gripCheckpoints=lease.gripCheckpoints;
+   }else if(checkpoint&&checkpoint.documentId===d.id&&checkpoint.revision===d.revision&&checkpoint.contentStateId===d.contentStateId){
+     record.checkpoint={...checkpoint,source:d.tokenStream.preparedPacket()};
+   }else record.checkpoint=captureNativeCheckpoint(a);
+   record.mode='checkpoint';
+ }
  catch(error){record.bytes=a.save().bytes;record.mode='bytes';record.warning='Drawing bytes retained; native undo history could not be persisted: '+error.message;}
  return record;
 }
@@ -35,7 +46,16 @@ export async function restoreDwgBinding(record,doc){
 export function restoreRecoveryAuthority(record){
  if(record?.schema!==schema||!record.key||!Number.isSafeInteger(record.revision)||record.revision<0)throw Error('Invalid native recovery record');
  const a=new DocumentAuthority();
- if(record.mode==='checkpoint'){const state=restoreNativeCheckpoint(record.checkpoint);if(state.document.id!==record.documentId||state.document.revision!==record.revision||state.document.contentStateId!==record.contentStateId)throw Error('Recovery checkpoint identity differs');a.adoptCheckpoint(state);}
+ if(record.mode==='checkpoint'){
+   a.adoptCheckpoint(restoreNativeCheckpoint(record.checkpoint));
+   for(const packet of record.gripCheckpoints||[]){
+     if(packet.kind==='dimension-grip/v1')applyDimensionGripCheckpoint(a,readDimensionGripCheckpoint(a,packet));
+     else applyLineGripCheckpoint(a,readLineGripCheckpoint(a,packet));
+   }
+   const d=a.document;
+   if(d.id!==record.documentId||d.revision!==record.revision||d.contentStateId!==record.contentStateId)throw Error('Recovery checkpoint identity differs');
+   if(record.gripCheckpoints?.length&&d.knownContentStates.has(record.savedContentStateId))d.savedContentStateId=record.savedContentStateId;
+ }
  else if(record.mode==='bytes'&&record.bytes instanceof Uint8Array&&record.warning)a.open({source:record.bytes,options:{fileName:record.sourceName}});
  else throw Error('Unsupported native recovery record');
  return a;
@@ -48,27 +68,54 @@ export async function openNativeRecoveryDb(factory=globalThis.indexedDB){
 // Do not open the IndexedDB transaction until the cooperatively encoded
 // durable record is complete; a transaction must not span scheduler yields.
 export async function prepareDurableRecoveryRecord(record,options={}){
- if(record.mode!=='checkpoint')return record;
+ // Grip recovery already uses a base plus small native graphs. Preserve the shared base without re-encoding it every time.
+ if(record.mode!=='checkpoint'||record.gripCheckpoints?.length)return record;
  const checkpoint=await runCadSteps(legacyRecoveryCheckpointSteps(record.checkpoint),options);
  return checkpoint===record.checkpoint?record:{...record,checkpoint};
 }
+const baseRecordKey=key=>key+':base';
+const baseReference=(checkpoint,dwgSource)=>({revision:checkpoint.revision,contentStateId:checkpoint.contentStateId,
+ dwgSha:dwgSource?.sourceSha256??null});
+const sameBase=(a,b)=>a?.revision===b.revision&&a?.contentStateId===b.contentStateId&&a?.dwgSha===b.dwgSha;
 export async function persistRecoveryRecord(db,record){
  record=await prepareDurableRecoveryRecord(record);
  const t=db.transaction([STORE,META],'readwrite'),done=completion(t),s=t.objectStore(STORE),meta=t.objectStore(META);done.catch(()=>{});
  try{const old=await request(meta.get(record.key));
   if(old&&(old.documentId!==record.documentId||old.revision>record.revision||old.revision===record.revision&&old.contentStateId!==record.contentStateId))throw Error('Native recovery revision conflict');
-  const {checkpoint,bytes,selection,dwgSource,...metadata}=record;s.put(record);meta.put(metadata);await done;return {key:record.key,revision:record.revision,mode:record.mode,warning:record.warning};
+  const {checkpoint,gripCheckpoints,bytes,selection,dwgSource,...metadata}=record;
+  if(record.mode==='checkpoint'&&gripCheckpoints?.some(packet=>packet.kind==='dimension-grip/v1')){
+   const gripBase=baseReference(checkpoint,dwgSource);
+   // Store the immutable checkpoint once. Serializing it for every grip can
+   // block the renderer before the next frame even after the worker commits.
+   if(!sameBase(old?.gripBase,gripBase))s.put({key:baseRecordKey(record.key),checkpoint,dwgSource});
+   s.put({...metadata,selection,gripCheckpoints,gripBase});meta.put({...metadata,gripBase});
+  }else{
+   s.put(record);meta.put(metadata);
+   if(old?.gripBase)s.delete(baseRecordKey(record.key));
+  }
+  await done;return {key:record.key,revision:record.revision,mode:record.mode,warning:record.warning};
  }catch(e){try{t.abort();}catch{}await done.catch(()=>{});throw e;}
 }
 export async function readRecoveryRecord(db,key){
- const t=db.transaction(STORE,'readonly'),done=completion(t);done.catch(()=>{});const row=await request(t.objectStore(STORE).get(key));await done;if(!row)throw Error('Native recovery snapshot no longer exists');return row;
+ const t=db.transaction(STORE,'readonly'),done=completion(t),store=t.objectStore(STORE);done.catch(()=>{});
+ const row=await request(store.get(key));
+ const base=row?.gripBase?await request(store.get(baseRecordKey(key))):null;
+ await done;
+ if(!row)throw Error('Native recovery snapshot no longer exists');
+ if(!row.gripBase)return row;
+ if(base?.checkpoint?.documentId!==row.documentId||!sameBase(row.gripBase,baseReference(base.checkpoint,base.dwgSource))){
+  throw Error('Native recovery checkpoint base differs');
+ }
+ const {gripBase,...record}=row;
+ return {...record,checkpoint:base.checkpoint,...(base.dwgSource?{dwgSource:base.dwgSource}:{})};
 }
 export async function listRecoveryRecords(db){
  const t=db.transaction(META,'readonly'),done=completion(t);done.catch(()=>{});const rows=await request(t.objectStore(META).getAll());await done;
  return rows.map(({key,sourceName,revision,dirty,mode,warning,updatedAt})=>({key,sourceName,revision,dirty,mode,warning,updatedAt})).sort((a,b)=>b.updatedAt-a.updatedAt);
 }
 export async function deleteRecoveryRecord(db,key){
- const t=db.transaction([STORE,META],'readwrite'),done=completion(t);t.objectStore(STORE).delete(key);t.objectStore(META).delete(key);await done;
+ const t=db.transaction([STORE,META],'readwrite'),done=completion(t),store=t.objectStore(STORE);
+ store.delete(key);store.delete(baseRecordKey(key));t.objectStore(META).delete(key);await done;
 }
 /** Serial durable publications; only a completed IDB transaction is reported stored.
  * Coalesce superseded pending revisions within each independent drawing lineage.

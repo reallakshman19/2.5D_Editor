@@ -6,7 +6,13 @@ SRC="${DWG_LIBREDWG_SOURCE:?Specify local LibreDWG source checkout}"
 PIN="$(git -C "$SRC" rev-parse HEAD)"
 case "$PIN" in
   d613631303af6599e1c36ef3a45c581c95fcc96c) API=() ;;
-  97c7225596c17430b82fd0161e7eff6beb5b1034) API=(-DDWG_LEGACY_API -I"$SRC/src") ;;
+  97c7225596c17430b82fd0161e7eff6beb5b1034)
+    API=(-DDWG_LEGACY_API -I"$SRC/src")
+    patch="$ROOT/tools/dwg/patches/libredwg-legacy-dxf-block-projection.patch"
+    if ! git -C "$SRC" apply --reverse --check "$patch" 2>/dev/null; then
+      git -C "$SRC" apply "$patch"
+    fi
+    ;;
   *) echo "Unsupported codec source revision: $PIN" >&2; exit 1 ;;
 esac
 DEST="$ROOT/runtime/dwg/generated"

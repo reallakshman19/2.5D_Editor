@@ -10,6 +10,58 @@ const scenarios=[
  ['LWPOLYLINE','AC1027',{vertices:[{x:0,y:0,bulge:0.25,startWidth:1,endWidth:2},{x:25,y:8,bulge:-0.1,startWidth:2,endWidth:3},{x:40,y:0,bulge:0,startWidth:0,endWidth:0}],closed:true,elevation:2,constantWidth:0},{flags:1}],
  ['ELLIPSE','AC1032',{center:{x:12,y:-6,z:0},majorAxis:{x:10,y:3,z:0},ratio:0.5,startParam:0,endParam:Math.PI*2}],
 ];
+
+test('Dimension grip recovery stores one shared base and restores the replacement picture',async({page})=>{
+ const source=[
+  0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',0,'ENDSEC',
+  0,'SECTION',2,'ENTITIES',0,'DIMENSION',5,'20',8,'0',100,'AcDbDimension',
+  10,10,20,4,30,0,11,5,21,4,31,0,70,32,100,'AcDbAlignedDimension',
+  13,0,23,0,33,0,14,10,24,0,34,0,50,0,100,'AcDbRotatedDimension',0,'ENDSEC',0,'EOF','',
+ ].join('\n');
+ await page.goto('http://127.0.0.1:3098/index.html');
+ await page.waitForFunction(()=>window.__cadCoordinator);
+ await page.locator('#hifi-input-pcf').setInputFiles({name:'dimension-recovery.dxf',mimeType:'application/dxf',buffer:Buffer.from(source)});
+ await page.waitForFunction(()=>window.__cadCoordinator.session.document?.getEntity('20'));
+ const result=await page.evaluate(async()=>{
+  const recovery=await import('/runtime/cad/native-recovery-journal.js');
+  const {GripEditCommand}=await import('/core/grips/grip-edit-command.js');
+  const {DxfDocumentWriter}=await import('/formats/dxf/writer/dxf-document-writer.js');
+  const session=window.__cadCoordinator.session;
+  const put=IDBObjectStore.prototype.put,checkpointWrites=[];
+  IDBObjectStore.prototype.put=function(value,...args){
+   if(this.name==='checkpoints'&&value?.checkpoint)checkpointWrites.push(value.key);
+   return put.call(this,value,...args);
+  };
+  try{
+   const publications=[];
+   for(const x of [12,14]){
+    const entity=session.document.getEntity('20'),point=entity.geometry.defPoints.p14;
+    const command=new GripEditCommand({entityId:entity.id,grip:{entityId:entity.id,role:'END',point},newPosition:{...point,x}});
+    publications.push((await session.submitCommand(command)).checkpointPublication);
+    await session.recoveryJournal.whenIdle();
+   }
+   const key=session.recoveryRecordKey,db=await recovery.openNativeRecoveryDb();
+   try{
+    const record=await recovery.readRecoveryRecord(db,key),restored=recovery.restoreRecoveryAuthority(record);
+    const dxfMatches=DxfDocumentWriter.write(restored.document)===DxfDocumentWriter.write(session.document);
+    const recoveredEnd=restored.document.getEntity('20').geometry.defPoints.p14.x;
+    const sharedWrites=checkpointWrites.length;
+    restored.close();
+    await session.submitUndo();
+    await session.recoveryJournal.whenIdle();
+    const undone=await recovery.readRecoveryRecord(db,key),baseRemoved=await new Promise((resolve,reject)=>{
+     const request=db.transaction('checkpoints').objectStore('checkpoints').get(key+':base');
+     request.onsuccess=()=>resolve(request.result===undefined);request.onerror=()=>reject(request.error);
+    });
+    await recovery.deleteRecoveryRecord(db,key);
+    return {publications,sharedWrites,recoveredEnd,dxfMatches,baseRemoved,undoRevision:undone.revision};
+   }finally{db.close();}
+  }finally{IDBObjectStore.prototype.put=put;}
+ });
+ expect(result).toEqual({publications:['dimension-grip','dimension-grip'],sharedWrites:1,recoveredEnd:14,
+  dxfMatches:true,baseRemoved:true,undoRevision:3});
+});
+
 for(const [type,version,geometry,attributes] of scenarios)test('New authoring '+type+' '+version+' local binary journey',async({page})=>{
  await fs.mkdir(out,{recursive:true});await page.goto('http://127.0.0.1:3098/index.html');await page.waitForFunction(()=>window.__cadCoordinator);
  await page.locator('#hifi-btn-new-dxf').evaluate(e=>e.click());await page.waitForFunction(()=>window.__cadCoordinator.session.document);

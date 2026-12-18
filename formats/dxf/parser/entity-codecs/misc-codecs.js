@@ -189,12 +189,18 @@ export const DimensionCodec = {
     let dimType = 0;
     let text = '';
     const defPoints = {};
+    const geometry = { defPoints };
+    let styleName;
 
     for (const tag of tags) {
       switch (tag.code) {
         case 2: blockName = tag.value.trim(); break;
         case 70: dimType = parseInt(tag.value, 10); break;
         case 1: text = tag.value; break;
+        case 3: styleName = tag.value.trim(); break;
+        case 42: geometry.actualMeasurement = parseNumber(tag.value); break;
+        case 50: geometry.rotation = parseNumber(tag.value); break;
+        case 52: geometry.obliqueAngle = parseNumber(tag.value); break;
         case 10: defPoints.p10 = { ...(defPoints.p10 || {}), x: parseNumber(tag.value) }; break;
         case 20: defPoints.p10 = { ...(defPoints.p10 || {}), y: parseNumber(tag.value) }; break;
         case 30: defPoints.p10 = { ...(defPoints.p10 || {}), z: parseNumber(tag.value) }; break;
@@ -213,8 +219,8 @@ export const DimensionCodec = {
     return new DxfEntity({
       ...common,
       type: 'DIMENSION',
-      geometry: { defPoints },
-      attributes: { blockName, dimType, text },
+      geometry,
+      attributes: { blockName, dimType, text, ...(styleName ? { styleName } : {}) },
       source: { order, rawTags: tags },
     });
   },

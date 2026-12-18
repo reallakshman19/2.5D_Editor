@@ -1,6 +1,7 @@
 import {SpatialIndex2D} from '../spatial/spatial-index-2d.js';
 import {sourceVertices,supportsSourceGrip,insertionAnchor} from '../geometry/cad-source-plane.js';
 import {eligibleSnapEntity} from '../geometry/cad-snap-candidates.js';
+import { linearDimension } from '../../geometry/cad/linear-dimension.js';
 /**
  * core/grips/grip-manager.js
  *
@@ -69,6 +70,13 @@ export class GripManager {
     const g = entity.geometry;
 
     switch (entity.type) {
+      case 'DIMENSION': {
+        const frame = linearDimension(entity);
+        for (const [role, point] of [[GripRole.START, g.defPoints.p13], [GripRole.END, g.defPoints.p14], [GripRole.MID, frame.middle]]) {
+          grips.push(new GripPoint({ id: `grip:${id}:${role}`, entityId: id, role, point }));
+        }
+        break;
+      }
       case 'LINE': {
         if (g.start) {
           grips.push(new GripPoint({
