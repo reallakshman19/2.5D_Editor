@@ -59,6 +59,22 @@ test('G1 unavailable opaque data is never equality evidence',opts,async()=>{
 });
 test('G2 source binary immutable after independently reopened output; exact target validation',opts,async()=>{
  const {bytes,opened}=await source(),before=structuredClone(bytes),{result}=await edited();
- assert.deepEqual(bytes,before);assert.notEqual(result.outputSha256,opened.sourceSha256);
+ assert.deepEqual(new Uint8Array(bytes),before);assert.notEqual(result.outputSha256,opened.sourceSha256);
  await assert.rejects(executeTypedDrawing({op:'typed-rewrite',payload:{bytes,version:'AC9999'}},writer,reader),/exact supported/);
+});
+test('C6 actual typed output projection ledger uses only unique matching type correspondences',opts,async()=>{
+ const {opened,result,patch}=await edited(),{compareProjectedRecords}=await import('../../formats/dwg/projection-audit.js');
+ const out=await executeCodec({op:'probe',payload:{bytes:result.bytes}},reader);
+ assert.equal(result.projectionAudit.status,'MAPPED_PROJECTED_TAGS_ONLY');assert(result.projectionAudit.mappedRecords>0);
+ const duplicate=result.writerReceipt.mapping.find(x=>x[0]===patch.ref.handleHex);
+ const diff=compareProjectedRecords(opened.projection,out.projection,{mapping:[...result.writerReceipt.mapping,duplicate]});
+ assert(diff.issues.some(x=>x.code==='PROJECTED_MAPPING_UNRESOLVED'&&x.handleHex===patch.ref.handleHex));
+ assert(diff.issues.some(x=>x.code==='PROJECTED_RECORD_MISSING'&&x.handleHex===patch.ref.handleHex));
+});
+test('G3 authentic unsupported modeler drawing emits explicit zero-entity warning instead of silent completeness',opts,async()=>{
+ await modules();const corpus=JSON.parse(await readFile(new URL('./corpus.json',import.meta.url))).sources;
+ const fixture=corpus.find(x=>x.id==='D04'),bytes=await readFile(resolve(root,fixture.path));
+ const r=await executeTypedDrawing({op:'typed-rewrite',payload:{bytes,version:fixture.version}},writer,reader);
+ assert(r.bytes);assert.equal(r.writerReceipt.emittedEntities,0);
+ assert(r.issues.some(x=>x.code==='TYPED_NO_SOURCE_ENTITIES_ENCODED'&&x.outcome==='omitted'));
 });

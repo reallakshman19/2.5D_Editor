@@ -36,10 +36,11 @@ export async function executeTypedDrawing(job,createWriter,createReader){
     // acceptance of the actual binary and the intended patch values.
     let readback;
     try{readback=await executeCodec({op:'probe',payload:{bytes:output,includeNativeGraph:native}},createReader);}catch(error){return {requiresConversion:true,sourceSha256,writerReceipt,issues:[...issues,issue('TYPED_RECEIVER_FAILED',error.message)]};}
-    const projection=compareProjectedRecords(expectedProjection,readback.projection);issues.push(...projection.issues,...readback.issues);
+    const projection=compareProjectedRecords(expectedProjection,readback.projection,{mapping:writerReceipt.mapping});issues.push(...projection.issues,...readback.issues);
     let nativeGraphAudit=null;
     if(source){const graph=compareNativeGraph(source.inventory,readback.inventory,{mapping:writerReceipt.mapping,patches});issues.push(...graph.issues);nativeGraphAudit=graph.summary;
       if(graph.summary.verifiedPatches!==patches.length)return {requiresConversion:true,sourceSha256,writerReceipt,nativeGraphAudit,issues};}
+    if(writerReceipt.emittedEntities===0)issues.push(issue('TYPED_NO_SOURCE_ENTITIES_ENCODED','Reconstructed binary contains no emitted drawing entities; original source geometry may be omitted.','omitted'));
     for(const [family,count] of Object.entries(writerReceipt.omissions))if(count)issues.push(issue('TYPED_OMISSION',family+': '+count,'omitted'));
     issues.unshift(issue('TYPED_RECONSTRUCTION_COPY','Typed table/block/entity reconstruction; handles may remap and unsupported native graph fields may be omitted. Original retained.','changed'));
     return {bytes:output,inventory:readback.inventory,patches,sourceSha256,outputSha256:await sha256(output),version,issues,writerReceipt,nativeGraphAudit,projectionAudit:projection.summary,elapsedMs:performance.now()-started,verification:'separate-codec-typed-copy-readback',codec:'libdxfrw-typed-copy+differential-libredwg'};
