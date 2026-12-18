@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { MoveEntitiesCommand } from '../../../core/commands/cad/index.js';
-import { CadGripController } from '../../../js/renderer/cad-grip-controller.js';
-import { CadPlanarMeshPages } from '../../../js/renderer/cad-planar-mesh-pages.js';
-import { publishNativeCadScene } from '../../../js/renderer/native-cad-scene-publication.js';
-import { CadDocumentSession } from '../../../js/ui/cad/cad-document-session.js';
-import { RenderModel } from '../../../formats/dxf/render/dxf-geometry-sampler.js';
+import { MoveEntitiesCommand } from '../core/commands/cad/index.js';
+import { CadGripController } from '../js/renderer/cad-grip-controller.js';
+import { CadPlanarMeshPages } from '../js/renderer/cad-planar-mesh-pages.js';
+import { publishNativeCadScene } from '../js/renderer/native-cad-scene-publication.js';
+import { CadDocumentSession } from '../js/ui/cad/cad-document-session.js';
+import { RenderModel } from '../formats/dxf/render/dxf-geometry-sampler.js';
 
 test('dimension redraw retires mixed picture entries without rebuilding unrelated pages', () => {
   const line = (id, sourceEntityId, y) => {
