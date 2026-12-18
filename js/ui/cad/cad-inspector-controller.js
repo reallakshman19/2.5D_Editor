@@ -394,7 +394,7 @@ export class CadInspectorController {
 
     if (row.type === 'point3' && singleEntity && row.rawPoint) {
       const wrap=document.createElement('div');wrap.classList.add('cad-inspector-field-group');
-      for(const axis of ['x','y','z']){
+      for(const axis of row.axes || ['x','y','z']){
         const label=document.createElement('label'),inp=document.createElement('input');label.textContent=axis.toUpperCase()+' ';
         inp.type='number';inp.step='any';inp.setAttribute('data-cad-field',row.field+'.'+axis);inp.setAttribute('aria-label',row.field+' '+axis.toUpperCase());
         inp.value=String(row.rawPoint[axis]??0);inp.classList.add('cad-inspector-input');
@@ -465,14 +465,35 @@ export class CadInspectorController {
       input.className = 'cad-inspector-input';
       input.setAttribute('data-cad-field', row.field);
       input.value = row.rawValue ?? row.value ?? '';
+      if (row.placeholder) input.placeholder = row.placeholder;
       this._styleInput(input);
-      input.onchange = () => {
+      const apply = (value) => {
         const updates = (singleEntity.type === 'MTEXT' || singleEntity.type === 'TEXT')
-          ? buildTextFieldEditUpdates(singleEntity, row.field, input.value)
-          : { text: input.value };
-        return commit(new EditTextCommand(singleEntity.id, updates || { text: input.value }), [singleEntity.id]);
+          ? buildTextFieldEditUpdates(singleEntity, row.field, value)
+          : { text: value };
+        return commit(new EditTextCommand(singleEntity.id, updates || { text: value }), [singleEntity.id]);
       };
+      if (singleEntity.type === 'DIMENSION') {
+        input.setAttribute('aria-label', row.label);
+        bindInspectorInputCommit(input, apply, error => this._showCommandError(error));
+      } else input.onchange = () => apply(input.value);
       tdValue.appendChild(input);
+      if (row.canUseMeasurement) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'cad-inspector-btn';
+        button.textContent = 'Use measured value';
+        this._styleButton(button);
+        button.onclick = async () => {
+          if (input.readOnly) return;
+          const previous = input.value;
+          button.disabled = true;
+          input.value = '';
+          if (!await input.onchange()) input.value = previous;
+          button.disabled = false;
+        };
+        tdValue.appendChild(button);
+      }
       return;
     }
 
@@ -483,6 +504,20 @@ export class CadInspectorController {
       input.className = 'cad-inspector-input';
       input.setAttribute('data-cad-field', row.field);
       const initialNum = Number.isFinite(Number(row.rawValue)) ? Number(row.rawValue) : 0;
+      if (row.field === 'measurement') {
+        input.value = String(initialNum);
+        this._styleInput(input);
+        bindInspectorInputCommit(input, raw => {
+          const value = Number(raw);
+          if (!Number.isFinite(value) || value <= row.min) {
+            input.value = String(initialNum);
+            return false;
+          }
+          return commit(new EditGeometryCommand(singleEntity.id, { measurement: value }), [singleEntity.id]);
+        }, error => this._showCommandError(error));
+        tdValue.appendChild(input);
+        return;
+      }
       input.value = String(Math.round(initialNum * 1000) / 1000);
       this._styleInput(input);
       input.onchange = () => {

@@ -1,0 +1,62 @@
+[
+  {
+    "id": "C01",
+    "path": "test/AMCRPS_dxf_06-2025/AMCRPS_dxf_04-2025 - Final/Z Piles/AZ 800/AZ18-800-d_2025.dxf",
+    "version": "AC1015"
+  },
+  {
+    "id": "C02",
+    "path": "test/AMCRPS_dxf_06-2025/AMCRPS_dxf_04-2025 - Final/Z Piles/AZ 800/AZ18-800-s_2025.dxf",
+    "version": "AC1018"
+  },
+  {
+    "id": "C03",
+    "path": "test/AMCRPS_dxf_06-2025/AMCRPS_dxf_04-2025 - Final/Z Piles/AZ 800/AZ20-800-d_2025.dxf",
+    "version": "AC1021"
+  },
+  {
+    "id": "C04",
+    "path": "test/AMCRPS_dxf_06-2025/AMCRPS_dxf_04-2025 - Final/Z Piles/AZ 800/AZ20-800-s_2025.dxf",
+    "version": "AC1024"
+  },
+  {
+    "id": "C05",
+    "path": "test/AMCRPS_dxf_06-2025/AMCRPS_dxf_04-2025 - Final/Z Piles/AZ 800/AZ22-800-d_2025.dxf",
+    "version": "AC1027"
+  },
+  {
+    "id": "C06",
+    "path": "test/AMCRPS_dxf_06-2025/AMCRPS_dxf_04-2025 - Final/Z Piles/AZ 800/AZ22-800-s_2025.dxf",
+    "version": "AC1032"
+  },
+  {
+    "id": "C07",
+    "path": "test/AMCRPS_dxf_06-2025/AMCRPS_dxf_04-2025 - Final/Z Piles/AZ 800/AZ23-800-d_2025.dxf",
+    "version": "AC1015"
+  },
+  {
+    "id": "C08",
+    "path": "test/AMCRPS_dxf_06-2025/AMCRPS_dxf_04-2025 - Final/Z Piles/AZ 800/AZ23-800-s_2025.dxf",
+    "version": "AC1018"
+  },
+  {
+    "id": "C09",
+    "path": "test/AMCRPS_dxf_06-2025/AMCRPS_dxf_04-2025 - Final/Z Piles/AZ 800/AZ25-800-d_2025.dxf",
+    "version": "AC1021"
+  },
+  {
+    "id": "C10",
+    "path": "test/AMCRPS_dxf_06-2025/AMCRPS_dxf_04-2025 - Final/Z Piles/AZ 800/AZ25-800-s_2025.dxf",
+    "version": "AC1024"
+  },
+  {
+    "id": "C11",
+    "path": "test/AMCRPS_dxf_06-2025/AMCRPS_dxf_04-2025 - Final/Z Piles/AZ 800/AZ27-800-d_2025.dxf",
+    "version": "AC1027"
+  },
+  {
+    "id": "C12",
+    "path": "test/AMCRPS_dxf_06-2025/AMCRPS_dxf_04-2025 - Final/Z Piles/AZ 800/AZ27-800-s_2025.dxf",
+    "version": "AC1032"
+  }
+]

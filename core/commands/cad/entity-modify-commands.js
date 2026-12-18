@@ -14,9 +14,11 @@ import {resolveNativeCopySource} from './edit-commands/native-copy-source.js';
  */
 
 import {insertionAnchor} from '../../geometry/cad-source-plane.js';
+import { editableLinearDimension } from '../../../geometry/cad/linear-dimension.js';
 import { CadCommand } from './cad-command.js';
 import { ChangeSet, snapshotEntityState, restoreEntityState } from './change-set.js';
 import { attachBlockDefinition, detachBlockDefinition, attachLayerDefinition, detachLayerDefinition, ensureGeneratedCompoundHandles } from './edit-commands/generated-entity.js';
+import { applyLinearDimensionEdit, undoLinearDimensionPicture } from './edit-commands/dimension-picture.js';
 
 /**
  * Delete one or more entities from the document.
@@ -226,7 +228,9 @@ export class EditTextCommand extends CadCommand {
     this.beforeSnapshot = snapshotEntityState(entity);
 
     if (this.updates.text != null) {
-      if (entity.attributes) {
+      if (editableLinearDimension(entity)) {
+        this.dimensionPicture = applyLinearDimensionEdit(document, entity, { text: this.updates.text }, changeSet, this.dimensionPicture);
+      } else if (entity.attributes) {
         entity.attributes.text = String(this.updates.text);
         if ('rawText' in entity.attributes && entity.attributes.rawText !== undefined) {
           entity.attributes.rawText = String(this.updates.text);
@@ -264,6 +268,7 @@ export class EditTextCommand extends CadCommand {
     const current = snapshotEntityState(entity);
     restoreEntityState(entity, this.beforeSnapshot, document);
 
+    undoLinearDimensionPicture(document, this.dimensionPicture, changeSet);
     changeSet.addModified(entity.id, entity, current, this.beforeSnapshot);
     this.executed = false;
     return changeSet;

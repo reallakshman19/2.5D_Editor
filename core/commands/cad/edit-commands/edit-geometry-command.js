@@ -11,8 +11,10 @@
 
 import { CadCommand } from '../cad-command.js';
 import { ChangeSet, snapshotEntityState, restoreEntityState } from '../change-set.js';
+import { applyLinearDimensionEdit, undoLinearDimensionPicture } from './dimension-picture.js';
 
 const SUPPORTED_TYPES = new Set([
+  'DIMENSION',
   'LINE',
   'CIRCLE',
   'ARC',
@@ -64,7 +66,7 @@ export class EditGeometryCommand extends CadCommand {
       throw new Error(`EditGeometryCommand unsupported for entity type '${type}'`);
     }
     const u = this.updates;
-    for (const ptKey of ['start', 'end', 'center', 'insertionPoint', 'majorAxis']) {
+    for (const ptKey of ['start', 'end', 'placement', 'center', 'insertionPoint', 'majorAxis']) {
       if (u[ptKey] != null) validatePointPatch(u[ptKey], ptKey);
     }
     if (u.radius != null) {
@@ -138,6 +140,8 @@ export class EditGeometryCommand extends CadCommand {
     if (type === 'LINE') {
       if (u.start != null) g.start = mergePoint(g.start, u.start);
       if (u.end != null) g.end = mergePoint(g.end, u.end);
+    } else if (type === 'DIMENSION') {
+      this.dimensionPicture = applyLinearDimensionEdit(document, entity, u, changeSet, this.dimensionPicture);
     } else if (type === 'CIRCLE' || type === 'ARC') {
       if (u.center != null) g.center = mergePoint(g.center, u.center);
       if (u.radius != null) g.radius = Number(u.radius);
@@ -212,6 +216,7 @@ export class EditGeometryCommand extends CadCommand {
 
     const current = snapshotEntityState(entity);
     restoreEntityState(entity, this.beforeSnapshot, document);
+    undoLinearDimensionPicture(document, this.dimensionPicture, changeSet);
     changeSet.addModified(entity.id, entity, current, this.beforeSnapshot);
     if(this.updates.blockDefinitionId)changeSet.addResource('BLOCK',document.blockRecords.find(b=>b.id===this.updates.blockDefinitionId)?.name);
     this.executed = false;

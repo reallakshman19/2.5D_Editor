@@ -1,5 +1,5 @@
 import {useColdLocalDelete} from '../../../runtime/cad/native-cold-delete-policy.js';
-import {NativeRecoveryJournal,captureRecoveryRecord,restoreRecoveryAuthority,recoveryEnabled,recoveryKey} from '../../../runtime/cad/native-recovery-journal.js';
+import {NativeRecoveryJournal,captureRecoveryRecord,restoreRecoveryAuthority,restoreDwgBinding,recoveryEnabled,recoveryKey} from '../../../runtime/cad/native-recovery-journal.js';
 import {NativeTransactionLease} from '../../../runtime/cad/native-transaction-lease.js';
 import {prepareSourceInWorker,nativeSourceWorker} from '../../../runtime/cad/source-preparation-client.js';
 /**
@@ -74,6 +74,7 @@ export class CadDocumentSession {
     this.commandHistory = null;
     this.selectionManager = null;
     this.sourceName = null;
+    this.dwgBinding = null;
     this.activeLayer = '0';
     this.dirty = false;
     this._savedContentStateId = null;
@@ -142,9 +143,13 @@ export class CadDocumentSession {
     if(!output){const result=kind==='execute'?this.executeCommand(command):kind==='undo'?this.undo():this.redo();record('local','local-fallback',{});return result;}
     if(output.result.sourceRevision===revision){if(output.candidate)this.authority.committedTransactions=new Map(output.candidate.committedTransactions);output.candidate?.close();record('worker-lease','unchanged',output.phaseMs);return {changeSet:output.result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:'unchanged'};}
     const {candidate,view,result}=output;
-    candidate.commandHistory._listeners=old.commandHistory._listeners;
-    this.authority=candidate;this.document=candidate.document;this.commandHistory=candidate.commandHistory;this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
-    old.close();
+    if(output.commit){try{output.commit();}catch(error){output.discard();throw error;}}
+    else{
+      candidate.commandHistory._listeners=old.commandHistory._listeners;
+      this.authority=candidate;this.document=candidate.document;this.commandHistory=candidate.commandHistory;
+      old.close();
+    }
+    this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
     for(const id of this.selectionManager?.getIds?.()||[])if(!this.document.entityIndex.has(id)||this.document.entityIndex.get(id).state?.deleted)this.selectionManager.remove(id);
     this._lastBlockCount=this.document.blockRecords?.length||0;this._lastLayerCount=this.document.layerRecords?.length||0;this._syncDirtyFlag();
     record('worker-lease',output.publication,output.phaseMs);
@@ -204,7 +209,7 @@ export class CadDocumentSession {
   }
 
   cancelPendingLoad(){this._loadTicket++;this._sourcePreparation?.abort();this._sourcePreparation=null;}
-  async loadDxfAsync(input,fileName='untitled.dxf',{onProgress,yieldControl,clock,prepareView,sourceWorkerFactory=nativeSourceWorker,isCurrent:sourceCurrent=()=>true}={}){
+  async loadDxfAsync(input,fileName='untitled.dxf',{onProgress,yieldControl,clock,prepareView,sourceWorkerFactory=nativeSourceWorker,isCurrent:sourceCurrent=()=>true,bindSource=null}={}){
     this.cancelPendingLoad();
     const ticket=this._loadTicket,previous=this.document,revision=previous?.revision;
     const abort=new AbortController();this._sourcePreparation=abort;
@@ -223,13 +228,15 @@ export class CadDocumentSession {
       const view=await runCadSteps(prepare(),{isCurrent,onProgress,yieldControl,clock});
       if(prepareView)prepared=await prepareView(view.renderModel,{isCurrent,onProgress,yieldControl,clock});
       if(!isCurrent())throw cadLoadCancelled();
-      return {...self._publishLoad(candidate,view,fileName),prepared};
+      const binding=bindSource?.(candidate.document)??null;
+      if(!isCurrent())throw cadLoadCancelled();
+      return {...self._publishLoad(candidate,view,fileName,binding),prepared};
     }catch(error){prepared?.dispose?.();candidate.close();if(error.code==='CAD_LOAD_SUPERSEDED'&&sameRequest()){const e=new Error('Import cancelled because the active document changed during preparation; existing edits retained');e.code='CAD_LOAD_SOURCE_CHANGED';throw e;}throw error;}finally{if(this._sourcePreparation===abort)this._sourcePreparation=null;}
   }
-  _publishLoad(authority,view,fileName){
+  _publishLoad(authority,view,fileName,binding=null){
     this.transactionLease.retire();
     const old=this.authority;this.authority=authority;if(old!==authority)old.close();
-    this.sourceName=fileName;this.recoveryRecordKey=null;
+    this.sourceName=fileName;this.dwgBinding=binding;this.recoveryRecordKey=null;
     this._generation++;this._editTail=Promise.resolve();this._pendingEdits=0;this._lastNativeAcknowledgement=null;
     this.document=authority.document;
     this.renderModel=view.renderModel;this.spatialIndex=view.spatialIndex;
@@ -261,11 +268,13 @@ export class CadDocumentSession {
     const current=()=>isCurrent()&&this.document===previous&&this._generation===generation&&previous?.revision===revision;
     const candidate=restoreRecoveryAuthority(record);
     try{const view=await runCadSteps(candidate.localViewSteps(),{isCurrent:current});if(!current())throw Object.assign(Error('Native recovery superseded'),{code:'CAD_LOAD_SUPERSEDED'});
-      this.cancelPendingLoad();const result=this._publishLoad(candidate,view,record.sourceName);
+      const recovered=await restoreDwgBinding(record,candidate.document);if(!current())throw Object.assign(Error('Native recovery superseded'),{code:'CAD_LOAD_SUPERSEDED'});
+      const name=recovered.warning?String(record.sourceName||'recovered.dwg').replace(/\.dwg$/i,'.dxf'):record.sourceName;
+      this.cancelPendingLoad();const result=this._publishLoad(candidate,view,name,recovered.binding);
       this._savedContentStateId=record.mode==='checkpoint'?record.savedContentStateId:(record.dirty?null:this.document.contentStateId);
       if(hasDocumentLayerOrImplicit(this.document,record.activeLayer))this.activeLayer=record.activeLayer;
       if(record.mode==='checkpoint')this.selectionManager.select((record.selection||[]).filter(id=>this.getEntity(id)&&!this.getEntity(id).state?.deleted));
-      this._syncDirtyFlag();this._notify('recovery-restored',{dirty:this.dirty,warning:record.warning});return result;
+      this._syncDirtyFlag();this._notify('recovery-restored',{dirty:this.dirty,warning:[record.warning,recovered.warning].filter(Boolean).join('; ')||undefined});return result;
     }catch(error){if(this.authority!==candidate)candidate.close();throw error;}
   }
 
@@ -274,7 +283,7 @@ export class CadDocumentSession {
     return this._deliverNativeSave(this.authority.save(options),fileName,options,this.document);
   }
   _deliverNativeSave(save,fileName,options,sourceDocument){
-    const name = fileName || this.sourceName || 'document.dxf';
+    const name = fileName || (this.dwgBinding?this.sourceName.replace(/\.dwg$/i,'.dxf'):this.sourceName) || 'document.dxf';
     const checkpoint=sourceDocument.contentStateId,bytes=save.bytes;
     let delivery='bytes-returned', error=null;
     if(typeof window!=='undefined' && typeof document!=='undefined' && typeof document.createElement==='function'){
@@ -297,7 +306,7 @@ export class CadDocumentSession {
         }
       }
     }
-    if(!options.format && !options.version && this.document===sourceDocument && delivery!=='download-failed')this._savedContentStateId=checkpoint;
+    if(!this.dwgBinding && !options.format && !options.version && this.document===sourceDocument && delivery!=='download-failed')this._savedContentStateId=checkpoint;
     this._syncDirtyFlag();
     this._notify('save',{fileName:name,dirty:this.dirty,delivery,error});
     return {bytes,fileName:name,delivery,error,dirty:this.dirty,format:options.format||sourceDocument.source?.format||'ascii',...(save.versionReport?{versionReport:save.versionReport}:{})};
@@ -371,6 +380,7 @@ export class CadDocumentSession {
     this.commandHistory = null;
     this.selectionManager = null;
     this.sourceName = null;
+    this.dwgBinding = null;
     this.recoveryRecordKey=null;
     this.activeLayer = '0';
     this.dirty = false;

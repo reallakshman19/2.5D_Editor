@@ -94,6 +94,19 @@ export class CadNativeLinePages {
   if(!page.items.length){this.root.remove(page.mesh);page.mesh.geometry.dispose();this.pages.delete(page);this.markAvailable(page,false);this.dirty.delete(page);this.rayIndex.delete(page);this.byMesh.delete(page.mesh);}
   else{this.markAvailable(page,true);this.ranges(page);this.dirty.add(page);}
  }
+ partitionSource(rows){
+  const lines=[],other=[];
+  for(const p of rows)(eligible(p)&&cadPageOrigin(p)?lines:other).push(p);
+  return {lines,other};
+ }
+ replaceSource(id,rows){
+  const entries=this.bySource.get(id),removed=entries?.size??0;
+  if(!removed&&!rows.length)return;
+  for(const entry of entries||[])this.remove(entry.prim.id);
+  for(const p of rows)this.add(p);
+  if(!rows.length){this.selected.delete(id);if(this.hover===id)this.hover=null;}
+  this.flushBounds();this.publicationStats.sparse++;this.publicationStats.lastTouched=removed+rows.length;
+ }
  reconcile(rows){
   this.publicationStats.full++;this.publicationStats.lastTouched=rows.length;
   const selected=[...this.selected],next=new Set();for(const p of rows){next.add(p.id);const e=this.entries.get(p.id);if(!e){this.add(p);continue;}if(e.prim===p)continue;if(e.page.vertices!==vertices(p)||!fitsCadPage(p,e.page.origin)){this.remove(p.id);this.add(p);continue;}

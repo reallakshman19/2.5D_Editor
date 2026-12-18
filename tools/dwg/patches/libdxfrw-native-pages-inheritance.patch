@@ -1,0 +1,355 @@
+diff --git a/src/drw_entities.cpp b/src/drw_entities.cpp
+index d4d09cd..ee27035 100644
+--- a/src/drw_entities.cpp
++++ b/src/drw_entities.cpp
+@@ -6841,8 +6841,8 @@ bool DRW_ModelerGeometry::parseDwg(DRW::Version v, dwgBuffer *buf, std::uint32_t
+             }
+         }
+ 
+-        if (v == DRW::AC1015 && parsedHasModelerData
+-            && parsedModelerVersion == 1) {
++        if (v >= DRW::AC1015 && parsedHasModelerData
++            && parsedModelerVersion == 1 && !hasDsData) {
+             dwgBuffer satProbe = probe.forkIndependent();
+             std::vector<std::uint8_t> satPayload;
+             std::vector<DRW_ModelerPayloadRange> satRanges;
+@@ -6973,6 +6973,60 @@ bool DRW_ModelerGeometry::parseDwg(DRW::Version v, dwgBuffer *buf, std::uint32_t
+     return true;
+ }
+ 
++bool DRW_ModelerGeometry::hasInlineDxfSatRegion() const {
++    constexpr std::size_t maxSatBytes = 65536;
++    return eType == DRW::REGION && m_modelerVersion == 1 && m_objectSize == 0
++        && !m_hasDxfModelerUid && !m_hasDxfModelerFlag && m_historyHandle == 0
++        && !m_rawBytes.empty() && !m_dxfPayloadChunks.empty()
++        && m_dxfPayloadChunks.back().m_groupCode == 1
++        && m_rawBytes.size() < maxSatBytes
++        && std::all_of(m_dxfPayloadChunks.begin(), m_dxfPayloadChunks.end(),
++            [](const auto& chunk) { return chunk.m_groupCode == 1 || chunk.m_groupCode == 3; });
++}
++
++bool DRW_ModelerGeometry::encodeDwg(DRW::Version v, dwgBufferW *buf,
++                                   std::uint32_t, dwgBufferW *, dwgBufferW *handleBuf) {
++    if (v < DRW::AC1015 || v > DRW::AC1032 || !hasInlineDxfSatRegion())
++        return false;
++
++    // DXF carries obfuscated SAT. Group 3 continues a line, and group 1
++    // closes it. The chunk ranges also retain the parser's caret unescaping.
++    std::vector<std::uint8_t> sat;
++    sat.reserve(m_rawBytes.size() + 1);
++    for (const auto& chunk : m_dxfPayloadChunks) {
++        if (chunk.m_offset > m_rawBytes.size()
++            || chunk.m_length > m_rawBytes.size() - chunk.m_offset)
++            return false;
++        const auto begin = m_rawBytes.cbegin() + chunk.m_offset;
++        if (!std::all_of(begin, begin + chunk.m_length, [](auto byte) {
++                return byte == '\t' || (byte >= 0x20 && byte <= 0x7e);
++            }))
++            return false;
++        sat.insert(sat.end(), begin, begin + chunk.m_length);
++        if (chunk.m_groupCode == 1)
++            sat.push_back('\n');
++    }
++    if (sat.empty() || sat.size() > 65536)
++        return false;
++
++    oType = 37;  // REGION
++    if (!encodeDwgCommon(v, buf))
++        return false;
++    buf->putBit(false); // ACIS data follows.
++    buf->putBit(true);  // Inline SAT flag for this carrier.
++    buf->putBitShort(1);
++    buf->putBitLong(static_cast<std::int32_t>(sat.size()));
++    buf->putBytes(sat.data(), sat.size());
++    buf->putBitLong(0); // End of SAT blocks.
++    buf->putBit(false); // No separate wireframe cache.
++    buf->putBit(false); // End-of-modeler-body flag.
++    if (v >= DRW::AC1027) {
++        buf->putBit(false); // No revision GUID.
++        buf->putBitLong(0); // End marker.
++    }
++    return encodeDwgEntHandle(v, buf, handleBuf);
++}
++
+ bool DRW_ModelerGeometry::parseCode(int code, const std::unique_ptr<dxfReader>& reader) {
+     switch (code) {
+     case 2:
+@@ -23483,7 +23537,10 @@ bool DRW_Leader::encodeDwg(DRW::Version version, dwgBufferW *buf, std::uint32_t
+     if (!encodeDwgEntHandle(version, buf, handleBuf)) return false;
+ 
+     dwgBufferW *hb = (handleBuf != nullptr) ? handleBuf : buf;
+-    putAbsHandle(hb, 0);       // AnnotH — null (no annotation entity)
++    if (annotHandle != 0)
++        putTypedHandle(hb, annotHandle, 2); // LEADER associated annotation
++    else
++        putAbsHandle(hb, 0);
+     putAbsHandle(hb, 0x15);    // dimStyleH — hard ptr to STANDARD (handle 0x15)
+ 
+     return buf->isGood() && hb->isGood();
+diff --git a/src/drw_entities.h b/src/drw_entities.h
+index 29bda5a..23e5923 100644
+--- a/src/drw_entities.h
++++ b/src/drw_entities.h
+@@ -838,11 +838,14 @@ public:
+         eType = type;
+     }
+     void applyExtrusion() override {}
++    bool hasInlineDxfSatRegion() const;
+ 
+ protected:
+     void resetDwgState();
+     bool parseCode(int code, const std::unique_ptr<dxfReader>& reader) override;
+     bool parseDwg(DRW::Version v, dwgBuffer *buf, std::uint32_t bs=0) override;
++    bool encodeDwg(DRW::Version v, dwgBufferW *buf, std::uint32_t bs,
++                   dwgBufferW *strBuf, dwgBufferW *handleBuf) override;
+ 
+ public:
+     //! Effective ACIS carrier version. For an exact handle-linked R2013+ SAB
+diff --git a/src/drw_objects.cpp b/src/drw_objects.cpp
+index c79c7b9..7527302 100644
+--- a/src/drw_objects.cpp
++++ b/src/drw_objects.cpp
+@@ -6913,8 +6913,9 @@ bool DRW_Dimstyle::encodeDwg(DRW::Version version, dwgBufferW *buf,
+     buf->putSBitShort(static_cast<std::int16_t>(dimlwe));
+     buf->putBit(0); // flag0, the final bit of the table-record flags field
+ 
+-    hb->putHandle(makeRefW(kDimstyleControl, DRW::DwgSoftPointer));
+-    hb->putHandle(makeRefW(0, DRW::DwgSoftPointer));
++    putCommonObjectHandlePrefix(hb, kDimstyleControl,
++        static_cast<std::int32_t>(reactorHandles.size()), xDictFlag,
++        &reactorHandles, xDictHandle);
+     hb->putHandle(makeNullHandleW()); // external-reference block
+     hb->putHandle(makeRefW(dimtxstyH.ref, DRW::DwgHardPointer));
+     if (version >= DRW::AC1015) {
+diff --git a/src/intern/dwgwriter15.cpp b/src/intern/dwgwriter15.cpp
+index fda486d..d5224a8 100644
+--- a/src/intern/dwgwriter15.cpp
++++ b/src/intern/dwgwriter15.cpp
+@@ -4524,25 +4524,21 @@ bool dwgWriter15::encodeEntity(DRW_Entity *ent) {
+             ? it->second
+             : DRW::DwgLayer0Handle;  // fallback: layer "0"
+     }
+-    // Resolve linetype name → handle when caller specified a non-empty name.
+-    if (ent->lTypeH.ref == 0 && !ent->lineType.empty()) {
+-        auto ltUp = toUpperCase(ent->lineType);
+-        auto it = m_writingCtx.ltypeMap.find(ltUp);
+-        if (it != m_writingCtx.ltypeMap.end())
+-            ent->lTypeH.ref = it->second;
+-    }
+-    // Drive ltFlags from resolved name/handle so encodeDwgCommon emits the
+-    // correct BB and encodeDwgEntHandle emits lTypeH when needed.
+-    if (ent->ltFlags == 0) {
+-        const auto ltUp = toUpperCase(ent->lineType);
+-        if (ent->lTypeH.ref != 0
+-            && ltUp != "BYLAYER" && ltUp != "BYBLOCK" && ltUp != "CONTINUOUS"
+-            && !ltUp.empty())
++    // Inherited linetypes are semantic modes, not explicit table pointers.
++    // In particular resolving BYLAYER to its table object turns BB=0 into
++    // BB=3 in encodeDwgCommon, losing inheritance on the next CAD edit.
++    const auto ltUp = toUpperCase(ent->lineType);
++    if (ltUp.empty() || ltUp == "BYLAYER" || ltUp == "BYBLOCK" || ltUp == "CONTINUOUS") {
++        ent->ltFlags = ltUp == "BYBLOCK" ? 1 : ltUp == "CONTINUOUS" ? 2 : 0;
++        ent->lTypeH.ref = 0;
++    } else {
++        if (ent->lTypeH.ref == 0) {
++            auto it = m_writingCtx.ltypeMap.find(ltUp);
++            if (it != m_writingCtx.ltypeMap.end())
++                ent->lTypeH.ref = it->second;
++        }
++        if (ent->lTypeH.ref != 0)
+             ent->ltFlags = 3;
+-        else if (ltUp == "BYBLOCK")
+-            ent->ltFlags = 1;
+-        else if (ltUp == "CONTINUOUS")
+-            ent->ltFlags = 2;
+     }
+     if (ent->eType == DRW::MLINE) {
+         auto *mline = dynamic_cast<DRW_MLine *>(ent);
+diff --git a/src/intern/dwgwriter18.cpp b/src/intern/dwgwriter18.cpp
+index 6ffc763..b46b36e 100644
+--- a/src/intern/dwgwriter18.cpp
++++ b/src/intern/dwgwriter18.cpp
+@@ -248,7 +248,17 @@ static std::vector<std::uint8_t> buildDataPage(std::uint64_t pageAddr,
+                                          std::uint32_t sectionNum,
+                                          const std::uint8_t* data,
+                                          std::uint32_t dataSz,
+-                                         std::uint32_t startOffset) {
++                                         std::uint32_t startOffset,
++                                         bool compressed) {
++    auto encoded = compressed ? compressSysSection(data, dataSz)
++                                    : std::vector<std::uint8_t>(data, data + dataSz);
++    if (compressed) {
++        // A reader's decode window can exceed the logical page size. End
++        // the LZ77 stream before the checked physical alignment padding.
++        encoded.push_back(0x11);
++        alignSectionPage(encoded);
++    }
++    const auto encodedSize = static_cast<std::uint32_t>(encoded.size());
+     // Build decrypted 32-byte header.
+     std::uint8_t hdr[32] = {};
+     auto rl = [&](int off, std::uint32_t x) {
+@@ -259,7 +269,7 @@ static std::vector<std::uint8_t> buildDataPage(std::uint64_t pageAddr,
+     };
+     rl( 0, 0x4163043b);  // data page type
+     rl( 4, sectionNum);  // section number
+-    rl( 8, dataSz);      // compressed size (= dataSz, store mode)
++    rl( 8, encodedSize); // actual stored payload size
+     rl(12, dataSz);      // uncompressed size
+     rl(16, startOffset); // logical offset within the decompressed section
+     rl(20, 0);           // unknown
+@@ -267,7 +277,7 @@ static std::vector<std::uint8_t> buildDataPage(std::uint64_t pageAddr,
+     rl(28, 0);           // data checksum placeholder
+ 
+     // Data checksum (seed=0 over the page data).
+-    std::uint32_t ckData = dwgUtil::checksum18(0, data, dataSz);
++    std::uint32_t ckData = dwgUtil::checksum18(0, encoded.data(), encodedSize);
+     rl(28, ckData);
+     // Header checksum: bytes 24-27 zeroed (they hold the field being computed).
+     rl(24, 0);
+@@ -278,10 +288,9 @@ static std::vector<std::uint8_t> buildDataPage(std::uint64_t pageAddr,
+     dwgCompressor::decrypt18Hdr(hdr, 32, pageAddr);  // symmetric XOR
+ 
+     std::vector<std::uint8_t> pg;
+-    pg.reserve(32 + dataSz);
++    pg.reserve(32 + encodedSize);
+     pg.insert(pg.end(), hdr, hdr + 32);
+-    if (dataSz != 0)
+-        pg.insert(pg.end(), data, data + dataSz);
++    pg.insert(pg.end(), encoded.begin(), encoded.end());
+     return pg;
+ }
+ 
+@@ -771,11 +780,10 @@ bool dwgWriter18::finalize() {
+         section.sectionId = sectionId;
+         section.dataSize = dataSize;
+         section.maxPageSize = maxPageSize;
+-        // The R2004 writer currently emits store pages only. A source
+-        // compressed section is replayed as a valid store section after its
+-        // decoded bytes have been captured; retaining a false compression
+-        // flag would describe a payload we do not emit.
+-        section.compressionType = 1;
++        // Multi-page sections require independent LZ77 payloads: a store
++        // page's logical offset is not a physical offset in the DWG stream.
++        // Reuse the existing R2004 literal-run encoder, including checksums.
++        section.compressionType = dataSize > maxPageSize ? 2 : 1;
+         section.encrypted = encrypted;
+         section.name = name;
+         if (dataSize != 0)
+@@ -900,10 +908,11 @@ bool dwgWriter18::finalize() {
+             const std::uint32_t pageId = nextPageId++;
+             dataPages.push_back(buildDataPage(
+                 nextAddr, section.sectionId, pageData.data(),
+-                section.maxPageSize, static_cast<std::uint32_t>(startOffset)));
++                section.maxPageSize, static_cast<std::uint32_t>(startOffset),
++                section.compressionType == 2));
+             if (dataPages.back().empty())
+                 return false;
+-            section.pages.push_back({pageId, section.maxPageSize, startOffset});
++            section.pages.push_back({pageId, static_cast<std::uint32_t>(dataPages.back().size() - 32), startOffset});
+             if (!dwgSafety::add(nextAddr,
+                                 static_cast<std::uint64_t>(dataPages.back().size()),
+                                 nextAddr))
+diff --git a/src/intern/dwgwriter24.cpp b/src/intern/dwgwriter24.cpp
+index 851837e..71167e7 100644
+--- a/src/intern/dwgwriter24.cpp
++++ b/src/intern/dwgwriter24.cpp
+@@ -248,10 +248,18 @@ bool dwgWriter24::encodeEntity(DRW_Entity *ent) {
+             ? it->second
+             : static_cast<std::uint32_t>(0x12);
+     }
+-    if (ent->lTypeH.ref == 0 && !ent->lineType.empty()) {
+-        if (auto it = m_writingCtx.ltypeMap.find(toUpperCase(ent->lineType));
+-            it != m_writingCtx.ltypeMap.end())
+-            ent->lTypeH.ref = it->second;
++    // Same inheritance semantics as the R2000/R2004 writer. A resolved
++    // BYLAYER table entry must not become an explicit linetype override.
++    const auto ltUp = toUpperCase(ent->lineType);
++    if (ltUp.empty() || ltUp == "BYLAYER" || ltUp == "BYBLOCK" || ltUp == "CONTINUOUS") {
++        ent->ltFlags = ltUp == "BYBLOCK" ? 1 : ltUp == "CONTINUOUS" ? 2 : 0;
++        ent->lTypeH.ref = 0;
++    } else {
++        if (ent->lTypeH.ref == 0)
++            if (auto it = m_writingCtx.ltypeMap.find(ltUp); it != m_writingCtx.ltypeMap.end())
++                ent->lTypeH.ref = it->second;
++        if (ent->lTypeH.ref != 0)
++            ent->ltFlags = 3;
+     }
+     if (ent->eType == DRW::MLINE) {
+         auto *mline = dynamic_cast<DRW_MLine *>(ent);
+diff --git a/src/intern/dwgwriterlayoutvalidation.cpp b/src/intern/dwgwriterlayoutvalidation.cpp
+index 3feaf16..261e4df 100644
+--- a/src/intern/dwgwriterlayoutvalidation.cpp
++++ b/src/intern/dwgwriterlayoutvalidation.cpp
+@@ -601,16 +601,27 @@ ValidationResult validateR2004(const R2004Snapshot& snapshot) {
+                     || page.sectionId != section.sectionId
+                     || page.logicalOffset != expectedStartOffset
+                     || sectionPage.dataSize != page.payloadSize
+-                    || page.payloadSize != section.maxPageSize
++                    || (section.compressionType == 1 && page.payloadSize != section.maxPageSize)
++                    || (section.compressionType != 1 && section.compressionType != 2)
+                     || !checkedSpan(snapshot.assembled, page.payloadOffset,
+                                     page.payloadSize, payload))
+                     return fail(ValidationCategory::Topology);
++                std::vector<std::uint8_t> decoded;
++                if (section.compressionType == 2) {
++                    decoded.resize(section.maxPageSize);
++                    dwgCompressor compressor;
++                    if (!compressor.decompress18(payload, decoded.data(),
++                            page.payloadSize, decoded.size())
++                        || compressor.decompressedBytes() != decoded.size())
++                        return fail(ValidationCategory::Decompression);
++                    payload = decoded.data();
++                }
+                 const std::size_t logicalSizeAsSizeT =
+                     static_cast<std::size_t>(logicalSize);
+                 const std::size_t startOffsetAsSizeT =
+                     static_cast<std::size_t>(expectedStartOffset);
+                 const std::size_t payloadSizeAsSizeT =
+-                    static_cast<std::size_t>(page.payloadSize);
++                    static_cast<std::size_t>(section.maxPageSize);
+                 if (!std::equal(section.data.cbegin() + startOffsetAsSizeT,
+                                 section.data.cbegin() + startOffsetAsSizeT
+                                     + logicalSizeAsSizeT,
+@@ -638,10 +649,14 @@ ValidationResult validateR2004(const R2004Snapshot& snapshot) {
+             std::copy(span, span + header.size(), header.begin());
+             dwgCompressor::decrypt18Hdr(header.data(), header.size(),
+                                         page.address);
++            const auto section = std::find_if(snapshot.sections.begin(), snapshot.sections.end(),
++                [&page](const R2004Section& s) { return s.sectionId == page.sectionId; });
++            if (section == snapshot.sections.end())
++                return fail(ValidationCategory::Topology);
+             if (getRL(header.data()) != 0x4163043b
+                 || getRL(header.data() + 4) != page.sectionId
+                 || getRL(header.data() + 8) != page.payloadSize
+-                || getRL(header.data() + 12) != page.payloadSize
++                || getRL(header.data() + 12) != section->maxPageSize
+                 || getRL(header.data() + 16) != page.logicalOffset)
+                 return fail(ValidationCategory::Topology);
+             const std::uint32_t storedDataChecksum =
+diff --git a/src/libdwgr.cpp b/src/libdwgr.cpp
+index 45f6be1..bf015ee 100644
+--- a/src/libdwgr.cpp
++++ b/src/libdwgr.cpp
+@@ -1559,6 +1559,10 @@ bool dwgRW::writeLine(DRW_Line *ent) {
+     return encodeEntityForWrite(ent);
+ }
+ 
++bool dwgRW::writeRegion(DRW_ModelerGeometry *ent) {
++    return encodeEntityForWrite(ent);
++}
++
+ bool dwgRW::write3DLine(DRW_3DLine *ent) {
+     return encodeEntityForWrite(ent);
+ }
+diff --git a/src/libdwgr.h b/src/libdwgr.h
+index 374b9cb..9be1772 100644
+--- a/src/libdwgr.h
++++ b/src/libdwgr.h
+@@ -379,6 +379,7 @@ public:
+     /// every entity is placed on layer "0" (handle 0x12).
+     bool writePoint(DRW_Point *ent);
+     bool writeLine(DRW_Line *ent);
++    bool writeRegion(DRW_ModelerGeometry *ent);
+     bool write3DLine(DRW_3DLine *ent);
+     bool writeCircle(DRW_Circle *ent);
+     bool writeArc(DRW_Arc *ent);

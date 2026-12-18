@@ -1,0 +1,214 @@
+{
+  "sources": [
+    {
+      "id": "D01",
+      "version": "AC1015",
+      "path": "deps/libredwg/test/test-data/2000/Line.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D02",
+      "version": "AC1015",
+      "path": "deps/libredwg/test/test-data/2000/TS1.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D03",
+      "version": "AC1015",
+      "path": "deps/libredwg/test/test-data/2000/Text.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D04",
+      "version": "AC1015",
+      "path": "deps/libredwg/test/test-data/2000/Cone.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "H01",
+      "version": "AC1015",
+      "path": "deps/libredwg/test/test-data/sample_2000.dwg",
+      "holdout": true,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D05",
+      "version": "AC1018",
+      "path": "deps/libredwg/test/test-data/2004/Arc.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D06",
+      "version": "AC1018",
+      "path": "deps/libredwg/test/test-data/2004/HatchG.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D07",
+      "version": "AC1018",
+      "path": "deps/libredwg/test/test-data/2004/material.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D08",
+      "version": "AC1018",
+      "path": "deps/libredwg/test/test-data/2004/Underlay.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "H02",
+      "version": "AC1018",
+      "path": "deps/libredwg/test/test-data/2004/Surface.dwg",
+      "holdout": true,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D09",
+      "version": "AC1021",
+      "path": "deps/libredwg/test/test-data/2007/Polyline.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D10",
+      "version": "AC1021",
+      "path": "deps/libredwg/test/test-data/2007/block_acad2027.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D11",
+      "version": "AC1021",
+      "path": "deps/libredwg/test/test-data/2007/ATMOS-DC22S.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D12",
+      "version": "AC1021",
+      "path": "deps/libredwg/test/test-data/2007/Leader.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "H03",
+      "version": "AC1021",
+      "path": "deps/libredwg/test/test-data/2007/Constraints.dwg",
+      "holdout": true,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D13",
+      "version": "AC1024",
+      "path": "repo/test/piping_3D_MODEL_example_1_Export.dwg",
+      "holdout": false,
+      "provenance": "Repository HEAD 0014047"
+    },
+    {
+      "id": "D14",
+      "version": "AC1024",
+      "path": "deps/libredwg/test/test-data/2010/gh209_1.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D15",
+      "version": "AC1024",
+      "path": "deps/libredwg/test/test-data/2010/Point.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D16",
+      "version": "AC1024",
+      "path": "deps/libredwg/test/test-data/2010/RAY.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "H04",
+      "version": "AC1024",
+      "path": "deps/libredwg/test/test-data/2010/Ellipse.dwg",
+      "holdout": true,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D17",
+      "version": "AC1027",
+      "path": "deps/libredwg/test/test-data/2013/circle.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D18",
+      "version": "AC1027",
+      "path": "deps/libredwg/test/test-data/2013/mlatt.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D19",
+      "version": "AC1027",
+      "path": "deps/libredwg/test/test-data/2013/gh109_1.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D20",
+      "version": "AC1027",
+      "path": "deps/libredwg/test/test-data/2013/gh44-error.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "H05",
+      "version": "AC1027",
+      "path": "deps/libredwg/test/test-data/2013/Spline.dwg",
+      "holdout": true,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D21",
+      "version": "AC1032",
+      "path": "deps/libredwg/test/test-data/2018/PolyLine3D.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D22",
+      "version": "AC1032",
+      "path": "deps/libredwg/test/test-data/2018/Dynblocks.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D23",
+      "version": "AC1032",
+      "path": "deps/libredwg/test/test-data/2018/pspace_attrib.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "D24",
+      "version": "AC1032",
+      "path": "deps/libredwg/test/test-data/2018/LiveSection1.dwg",
+      "holdout": false,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    },
+    {
+      "id": "H06",
+      "version": "AC1032",
+      "path": "deps/libredwg/test/test-data/sample_2018.dwg",
+      "holdout": true,
+      "provenance": "LibreDWG upstream d613631303af6599e1c36ef3a45c581c95fcc96c test-data; independent drawing provenance not fully established"
+    }
+  ]
+}

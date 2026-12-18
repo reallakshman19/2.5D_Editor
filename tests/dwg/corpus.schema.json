@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["sources"],
+  "properties": {
+    "sources": {"type":"array","items":{"type":"object","required":["id","version","path","provenance","holdout"],"properties":{
+      "id":{"type":"string","pattern":"^[DH][0-9]{2}$"},"version":{"enum":["AC1015","AC1018","AC1021","AC1024","AC1027","AC1032"]},"path":{"type":"string"},"provenance":{"type":"string"},"holdout":{"type":"boolean"}
+    }}}
+  }
+}

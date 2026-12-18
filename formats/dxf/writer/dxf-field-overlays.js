@@ -19,7 +19,8 @@ const FIELDS = {
     ['attributes.rotation', 50], ['attributes.styleName', 7]],
   DIMENSION: [...point('geometry.defPoints.p10',10), ...point('geometry.defPoints.p11',11),
     ...point('geometry.defPoints.p13',13), ...point('geometry.defPoints.p14',14),
-    ['attributes.blockName',2], ['attributes.dimType',70], ['attributes.text',1]],
+    ['attributes.blockName',2], ['attributes.dimType',70], ['attributes.text',1],
+    ['geometry.actualMeasurement',42], ['geometry.rotation',50]],
   SPLINE: [['geometry.degree',71], ['attributes.flags',70]],
   MESH: [], SOLID: [], TRACE: [], '3DFACE': [['attributes.invisibleEdges',70]], LEADER: [], HATCH: [],
   TEXT: [...point('geometry.insertionPoint', 10), ...point('geometry.alignmentPoint', 11),
@@ -78,6 +79,11 @@ export function fieldOverlays(before, after, tags, stream, newline, patches,targ
   const commonScope=baseStart<0?native:native.slice(baseStart+1,nextSubclass?native.indexOf(nextSubclass):native.length);
   const commonExtra = [];
   const extra = [];
+  const dimExtra = [];
+  const dimSubclass = before.type === 'DIMENSION' ? native.findIndex(t => t.code === 100 && t.value.trim() === 'AcDbDimension') : -1;
+  const afterDim = dimSubclass < 0 ? null : native.slice(dimSubclass + 1).find(t => t.code === 100);
+  const rotatedSubclass = before.type === 'DIMENSION'
+    ? native.find(t => t.code === 100 && t.value.trim() === 'AcDbRotatedDimension') : null;
   const plans = [...COMMON, ...fields, ...point('geometry.extrusion', 210)];
   if (['POLYLINE', 'LWPOLYLINE'].includes(before.type)) {
     if (typeof after.geometry.closed !== 'boolean' || !Number.isInteger(after.attributes.flags)) throw new Error('Invalid POLYLINE flags');
@@ -166,6 +172,9 @@ export function fieldOverlays(before, after, tags, stream, newline, patches,targ
   if (commonExtra.length) {
     patches.push({ start: nextSubclass.start, end: nextSubclass.start, bytes: encodeNativeTagBlock(commonExtra.join(''), stream) });
   }
+  if (dimExtra.length) {
+    patches.push({ start: afterDim.start, end: afterDim.start, bytes: encodeNativeTagBlock(dimExtra.join(''), stream) });
+  }
   if (extra.length) {
     const last = tags.at(-1);
     const suffix = stream.binary || stream.decodeSpan(last.valueEnd, last.end) ? '' : newline;
@@ -182,6 +191,11 @@ export function fieldOverlays(before, after, tags, stream, newline, patches,targ
     const bytes = encodeNativeValue(code,value,stream);
     if (hits.length) patches.push({ start: hits[0].valueStart, end: hits[0].valueEnd, bytes });
     else if (nextSubclass && COMMON_CODES.has(code)) commonExtra.push(code + newline + String(value) + newline);
+    else if (afterDim && [1, 2, 11, 21, 31, 42].includes(code)) dimExtra.push(code + newline + String(value) + newline);
+    else if (rotatedSubclass && code === 50) {
+      patches.push({ start: rotatedSubclass.start, end: rotatedSubclass.start,
+        bytes: encodeNativeTagBlock(code + newline + String(value) + newline, stream) });
+    }
     else extra.push(code + newline + String(value) + newline);
   }
   function patchVertices() {

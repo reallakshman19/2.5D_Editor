@@ -1,0 +1,53 @@
+diff --git a/src/out_dxf.c b/src/out_dxf.c
+index beefdc4..391b558 100644
+--- a/src/out_dxf.c
++++ b/src/out_dxf.c
+@@ -3540,16 +3540,11 @@ dxf_block_write (Bit_Chain *restrict dat, const Dwg_Object *restrict hdr,
+     {
+       SINCE (R_2004a)
+       {
+-        // first_owned_block
+-        if (IS_FROM_TU (dat))
+-          {
+-            char *s = bit_convert_TU ((BITCODE_TU)_hdr->name);
+-            LOG_ERROR ("BLOCK_HEADER %s first_owned_entity missing", s);
+-            free (s);
+-          }
+-        else
+-          LOG_ERROR ("BLOCK_HEADER %s first_owned_entity missing", _hdr->name);
+-        return DWG_ERR_INVALIDDWG;
++        // A block without its opening entity has no DXF definition to emit.
++        // Keep the table record and continue projecting other blocks and ENTITIES.
++        LOG_WARN ("Skipping BLOCK_HEADER " FORMAT_RLLx " without its BLOCK entity",
++                  hdr->handle.value);
++        return DWG_ERR_INVALIDHANDLE;
+       }
+     }
+ 
+@@ -3778,6 +3773,7 @@ EXPORT int
+ dwg_write_dxf (Bit_Chain *restrict dat, Dwg_Data *restrict dwg)
+ {
+   const int minimal = dwg->opts & DWG_OPTS_MINIMAL;
++  int block_error = 0;
+   // struct Dwg_Header *obj = &dwg->header;
+ 
+   loglevel = dwg->opts & DWG_OPTS_LOGLEVEL;
+@@ -3808,7 +3804,8 @@ dwg_write_dxf (Bit_Chain *restrict dat, Dwg_Data *restrict dwg)
+       {
+         if (dxf_tables_write (dat, dwg) >= DWG_ERR_CRITICAL)
+           goto fail;
+-        if (dxf_blocks_write (dat, dwg) >= DWG_ERR_CRITICAL)
++        block_error = dxf_blocks_write (dat, dwg);
++        if (block_error >= DWG_ERR_CRITICAL)
+           goto fail;
+       }
+     }
+@@ -3836,7 +3833,7 @@ dwg_write_dxf (Bit_Chain *restrict dat, Dwg_Data *restrict dwg)
+     }
+   RECORD (EOF);
+ 
+-  return 0;
++  return block_error;
+ fail:
+   return 1;
+ }

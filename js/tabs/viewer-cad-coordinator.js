@@ -1,3 +1,4 @@
+import {chooseDwgSave} from '../ui/cad/dwg-save.js';
 import {showCoordinatorRecovery} from '../ui/cad/native-recovery-dialog.js';
 import {resolveBlockDefinition} from '../../formats/dxf/model/block-registry.js';
 import {openCadBlockChooser} from '../ui/cad/cad-block-chooser.js';
@@ -416,17 +417,17 @@ export class ViewerCadCoordinator {
     return this._publishOpenedDxf(this.session.loadDxf(text,sourceName),sourceName);
   }
   showNativeRecovery(beginSourceIntent){return showCoordinatorRecovery(this,beginSourceIntent);}
-  async openDxfAsync(text,sourceName,{isCurrent=()=>true}={}){
+  async openDxfAsync(text,sourceName,{isCurrent=()=>true,bindSource=null,sourceType='dxf'}={}){
     const ctx=this._ctx;if(!ctx)return null;
     this.retireCommand();
-    const result=await this.session.loadDxfAsync(text,sourceName,{isCurrent,prepareView:ctx.renderer?.prepareCadModel?.bind(ctx.renderer),onProgress:({phase,completed,total})=>{
+    const result=await this.session.loadDxfAsync(text,sourceName,{isCurrent,bindSource,prepareView:ctx.renderer?.prepareCadModel?.bind(ctx.renderer),onProgress:({phase,completed,total})=>{
       if(this._ctx!==ctx)return;
       const progress=Number.isFinite(completed)&&total>0?' '+Math.min(100,Math.floor(completed*100/total))+'%':'';
       ctx.setViewerStatus(phase+progress+' — '+sourceName,'active');
     }});
-    try{if(this._ctx!==ctx||this.session.document!==result.document)return null;return this._publishOpenedDxf(result,sourceName);}finally{result.prepared?.dispose?.();}
+    try{if(this._ctx!==ctx||this.session.document!==result.document)return null;return this._publishOpenedDxf(result,sourceName,sourceType);}finally{result.prepared?.dispose?.();}
   }
-  _publishOpenedDxf({document:cadDoc,renderModel,prepared},sourceName){
+  _publishOpenedDxf({document:cadDoc,renderModel,prepared},sourceName,sourceType='dxf'){
     const ctx=this._ctx;if(!ctx||this.session.document!==cadDoc)return null;
     this.retireCommand();
     ctx.resetNonCadModel();
@@ -440,7 +441,7 @@ export class ViewerCadCoordinator {
     ctx.getMacroTerminal?.()?.updateBadges?.();
     const count = cadDoc.entities.length;
     ctx.setViewerStatus(`${count} CAD entities loaded (${renderModel.primitives.length} primitives)`, 'ok');
-    ctx.emitModelLoaded('file-import', { sourceName, sourceType: 'dxf', entityCount: count, primitiveCount: renderModel.primitives.length });
+    ctx.emitModelLoaded('file-import', { sourceName, sourceType, entityCount: count, primitiveCount: renderModel.primitives.length });
     return { document: cadDoc, renderModel };
   }
 
@@ -554,7 +555,7 @@ export class ViewerCadCoordinator {
     if (key === 'c' && !this.isAnyToolActive()) return Boolean(this.copySelection());
     if (key === 'x' && !this.isAnyToolActive()) return Boolean(this.cutSelection());
     if (key === 'v' && !this.isAnyToolActive()) return Boolean(this.pasteClipboard());
-    if (key === 's') return (this.submitSaveDxf(), true);
+    if (key === 's') return (this.session.dwgBinding?chooseDwgSave(this.session,(m,t)=>this._ctx?.setViewerStatus(m,t)):this.submitSaveDxf(), true);
     return false;
   }
   clearSelection() { return applySelectionOp(this, [], 'Selection cleared'); }

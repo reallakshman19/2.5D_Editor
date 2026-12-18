@@ -124,6 +124,8 @@ export const DimensionWriter = {
     if (entity.attributes?.text != null) {
       pushTag(lines, 1, entity.attributes.text);
     }
+    if (entity.attributes?.styleName) pushTag(lines, 3, entity.attributes.styleName);
+    if (Number.isFinite(entity.geometry?.actualMeasurement)) pushTag(lines, 42, fmtNum(entity.geometry.actualMeasurement));
 
     const dp = entity.geometry?.defPoints || {};
     for (const [key, codeOffset] of [['p10', 0], ['p11', 1], ['p13', 3], ['p14', 4]]) {
@@ -134,6 +136,8 @@ export const DimensionWriter = {
         pushTag(lines, 30 + codeOffset, fmtNum(pt.z));
       }
     }
+    if (Number.isFinite(entity.geometry?.rotation)) pushTag(lines, 50, fmtNum(entity.geometry.rotation));
+    if (Number.isFinite(entity.geometry?.obliqueAngle)) pushTag(lines, 52, fmtNum(entity.geometry.obliqueAngle));
   },
 };
 

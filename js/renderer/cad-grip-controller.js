@@ -339,10 +339,24 @@ export class CadGripController {
           : new CompositeCadCommand(commands, 'SHARED_VERTEX_STRETCH', `Stretch ${commands.length} connected entities`);
 
         const session=this.cadSession,doc=session.document,selection=session.selectionManager.getIds().slice(),renderer=this.renderer;
+        const baseRevision = doc.revision;
         this.cancelDrag();
-        const { renderModel, document: cadDoc } = await session.submitCommand(cmd,{documentId:doc.id,baseRevision:doc.revision});
-        if(this.cadSession!==session||session.document!==cadDoc||this.renderer!==renderer)return;
-        renderer?.renderCadModel?.(renderModel, { autoFit: false });
+        const { renderModel, document: cadDoc, publication, changeSet, checkpointPublication } = await session.submitCommand(cmd,{documentId:doc.id,baseRevision});
+        const acknowledged = renderModel?.sourceDocument;
+        if (this.cadSession !== session || session.document !== cadDoc || this.renderer !== renderer
+          || acknowledged?.documentId !== cadDoc?.id || acknowledged?.revision !== cadDoc?.revision) return;
+        const displayed = renderer?._lastCadModel?.sourceDocument;
+        // Affected IDs describe the change from this drag's base revision only.
+        const affectedDimensionId = checkpointPublication === 'dimension-grip' ? changeSet?.affectedIds?.[0] : null;
+        const incremental = publication === 'patch' && changeSet?.affectedIds?.length > 0
+          && (affectedDimensionId || !changeSet.resources?.length) && displayed?.documentId === doc.id && displayed?.revision === baseRevision;
+        renderer?.renderCadModel?.(renderModel, {
+          autoFit: false,
+          incremental,
+          affectedSourceIds: incremental ? changeSet.affectedIds : null,
+          affectedDimensionId: incremental ? affectedDimensionId : null,
+          deferFrame: incremental,
+        });
         if(JSON.stringify(session.selectionManager.getIds())!==JSON.stringify(selection))return;
 
         const updated = this.selectedEntities
@@ -351,6 +365,7 @@ export class CadGripController {
         const nextList = updated;
         this.setSelectedEntities(nextList, cadDoc);
         this.renderer?.highlightEntityIds?.(nextList.map((e) => e.id));
+        if(incremental&&affectedDimensionId)renderer?.renderNow?.();
 
         this.emit('debug:trace', {
           scope: 'cad-grip',

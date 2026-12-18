@@ -7,6 +7,8 @@ import {DxfDocumentWriter as W} from '../../../formats/dxf/writer/dxf-document-w
 import {MoveEntitiesCommand,EditGeometryCommand,ChangePropertiesCommand,EditTextCommand,EditInsertAttributesCommand,DeleteEntitiesCommand} from '../../../core/commands/cad/index.js';
 import {captureNativeCheckpoint,restoreNativeCheckpoint} from '../../../runtime/cad/native-authority-checkpoint.js';
 import {nativeSourceWitness} from '../../native-source-witness.mjs';
+import {GripEditCommand} from '../../../core/grips/grip-edit-command.js';
+import {captureRecoveryRecord,prepareDurableRecoveryRecord,restoreRecoveryAuthority} from '../../../runtime/cad/native-recovery-journal.js';
 const worker=()=>new Worker(new URL('./real-worker-entry.mjs',import.meta.url),{workerData:'document'});
 const make=(n=8)=>[0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',9,'$HANDSEED',5,'FF',0,'ENDSEC',0,'SECTION',2,'BLOCKS',0,'BLOCK',5,'10',8,'0',2,'B',70,2,10,10,20,20,30,0,0,'ATTDEF',5,'11',8,'0',10,12,20,23,30,0,40,2,1,'DEFAULT',3,'Tag prompt',2,'TAG',70,0,0,'ENDBLK',5,'12',8,'0',0,'ENDSEC',0,'SECTION',2,'ENTITIES',...Array.from({length:n},(_,i)=>[0,'LINE',5,(32+i).toString(16),8,'0',10,i*10,20,0,30,0,11,i*10+5,21,0,31,0]).flat(),0,'TEXT',5,'80',8,'0',10,4,20,5,30,0,40,2,1,'ORIGINAL',0,'INSERT',5,'A1',8,'0',2,'B',10,100,20,200,30,0,41,2,42,3,43,1,50,90,0,'INSERT',5,'B1',8,'0',2,'B',10,400,20,500,30,0,0,'ENDSEC',0,'EOF',''].join('\r\n');
 const session=factory=>new CadDocumentSession({transactionWorkerFactory:factory});
@@ -15,6 +17,78 @@ const bytes=s=>W.writeBytes(s.document);
 const geom=s=>s.document.entities.map(e=>({handle:e.handle,type:e.type,geometry:e.geometry,attrs:e.attributes?.attribs?.map(a=>[a.handle,a.ownerHandle,a.attributes.text]),text:e.attributes?.text,color:e.style.colorIndex}));
 const move=(s,x)=>new MoveEntitiesCommand([entity(s,'20').id],x,0,0);
 const close=(...ss)=>ss.forEach(s=>s.clear());
+const grip=(s,x)=>{const e=entity(s,'20');return new GripEditCommand({entityId:e.id,grip:{entityId:e.id,role:'START',point:e.geometry.start},newPosition:{...e.geometry.start,x}});};
+
+test('LINE grip checkpoints preserve native aliases, exact history, and subsequent full publication',async()=>{
+  const a=session(worker),b=session(()=>null);
+  a.loadDxf(make());b.loadDxf(make());
+  try{
+    a.executeCommand(move(a,1));b.executeCommand(move(b,1));
+    const document=a.document,line=entity(a,'20'),sourceToken=line.source.rawTags[0];
+    const priorCommand=a.commandHistory.undoStack.at(-1);
+    for(const x of [2,3]){
+      const edit=await a.submitCommand(grip(a,x));b.executeCommand(grip(b,x));
+      assert.equal(edit.checkpointPublication,'line-grip');
+      assert.equal(edit.publication,'patch');
+      assert.ok(edit.transferredNodes<edit.checkpointNodes);
+      assert.equal(a.document,document);
+      assert.equal(a.getEntity(line.id),line);
+      assert.equal(a.document.modelSpace[0],line);
+      assert.equal(line.source.rawTags[0],sourceToken);
+      assert.equal(a.commandHistory._states.get(priorCommand).plan.images[0][0],line);
+      assert.deepEqual(edit.renderModel.primitivesByEntityId.get(line.id)[0].start,line.geometry.start);
+      assert.equal(a.spatialIndex.itemMap.get(line.id).entity,line);
+      assert.deepEqual(bytes(a),bytes(b));
+      assert.equal(a.authority.query('RENDER_PATCH',{fromRevision:0}).full,true);
+    }
+    const recovery=await prepareDurableRecoveryRecord(captureRecoveryRecord(a,'line-grip'));
+    assert.equal(recovery.gripCheckpoints.length,2);
+    const restored=restoreRecoveryAuthority(structuredClone(recovery));
+    try{
+      assert.deepEqual(W.writeBytes(restored.document),bytes(a));
+      restored.undo(restored.sourceRevision);
+      assert.equal(restored.document.getEntity(line.id).geometry.start.x,2);
+      restored.redo(restored.sourceRevision);
+      assert.deepEqual(W.writeBytes(restored.document),bytes(a));
+      const damaged=structuredClone(recovery);
+      damaged.gripCheckpoints[1].base.revision++;
+      assert.throws(()=>restoreRecoveryAuthority(damaged),/Stale LINE grip checkpoint/);
+    }finally{restored.close();}
+
+    const full=await a.submitCommand(new EditTextCommand(entity(a,'80').id,{text:'FULL'}));
+    b.executeCommand(new EditTextCommand(entity(b,'80').id,{text:'FULL'}));
+    assert.notEqual(full.checkpointPublication,'line-grip');
+    assert.deepEqual(bytes(a),bytes(b));
+    await a.submitUndo();b.undo();
+    a.undo();b.undo();
+    assert.deepEqual(bytes(a),bytes(b));
+    a.redo();b.redo();
+    assert.deepEqual(bytes(a),bytes(b));
+    await a.submitCommand(grip(a,7));b.executeCommand(grip(b,7));
+    assert.deepEqual(bytes(a),bytes(b));
+  }finally{close(a,b);}
+});
+
+test('Replacing the document while a LINE grip checkpoint arrives leaves the original revision intact',async()=>{
+  let replace=false;
+  const a=session(()=>{
+    const w=worker();
+    w.on('message',message=>{if(replace&&message.data?.kind==='line-grip/v1'){replace=false;a.loadDxf(make(3));}});
+    return w;
+  });
+  a.loadDxf(make());
+  try{
+    await a.submitCommand(move(a,1));
+    const previous=a.document,line=entity(a,'20');
+    replace=true;
+    await assert.rejects(a.submitCommand(grip(a,8)),{code:'CAD_TRANSACTION_SUPERSEDED'});
+    assert.equal(line.geometry.start.x,1);
+    assert.equal(previous.revision,1);
+    assert.equal(a.document.revision,0);
+    assert.equal(a.document.entities.length,6);
+  }finally{a.clear();}
+});
+
 test('CF1 30 actual worker edits, 10 writer/reopen comparisons, one worker and sparse publication',async()=>{
  let spawned=0;const a=session(()=>{spawned++;return worker();}),b=session(()=>null);a.loadDxf(make());b.loadDxf(make());let edits=0,reopens=0,patches=0;
  try{for(let i=0;i<5;i++){

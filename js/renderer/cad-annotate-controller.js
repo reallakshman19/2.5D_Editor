@@ -406,7 +406,8 @@ export class CadAnnotateController {
     const dim = new DxfEntity({
       type: 'DIMENSION',
       layerId,
-      geometry: { defPoints: { p10: g.ext2, p11: g.midDim, p13: p1, p14: p2 } },
+      geometry: { defPoints: { p10: g.ext2, p11: g.midDim, p13: p1, p14: p2 },
+        ...(mode === CadAnnotateTool.DIM_LINEAR ? { rotation: g.rotDeg } : {}) },
       attributes: { dimType: mode === CadAnnotateTool.DIM_ALIGNED ? 1 : 0, text: g.text },
       state: { generated: true, modified: true },
     });

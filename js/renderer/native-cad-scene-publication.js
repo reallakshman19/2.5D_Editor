@@ -37,11 +37,57 @@ export async function prepareNativeCadScene(renderer,model,{isCurrent,onProgress
  }
  try{await runCadSteps(steps(),{isCurrent:current,onProgress,yieldControl,clock});return {model,theme,labelsVisible,heatmap,capacity,atlas,root,planar,pages,other,dispose,adopt(){adopted=true;},matches(){return !disposed&&!renderer._disposed&&renderer._theme===theme&&renderer._labelsVisible===labelsVisible&&renderer._activeHeatmapField===heatmap&&(renderer._engineeringSettings?.get().nativeCadPageCapacity??256)===capacity;}};}catch(error){dispose();throw error;}
 }
+
+/** The acknowledged dimension owns its picture. Retire only that source's
+ * batches and draw the regenerated picture with the normal CAD materials. */
+function publishDimensionPicture(renderer,model,options){
+ const id=options.affectedDimensionId,before=renderer._lastCadModel;
+ const a=before?.sourceDocument,b=model.sourceDocument;
+ if(!id||options.affectedSourceIds?.length!==1||options.affectedSourceIds[0]!==id||
+  !a?.documentId||a.documentId!==b?.documentId||a.revision+1!==b.revision)return null;
+ const rows=model.getPrimitivesForEntity(id);
+ if(!rows.length)return null;
+ const root=renderer._meshGroup.getObjectByName('cad-unbatched-root')||
+  renderer._meshGroup.children.find(c=>c.name==='cad-scene-root'&&c!==renderer._cadLinePages?.root);
+ if(!root)return null;
+ const {lines,other}=renderer._cadLinePages?.partitionSource(rows)||{lines:[],other:rows};
+ const drawn=buildCadScene({primitives:other},THREE,{theme:renderer._theme,labelsVisible:renderer._labelsVisible,textAtlas:renderer._cadTextAtlas});
+ if(!drawn.children.length&&!lines.length){renderer._disposeObjectTree(drawn);return null;}
+
+ renderer._hoverHighlighter?.clear();renderer._highlighter?.clear();
+ const dispose=node=>renderer._disposeObjectTree(node);
+ renderer._cadLinePages?.replaceSource(id,lines);
+ renderer._cadPlanarPages?.removeSource(id,dispose);
+ for(const node of root.children.slice())if(node.userData?.sourceEntityId===id){
+  node.traverse(child=>renderer._meshIndex.delete(child.uuid));node.removeFromParent();dispose(node);
+ }
+ renderer._compIndex.delete(id);
+ for(const node of drawn.children.slice()){
+  root.add(node);
+  node.traverse(child=>{
+   if(child.userData?.sourceEntityId||child.userData?.compId){
+    renderer._meshIndex.set(child.uuid,child.userData);renderer._compIndex.set(id,child.userData);
+   }
+  });
+ }
+ const order=new Map(model.primitives.map((p,i)=>[p.id,i]));
+ root.children.sort((a,b)=>(order.get(a.userData?.primitiveId)??0)-(order.get(b.userData?.primitiveId)??0));
+ if(renderer._cadUnbatchedPrimitives)renderer._cadUnbatchedPrimitives=model.primitives.filter(p=>!renderer._cadLinePages?.entries.has(p.id));
+ renderer._lastCadModel=captureCadRenderPublication(model,{knownBounded:!before.hasUnboundedProjection});
+ renderer.updateGrid();renderer._highlightEngineeringIds?.(renderer._highlighter,renderer._selectedEntityIds||[]);
+ if(options.deferFrame)renderer.invalidatePresentation();else renderer.renderNow();
+ return root;
+}
+
 export function publishNativeCadScene(renderModel, options = {}) {
     const capacity=this._engineeringSettings?.get().nativeCadPageCapacity??256;
     const pagePolicyChanged=!!this._cadLinePages&&this._cadLinePages.capacity!==capacity;
     if(pagePolicyChanged)options={...options,incremental:false};
     const hasGlobalDependency=Boolean(this._lastCadModel?.hasUnboundedProjection);
+    if(options.incremental&&options.affectedDimensionId&&this._isCadMode&&(!this._activeHeatmapField||this._activeHeatmapField==='none')){
+      const root=publishDimensionPicture(this,renderModel,options);
+      if(root)return root;
+    }
     if(options.incremental&&canPublishAffectedCad(this._lastCadModel,renderModel,options.affectedSourceIds)&&this._isCadMode&&this._cadLinePages&&(!this._activeHeatmapField||this._activeHeatmapField==='none')&&this._cadLinePages.reconcileAffected(renderModel,options.affectedSourceIds)){this._lastCadModel=captureCadRenderPublication(renderModel,{knownBounded:true});this.updateGrid();if(options.deferFrame)this.invalidatePresentation();else this.renderNow();return this._cadLinePages.root;}
     let prepared=options.prepared;if(prepared&&(prepared.model!==renderModel||!prepared.matches())){prepared.dispose();prepared=null;}
     const {lines,other}=prepared?{lines:prepared.pages?[...prepared.pages.entries.values()].map(e=>e.prim):[],other:prepared.other}:(!this._activeHeatmapField||this._activeHeatmapField==='none')?partitionNativePublication(renderModel):{lines:[],other:renderModel?.primitives||[]};
