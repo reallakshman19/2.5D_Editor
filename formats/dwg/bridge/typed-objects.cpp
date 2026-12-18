@@ -59,6 +59,19 @@ bool TypedDrawing::prepareObjectClosure(){
     for(auto h:branch)if(!writer->reserveHandle(h))return false;
     closedObjects.insert(branch.begin(),branch.end());rootEntries.push_back(e);
   }
+  // PDF clipping data may live in a hard-owned extension dictionary instead
+  // of the underlay's geometric fields. Qualify the complete branch before
+  // retaining the link. The existing closure rejects opaque XRECORD data.
+  if(inputIsDwg&&sourceVersion==targetVersion)for(const auto& e:entities){
+    const auto* u=dynamic_cast<const DRW_Underlay*>(e.entity.get());
+    if(!e.eligible||e.sourceHandle<0x30||!u||u->kind!=DRW_Underlay::PDF||
+       !closedObjects.count(u->definitionHandle)||!u->xDictHandle)continue;
+    std::set<Hash> branch;
+    if(!ds.count(u->xDictHandle)||!visit(u->xDictHandle,e.sourceHandle,branch,0))continue;
+    for(auto h:branch)if(!writer->reserveHandle(h))return false;
+    closedObjects.insert(branch.begin(),branch.end());
+    underlayExtensions.emplace(e.sourceHandle,u->xDictHandle);
+  }
   return true;
 }
 void TypedDrawing::writeDwgClasses(){
@@ -71,6 +84,17 @@ void TypedDrawing::writeDwgClasses(){
   for(auto& e:rootEntries)if(!writer->registerDwgNamedObjectDictionaryEntry(e.m_name,e.m_handle)){++failures;writer->markDwgWriteFailure();}
 }
 void TypedDrawing::writeObjects(){
+  // Entities and blocks are emitted before objects. If a qualified underlay
+  // was skipped, publishing its hard-owned objects would orphan them.
+  for(const auto& [owner,dict]:underlayExtensions){
+    const auto mapped=mapping.find(owner);
+    if(mapped==mapping.end()||mapped->second!=owner){++failures;writer->markDwgWriteFailure();return;}
+  }
+  for(const auto& [leader,annotation]:leaderAnnotations){
+    if(!mapping.count(leader))continue;
+    const auto mapped=mapping.find(annotation);
+    if(mapped==mapping.end()||mapped->second!=annotation){++failures;writer->markDwgWriteFailure();return;}
+  }
   for(auto& d:dictionaries){if(d.handle==rootSource)continue;if(!closedObjects.count(d.handle)){omitted("DICTIONARY_UNQUALIFIED_CLOSURE");continue;}
     remapRootOwner(d,rootSource);
     if(!writer->writeDictionary(&d)){++failures;writer->markDwgWriteFailure();return;}mapping[d.handle]=d.handle;++emitFamilies["DICTIONARY"];}

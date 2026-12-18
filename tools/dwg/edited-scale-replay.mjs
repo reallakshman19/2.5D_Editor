@@ -2,6 +2,7 @@
 // Each distinct edit is encoded and independently reopened from saved bytes.
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {devNull} from 'node:os';
 import {execFileSync} from 'node:child_process';
 import {args,getCorpus,digest} from './inventory.mjs';
 import {CadDocumentSession} from '../../js/ui/cad/cad-document-session.js';
@@ -31,6 +32,7 @@ for(const row of rows.filter(x=>o.ids.split(',').includes(x.id))){
    const opened=await executeCodec({op:'open',payload:{bytes}},readerFactory);
    session=new CadDocumentSession();session.loadDxf(opened.projection,row.path);
    r.entities=session.document.entityIndex.size;r.openMs=performance.now()-start;r.afterOpenRss=process.memoryUsage().rss;
+   const editStarted=performance.now();
    const binding=bindProjection(session.document,opened.inventory,opened.sourceSha256);
    const e=session.document.modelSpace.find(e=>binding.byEditorId.has(e.id)&&['LINE','CIRCLE','ARC','POINT'].includes(e.type));
    if(!e)throw Error('No authoritative supported model edit');
@@ -38,25 +40,33 @@ for(const row of rows.filter(x=>o.ids.split(',').includes(x.id))){
    const update=e.type==='LINE'?{end:{...g.end,x:g.end.x+offset}}:e.type==='POINT'?{point:{...g.point,x:g.point.x+offset}}:{radius:g.radius+offset};
    r.edit={handle:e.handle,owner:binding.byEditorId.get(e.id).ownerHex,type:e.type,before:g,expected:update};
    session.executeCommand(e.type==='POINT'?new MoveEntitiesCommand([e.id],offset,0,0):new EditGeometryCommand(e.id,update));
+   r.editMs=performance.now()-editStarted;
+   const projectionStarted=performance.now();
    const projection=session.authority.save().bytes;session.authority.close();session=null;
+   r.projectionSaveMs=performance.now()-projectionStarted;
    const save=performance.now();
    const result=await executeTypedDrawing({op:'typed-apply',payload:{bytes,version:row.version,sourceSha256:opened.sourceSha256,originalProjection:opened.projection,editedProjection:projection}},writerFactory,readerFactory);
    r.encodeAndIndependentMemoryReadMs=performance.now()-save;r.afterEncodeRss=process.memoryUsage().rss;
+   r.codecTimings=result.timings??null;
    if(!result.bytes||result.nativeGraphAudit?.verifiedPatches!==1)throw Error(result.issues?.slice(-3).map(x=>x.code).join(';')||'Edit not independently verified');
    r.outputSHA=digest(result.bytes);r.outputBytes=result.bytes.length;
    if(r.outputSHA===r.sourceSHA||results.some(x=>x.outputSHA===r.outputSHA))throw Error('Expected a distinct newly encoded edited binary');
    const file=resolve(out,row.id+'-'+i+'.dwg');await writeFile(file,result.bytes);
+   r.saveMs=r.projectionSaveMs+performance.now()-save;
    r.patch=result.patches[0];r.codec=result.codec;r.verification=result.verification;
    const again=performance.now();
    const disk=await readFile(file),native=await executeCodec({op:'probe',payload:{bytes:disk}},readerFactory);
-   const dest=result.writerReceipt?.mapping?.find(x=>x[0]===r.patch.ref.handleHex)?.[1]??r.patch.ref.handleHex;
+   const mapping=new Map(result.writerReceipt?.mapping??[]);
+   const dest=mapping.get(r.patch.ref.handleHex)??r.patch.ref.handleHex;
+   r.mappedHandle=dest;
+   r.mappedOwner=mapping.get(r.patch.ref.ownerHex)??r.patch.ref.ownerHex;
    const found=native.inventory.objects.filter(x=>x.handleHex===dest&&x.entity&&x.type===r.edit.type);
    const v=found[0]?.[r.patch.field],actual=Array.isArray(v)?v:[v];
    if(found.length!==1||actual.length!==r.patch.after.length||actual.some((x,j)=>!Number.isFinite(x)||Math.abs(x-r.patch.after[j])>1e-8))throw Error('Actual disk reopen differs from exact intended edit');
    r.receiverObserved=actual;r.reopenMs=performance.now()-again;r.afterReopenRss=process.memoryUsage().rss;
    if(o.reader){
      const nativeStart=performance.now();
-     execFileSync(o.reader,['dwg',file,'/dev/null','/dev/null'],{stdio:'ignore',timeout:120000});
+     execFileSync(o.reader,['dwg',file,devNull,devNull],{stdio:'ignore',timeout:120000});
      r.nativeDiskReadMs=performance.now()-nativeStart;r.nativeDiskRead='PASS';
    }
    r.status='EDITED_BINARY_REOPENED';

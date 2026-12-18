@@ -34,6 +34,8 @@ public:
   std::vector<DRW_XRecord> xrecords;
   std::vector<DRW_UnderlayDefinition> underlayDefinitions;
   std::set<std::uint32_t> closedObjects;
+  std::map<std::uint32_t,std::uint32_t> underlayExtensions;
+  std::map<std::uint32_t,std::uint32_t> leaderAnnotations;
   std::vector<DRW_Dictionary::Entry> rootEntries;
   std::uint32_t rootSource=0;
   DRW_Header header;
@@ -41,6 +43,7 @@ public:
   std::size_t current=0, failures=0;
   bool inputIsDwg=false;
   DRW::Version targetVersion=DRW::UNKNOWNV;
+  DRW::Version sourceVersion=DRW::UNKNOWNV;
   void omitted(const std::string& family) { ++omissions[family]; }
   void addDwgFramePublication(const DRW_DwgFramePublication& frame) override { sourceFrames.push_back(frame); }
   void addHeader(const DRW_Header* data) override { if(data)header=*data; }
@@ -59,7 +62,10 @@ public:
   void addGroup(const DRW_Group&) override { omitted("GROUP"); }
   void addDynamicBlockObject(const DRW_DynamicBlockObject&) override { omitted("DYNAMIC_BLOCK_OBJECT"); }
   void addAcShHistoryObject(const DRW_AcShHistoryObject&) override { omitted("ACSH_HISTORY"); }
-  void addModelerGeometry(const DRW_ModelerGeometry&) override { omitted("MODELER_GEOMETRY"); }
+  void addModelerGeometry(const DRW_ModelerGeometry& d) override {
+    if(!inputIsDwg&&d.hasInlineDxfSatRegion())entity(d,"REGION",&dwgRW::writeRegion);
+    else omitted("MODELER_GEOMETRY");
+  }
   void addProxyEntity(const DRW_ProxyEntity&) override { omitted("PROXY_ENTITY"); }
   void addProxyObject(const DRW_ProxyObject&) override { omitted("PROXY_OBJECT"); }
   void addUnderlay(const DRW_Underlay* data) override {if(data)entity(*data,"UNDERLAY",&dwgRW::writeUnderlay);}
@@ -106,11 +112,13 @@ public:
   TABLE(DRW_Layer,layers,addLayer,writeLayers,addLayer,"LAYER")
   TABLE(DRW_Textstyle,styles,addTextStyle,writeTextstyles,addTextstyle,"STYLE")
   TABLE(DRW_Vport,vports,addVport,writeVports,addVport,"VPORT")
-  TABLE(DRW_Dimstyle,dimstyles,addDimStyle,writeDimstyles,addDimstyle,"DIMSTYLE")
   TABLE(DRW_AppId,appids,addAppId,writeAppId,addAppId,"APPID")
   TABLE(DRW_UCS,ucs,addUCS,writeUCSs,addUCS,"UCS")
   TABLE(DRW_View,views,addView,writeViews,addView,"VIEW")
 #undef TABLE
+  std::vector<DRW_Dimstyle> dimstyles;
+  void addDimStyle(const DRW_Dimstyle& d) override {dimstyles.push_back(d);++readFamilies["DIMSTYLE"];}
+  void writeDimstyles() override;
   void writeBlockRecords() override {}
   void writeBlocks() override;
   void writeEntities() override;

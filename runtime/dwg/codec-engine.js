@@ -3,7 +3,7 @@ import {diffProjection} from '../../formats/dwg/diff.js';
 import {repairLegacyMtextProjection} from '../../formats/dwg/projection-repair.js';
 import {simpleGeometryInput,verifySimpleGeometry} from '../../formats/dwg/simple-creation.js';
 import {compareProjectedRecords} from '../../formats/dwg/projection-audit.js';
-import {compareNativeGraph} from '../../formats/dwg/native-graph-audit.js';
+import {compareNativeGraph,nativePatchVerification} from '../../formats/dwg/native-graph-audit.js';
 import {compareInventory} from '../../formats/dwg/compatibility.js';
 const CRITICAL=128;
 const file=(m,path)=>m.FS.readFile(path);
@@ -59,7 +59,7 @@ export async function executeCodec(job,createModule){
       const projection=project(m,issues);
       return {version,sourceSha256,inventory:before,projection,issues,elapsedMs:performance.now()-started};
     }
-    let patches=[],expectedProjection=null,projectionAudit=null,nativeGraphAudit=null;
+    let patches=[],expectedProjection=null,projectionAudit=null,nativeGraphAudit=null,editVerification=null;
     if(op==='rewrite')try{expectedProjection=project(m,issues);}catch(error){issues.push({code:'PROJECTION_AUDIT_UNAVAILABLE',stage:'projection-audit',outcome:'unknown',message:error.message});}
     if(op==='create')expectedProjection=bytes;
     if(op==='apply'){
@@ -75,20 +75,41 @@ export async function executeCodec(job,createModule){
       patches=delta.patches;
       for(const p of patches)patch(m,p);
     }
+    const encodeStarted=performance.now();
     flag(ccall(m,'bridge_write',['string','string'],['/output.dwg',payload.version]),'encode',issues);
     const output=file(m,'/output.dwg');
+    const timings={encodeMs:performance.now()-encodeStarted,readbackAndVerificationMs:null};
     if(requireDwg(output)!==payload.version)throw Error('Codec returned a different DWG version');
     m._bridge_close();
-    const after=read(m,output,false,issues,!!before?.objects.some(x=>x.graph));
+    const reader='codec-self-read-only';
+    const includeGraph=op==='apply'||!!before?.objects.some(x=>x.graph);
+    const readbackStarted=performance.now();
+    let after;
+    try{after=read(m,output,false,issues,includeGraph);}
+    catch(error){
+      if(op!=='apply')throw error;
+      issues.push({code:'NATIVE_RECEIVER_FAILED',stage:'readback',outcome:'unknown',message:error.message});
+      timings.readbackAndVerificationMs=performance.now()-readbackStarted;
+      return {requiresConversion:true,patches,sourceSha256,version:payload.version,issues,timings,
+        editVerification:nativePatchVerification(patches,null,reader)};
+    }
     if(simple)verifySimpleGeometry(simple,after);else{
       for(const observation of compareInventory(before,after,patches))issues.push(observation);
-      if(before?.objects.some(x=>x.graph)){const graph=compareNativeGraph(before,after,{patches});for(const observation of graph.issues)issues.push(observation);nativeGraphAudit=graph.summary;}
+      if(includeGraph){
+        const graph=compareNativeGraph(before,after,{patches});
+        for(const observation of graph.issues)issues.push(observation);
+        nativeGraphAudit=graph.summary;
+        if(op==='apply')editVerification=nativePatchVerification(patches,graph,reader);
+      }
       if(expectedProjection)try{
         const audit=compareProjectedRecords(expectedProjection,project(m,issues));for(const observation of audit.issues)issues.push(observation);projectionAudit=audit.summary;
       }catch(error){issues.push({code:'PROJECTION_AUDIT_UNAVAILABLE',stage:'projection-audit',outcome:'unknown',message:error.message});}
     }
-    return {bytes:output,inventory:after,patches,sourceSha256,outputSha256:await sha256(output),version:payload.version,
-      issues,projectionAudit,nativeGraphAudit,elapsedMs:performance.now()-started,verification:'codec-self-read-only'};
+    timings.readbackAndVerificationMs=performance.now()-readbackStarted;
+    const receipt={patches,sourceSha256,outputSha256:await sha256(output),version:payload.version,
+      issues,projectionAudit,nativeGraphAudit,editVerification,timings,elapsedMs:performance.now()-started,verification:reader};
+    if(editVerification?.status==='failed')return {...receipt,requiresConversion:true};
+    return {...receipt,bytes:output,inventory:after};
   } finally {
     m._bridge_close();
     for(const path of ['/input','/inventory','/projection.dxf','/output.dwg'])try{m.FS.unlink(path);}catch{}

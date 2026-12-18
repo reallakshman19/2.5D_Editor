@@ -1,6 +1,7 @@
 import {chromium,firefox} from 'playwright';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {devNull} from 'node:os';
 import {execFileSync} from 'node:child_process';
 import {args,getCorpus,digest} from './inventory.mjs';
 import {DWG_VERSIONS} from '../../formats/dwg/probe.js';
@@ -11,7 +12,12 @@ await mkdir(out,{recursive:true});
 const b=await (o.browser==='firefox'?firefox:chromium).launch({executablePath:o.browser==='firefox'?undefined:process.env.CHROMIUM_EXECUTABLE,headless:true,args:o.browser==='firefox'?[]:['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader']});
 let p=await b.newPage({viewport:{width:1500,height:900},acceptDownloads:true});
 const results=[],url=o.url||'http://127.0.0.1:3098/index.html',mode=o.method||'typed-native';
-async function init(){await p.goto(url);await p.waitForFunction(()=>window.__cadCoordinator);}
+const startupErrors=[];
+const recordStartupError=error=>{if(startupErrors.length<10)startupErrors.push(error.message);};
+async function init(){
+  await p.goto(url,{waitUntil:'commit'});
+  await p.waitForFunction(()=>window.__cadCoordinator,undefined,{timeout:90000});
+}
 async function open(file){const old=await p.evaluate(()=>window.__cadCoordinator.session.document?.id||null);await p.locator('#hifi-input-pcf').setInputFiles(file);await p.waitForFunction(old=>{const s=window.__cadCoordinator.session;return s.dwgBinding&&s.document?.id!==old;},old,{timeout:90000});}
 async function download(label,file){
  const event=p.waitForEvent('download',{timeout:120000});
@@ -20,7 +26,11 @@ async function download(label,file){
  return readFile(file);
 }
 try{
- await init();
+ p.on('pageerror',recordStartupError);
+ try{await init();}catch(error){
+  await writeFile(resolve(out,'startup.json'),JSON.stringify({browser:o.browser||'chromium',url,step:'initialize',reason:error.message,pageErrors:startupErrors},null,2));
+  throw error;
+ }finally{p.off('pageerror',recordStartupError);}
  for(const id of o.ids.split(','))for(let i=0;i<Number(o.repeat||1);i++){
   const row=rows.find(x=>x.id===id),r={id,i,method:mode,browser:o.browser||'chromium',version:row.version,sourceSHA:row.sha256,target:o.cycle==='yes'?DWG_VERSIONS[(DWG_VERSIONS.indexOf(row.version)+1)%DWG_VERSIONS.length]:row.version};
   try{
@@ -44,6 +54,7 @@ try{
      r.step='download-report';const reportPath=resolve(out,id+'-'+i+'.receipt.json');
      const report=JSON.parse(await download('Download compatibility report',reportPath));
      if(report.nativeGraphAudit?.verifiedPatches!==1||report.outputSha256!==item.sha)throw Error('Independent edit receipt mismatch');
+     r.codecTimings=report.timings??null;
      destHandle=report.writerReceipt?.mapping?.find(x=>x[0]===destHandle)?.[1]??destHandle;
      await p.screenshot({path:resolve(out,id+'-'+i+'.png')});
    }
@@ -53,7 +64,7 @@ try{
      if(!r.reopen)throw Error('Edited entity not found on actual reopen');
      for(const [k,v] of Object.entries(r.edit.update)){const q=r.reopen[k];if(typeof v==='number'?(!Number.isFinite(q)||Math.abs(v-q)>1e-8):Object.entries(v).some(([axis,n])=>!Number.isFinite(q?.[axis])||Math.abs(n-q[axis])>1e-8))throw Error('Reopened geometry mismatch: '+k);}
    }
-   if(o.reader){r.step='standalone-reopen';execFileSync(o.reader,['dwg',target,'/dev/null','/dev/null'],{stdio:'ignore',timeout:120000});r.nativeReopen='PASS';}
+   if(o.reader){r.step='standalone-reopen';execFileSync(o.reader,['dwg',target,devNull,devNull],{stdio:'ignore',timeout:120000});r.nativeReopen='PASS';}
    r.step='complete';
    r.status=mode==='original'?'EXACT_ORIGINAL':'PARTIAL_TYPED_BINARY';
   }catch(e){r.status='FAIL';r.reason=e.message;}

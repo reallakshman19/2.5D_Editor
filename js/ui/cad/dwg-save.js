@@ -47,12 +47,20 @@ export function chooseDwgSave(session,status){
       if(session.document?.id!==documentId)throw Error('Save superseded by document switch');
       report.hidden=false;
       report.onclick=()=>downloadBytes(JSON.stringify({...receipt,bytes:undefined,inventory:undefined},null,2),base+'-dwg-report.json','application/json');
+      const verification=receipt.editVerification;
+      if(verification?.status==='failed'||verification?.status==='unavailable'){
+        const failure=verification.firstFailure;
+        const details=failure?' '+failure.entityType+' '+failure.handleHex+' ('+failure.field+'): '+failure.message+'.':'';
+        note.textContent='Native edit verification failed.'+details+' Original and edits retained. Download the compatibility report for details.';
+        return;
+      }
       if(receipt.requiresConversion){note.textContent='Some edits cannot be patched without loss. Choose explicit conversion copy or Export DXF. '+receipt.issues.length+' issues.';return;}
+      if(!receipt.bytes?.byteLength||(patch&&!['verified','no-edits'].includes(verification?.status)))throw Error('No downloadable DWG with verified edit readback');
       note.textContent=(receipt.codec==='libredwg-native-recovery'?'Typed reconstruction unavailable; native encoder recovered a newly encoded binary with self-read only. ':receipt.verification==='separate-codec-geometry-readback'?'Geometry copy reopened with a separate codec; native objects not retained. ':receipt.verification==='separate-codec-typed-copy-readback'?'Typed reconstruction copy reopened by a separate codec; graph differences or omissions may exist. ':'Binary prepared; independent verification pending. ')+receipt.issues.length+' compatibility observations. Captured revision '+snapshot.revision+(session.document.contentStateId!==snapshot.contentStateId?'; newer edits retained.':'.');
+      if(verification?.status==='verified')note.textContent+=' '+verification.verified+' requested field edits verified on readback.';
       if(receipt.writerReceipt){const w=receipt.writerReceipt,g=receipt.nativeGraphAudit;note.textContent+=' Encoded '+w.emittedEntities+' drawing entities from '+w.capturedEntities+' typed entities.'+(g?' Native object correspondence '+g.mapped+'/'+g.source+'.':'')+(w.emittedEntities===0?' WARNING: no drawing entities encoded; original retained.':'');}
       output.hidden=false;
       output.onclick=()=>{if(session.document?.id!==documentId){note.textContent='Document switched; output not delivered';return;}downloadBytes(receipt.bytes,base+'-'+version+'.dwg');status('DWG copy download requested; original and edits retained','active');};
-      report.onclick=()=>downloadBytes(JSON.stringify({...receipt,bytes:undefined,inventory:undefined},null,2),base+'-dwg-report.json','application/json');
     }catch(error){note.textContent=error.message+' — edits retained; Export DXF remains available.';status(note.textContent,'error');}
     finally{action.disabled=false;}
   };

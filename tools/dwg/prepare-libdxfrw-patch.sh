@@ -10,5 +10,5 @@ elif ! git -C "$SRC" apply --reverse --check "$PATCH"; then
   echo "Pinned libdxfrw page/linetype patch is neither applicable nor applied" >&2; exit 1
 fi
 # Compare the tracked diff to the committed patch byte-for-byte.
-git -C "$SRC" diff HEAD -- src | cmp -s - "$PATCH" || { echo "Unexpected libdxfrw source changes" >&2; exit 1; }
+git -C "$SRC" -c core.abbrev=7 diff HEAD -- src | cmp -s - "$PATCH" || { echo "Unexpected libdxfrw source changes" >&2; exit 1; }
 
