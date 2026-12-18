@@ -3,6 +3,7 @@ import {diffProjection} from '../../formats/dwg/diff.js';
 import {repairLegacyMtextProjection} from '../../formats/dwg/projection-repair.js';
 import {simpleGeometryInput,verifySimpleGeometry} from '../../formats/dwg/simple-creation.js';
 import {compareProjectedRecords} from '../../formats/dwg/projection-audit.js';
+import {compareNativeGraph} from '../../formats/dwg/native-graph-audit.js';
 import {compareInventory} from '../../formats/dwg/compatibility.js';
 const CRITICAL=128;
 const file=(m,path)=>m.FS.readFile(path);
@@ -12,10 +13,10 @@ function flag(flags,stage,issues){
   if(flags>=CRITICAL||flags<0)throw Error(stage+' failed: codec flags '+flags);
   if(flags)issues.push({code:'CODEC_FLAGS',stage,outcome:'unknown',message:'LibreDWG flags '+flags});
 }
-function read(m,bytes,dxf,issues){
+function read(m,bytes,dxf,issues,graph=false){
   m.FS.writeFile('/input',new Uint8Array(bytes));
   flag(ccall(m,'bridge_open',['string','number'],['/input',dxf?1:0]),'read',issues);
-  flag(ccall(m,'bridge_inventory',['string'],['/inventory']),'inventory',issues);
+  flag(ccall(m,graph?'bridge_inventory_graph':'bridge_inventory',['string'],['/inventory']),'inventory',issues);
   return json(m,'/inventory');
 }
 function project(m,issues){
@@ -53,12 +54,12 @@ export async function executeCodec(job,createModule){
         finally{m._free(ptr);}
       }
       issues.push({code:'GEOMETRY_ONLY_COPY',stage:'create',outcome:'changed',message:'New handles, layer 0, default styles/dictionaries; model geometry and units only'});
-    }else before=read(m,bytes,isCreate,issues);
+    }else before=read(m,bytes,isCreate,issues,payload.includeNativeGraph===true||['rewrite','apply'].includes(op));
     if(op==='open'||op==='probe'){
       const projection=project(m,issues);
       return {version,sourceSha256,inventory:before,projection,issues,elapsedMs:performance.now()-started};
     }
-    let patches=[],expectedProjection=null,projectionAudit=null;
+    let patches=[],expectedProjection=null,projectionAudit=null,nativeGraphAudit=null;
     if(op==='rewrite')try{expectedProjection=project(m,issues);}catch(error){issues.push({code:'PROJECTION_AUDIT_UNAVAILABLE',stage:'projection-audit',outcome:'unknown',message:error.message});}
     if(op==='create')expectedProjection=bytes;
     if(op==='apply'){
@@ -78,15 +79,16 @@ export async function executeCodec(job,createModule){
     const output=file(m,'/output.dwg');
     if(requireDwg(output)!==payload.version)throw Error('Codec returned a different DWG version');
     m._bridge_close();
-    const after=read(m,output,false,issues);
+    const after=read(m,output,false,issues,!!before?.objects.some(x=>x.graph));
     if(simple)verifySimpleGeometry(simple,after);else{
       issues.push(...compareInventory(before,after,patches));
+      if(before?.objects.some(x=>x.graph)){const graph=compareNativeGraph(before,after,{patches});issues.push(...graph.issues);nativeGraphAudit=graph.summary;}
       if(expectedProjection)try{
         const audit=compareProjectedRecords(expectedProjection,project(m,issues));issues.push(...audit.issues);projectionAudit=audit.summary;
       }catch(error){issues.push({code:'PROJECTION_AUDIT_UNAVAILABLE',stage:'projection-audit',outcome:'unknown',message:error.message});}
     }
     return {bytes:output,inventory:after,patches,sourceSha256,outputSha256:await sha256(output),version:payload.version,
-      issues,projectionAudit,elapsedMs:performance.now()-started,verification:'codec-self-read-only'};
+      issues,projectionAudit,nativeGraphAudit,elapsedMs:performance.now()-started,verification:'codec-self-read-only'};
   } finally {
     m._bridge_close();
     for(const path of ['/input','/inventory','/projection.dxf','/output.dwg'])try{m.FS.unlink(path);}catch{}

@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "typed-drawing.h"
+#include "libdxfrw.h"
+#include <algorithm>
+#include <cctype>
+#include <cstring>
+#include <iomanip>
+#include <iostream>
+#include <locale>
+
+namespace {
+std::string upper(std::string value){for(auto& c:value)c=static_cast<char>(std::toupper(static_cast<unsigned char>(c)));return value;}
+std::uint32_t rootHandle(const std::string& name){
+  auto n=upper(name);if(n=="*MODEL_SPACE"||n=="$MODEL_SPACE")return DRW::DwgModelSpaceBlockRecordHandle;
+  if(n=="*PAPER_SPACE"||n=="$PAPER_SPACE")return DRW::DwgPaperSpaceBlockRecordHandle;return 0;
+}
+void quote(std::ostream& out,const std::string& s){out<<'"';for(unsigned char c:s){if(c=='"'||c=='\\')out<<'\\'<<c;else if(c<32)out<<"\\u00"<<std::hex<<std::setw(2)<<std::setfill('0')<<int(c)<<std::dec;else out<<c;}out<<'"';}
+void counts(std::ostream& out,const std::map<std::string,std::size_t>& data){out<<'{';bool first=true;for(auto& [k,n]:data){if(!first)out<<',';first=false;quote(out,k);out<<':'<<n;}out<<'}';}
+void hx(std::ostream& out,std::uint32_t v){out<<'"'<<std::uppercase<<std::hex<<v<<std::dec<<'"';}
+}
+void TypedDrawing::setBlock(int handle){
+  current=0;for(std::size_t i=0;i<blocks.size();++i)if(blocks[i].data.parentHandle==static_cast<std::uint32_t>(handle)){current=i+1;return;}
+}
+void TypedDrawing::addText(const DRW_Text& d){
+  if(auto* r=dynamic_cast<const DRW_RText*>(&d))entity(*r,"RTEXT",&dwgRW::writeRText);
+  else if(auto* a=dynamic_cast<const DRW_ArcAlignedText*>(&d))entity(*a,"ARCALIGNEDTEXT",&dwgRW::writeArcAlignedText);
+  else entity(d,"TEXT",&dwgRW::writeText);
+}
+bool TypedDrawing::reserveEntities(){
+  std::set<std::uint32_t> handles;
+  for(auto& e:entities){const auto h=e.sourceHandle;if(!h)continue;if(!handles.insert(h).second)return false;
+    // Writer owns its low fixed table/control space. Record any remapping.
+    if(h<0x30)e.entity->handle=0;else if(!writer->reserveHandle(h))return false;
+  }return true;
+}
+void TypedDrawing::writeEntry(Entry& e,std::uint32_t owner){
+  auto& d=*e.entity;
+  // Table registers allocate new handles. Never forward stale source table
+  // pointers into a different graph; named-layer/linetype lookup is native.
+  const auto remap=[this](std::uint32_t h){auto i=mapping.find(h);return i==mapping.end()?0u:i->second;};
+  d.setDwgLayerHandle(remap(d.dwgLayerHandle()));d.setDwgLinetypeHandle(remap(d.dwgLinetypeHandle()));
+  d.parentHandle=owner;
+  if(owner==DRW::DwgPaperSpaceBlockRecordHandle)d.space=DRW::PaperSpace;
+  else if(owner==DRW::DwgModelSpaceBlockRecordHandle)d.space=DRW::ModelSpace;
+  if(auto* text=dynamic_cast<DRW_Text*>(&d))text->styleH.ref=remap(text->styleH.ref);
+  if(auto* insert=dynamic_cast<DRW_Insert*>(&d)){
+    auto h=remap(insert->blockRecH.ref);
+    if(!h)for(auto& b:blocks)if(upper(b.data.name)==upper(insert->name)){h=b.outputHandle;break;}
+    if(!h){omitted(e.family+":unresolved_block");++failures;return;}insert->blockRecH.ref=h;
+  }
+  // The reference graph has not yet been proven closed. Keep unsupported
+  // references out of the new graph rather than pointing into unrelated data.
+  if(d.material||d.plotStyle||d.shadowHandle||d.fullVisualStyleHandle||d.faceVisualStyleHandle||d.edgeVisualStyleHandle){
+    omitted(e.family+":unresolved_material_or_visual_reference");
+    d.material=DRW::MaterialByLayer;d.plotStyle=DRW::DefaultPlotStyle;d.shadowHandle=0;d.fullVisualStyleHandle=0;d.faceVisualStyleHandle=0;d.edgeVisualStyleHandle=0;
+  }
+  if(d.xDictHandle||!d.reactorHandles.empty()){omitted(e.family+":extension_or_reactors");d.xDictHandle=0;d.reactorHandles.clear();}
+  if(e.emit(*writer)){if(e.sourceHandle)mapping[e.sourceHandle]=d.handle;++emitFamilies[e.family];}
+  else{omitted(e.family+":encode");++failures;}
+}
+void TypedDrawing::writeBlocks(){
+  // Register all block names before emitting any INSERT (forward references).
+  std::set<std::string> names;
+  for(auto& b:blocks){const auto name=upper(b.data.name);if(!names.insert(name).second){omitted("DUPLICATE_BLOCK_NAME");++failures;continue;}
+    b.outputHandle=rootHandle(name);
+    if(!b.outputHandle){if(name.rfind("*PAPER_SPACE",0)==0||!b.data.xrefPath.empty()){omitted("UNSUPPORTED_LAYOUT_OR_XREF_BLOCK");++failures;continue;}
+      b.outputHandle=writer->defineBlock(b.data.name,b.data.basePoint,b.data.insUnits);}
+    if(!b.outputHandle){omitted("BLOCK_DEFINITION");++failures;continue;}
+    if(b.data.parentHandle)mapping[b.data.parentHandle]=b.outputHandle;
+    if(b.data.flags||!b.data.previewData.empty())omitted("BLOCK_METADATA_NOT_VERIFIED");
+    ++emitFamilies["BLOCK_RECORD"];
+  }
+  std::vector<std::vector<Entry*>> members(blocks.size());
+  for(auto& e:entities)if(e.block&&e.block<=members.size())members[e.block-1].push_back(&e);
+  for(std::size_t i=0;i<blocks.size();++i){auto& b=blocks[i];if(!b.outputHandle||rootHandle(b.data.name))continue;
+    if(!writer->beginBlockContent(b.outputHandle)){omitted("BLOCK_SCOPE");++failures;continue;}
+    for(auto* e:members[i])writeEntry(*e,b.outputHandle);
+    if(!writer->endBlockContent()){++failures;omitted("BLOCK_SCOPE_END");writer->markDwgWriteFailure();}
+  }
+}
+void TypedDrawing::writeEntities(){
+  for(auto& e:entities){if(e.block){auto& b=blocks[e.block-1];if(!b.outputHandle){omitted(e.family+":missing_block");continue;}if(!rootHandle(b.data.name))continue;writeEntry(e,b.outputHandle);}
+    else writeEntry(e,e.entity->space==DRW::PaperSpace?DRW::DwgPaperSpaceBlockRecordHandle:DRW::DwgModelSpaceBlockRecordHandle);}
+}
+bool TypedDrawing::report(const char* path,int sourceRead,int writeStatus,const dwgRW& output)const{
+  std::ofstream out(path,std::ios::binary);if(!out)return false;out.imbue(std::locale::classic());
+  out<<"{\"sourceRead\":"<<sourceRead<<",\"writeStatus\":"<<writeStatus<<",\"sourceNative\":"<<(inputIsDwg?"true":"false")<<",\"sourceFrames\":"<<sourceFrames.size()<<",\"capturedEntities\":"<<entities.size()<<",\"emittedEntities\":"<<output.getSuccessfulEntityWriteCount()<<",\"writerSkips\":"<<output.getWriteSkipCounters().total()<<",\"failures\":"<<failures<<",\"readFamilies\":";counts(out,readFamilies);out<<",\"emitFamilies\":";counts(out,emitFamilies);out<<",\"omissions\":";counts(out,omissions);out<<",\"mapping\":[";
+  bool first=true;for(auto& [a,b]:mapping){if(!first)out<<',';first=false;out<<'[';hx(out,a);out<<',';hx(out,b);out<<']';}out<<"],\"frames\":[";first=true;
+  for(auto& f:sourceFrames){if(!first)out<<',';first=false;out<<"{\"handle\":";hx(out,f.m_handle);out<<",\"owner\":";hx(out,f.m_parentHandle);out<<",\"family\":";quote(out,f.m_recordName);out<<",\"carrier\":"<<int(f.m_carrier)<<",\"validatedLinks\":"<<(f.m_commonHandleDataValidated?"true":"false")<<",\"xDict\":";hx(out,f.m_xDictHandle);out<<",\"reactors\":[";bool r=true;for(auto h:f.m_reactorHandles){if(!r)out<<',';r=false;hx(out,h);}out<<"]}";}out<<"]}\n";return static_cast<bool>(out);
+}
+extern "C" int bridge_typed_drawing(const char* input,const char* output,const char* target,const char* kind,const char* patches,const char* report){
+  if(!input||!output||!target||!kind||!patches||!report)return 2;
+  DRW::Version version=DRW::UNKNOWNV;for(auto e:DRW::dwgVersionStrings)if(e.first&&!std::strcmp(e.first,target))version=e.second;
+  if(version<DRW::AC1015||version>DRW::AC1032)return 2;
+  TypedDrawing model;dwgRW writer(output);model.writer=&writer;
+  bool read=false;
+  if(!std::strcmp(kind,"dwg")){model.inputIsDwg=true;dwgRW reader(input);read=reader.read(&model,false);
+    model.omissions["SOURCE_ENTITY_PARSE_FAILURES"]+=reader.getEntityParseFailures();model.omissions["SOURCE_OBJECT_PARSE_FAILURES"]+=reader.getObjectParseFailures();
+    for(auto& [k,n]:reader.getSkippedUnsupportedObjects())model.omissions["SOURCE_UNSUPPORTED:"+k]+=n;
+    for(auto& [k,n]:reader.getSkippedCustomClasses())model.omissions["SOURCE_CUSTOM:"+k]+=n;
+  }else if(!std::strcmp(kind,"dxf")){dxfRW reader(input);read=reader.read(&model,false);}else return 2;
+  if(!read){model.report(report,1,2,writer);return 3;}
+  if(!model.patch(patches)||!model.reserveEntities()||!model.prepareObjectClosure()){model.report(report,0,3,writer);return 4;}
+  const bool ok=writer.write(&model,version,false);
+  if(!model.report(report,0,ok?0:1,writer))return 5;
+  return ok?0:6;
+}
+#ifndef __EMSCRIPTEN__
+int main(int argc,char** argv){return argc==7?bridge_typed_drawing(argv[1],argv[2],argv[3],argv[4],argv[5],argv[6]):2;}
+#endif

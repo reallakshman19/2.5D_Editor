@@ -11,7 +11,7 @@ await mkdir(destination,{recursive:true});
 if((await readdir(destination)).length)throw Error('Use an empty package directory to prevent stale runtime files');
 const roots=new Set(['assets','core','css','data','domains','editor','formats','geometry','hud','integration','js','macro','runtime','vendor']);
 const tracked=execFileSync('git',['-C',root,'ls-files','-z'],{encoding:'utf8'}).split('\0').filter(f=>roots.has(f.split('/')[0])||['index.html','capabilities-status.json','design-canvas.state.json'].includes(f)||/^benchmarks\/[^/]+\.js$/.test(f));
-const codecs=['codec.mjs','codec.wasm','geometry-copy.mjs','geometry-copy.wasm'].map(f=>'runtime/dwg/generated/'+f);
+const codecs=['codec.mjs','codec.wasm','geometry-copy.mjs','geometry-copy.wasm','typed-drawing.mjs','typed-drawing.wasm'].map(f=>'runtime/dwg/generated/'+f);
 const artifacts=[],warnings=[];
 for(const file of [...tracked,...codecs,'runtime/engineering/generated-uxml-export.js']){
  const from=resolve(root,file),to=resolve(destination,file);

@@ -1,0 +1,14 @@
+{"revision":"d613631303af6599e1c36ef3a45c581c95fcc96c","sources":[
+{"id":"N01","version":"AC1015","path":"deps/libredwg/test/test-data/2000/Arc.dwg","holdout":true},
+{"id":"N02","version":"AC1018","path":"deps/libredwg/test/test-data/2004/Point.dwg","holdout":true},
+{"id":"N03","version":"AC1021","path":"deps/libredwg/test/test-data/2007/circle.dwg","holdout":true},
+{"id":"N04","version":"AC1024","path":"deps/libredwg/test/test-data/2010/Arc.dwg","holdout":true},
+{"id":"N05","version":"AC1027","path":"deps/libredwg/test/test-data/2013/Point.dwg","holdout":true},
+{"id":"N06","version":"AC1032","path":"deps/libredwg/test/test-data/2018/Arc.dwg","holdout":true},
+{"id":"P01","version":"AC1015","path":"deps/libredwg/test/test-data/2000/Line.dwg","holdout":false},
+{"id":"P02","version":"AC1018","path":"deps/libredwg/test/test-data/2004/Line.dwg","holdout":false},
+{"id":"P03","version":"AC1021","path":"deps/libredwg/test/test-data/2007/Line.dwg","holdout":false},
+{"id":"P04","version":"AC1024","path":"deps/libredwg/test/test-data/2010/Line.dwg","holdout":false},
+{"id":"P05","version":"AC1027","path":"deps/libredwg/test/test-data/2013/Line.dwg","holdout":false},
+{"id":"P06","version":"AC1032","path":"deps/libredwg/test/test-data/2018/Line.dwg","holdout":false}
+]}

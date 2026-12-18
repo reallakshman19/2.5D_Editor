@@ -9,6 +9,7 @@ export function compareInventory(before,after,patches=[]){
     const other=b.out.get(h);
     if(!other){add('OBJECT_MISSING',obj,'Source handle not in output','omitted');continue;}
     for(const [k,v] of Object.entries(obj)){
+      if(k==='graph')continue;
       if(k==='unknownBits'){if(v!==other[k])add('UNKNOWN_BIT_COUNT_DRIFT',obj,'Opaque bit count differs; content not compared','changed');continue;}
       const patch=updates.get(h+':'+k);
       const expected=patch?(Array.isArray(v)?patch.after:patch.after[0]):v;

@@ -15,13 +15,13 @@ FLAGS=(-DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_
 if [[ "${1:-}" == native ]]; then
   cmake -S "$SRC" -B "$SRC/build-native" "${FLAGS[@]}"
   cmake --build "$SRC/build-native" --target redwg -j "${DWG_BUILD_JOBS:-1}"
-  cc "${API[@]}" -I"$SRC/include" -I"$SRC/build-native/src" "$ROOT"/formats/dwg/bridge/{reader,writer,create}.c "$ROOT/tools/dwg/native-probe.c" "$SRC/build-native/libredwg.a" -lm -o "$DEST/native-probe"
+  cc "${API[@]}" -I"$SRC/include" -I"$SRC/build-native/src" "$ROOT"/formats/dwg/bridge/{reader,writer,create,native-graph}.c "$ROOT/tools/dwg/native-probe.c" "$SRC/build-native/libredwg.a" -lm -o "$DEST/native-probe"
 else
   emcc --version | grep -q '4.0.23'
   emcmake cmake -S "$SRC" -B "$SRC/build-wasm" "${FLAGS[@]}"
   cmake --build "$SRC/build-wasm" --target redwg -j "${DWG_BUILD_JOBS:-1}"
-  emcc "${API[@]}" -I"$SRC/include" -I"$SRC/build-wasm/src" "$ROOT"/formats/dwg/bridge/{reader,writer,create}.c "$SRC/build-wasm/libredwg.a" -O0 --no-entry \
+  emcc "${API[@]}" -I"$SRC/include" -I"$SRC/build-wasm/src" "$ROOT"/formats/dwg/bridge/{reader,writer,create,native-graph}.c "$SRC/build-wasm/libredwg.a" -O0 --no-entry \
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sFORCE_FILESYSTEM=1 \
-    -sEXPORTED_FUNCTIONS='["_bridge_open","_bridge_close","_bridge_inventory","_bridge_project","_bridge_patch","_bridge_write","_bridge_new","_bridge_add_simple","_malloc","_free"]' \
+    -sEXPORTED_FUNCTIONS='["_bridge_open","_bridge_close","_bridge_inventory","_bridge_inventory_graph","_bridge_project","_bridge_patch","_bridge_write","_bridge_new","_bridge_add_simple","_malloc","_free"]' \
     -sEXPORTED_RUNTIME_METHODS='["ccall","FS","HEAPF64"]' -o "$DEST/codec.mjs"
 fi

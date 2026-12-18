@@ -6,7 +6,7 @@
 int main(int argc,char **argv){
   if(argc<5){fprintf(stderr,"native-probe <dwg|dxf> input inventory projection [output version [handle owner field beforeX beforeY beforeZ afterX afterY afterZ]]\n");return 2;}
   int r=bridge_open(argv[2],!strcmp(argv[1],"dxf"));printf("read=%d\n",r);if(r>=DWG_ERR_CRITICAL)return 1;
-  int i=bridge_inventory(argv[3]),p=bridge_project(argv[4]);printf("inventory=%d projection=%d\n",i,p);
+  int i=bridge_inventory_graph(argv[3]),p=bridge_project(argv[4]);printf("inventory=%d projection=%d\n",i,p);
   if(argc>=7){
     if(argc==16){double before[3],after[3];for(int k=0;k<3;k++){before[k]=strtod(argv[10+k],NULL);after[k]=strtod(argv[13+k],NULL);}
       int patch=bridge_patch(argv[7],argv[8],argv[9],before,after,3);printf("patch=%d\n",patch);if(patch){bridge_close();return 1;}}

@@ -81,7 +81,7 @@ static void geometry(FILE *f,Dwg_Object *o) {
     default: break;
   }
 }
-int bridge_inventory(const char *path) {
+static int inventory(const char *path,int graph) {
   if(!drawing)return DWG_ERR_INVALIDDWG;
   FILE *f=fopen(path,"wb"); if(!f)return DWG_ERR_IOERROR;
   fprintf(f,"{\"units\":%d,\"objects\":[",drawing->header_vars.INSUNITS);
@@ -98,10 +98,12 @@ int bridge_inventory(const char *path) {
       fprintf(f,",\"layerHex\":\"%llX\",\"color\":%d",e->layer?(unsigned long long)e->layer->absolute_ref:0ULL,e->color.index);
     }
     fprintf(f,",\"unknownBits\":%u",(unsigned)(o->num_unknown_bits+o->num_unknown_rest));
-    geometry(f,o); fputc('}',f);
+    geometry(f,o); if(graph)bridge_native_graph(f,o); fputc('}',f);
   }
   fputs("]}\n",f); return fclose(f)?DWG_ERR_IOERROR:0;
 }
+int bridge_inventory(const char *path){return inventory(path,0);}
+int bridge_inventory_graph(const char *path){return inventory(path,1);}
 int bridge_project(const char *path) {
   if(!drawing)return DWG_ERR_INVALIDDWG;
   #ifdef DWG_LEGACY_API
