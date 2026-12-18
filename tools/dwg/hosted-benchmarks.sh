@@ -54,7 +54,7 @@ for nominal in [15, 30, 60]:
     command = ['/usr/bin/time', '-v', '-o', str(case_out / 'resource.txt'),
                'timeout', '--kill-after=15s', '12m', 'node', '--expose-gc', '--max-old-space-size=8192',
                'tools/dwg/edited-scale-replay.mjs', '--manifest', str(manifest), '--root', str(inputs),
-               '--ids', key, '--repeat', '1', '--out', str(case_out)]
+               '--ids', key, '--repeat', '1', '--progress', '1', '--out', str(case_out)]
     state = subprocess.run(command, check=False)
     case['exitCode'] = state.returncode
     matrix = case_out / 'matrix.json'

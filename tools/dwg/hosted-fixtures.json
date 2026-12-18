@@ -3,13 +3,38 @@
     {
       "id": "B15",
       "nominalMB": 15,
-      "path": "B15.dwg",
-      "url": "https://lodestarstructures.com/wp-content/uploads/2026/03/LSMBU288-Structural-Package-R1-Imperial.dwg",
+      "path": "Swiss-B15.dwg",
+      "url": "https://data.geo.admin.ch/ch.swisstopo.swissbuildings3d_3_0/swissbuildings3d_3_0_2020_1300-22/swissbuildings3d_3_0_2020_1300-22_2056_5728.dwg.zip",
+      "zipMember": "swissBUILDINGS3D_3-0_separated_1300-22.dwg",
       "version": "AC1027",
-      "byteLength": 15729617,
-      "sha256": "d96ebafa296af04677c1065c0f22ff7fd047317d7816a24e5af694e69eba14f0",
-      "source": "Lodestar Building Systems, LSMBU288 Structural Package R1 Imperial",
-      "publisherPage": "https://lodestarstructures.com/cad-file/"
+      "byteLength": 15231024,
+      "sha256": "2834a332132b0da2d48afb4a692595a93c68e65345bcb85234aa51e8f01c4162",
+      "source": "swisstopo swissBUILDINGS3D 3.0 Beta, Geneva, tile swissbuildings3d_3_0_2020_1300-22, separated elements",
+      "publisherPage": "https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta"
+    },
+    {
+      "id": "B30",
+      "nominalMB": 30,
+      "path": "Swiss-B30.dwg",
+      "url": "https://data.geo.admin.ch/ch.swisstopo.swissbuildings3d_3_0/swissbuildings3d_3_0_2020_1301-13/swissbuildings3d_3_0_2020_1301-13_2056_5728.dwg.zip",
+      "zipMember": "swissBUILDINGS3D_3-0_separated_1301-13.dwg",
+      "version": "AC1027",
+      "byteLength": 30287340,
+      "sha256": "95af6dcd2980ce054fbbe9a312ce9fca776deb63a4c00117adf73880c56610e9",
+      "source": "swisstopo swissBUILDINGS3D 3.0 Beta, Geneva, tile swissbuildings3d_3_0_2020_1301-13, separated elements",
+      "publisherPage": "https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta"
+    },
+    {
+      "id": "B60",
+      "nominalMB": 60,
+      "path": "Swiss-B60.dwg",
+      "url": "https://data.geo.admin.ch/ch.swisstopo.swissbuildings3d_3_0/swissbuildings3d_3_0_2021_1047-34/swissbuildings3d_3_0_2021_1047-34_2056_5728.dwg.zip",
+      "zipMember": "swissBUILDINGS3D_3-0_separated_1047-34.dwg",
+      "version": "AC1027",
+      "byteLength": 64952764,
+      "sha256": "7d3b81bccc5329507a385dfab309cb6336dd1a43c65a94b4c063af948a1dddff",
+      "source": "swisstopo swissBUILDINGS3D 3.0 Beta, Basel, tile swissbuildings3d_3_0_2021_1047-34, separated elements",
+      "publisherPage": "https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta"
     }
   ]
 }

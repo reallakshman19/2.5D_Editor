@@ -16,7 +16,9 @@ DXFRW="$BUILD/libdxfrw"
 REDWG="$BUILD/libredwg"
 checkout "$DXFRW" https://github.com/LibreCAD/libdxfrw.git d68fb1ed937ad2a74a54f6208277ec10a1b031b0
 checkout "$REDWG" https://github.com/LibreDWG/libredwg.git 97c7225596c17430b82fd0161e7eff6beb5b1034
-checkout "$ROOT/deps/libredwg" https://github.com/LibreDWG/libredwg.git d613631303af6599e1c36ef3a45c581c95fcc96c
+if [[ "${GITHUB_REF_NAME:-}" != ci/dwg-w5-benchmarks ]]; then
+  checkout "$ROOT/deps/libredwg" https://github.com/LibreDWG/libredwg.git d613631303af6599e1c36ef3a45c581c95fcc96c
+fi
 SRC="$DXFRW"
 source "$ROOT/tools/dwg/prepare-libdxfrw-patch.sh"
 git clone -q --depth 1 --branch 4.0.23 https://github.com/emscripten-core/emsdk.git "$BUILD/emsdk"
@@ -33,17 +35,19 @@ DEST="$ROOT/runtime/dwg/generated"
 DX=("$BRIDGE/typed-drawing.cpp" "$BRIDGE/typed-patch.cpp" "$BRIDGE/typed-objects.cpp")
 RED=("$BRIDGE/reader.c" "$BRIDGE/writer.c" "$BRIDGE/create.c" "$BRIDGE/native-graph.c")
 
-cmake -S "$DXFRW" -B "$DXFRW/native" -G Ninja -DCMAKE_BUILD_TYPE=Release "${DX_FLAGS[@]}" \
-  '-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG'
-cmake --build "$DXFRW/native" --target dxfrw -j 2
-c++ -std=c++17 -O2 -D__EMSCRIPTEN__ -I"$DXFRW/src" tools/dwg/receiver-probe.cpp \
-  "${DX[@]}" "$DXFRW/native/libdxfrw.a" -o "$BUILD/receiver-probe"
+if [[ "${GITHUB_REF_NAME:-}" != ci/dwg-w5-benchmarks ]]; then
+  cmake -S "$DXFRW" -B "$DXFRW/native" -G Ninja -DCMAKE_BUILD_TYPE=Release "${DX_FLAGS[@]}" \
+    '-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG'
+  cmake --build "$DXFRW/native" --target dxfrw -j 2
+  c++ -std=c++17 -O2 -D__EMSCRIPTEN__ -I"$DXFRW/src" tools/dwg/receiver-probe.cpp \
+    "${DX[@]}" "$DXFRW/native/libdxfrw.a" -o "$BUILD/receiver-probe"
 
-cmake -S "$REDWG" -B "$REDWG/native" -G Ninja -DCMAKE_BUILD_TYPE=Release "${RED_FLAGS[@]}" \
-  '-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG'
-cmake --build "$REDWG/native" --target redwg -j 2
-cc -O2 -DDWG_LEGACY_API -I"$REDWG/include" -I"$REDWG/src" -I"$REDWG/native/src" \
-  "${RED[@]}" tools/dwg/native-probe.c "$REDWG/native/libredwg.a" -lm -o "$BUILD/native-probe"
+  cmake -S "$REDWG" -B "$REDWG/native" -G Ninja -DCMAKE_BUILD_TYPE=Release "${RED_FLAGS[@]}" \
+    '-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG'
+  cmake --build "$REDWG/native" --target redwg -j 2
+  cc -O2 -DDWG_LEGACY_API -I"$REDWG/include" -I"$REDWG/src" -I"$REDWG/native/src" \
+    "${RED[@]}" tools/dwg/native-probe.c "$REDWG/native/libredwg.a" -lm -o "$BUILD/native-probe"
+fi
 
 emcmake cmake -S "$DXFRW" -B "$DXFRW/wasm" -G Ninja -DCMAKE_BUILD_TYPE=Release "${DX_FLAGS[@]}" \
   '-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG -Wno-error=tautological-constant-out-of-range-compare'
@@ -74,6 +78,6 @@ print(json.dumps({
     "emcc": subprocess.check_output(["emcc", "--version"], text=True).splitlines()[0],
     "cxx": subprocess.check_output(["c++", "--version"], text=True).splitlines()[0],
     "opt": "-O2 -DNDEBUG",
-    "sha256": {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in paths},
+    "sha256": {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in paths if path.is_file()},
 }, indent=2))
 PY
