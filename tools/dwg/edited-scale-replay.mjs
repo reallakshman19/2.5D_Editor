@@ -42,10 +42,17 @@ for(const row of rows.filter(x=>o.ids.split(',').includes(x.id))){
    r.entities=session.document.entityIndex.size;r.openMs=performance.now()-start;r.afterOpenRss=process.memoryUsage().rss;
    const editStarted=measureFrom('edit');
    const binding=bindProjection(session.document,opened.inventory,opened.sourceSha256);
-   const e=session.document.modelSpace.find(e=>binding.byEditorId.has(e.id)&&['LINE','CIRCLE','ARC','POINT'].includes(e.type));
+   const e=session.document.modelSpace.find(e=>binding.byEditorId.has(e.id)&&['LINE','CIRCLE','ARC','POINT'].includes(e.type))
+     ??session.document.modelSpace.find(e=>binding.byEditorId.has(e.id)&&e.type==='INSERT');
    if(!e)throw Error('No authoritative supported model edit');
    const g=structuredClone(e.geometry),offset=12.5+(i+1)*0.125;
-   const update=e.type==='LINE'?{end:{...g.end,x:g.end.x+offset}}:e.type==='POINT'?{point:{...g.point,x:g.point.x+offset}}:{radius:g.radius+offset};
+   let update;
+   switch(e.type){
+    case 'LINE': update={end:{...g.end,x:g.end.x+offset}};break;
+    case 'POINT': update={point:{...g.point,x:g.point.x+offset}};break;
+    case 'INSERT': update={rotation:(g.rotation??0)+offset};break;
+    default: update={radius:g.radius+offset};
+   }
    r.edit={handle:e.handle,owner:binding.byEditorId.get(e.id).ownerHex,type:e.type,before:g,expected:update};
    session.executeCommand(e.type==='POINT'?new MoveEntitiesCommand([e.id],offset,0,0):new EditGeometryCommand(e.id,update));
    r.editMs=performance.now()-editStarted;

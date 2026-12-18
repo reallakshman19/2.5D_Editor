@@ -55,7 +55,15 @@ for nominal in [15, 30, 60]:
                'timeout', '--kill-after=15s', '12m', 'node', '--expose-gc', '--max-old-space-size=8192',
                'tools/dwg/edited-scale-replay.mjs', '--manifest', str(manifest), '--root', str(inputs),
                '--ids', key, '--repeat', '1', '--progress', '1', '--out', str(case_out)]
-    state = subprocess.run(command, check=False)
+    trace = case_out / 'progress.log'
+    with trace.open('w', encoding='utf-8') as output:
+        state = subprocess.run(command, stdout=output, check=False)
+    for line in trace.read_text(encoding='utf-8', errors='replace').splitlines():
+        if line.startswith('{"id":'):
+            try:
+                case['lastProgress'] = json.loads(line)
+            except json.JSONDecodeError:
+                continue
     case['exitCode'] = state.returncode
     matrix = case_out / 'matrix.json'
     if matrix.is_file():
