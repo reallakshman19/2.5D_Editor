@@ -1,3 +1,4 @@
+import {REDUCER_LOCAL_CENTRE} from '../core/engineering/reducer-fit-mode.js';
 import {routeRecords,connectionRecords,componentRecords,routeHasPorts} from '../core/engineering/network-record-index.js';
 import {compatibleFittingPortTopology} from '../core/engineering/connected-fitting-replacement.js';
 import {CommandTypes} from './command-types.js';
@@ -7,6 +8,10 @@ export function networkEditForCommands(state,commands){
  if(routeId&&commands.length===1&&commands[0].type===CommandTypes.REPLACE_PIPE_FITTING){
   const p=commands[0].payload;
   if(p.assembly?.networkRelief===true&&p.assembly.kind!=='TERMINAL_BLIND')return {type:'replaceCoupledCatalogue',routeId,edits:[{routeId,id:p.id,assembly:p.assembly}]};
+  if(p.placementMode===REDUCER_LOCAL_CENTRE){
+   if(p.component!=='REDUCER')throw Error('Local centre fit is available only for concentric reducers');
+   return {type:'replaceReducer',routeId,payload:{...p,routeId}};
+  }
   if(['inlet','centre','outlet','auto'].includes(p.placementMode)){
    if(p.component==='REDUCER')return {type:'replaceReducer',routeId,payload:{...p,routeId}};
    const route=routeRecords(state.model.routes).get(routeId),old=route?.engineering?.find(e=>e.id===p.id);
