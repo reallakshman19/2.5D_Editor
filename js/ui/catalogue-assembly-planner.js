@@ -1,7 +1,8 @@
+import {isButtWeld} from '../../core/engineering/valve-end.js';
 import {matingCatalogueRows,planFlangedValveAssembly} from '../../core/engineering/catalogue-assembly-plan.js';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
 export function appendFlangedAssemblyPlanner(parent,valve,library,isCurrent,{onApply,selection}={}){
- if(valve.component!=='VALVE'||!valve.facing||!valve.rating||!valve.size)return;
+ if(valve.component!=='VALVE'||isButtWeld(valve.endType)||!valve.facing||!valve.rating||!valve.size)return;
  const replacing=!!selection?.attributes?.['ASSEMBLY-ID'];if(replacing&&selection.attributes['ASSEMBLY-KIND']==='TERMINAL_BLIND')return;
  const root=el('details');root.append(el('summary','Plan butt-weld pipe / flanged valve assembly'));
  const status=el('p','Open to load exact mating selections'),flange=el('select'),gasket=el('select'),thickness=el('input'),clock=el('input'),result=el('pre'),station=el('input'),apply=el('button',replacing?'Replace entire flanged assembly':'Insert connected assembly');
