@@ -21,6 +21,7 @@ import {readNativeSourceMetadata} from './native-source-metadata.js';
 import {canonicalizeNativeUnits,retainNativeDocumentMetadata} from './native-unit-authority.js';
 import {readNativeAxes,recordNativeAxes} from './native-axes.js';
 import {nativeEditableAttributes} from './native-attribute-authority.js';
+import {omitRedundantOutletAnalysisDatums} from './native-outlet-analysis-datums.js';
 import {normalizeProcessAttributes} from '../../core/engineering/process-properties.js';
 import {enrichCegFromCatalogue} from '../../data/catalogue/ceg-enrichment.js';
 import { enrichCegWithPipeData } from '../../domains/piping/pipe-data-enrichment.js';
@@ -60,6 +61,7 @@ export async function uxmlBlobToCeg(blob,options={}){
 function adapterToCeg(adapterGraph,options){
   const axes=readNativeAxes(adapterGraph);
   const unitAuthority=canonicalizeNativeUnits(adapterGraph);
+  omitRedundantOutletAnalysisDatums(adapterGraph);
   const cegRaw = retainNativeDocumentMetadata(adapterGraph,toCeg(adapterGraph, { name: options.name || 'UXML Import' }),unitAuthority);
   recordNativeAxes(cegRaw,axes);
   cegRaw.topologyLinks=[];
