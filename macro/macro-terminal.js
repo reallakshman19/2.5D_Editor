@@ -22,6 +22,8 @@ const HELP_LINES = [
   'Draft parity: LINE, POLYLINE, SPLINE/SPLINE_GUIDE',
   'Draft tokens: START=x,y,z X1000 Y-750 R500 D250 @dx,dy,dz @length<angle',
   'Route inspect: ROUTES / ROUTE_INFO ROUTE=<id> / ROUTE_DERIVED ROUTE=<id>',
+  'Engineering mass: PIPE_ATTACHMENT ... DRY_MASS_KG=123.45 | PIPE_MASS ROUTE=<id> ID=<attachment> DRY_MASS_KG=123.45|CLEAR',
+  'Engineering project history: ENG_UNDO / ENG_REDO (2D CAD history: UNDO / REDO)',
   'Route session: USE_ROUTE <id> / CURRENT_ROUTE / CLEAR_ROUTE',
   'Script runner: terminal.runScript(script, { stopOnError:true|false })',
   'Queries: LIST [TYPE], DIST p1 p2, INSPECT id, VALIDATE',
