@@ -1,3 +1,5 @@
+import {prepareLocalCentreReducer} from './reducer-local-centre-fit.js';
+import {REDUCER_LOCAL_CENTRE} from './reducer-fit-mode.js';
 import {chooseSpanPlacement} from './connected-span-edit.js';
 import {solveAxisSpanDisplacements} from './reducer-axis-span-fit.js';
 import {connectedPortGraph,routeRecords} from './network-record-index.js';
@@ -23,6 +25,7 @@ function walk(seed,graph,records){
 }
 function adjacent(r,n,d){const ids=d.incident.get(n.id)||[];if(ids.length!==1)return null;const s=r.segments[d.segments.get(ids[0])];if(s.kind&&s.kind!=='PIPE')return null;const other=routeNode(r,s.from===n.id?s.to:s.from,d);return other?{s,other}:null;}
 export function prepareReducerReplacement(capture){
+ if(capture.command.payload.placementMode===REDUCER_LOCAL_CENTRE)return prepareLocalCentreReducer(capture);
  if(capture.command.payload.placementMode!=='auto')return prepareReducerMode(capture);
  const attempts=['centre','inlet','outlet'].map(mode=>({mode,result:prepareReducerMode({...capture,command:{...capture.command,payload:{...capture.command.payload,placementMode:mode}}})}));
  const chosen=chooseSpanPlacement(attempts,capture.originals);
