@@ -69,6 +69,12 @@ jobs:
           cp benchmarks/*.js _site/benchmarks/
           touch _site/.nojekyll
 
+      - name: Install locked browser build dependencies
+        run: npm ci
+
+      - name: Package first-party editor startup dependencies
+        run: node tools/package-editor-startup.mjs _site
+
       - name: Prepare source-backed browser runtime
         run: node tools/prepare-browser-runtime.mjs --source .pcd-upstream --target _site
 
@@ -86,11 +92,9 @@ jobs:
         run: node tools/verify-pages-site.mjs _site
 
       - name: Install Chromium for the Pages smoke test
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium
 
-      - name: Open an AC1024 DWG from the staged Pages site
+      - name: Verify staged editor startup, project import, and DWG open
         run: npx playwright test --config tests/dwg/pages.config.js
 
       - name: Configure GitHub Pages
