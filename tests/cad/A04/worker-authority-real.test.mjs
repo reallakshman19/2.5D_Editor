@@ -28,3 +28,26 @@ test('CF4 real worker authority executes 50 transactions, 100 undo/redo and 20 s
 test('CF5 worker failure invalidates client and never silently creates another writable model',async()=>{const c=client();try{await c.openDocument({source:make()});await c.transport.worker.terminate();assert.equal(c.isReady,false);await assert.rejects(c.query('SUMMARY'),{code:'EXECUTION_FAILED'});assert.equal(c.pendingRequests.size,0);}finally{c.dispose();}});
 test('GF1 malformed source diagnostics match direct preparation',async()=>{const source=make()+'0\n';const packet=await prepareSourceInWorker(source,options);const a=DxfDocumentParser.parse(source),b=DxfDocumentParser.parse(source,{preparedSource:packet});assert.deepEqual(a.diagnostics,b.diagnostics);assert.equal(a.readOnly,b.readOnly);});
 test('GF2 worker startup failure explicitly falls back to same cooperative source',async()=>{const s=new CadDocumentSession(),phases=[];await s.loadDxfAsync(make(),'fallback.dxf',{sourceWorkerFactory:()=>{throw Error('unavailable');},onProgress:p=>phases.push(p)});assert.ok(phases.some(p=>p.warning==='unavailable'));assert.equal(s.document.entities.length,5);assert.equal(hash(s.saveDxf().bytes),hash(new TextEncoder().encode(make())));s.clear();});
+test('stable DWG projection copies once for worker transfer and survives worker fallback', async () => {
+  const projection = new TextEncoder().encode(make()).buffer;
+  const expected = hash(new Uint8Array(projection));
+  let copies = 0;
+  projection.slice = function (start) {
+    copies++;
+    return ArrayBuffer.prototype.slice.call(this, start);
+  };
+  const session = new CadDocumentSession();
+  try {
+    await session.loadDxfAsync(projection, 'drawing.dwg', { stableSource: true, sourceWorkerFactory: options.workerFactory });
+    assert.equal(copies, 1);
+    assert.equal(hash(session.saveDxf().bytes), expected);
+    await session.loadDxfAsync(projection, 'fallback.dwg', {
+      stableSource: true, sourceWorkerFactory: () => { throw Error('unavailable'); },
+    });
+    assert.equal(copies, 1);
+    assert.equal(hash(session.saveDxf().bytes), expected);
+    assert.equal(hash(new Uint8Array(projection)), expected);
+  } finally {
+    session.clear();
+  }
+});

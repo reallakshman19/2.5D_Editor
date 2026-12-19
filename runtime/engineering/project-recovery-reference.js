@@ -20,11 +20,14 @@ function projectRecord(record){
 
 export function projectForRecovery(project){
  if(!project)return null;
- const omit=oversized(project.model.reference);
+ const reference=project.model.reference,omit=oversized(reference);
+ // The file supplies its own scene transforms. The editor applies this unit
+ // scale to those transforms when the reference is linked again.
+ const relink=omit?{name:reference.name,metresPerUnit:reference.metresPerUnit??1}:null;
  const history=project.history;
  const undoStack=history?.undoStack?.map(projectRecord);
  const redoStack=history?.redoStack?.map(projectRecord);
  const omittedHistory=undoStack?.some((record,index)=>record!==history.undoStack[index])||redoStack?.some((record,index)=>record!==history.redoStack[index]);
  const warning=omit||omittedHistory?'Recovery skipped GLB data larger than 64 MiB. Use Save project to retain the complete reference and history.':null;
- return {model:omit?{...project.model,reference:null}:project.model,history:omittedHistory?{...history,undoStack,redoStack}:history,warning};
+ return {model:omit?{...project.model,reference:null}:project.model,history:omittedHistory?{...history,undoStack,redoStack}:history,warning,relink};
 }

@@ -61,6 +61,7 @@ export async function persistProjectDelta(db,message){
   }
   for(const [id,count] of assetCounts){if(count<=0){assets.delete([message.projectId,id]);assetCounts.delete(id);}else if(!(previous?.meshAssetCounts?.[id]>0)){const bytes=packed.assets.get(id);if(!bytes)throw Error('Missing new mesh asset');assets.put({projectId:message.projectId,id,bytes});}}
   const meta={meshAssetCounts:Object.fromEntries(assetCounts),id:message.projectId,revision:message.revision,name:message.name,order:message.order,extra:message.extra,selection:message.selection,historyManifest:message.historyManifest,referenceOmitted:message.referenceOmitted??null,recoveryLineage:message.recoveryLineage??previous?.recoveryLineage??null,updatedAt:Date.now()};
+  meta.referenceRelink=message.referenceRelink??null;
   metaStore.put(meta);
   journal.put({projectId:message.projectId,revision:message.revision,baseRevision:message.baseRevision,at:meta.updatedAt,changes:changes.map(({kind,id,value})=>({kind,id,removed:value===null}))});
   const prune=message.revision-200;if(prune>0)journal.delete(IDBKeyRange.bound([message.projectId,0],[message.projectId,prune]));
@@ -87,5 +88,5 @@ export async function loadProject(db,id,onProgress=()=>{}){
  const reference=records.find(r=>r.kind==='reference'&&r.id==='source');let warning;
  if(reference?.value?.assetId){try{if(!asset?.bytes||asset.bytes.byteLength!==reference.value.byteLength)throw Error('Missing or incomplete binary reference asset');reference.value=binaryGlbReference(reference.value.name,asset.bytes,reference.value.metresPerUnit);}catch(e){reference.value=null;warning='GLB reference unavailable; authored project retained: '+e.message;}}
  progress('model-assembly',{revision:meta.revision,recordCount:records.length});
- const result=assembleProject(meta,records);if(warning)result.warnings.push(warning);if(meta.referenceOmitted)result.warnings.push(meta.referenceOmitted);result.warnings.push(...hydrated.warnings);return {...result,recovery:{projectId:meta.id,revision:meta.revision,lineage:meta.recoveryLineage??null,referenceOmitted:meta.referenceOmitted??null}};
+ const result=assembleProject(meta,records);if(warning)result.warnings.push(warning);if(meta.referenceOmitted)result.warnings.push(meta.referenceOmitted);result.warnings.push(...hydrated.warnings);return {...result,recovery:{projectId:meta.id,revision:meta.revision,lineage:meta.recoveryLineage??null,referenceOmitted:meta.referenceOmitted??null,referenceRelink:meta.referenceRelink??null}};
 }

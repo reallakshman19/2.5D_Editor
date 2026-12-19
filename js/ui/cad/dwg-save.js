@@ -6,14 +6,36 @@ export function downloadBytes(bytes,name,type='application/octet-stream'){
   try{const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();}
   finally{setTimeout(()=>URL.revokeObjectURL(url),30000);}
 }
-export function chooseDwgSave(session,status){
+export function chooseDwgSave(session,status,{exportDxf}={}){
   const doc=session.document;if(!doc)return;
   const source=session.dwgBinding,documentId=doc.id;
   const dialog=document.createElement('dialog');
   dialog.className='engineering-dialog engineering-dialog--compact';
   dialog.setAttribute('aria-label','Save DWG As');
   const title=document.createElement('h3');title.textContent='Save DWG As';dialog.append(title);
-  const note=document.createElement('p');note.textContent='Binary encoding is experimental. Independent CAD verification is not established; the original and editable drawing are retained.';dialog.append(note);
+  const note=document.createElement('p');note.textContent='Choose an output. DWG encoding runs a compatibility check before offering the copy.';dialog.append(note);
+  const base=String(session.sourceName||'drawing').replace(/\.(dwg|dxf)$/i,'');
+  const quickOptions = document.createElement('div');
+  if(source){
+    const original=document.createElement('button');original.type='button';original.textContent='Download Original (unchanged)';
+    original.onclick=()=>downloadBytes(source.file,base+'.dwg');
+    quickOptions.append(original);
+  }
+  if(exportDxf){
+    const dxf=document.createElement('button');dxf.type='button';dxf.textContent='Export edited DXF';
+    dxf.onclick=async()=>{
+      if(session.document?.id!==documentId){note.textContent='Drawing changed. Reopen Save DWG As.';return;}
+      dxf.disabled=true;
+      try{
+        const result=await exportDxf();
+        if(dialog.open&&result&&result.delivery!=='download-failed')dialog.close();
+        else if(dialog.open)note.textContent='DXF export could not be delivered. Check the drawing status.';
+      }catch(error){if(dialog.open)note.textContent=error.message;}
+      finally{dxf.disabled=false;}
+    };
+    quickOptions.append(dxf);
+  }
+  dialog.append(quickOptions);
   const select=document.createElement('select');select.setAttribute('aria-label','DWG target version');
   for(const v of DWG_VERSIONS){const option=document.createElement('option');option.value=v;option.textContent=v;select.append(option);}
   select.value=source?.version||doc.source.acadVersion||'';dialog.append(select);
@@ -21,14 +43,12 @@ export function chooseDwgSave(session,status){
   for(const [value,label] of (source?[['patch','Native patch (supported changes only)'],['typed-native','Typed native reconstruction copy (graph may change)'],['typed-convert','Typed full drawing conversion copy (graph may change)'],['convert','Experimental full DXF conversion copy'],['simple','Simple model geometry copy (new handles/layer 0)']]:[['simple','Simple model geometry copy (new handles/layer 0)'],['convert','Experimental full DXF conversion copy'],['typed-convert','Typed full drawing conversion copy (graph may change)']])){
     const option=document.createElement('option');option.value=value;option.textContent=label;mode.append(option);
   }dialog.append(mode);
-  const action=document.createElement('button');action.textContent='Encode DWG';dialog.append(action);
+  const action=document.createElement('button');action.textContent='Encode DWG and verify';dialog.append(action);
   const cancel=document.createElement('button');cancel.textContent='Cancel';dialog.append(cancel);
   const report=document.createElement('button');report.textContent='Download compatibility report';report.hidden=true;dialog.append(report);
   const output=document.createElement('button');output.textContent='Download unverified DWG copy';output.hidden=true;dialog.append(output);
-  if(source){const original=document.createElement('button');original.textContent='Download Original (unchanged)';original.onclick=()=>downloadBytes(source.file,session.sourceName||'original.dwg');dialog.append(original);}
-  const client=createDwgClient();let receipt=null;
-  const base=String(session.sourceName||'drawing').replace(/\.(dwg|dxf)$/i,'');
-  dialog.addEventListener('close',()=>{client.cancel();dialog.remove();},{once:true});
+  let client=null, receipt=null;
+  dialog.addEventListener('close',()=>{client?.cancel();dialog.remove();},{once:true});
   cancel.onclick=()=>dialog.close();
   action.onclick=async()=>{
     action.disabled=true;output.hidden=true;report.hidden=true;receipt=null;
@@ -39,6 +59,7 @@ export function chooseDwgSave(session,status){
       note.textContent='Encoding captured revision '+snapshot.revision+'…';
       const patch=source&&['patch','typed-native'].includes(mode.value);
       const op=mode.value==='typed-native'?'typed-apply':mode.value==='typed-convert'?'typed-create':patch?'apply':mode.value==='simple'?'create-simple':'create';
+      client??=createDwgClient();
       receipt=await client.run(op,patch?{
         bytes:await source.file.arrayBuffer(),sourceSha256:source.sourceSha256,
         originalProjection:source.projection,editedProjection:snapshot.bytes,version,

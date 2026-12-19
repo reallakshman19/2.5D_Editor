@@ -270,7 +270,7 @@ export class CadRoutingModifyController {
     if (!this.activeTool || !this.cadSession?.hasDocument?.()) return;
     const rawPt = this._pickWorldPoint(ev, 0);
     if (!rawPt) return;
-    const snap = this.snapController?.isSnapEnabled?.() ? this.snapController.resolveSnap(rawPt) : null;
+    const snap = (this.snapController?.shouldResolvePoint?.() ?? this.snapController?.isSnapEnabled?.()) ? this.snapController.resolveSnap(rawPt) : null;
     const pt = snap?.point || rawPt;
     if (snap?.point) this.renderer?.setSnapGlyph?.(snap);
     else this.renderer?.clearSnapGlyph?.();
@@ -292,7 +292,7 @@ export class CadRoutingModifyController {
     if (ev.target?.closest?.('.hud-overlay, .masterdb-popup-portal, .hifi-layer-panel, #hifi-cad-cmdbar')) return;
     const rawPt = this._pickWorldPoint(ev, 0);
     if(!rawPt){this.onPromptChange('Choose a visible point on the working plane.');return;}
-    const snap = this.snapController?.isSnapEnabled?.() ? this.snapController.resolveSnap(rawPt) : null;
+    const snap = (this.snapController?.shouldResolvePoint?.() ?? this.snapController?.isSnapEnabled?.()) ? this.snapController.resolveSnap(rawPt) : null;
     const pt = snap?.point || rawPt;
     let hitEntity = this._pickEntityAt(ev, pt);
     if (!hitEntity && snap?.entityId) hitEntity = this.cadSession.getEntity(snap.entityId);

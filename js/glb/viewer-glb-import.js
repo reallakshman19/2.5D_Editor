@@ -15,10 +15,10 @@ export function createViewerGlbImport(){
    try{
     const source=await file.arrayBuffer();
     if(!current())return {cancelled:true};
-    const restored=await restoreEngineeringGLB(file,context.workspace,current,source);
+    const restored=!context.relinkName&&await restoreEngineeringGLB(file,context.workspace,current,source);
     if(!current())return {cancelled:true};
     if(restored){const receipt={sourceName:file.name,sourceType:'glb',editable:true,bytes:file.size};context.complete(receipt);return receipt;}
-    const reference=binaryGlbReference(file.name||'Reference.glb',source,metresPerUnit);
+    const reference=binaryGlbReference(context.relinkName||file.name||'Reference.glb',source,metresPerUnit);
     if(!current())return {cancelled:true};
     const loaded=await context.renderer.loadReferenceGLB(reference,{isCurrent:current});
     if(!current()||loaded===false)return {cancelled:true};

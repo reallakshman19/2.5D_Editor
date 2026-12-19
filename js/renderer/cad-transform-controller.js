@@ -242,16 +242,22 @@ export class CadTransformController {
     if (ev.target?.closest?.('.hud-overlay, .masterdb-popup-portal, .hifi-layer-panel, #hifi-cad-cmdbar')) return;
 
     const hitEntity = this._pickEntityAt(ev);
-    const anchor = this.basePoint || hitEntity?.geometry?.start || entityStretchAnchor(hitEntity) || 0;
+    const anchor = this._pointAnchor(hitEntity);
     const clickPoint = this._pickWorldPoint(ev, anchor);
     if (!clickPoint) { this._updatePrompt('Pointer does not intersect the working plane; choose a visible point.'); return; }
     this.processAction(hitEntity, clickPoint, { shiftKey: Boolean(ev?.shiftKey) });
   }
 
+  _pointAnchor(hitEntity) {
+    if (this.basePoint) return this.basePoint;
+    const entity = this.step === 0 ? hitEntity : this.cadSession?.getEntity?.(this.targetEntityIds[0]);
+    return entity?.geometry?.start || entityStretchAnchor(entity) || 0;
+  }
+
   processAction(hitEntity, clickPoint, options = {}) {
     if(nativeActionPending(this))return null;
     const shiftKey = Boolean(options?.shiftKey);
-    const shouldResolve = this.snapController?.shouldResolvePoint?.(shiftKey) ?? this.snapController?.isSnapEnabled?.();
+    const shouldResolve = !options.exact && (this.snapController?.shouldResolvePoint?.(shiftKey) ?? this.snapController?.isSnapEnabled?.());
 
     // Step 0: Object selection phase
     if (this.step === 0) {
@@ -302,16 +308,18 @@ export class CadTransformController {
   }
 
   handlePointerMove(ev) {
-    if (!this.activeTool || this.step !== 2 || !this.basePoint) return;
+    if (!this.activeTool || this.step === 0) return;
 
-    let targetPt = this._pickWorldPoint(ev, this.basePoint);
-    if (!targetPt) { this.overlay?.clearPreviewStretch?.(); this.renderer?.clearSnapGlyph?.(); return; }
+    const rawPoint = this._pickWorldPoint(ev, this._pointAnchor());
+    if (!rawPoint) { this.overlay?.clearPreviewStretch?.(); this.renderer?.clearSnapGlyph?.(); return; }
     const shiftKey = Boolean(ev?.shiftKey);
     const shouldResolve = this.snapController?.shouldResolvePoint?.(shiftKey) ?? this.snapController?.isSnapEnabled?.();
-    if (shouldResolve) {
-      const snap = this.snapController.resolveSnap(targetPt, this.basePoint, { shiftKey });
-      if (snap?.point) targetPt = snap.point;
-    }
+    const snap = shouldResolve ? this.snapController.resolveSnap(rawPoint, this.basePoint, { shiftKey }) : null;
+    if (snap?.isObjectSnap || snap?.isConstrained) this.renderer?.setSnapGlyph?.(snap);
+    else this.renderer?.clearSnapGlyph?.();
+    this.snapController?.updateSnapbarUI?.(snap ?? { point: rawPoint });
+    if (this.step !== 2 || !this.basePoint) return;
+    const targetPt = snap?.point ?? rawPoint;
 
     const dx = targetPt.x - this.basePoint.x;
     const dy = targetPt.y - this.basePoint.y;

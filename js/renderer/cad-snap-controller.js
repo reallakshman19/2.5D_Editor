@@ -15,6 +15,7 @@ export class CadSnapController {
     this.tolerancePx = tolerancePx;
     this.snapService = new CadSnapService();
     this.snapEnabled = true;
+    this.gridEnabled = false;
     this.orthoEnabled = false;
     this.polarEnabled = false;
     this.polarIncrementDeg = 45;
@@ -32,10 +33,7 @@ export class CadSnapController {
 
   setSnapEnabled(enabled) {
     this.snapEnabled = Boolean(enabled);
-    if (!this.snapEnabled) {
-      this.lastCandidate = null;
-    }
-    this.updateSnapbarUI(this.lastCandidate);
+    this.clearSnapFeedback();
   }
 
   isSnapEnabled() {
@@ -47,10 +45,31 @@ export class CadSnapController {
     return this.snapEnabled;
   }
 
+  setGridEnabled(enabled) {
+    this.gridEnabled = Boolean(enabled);
+    this.clearSnapFeedback();
+    return this.gridEnabled;
+  }
+
+  setObjectSnapMode(mode, enabled) {
+    if (!Object.values(CadSnapMode).includes(mode)) return;
+    const modes = new Set(this.activeModes);
+    if (enabled) modes.add(mode);
+    else modes.delete(mode);
+    this.activeModes = [...modes];
+    this.clearSnapFeedback();
+  }
+
+  clearSnapFeedback() {
+    this.lastCandidate = null;
+    this.renderer?.clearSnapGlyph?.();
+    this.updateSnapbarUI(null);
+  }
+
   setOrthoEnabled(enabled) {
     this.orthoEnabled = Boolean(enabled);
     if (this.orthoEnabled) this.polarEnabled = false;
-    this.updateSnapbarUI(this.lastCandidate);
+    this.clearSnapFeedback();
   }
 
   isOrthoEnabled() {
@@ -65,7 +84,7 @@ export class CadSnapController {
   setPolarEnabled(enabled) {
     this.polarEnabled = Boolean(enabled);
     if (this.polarEnabled) this.orthoEnabled = false;
-    this.updateSnapbarUI(this.lastCandidate);
+    this.clearSnapFeedback();
   }
 
   isPolarEnabled() {
@@ -86,7 +105,7 @@ export class CadSnapController {
   }
 
   shouldResolvePoint(shiftKey = false) {
-    return Boolean(this.snapEnabled || this.orthoEnabled || this.polarEnabled || shiftKey);
+    return this.snapEnabled || this.gridEnabled || this.orthoEnabled || this.polarEnabled || Boolean(shiftKey);
   }
 
   setGridStep(stepMm) {
@@ -99,7 +118,7 @@ export class CadSnapController {
     if (!camera) return 50;
     if (camera.isOrthographicCamera) {
       const frustumHeight = (camera.top - camera.bottom) / (camera.zoom || 1);
-      return Math.max((this.tolerancePx / Math.max(viewportHeight, 1)) * frustumHeight, 1);
+      return (this.tolerancePx / Math.max(viewportHeight, 1)) * frustumHeight;
     }
     return 50;
   }
@@ -285,23 +304,19 @@ export class CadSnapController {
     const effectivePolar = options.polar !== undefined ? Boolean(options.polar) : this.polarEnabled;
     const polarInc = options.polarIncrementDeg ?? this.polarIncrementDeg;
 
-    if (!this.snapEnabled && !effectiveOrtho && !effectivePolar) {
-      this.lastCandidate = { point: rawHit, mode: 'OFF' };
-      return this.lastCandidate;
-    }
-
+    const activeModes = options.activeModes ?? this.activeModes;
     let objSnap = null;
-    if (this.snapEnabled) {
+    if (this.snapEnabled && activeModes.length) {
       const camera = this.renderer?._camera;
       const viewportHeight = this.renderer?._container?.clientHeight || 800;
-      const tolerance = options.tolerance || this.calculateWorldTolerance(camera, viewportHeight);
+      const tolerance = options.tolerance ?? this.calculateWorldTolerance(camera, viewportHeight);
 
       const entities = this.collectEntities(rawHit, tolerance);
       const candidate = this.snapService.snap({
         cursorPoint: { x: rawHit.x, y: rawHit.y, z: rawHit.z || 0 },
         basePoint: basePoint ? { x: basePoint.x, y: basePoint.y, z: basePoint.z || 0 } : null,
         entities,
-        activeModes: options.activeModes || this.activeModes,
+        activeModes,
         tolerance,
       });
 
@@ -320,12 +335,11 @@ export class CadSnapController {
       const sourcePt = objSnap ? objSnap.point : rawHit;
       const ortho = constrainPointOrtho(sourcePt, basePoint);
       const alreadyAligned = objSnap && Math.hypot(ortho.point.x - objSnap.point.x, ortho.point.y - objSnap.point.y) < 1e-6;
-      this.lastCandidate = {
+      this.lastCandidate = alreadyAligned ? objSnap : {
         point: ortho.point,
-        mode: objSnap ? (alreadyAligned ? objSnap.mode : `${objSnap.mode}+ORTHO`) : 'ORTHO',
+        mode: 'ORTHO',
         angleDeg: ortho.angleDeg,
-        entityId: objSnap?.entityId || null,
-        isObjectSnap: Boolean(objSnap),
+        isObjectSnap: false,
         isConstrained: true,
       };
       return this.lastCandidate;
@@ -355,7 +369,7 @@ export class CadSnapController {
       }
     }
 
-    if (!this.snapEnabled) {
+    if (!this.gridEnabled) {
       this.lastCandidate = { point: rawHit, mode: 'OFF', isObjectSnap: false };
       return this.lastCandidate;
     }
@@ -380,6 +394,8 @@ export class CadSnapController {
     if (typeof document === 'undefined') return;
 
     const snapModeEl = document.getElementById('hifi-snap-mode');
+    const gridModeEl = document.getElementById('hifi-grid-mode');
+    const targetEl = document.getElementById('hifi-snap-target');
     const orthoModeEl = document.getElementById('hifi-ortho-mode');
     const polarModeEl = document.getElementById('hifi-polar-mode');
     const coordEl = document.getElementById('hifi-cursor-coord');
@@ -393,15 +409,19 @@ export class CadSnapController {
     }
 
     if (snapModeEl) {
-      if (!this.snapEnabled) {
-        snapModeEl.textContent = 'SNAP: Off';
-      } else if (candidate?.isObjectSnap) {
-        snapModeEl.textContent = `SNAP: ${candidate.mode}`;
-      } else {
-        snapModeEl.textContent = 'SNAP: Grid';
-      }
-      snapModeEl.classList?.toggle?.('active', Boolean(this.snapEnabled));
-      snapModeEl.setAttribute?.('aria-pressed',String(Boolean(this.snapEnabled)));
+      snapModeEl.textContent = `OSNAP: ${this.snapEnabled ? 'On' : 'Off'}`;
+      snapModeEl.classList?.toggle?.('active', this.snapEnabled);
+      snapModeEl.setAttribute?.('aria-pressed', String(this.snapEnabled));
+    }
+
+    if (gridModeEl) {
+      gridModeEl.textContent = `Grid: ${this.gridEnabled ? this.gridStep : 'Off'}`;
+      gridModeEl.classList?.toggle?.('active', this.gridEnabled);
+      gridModeEl.setAttribute?.('aria-pressed', String(this.gridEnabled));
+    }
+
+    if (targetEl) {
+      targetEl.textContent = candidate?.isObjectSnap || candidate?.isConstrained ? candidate.mode : '';
     }
 
     if (orthoModeEl) {

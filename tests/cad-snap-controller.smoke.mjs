@@ -36,14 +36,23 @@ test('CadSnapController - Object Snap takes precedence over Grid Snap', () => {
   assert.deepEqual(snapMid.point, { x: 300, y: 100, z: 0 });
 
   // 3. Cursor is at (250, 430) - far from line, should fall back to grid snap (step = 100)
-  const snapGrid = controller.resolveSnap({ x: 250, y: 430, z: 0 });
+  const emptyPoint = { x: 250, y: 430, z: 0 };
+  assert.equal(controller.resolveSnap(emptyPoint).mode, 'OFF');
+  controller.setGridEnabled(true);
+  const snapGrid = controller.resolveSnap(emptyPoint);
   assert.ok(snapGrid);
   assert.equal(snapGrid.isObjectSnap, false);
   assert.equal(snapGrid.mode, 'GRID');
   assert.deepEqual(snapGrid.point, { x: 300, y: 400, z: 0 });
 
-  // 4. Snapping disabled
+  controller.setObjectSnapMode('END', false);
+  assert.equal(controller.resolveSnap({ x: 102, y: 101, z: 0 }).mode, 'GRID');
+  controller.setObjectSnapMode('END', true);
+  assert.equal(controller.resolveSnap({ x: 102, y: 101, z: 0 }).mode, 'END');
+
   controller.setSnapEnabled(false);
+  assert.equal(controller.resolveSnap(emptyPoint).mode, 'GRID');
+  controller.setGridEnabled(false);
   const snapOff = controller.resolveSnap({ x: 102, y: 101, z: 0 });
   assert.ok(snapOff);
   assert.equal(snapOff.mode, 'OFF');
@@ -123,6 +132,7 @@ test('CadGridBuilder & CadSnapOverlay lifecycle', () => {
   class MockVector3 {
     constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
     set(x, y, z) { this.x = x; this.y = y; this.z = z; }
+    copy({x, y, z}) { this.set(x, y, z); return this; }
   }
   class MockBufferGeometry {
     setFromPoints(pts) { this.pts = pts; return this; }

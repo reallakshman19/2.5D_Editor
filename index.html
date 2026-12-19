@@ -605,6 +605,10 @@
     .hifi-status-dot.error { background: #ef4444; }
 
     #hifi-status-text {
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       font-size: 11px;
       color: var(--text-secondary, #94a3b8);
       font-family: var(--font-code, 'JetBrains Mono', monospace);
@@ -616,6 +620,7 @@
       color: var(--text-muted, #64748b);
       font-family: var(--font-code, 'JetBrains Mono', monospace);
     }
+    #hifi-btn-cancel-cad-open { flex-shrink: 0; }
 
     .panel-section        { margin-bottom: 10px; }
     .panel-section-title  { font-weight: 600; color: var(--amber, #f59e0b); margin-bottom: 3px; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
@@ -790,6 +795,9 @@
 }
 
 .hifi-snap-toggle {
+  background: none;
+  border: 0;
+  font: inherit;
   pointer-events: auto;
   cursor: pointer;
   padding: 1px 6px;
@@ -808,6 +816,25 @@
   color: #0369a1;
   font-weight: 700;
 }
+
+#hifi-osnap-settings { position: relative; pointer-events: auto; }
+#hifi-osnap-settings summary { list-style: none; }
+#hifi-osnap-settings summary::-webkit-details-marker { display: none; }
+#hifi-osnap-settings div {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  z-index: 20;
+  display: grid;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 1px solid #475569;
+  border-radius: 6px;
+  background: #111827;
+  color: #e2e8f0;
+}
+#hifi-osnap-settings label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+#hifi-snap-target { color: inherit; font-weight: 700; }
+#hifi-snap-target:empty { display: none; }
 
 #hifi-active-layer-pill {
   pointer-events: auto;
@@ -1006,7 +1033,22 @@
                 <div id="hifi-canvas-snapbar">
                   <span id="hifi-cursor-coord">X 0.0&nbsp;&nbsp;Y 0.0&nbsp;&nbsp;Z 0.0</span>
                   <span class="hifi-snap-sep">|</span>
-                  <span id="hifi-snap-mode" class="hifi-snap-toggle active" title="Toggle Object/Grid Snap (F3)">SNAP: Grid</span>
+                  <button type="button" id="hifi-snap-mode" class="hifi-snap-toggle active" title="Toggle object snap (F3)" aria-pressed="true">OSNAP: On</button>
+                  <details id="hifi-osnap-settings">
+                    <summary class="hifi-snap-toggle" title="Running object snap modes">Modes</summary>
+                    <div>
+                      <label><input type="checkbox" value="END" checked>Endpoint</label>
+                      <label><input type="checkbox" value="MID" checked>Midpoint</label>
+                      <label><input type="checkbox" value="CEN" checked>Center</label>
+                      <label><input type="checkbox" value="QUAD" checked>Quadrant</label>
+                      <label><input type="checkbox" value="INT" checked>Intersection</label>
+                      <label><input type="checkbox" value="PERP" checked>Perpendicular</label>
+                      <label><input type="checkbox" value="NEA">Nearest</label>
+                    </div>
+                  </details>
+                  <span id="hifi-snap-target"></span>
+                  <span class="hifi-snap-sep">|</span>
+                  <button type="button" id="hifi-grid-mode" class="hifi-snap-toggle" title="Toggle grid snap (F9)" aria-pressed="false">Grid: Off</button>
                   <span class="hifi-snap-sep">|</span>
                   <span id="hifi-ortho-mode" class="hifi-snap-toggle" title="Toggle Ortho 90° Constraint (F8 or hold Shift)">ORTHO: Off</span>
                   <span class="hifi-snap-sep">|</span>
@@ -1034,7 +1076,7 @@
               <button class="hifi-view-btn" data-view="front">Front</button>
               <button class="hifi-view-btn" data-view="right">Right</button>
               <button class="hifi-view-btn" id="hifi-btn-fit-viewbar">Fit</button>
-              <button class="hifi-view-btn" id="hifi-btn-snap-toggle">Snap</button>
+              <button class="hifi-view-btn" id="hifi-btn-snap-toggle" title="Toggle object snap (F3)">OSnap</button>
               <button class="hifi-view-btn" id="hifi-btn-layer-toggle">Layers</button>
               <button class="hifi-view-btn" id="hifi-btn-lock-view" title="Lock or unlock viewport camera (pan & zoom)">Lock</button>
               <button class="hifi-view-btn hifi-viewcube-btn" id="hifi-btn-view-cube" title="Toggle interactive 3D ViewCube">Cube</button>
@@ -1077,6 +1119,7 @@
     <footer id="hifi-statusbar">
       <div id="hifi-status-dot" class="hifi-status-dot idle"></div>
       <span id="hifi-status-text">Ready</span>
+      <button type="button" class="hifi-btn" id="hifi-btn-cancel-cad-open" hidden>Cancel open</button>
       <span id="hifi-status-info">2.5D Editor — Release 1A</span>
       <!-- Pages DWG codec notice -->
     </footer>

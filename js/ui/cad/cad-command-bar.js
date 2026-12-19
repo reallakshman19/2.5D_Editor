@@ -318,7 +318,12 @@ export class CadCommandBar {
         try {
           const base = tc.basePoint || this.lastPoint;
           const parsed = parseDraftCommandOrThrow(raw, base, { axisLock: 'X' });
-          const beforeStep=tc.step;return finishNativeAction(tc.processAction(null,parsed.toPoint),res=>{const ok=beforeStep===1||Boolean(res);if(ok)this.lastPoint={...parsed.toPoint};return {ok,mode:'transform-point',point:parsed.toPoint,res};});
+          const beforeStep = tc.step;
+          return finishNativeAction(tc.processAction(null, parsed.toPoint, { exact: true }), res => {
+            const ok = beforeStep === 1 || Boolean(res);
+            if (ok) this.lastPoint = { ...parsed.toPoint };
+            return { ok, mode: 'transform-point', point: parsed.toPoint, res };
+          });
         } catch (err) {
           this.setViewerStatus(`Transform input error: ${err.message}`, 'error');
           return { ok: false, error: err.message };
@@ -460,11 +465,15 @@ export class CadCommandBar {
       return { ok: true, mode: 'aid-polar', enabled: Boolean(enabled) };
     }
 
-    if ((cmd === 'SNAP' || cmd === 'OSNAP') && tokens.length <= 2) {
+    if (['SNAP', 'OSNAP', 'GRID'].includes(cmd) && tokens.length <= 2) {
       const next = arg === 'ON' || arg === '1' ? true : (arg === 'OFF' || arg === '0' ? false : null);
       if (tokens.length === 2 && next === null) return null;
-      const enabled = next === null ? coord.toggleSnap?.() : coord.setSnapEnabled?.(next);
-      return { ok: true, mode: 'aid-snap', enabled: Boolean(enabled) };
+      if (cmd === 'OSNAP') {
+        const enabled = next === null ? coord.toggleSnap?.() : coord.setSnapEnabled?.(next);
+        return { ok: true, mode: 'aid-snap', enabled: Boolean(enabled) };
+      }
+      const enabled = next === null ? coord.toggleGridSnap?.() : coord.setGridSnapEnabled?.(next);
+      return { ok: true, mode: 'aid-grid', enabled: Boolean(enabled) };
     }
 
     if ((cmd === 'BLOCK' || cmd === 'BDEF') && tokens.length >= 2) {

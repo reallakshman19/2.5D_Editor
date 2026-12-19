@@ -209,11 +209,13 @@ export class CadDocumentSession {
   }
 
   cancelPendingLoad(){this._loadTicket++;this._sourcePreparation?.abort();this._sourcePreparation=null;}
-  async loadDxfAsync(input,fileName='untitled.dxf',{onProgress,yieldControl,clock,prepareView,sourceWorkerFactory=nativeSourceWorker,isCurrent:sourceCurrent=()=>true,bindSource=null}={}){
+  async loadDxfAsync(input,fileName='untitled.dxf',{onProgress,yieldControl,clock,prepareView,sourceWorkerFactory=nativeSourceWorker,isCurrent:sourceCurrent=()=>true,bindSource=null,stableSource=false}={}){
     this.cancelPendingLoad();
     const ticket=this._loadTicket,previous=this.document,revision=previous?.revision;
     const abort=new AbortController();this._sourcePreparation=abort;
-    const source=typeof input==='string'?input:input instanceof Uint8Array?new Uint8Array(input):input.slice(0);
+    // The DWG projection is already immutable for this open and is retained for
+    // fallback and save verification. Only the worker's own copy is transferred.
+    const source=stableSource||typeof input==='string'?input:input instanceof Uint8Array?new Uint8Array(input):input.slice(0);
     const candidate=new DocumentAuthority();
     const sameRequest=()=>ticket===this._loadTicket;
     const isCurrent=()=>sameRequest()&&sourceCurrent()&&this.document===previous&&previous?.revision===revision;

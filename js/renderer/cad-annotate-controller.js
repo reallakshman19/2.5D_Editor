@@ -199,6 +199,7 @@ export class CadAnnotateController {
     const shiftKey = Boolean(ev?.shiftKey);
     const shouldResolve = this.snapController?.shouldResolvePoint?.(shiftKey) ?? this.snapController?.isSnapEnabled?.();
     const snap = shouldResolve ? this.snapController.resolveSnap(rawPt, this.points[0], { shiftKey }) : null;
+    this.snapController?.updateSnapbarUI?.(snap ?? { point: rawPt });
     const pt = snap?.point || rawPt;
     if (snap?.isObjectSnap || snap?.isConstrained) this.renderer?.setSnapGlyph?.(snap);
     else this.renderer?.clearSnapGlyph?.();

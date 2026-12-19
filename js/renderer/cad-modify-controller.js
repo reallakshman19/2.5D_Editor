@@ -351,7 +351,7 @@ export class CadModifyController {
 
     const rawPt = this._pickWorldPoint(ev, 0);
     if(!rawPt){this.onPromptChange('Choose a visible point on the working plane.');return;}
-    const snap = this.snapController?.isSnapEnabled?.() ? this.snapController.resolveSnap(rawPt) : null;
+    const snap = (this.snapController?.shouldResolvePoint?.() ?? this.snapController?.isSnapEnabled?.()) ? this.snapController.resolveSnap(rawPt) : null;
     const clickPoint = snap?.point || rawPt;
     let hitEntity = this._pickEntityAt(ev, clickPoint);
     if (!hitEntity && snap?.entityId) hitEntity = this.cadSession.getEntity(snap.entityId);
@@ -401,7 +401,7 @@ export class CadModifyController {
 
   handlePointerMove(ev) {
     for (const d of this._delegates()) if (d.activeTool) d.handlePointerMove(ev);
-    if (this.activeTool && this.snapController?.isSnapEnabled?.()) {
+    if (this.activeTool && (this.snapController?.shouldResolvePoint?.() ?? this.snapController?.isSnapEnabled?.())) {
       const rawPt = this._pickWorldPoint(ev, 0);
       if (rawPt) {
         const snap = this.snapController.resolveSnap(rawPt);
