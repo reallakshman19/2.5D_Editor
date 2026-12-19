@@ -7,10 +7,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(process.env.CAD_TEST_ROOT || path.resolve(__dirname, '..'));
 const testRuntime = path.resolve(__dirname, '../runtime/dwg/generated');
 const PORT = Number(process.env.CAD_TEST_PORT || 3098);
+const basePath = process.env.CAD_TEST_BASE_PATH || '';
 const localThree=process.env.ENGINEERING_TEST_DEPS?path.resolve(process.env.ENGINEERING_TEST_DEPS,'node_modules','three'):null;
 const html=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
-let app=localThree?html.replace(/<script type="importmap">([\s\S]*?)<\/script>/,(_,raw)=>{const map=JSON.parse(raw);map.imports.three='/__three/build/three.module.js';map.imports['three/addons/']='/__three/examples/jsm/';return '<script type="importmap">'+JSON.stringify(map)+'</script>';}):html;
-if(process.env.DWG_TEST_DXF_PARSER)app=app.replace('https://esm.sh/dxf-parser@1.1.2','/runtime/dwg/generated/dxf-parser-test.mjs');
+let app=localThree?html.replace(/<script type="importmap">([\s\S]*?)<\/script>/,(_,raw)=>{const map=JSON.parse(raw);map.imports.three=`${basePath}/__three/build/three.module.js`;map.imports['three/addons/']=`${basePath}/__three/examples/jsm/`;return '<script type="importmap">'+JSON.stringify(map)+'</script>';}):html;
+if(process.env.DWG_TEST_DXF_PARSER)app=app.replace('https://esm.sh/dxf-parser@1.1.2',`${basePath}/runtime/dwg/generated/dxf-parser-test.mjs`);
 const MIME = {
   '.wasm': 'application/wasm',
   '.html': 'text/html; charset=utf-8',
@@ -24,7 +25,9 @@ const MIME = {
 };
 
 const server = http.createServer((req, res) => {
-  const urlPath = decodeURIComponent(String(req.url || '/').split('?')[0]);
+  const requestedPath = decodeURIComponent(String(req.url || '/').split('?')[0]);
+  if (!requestedPath.startsWith(`${basePath}/`)) { res.writeHead(404); res.end('Not Found'); return; }
+  const urlPath = requestedPath.slice(basePath.length);
   if(urlPath==='/'||urlPath==='/index.html'){res.writeHead(200,{'Content-Type':MIME['.html']});res.end(app);return;}
   const isThree=Boolean(localThree&&urlPath.startsWith('/__three/')),isParser=Boolean(process.env.DWG_TEST_DXF_PARSER&&urlPath==='/runtime/dwg/generated/dxf-parser-test.mjs'),base=isThree?localThree:isParser?testRuntime:ROOT;
   const filePath=path.resolve(base,isThree?urlPath.slice(9):isParser?'dxf-parser-test.mjs':'.'+urlPath),relative=path.relative(base,filePath);
@@ -38,5 +41,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`CAD test server listening on http://127.0.0.1:${PORT}`);
+  console.log(`CAD test server listening on http://127.0.0.1:${PORT}${basePath}/`);
 });
