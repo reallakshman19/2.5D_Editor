@@ -1,3 +1,4 @@
+import {REDUCER_LOCAL_CENTRE} from '../../core/engineering/reducer-fit-mode.js';
 import {ownWorkspaceDialog} from './workspace-overlay-lifecycle.js';
 import {nominalSizeReading,nominalSizeLabel} from '../../core/engineering/nominal-size.js';
 import {captureCatalogueSource} from '../../editor/catalogue-source-custody.js';
@@ -65,14 +66,17 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
     const status=node('p','Preparing existing-port comparison…'),button=node('button','Replace at existing ports'),modeSelect=node('select'),networkView=node('div');
     modeSelect.setAttribute('aria-label','Replacement placement');
     for(const [value,label] of [['keep','Keep ports / unresolved if different'],['auto','Automatic feasible fit'],['inlet','Fix inlet, adjust outlet pipe'],['centre','Fix centre, adjust both pipes'],['outlet','Fix outlet, adjust inlet pipe']])modeSelect.append(option(value,label));
+    if(r.component==='REDUCER'&&selection?.type==='REDUCER'&&/^CONC/i.test(r.subtype)){
+     modeSelect.append(option(REDUCER_LOCAL_CENTRE,'Fix centre locally; keep support and olet stations'));
+    }
     if(r.component==='FLANGE'&&r.subtype==='BLIND')modeSelect.append(option('close-inlet','Close inlet; retain separate outlet pipe'));
     button.type='button';source.append(modeSelect,status,networkView,button);
     let previewEpoch=0;
     const request=()=>{const p=catalogueReplacement(chosenRow(),selection).payload;return {...p,fields:{...p.fields,...(side.value?{eccentricFacing:side.value}:{})},placementMode:modeSelect.value};};
     function preview(){
      const generation=++previewEpoch,mode=modeSelect.value;button.textContent=mode==='keep'?'Replace at existing ports':'Replace using selected placement';
-     if(!sourceCurrent()){status.textContent='Source changed — reopen catalogue';return;}status.textContent='Preparing physical fit…';
-     let payload;try{payload=request();}catch(e){status.textContent=e.message;return;}previewQueue.submit(()=>onPreviewReplacement?.(payload,selection),p=>{if(dialog!==d||ticket!==inspectEpoch||selected!==r||generation!==previewEpoch||!sourceCurrent())return;const span=p?.placement;if(p?.preparedRoutes)renderTerminalPreview(networkView,physicalTerminalPreview({routes:p.beforeRoutes||[]},{routes:p.preparedRoutes},payload.routeId),{includeIso:true});status.textContent=p?`${p.portCount} physical ports. ${span?`Installed ${span.installedLengthMm.toFixed(3)} mm; nominal ${span.nominalLengthMm??'unknown'} mm. `:''}${span?.mode?'Placement: '+span.mode+'. ':''}${p.geometryStatus||''} ${p.warnings.join('; ')}`:'Preview unavailable; review physical placement.';},e=>{if(dialog===d&&ticket===inspectEpoch&&generation===previewEpoch)status.textContent=e.message;});
+     if(!sourceCurrent()){status.textContent='Source changed — reopen catalogue';return;}status.textContent='Preparing physical fit…';button.disabled=mode===REDUCER_LOCAL_CENTRE;
+     let payload;try{payload=request();}catch(e){status.textContent=e.message;return;}previewQueue.submit(()=>onPreviewReplacement?.(payload,selection),p=>{if(dialog!==d||ticket!==inspectEpoch||selected!==r||generation!==previewEpoch||!sourceCurrent())return;const span=p?.placement;if(mode===REDUCER_LOCAL_CENTRE)button.disabled=p?.geometryStatus!=='SPAN_MATCHED';if(p?.preparedRoutes)renderTerminalPreview(networkView,physicalTerminalPreview({routes:p.beforeRoutes||[]},{routes:p.preparedRoutes},payload.routeId),{includeIso:true});status.textContent=p?`${p.portCount} physical ports. ${span?`Installed ${span.installedLengthMm.toFixed(3)} mm; nominal ${span.nominalLengthMm??'unknown'} mm. `:''}${span?.mode?'Placement: '+span.mode+'. ':''}${p.geometryStatus||''} ${p.warnings.join('; ')}`:'Preview unavailable; review physical placement.';},e=>{if(dialog===d&&ticket===inspectEpoch&&generation===previewEpoch)status.textContent=e.message;});
     }
     if(onStageReplacement){const stage=node('button','Preview replacement in 3D');stage.type='button';stage.onclick=()=>{try{if(!requireSource())return;const payload=request();close();onStageReplacement(payload,selection);}catch(e){status.textContent=e.message;}};source.append(stage);}
     modeSelect.onchange=preview;side.onchange=preview;wallChoice.onchange=preview;odChoice.onchange=preview;refreshEndPreview=preview;preview();
