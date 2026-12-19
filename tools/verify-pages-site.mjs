@@ -24,6 +24,13 @@ for (const file of [
   'index.html',
   '.nojekyll',
   'core/app.js',
+  'core/startup.js',
+  'vendor/editor-startup/three-LICENSE.txt',
+  'vendor/editor-startup/dxf-parser-LICENSE.txt',
+  'vendor/editor-startup/loglevel-LICENSE.txt',
+  'vendor/editor-startup/three/addons/controls/OrbitControls.js',
+  'vendor/editor-startup/three/addons/loaders/GLTFLoader.js',
+  'vendor/editor-startup/three/addons/renderers/CSS2DRenderer.js',
   'css/app.css',
   'assets/editor-logo.svg',
   'vendor/pipe-component-data/src/index.js',
@@ -51,16 +58,23 @@ assert.deepEqual(readFileSync(path.join(codecDirectory, 'SHA256SUMS'), 'utf8').t
   expectedChecksums, 'DWG codec and source checksums must match the packaged files');
 
 const html = readFileSync(path.join(site, 'index.html'), 'utf8');
-assert.match(html, /<script\s+type="module"\s+src="core\/app\.js"/);
+assert.match(html, /<script\s+type="module"\s+src="core\/startup\.js"/);
 assert.match(html, /<script\s+type="importmap">/);
 assert.match(html, /href="runtime\/dwg\/generated\/index\.html"/, 'Missing DWG license and source link');
 
 const mapMatch = html.match(/<script\s+type="importmap">([\s\S]*?)<\/script>/);
 assert.ok(mapMatch, 'Missing embedded import map');
 const importMap = JSON.parse(mapMatch[1]);
+for (const id of ['three', 'three/addons/', 'dxf-parser']) {
+  assert.ok(importMap.imports[id]?.startsWith('./vendor/editor-startup/'), `Startup dependency must be local: ${id}`);
+}
 for (const target of Object.values(importMap.imports || {})) {
   if (typeof target === 'string' && target.startsWith('./')) {
-    assertFile(target.slice(2));
+    if (target.endsWith('/')) {
+      const dir = path.resolve(site, target);
+      assert.ok(dir.startsWith(site + path.sep) && existsSync(dir) && statSync(dir).isDirectory(),
+        `Missing or invalid published import prefix: ${target}`);
+    } else assertFile(target.slice(2));
   }
 }
 

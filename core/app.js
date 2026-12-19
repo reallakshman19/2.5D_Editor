@@ -132,7 +132,7 @@ function loadOptionalFonts(){
   link.media='print';link.onload=()=>{link.media='all';};link.onerror=()=>{link.remove();appLogger.warn('OPTIONAL_FONT_UNAVAILABLE');};document.head.append(link);
 }
 
-async function boot() {
+export async function boot() {
   try {
     if (typeof window !== 'undefined' && window.__GLB_PCF_DEV__) {
       await import('../js/mock/register-mocks.js');
@@ -157,7 +157,6 @@ async function boot() {
   } catch (error) {
     appLogger.error('APP_BOOT_FAILED', { message: String(error?.message || error) });
     console.error(`[${APP_NAME}] Boot failed:`, error);
+    throw error;
   }
 }
-
-document.addEventListener('DOMContentLoaded', boot);

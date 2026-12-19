@@ -8,7 +8,7 @@ const basePath = '/cad-editor';
 const baseURL = `http://127.0.0.1:${port}${basePath}/`;
 
 export default defineConfig({
-  testMatch: 'pages-open.test.js',
+  testMatch: ['pages-open.test.js', 'pages-startup.test.js'],
   timeout: 90_000,
   workers: 1,
   use: {

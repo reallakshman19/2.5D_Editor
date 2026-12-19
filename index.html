@@ -865,7 +865,7 @@
 </head>
 <body>
   <div id="hifi-shell">
-    <header id="hifi-topbar">
+    <header id="hifi-topbar" inert>
       <div class="hifi-brand">
         <img class="hifi-brand-mark" src="assets/editor-logo.svg" alt="" width="24" height="24">
         <span class="hifi-brand-text">2.5D Editor</span>
@@ -879,7 +879,12 @@
       <button class="hifi-icon-btn" id="hifi-theme-toggle" title="Toggle light/dark">THEME</button>
     </header>
 
-    <main id="hifi-main">
+    <div id="hifi-startup" role="status" data-state="loading" style="padding:10px 16px;color:var(--text-primary,#e2e8f0);background:var(--bg-2,#1c2030)">
+      <span id="hifi-startup-message">Starting editor…</span>
+      <button id="hifi-startup-reload" class="hifi-btn" type="button" hidden>Reload editor</button>
+      <noscript>Enable JavaScript to open or edit a project.</noscript>
+    </div>
+    <main id="hifi-main" inert>
       <section id="hifi-panel-viewer" class="hifi-tab-panel active" role="tabpanel">
         <div id="hifi-viewer-toolbar">
           <div class="hifi-tool-group">
@@ -948,7 +953,7 @@
           <button class="hifi-btn" id="hifi-btn-macro-toggle">Macro</button>
           <button class="hifi-btn" id="hifi-btn-incremental-sync" title="Incremental scene sync — when ON, new geometry is added without clearing the scene (default: off)" style="font-size:14px; padding:0 6px;">⟳</button>
           </div>
-          <span id="hifi-viewer-status">Ready</span>
+          <span id="hifi-viewer-status">Starting editor…</span>
         </div>
 
         <nav id="hifi-mobile-rail-controls" aria-label="Viewer panels">
@@ -1118,13 +1123,13 @@
 
     <footer id="hifi-statusbar">
       <div id="hifi-status-dot" class="hifi-status-dot idle"></div>
-      <span id="hifi-status-text">Ready</span>
+      <span id="hifi-status-text">Starting editor…</span>
       <button type="button" class="hifi-btn" id="hifi-btn-cancel-cad-open" hidden>Cancel open</button>
       <span id="hifi-status-info">2.5D Editor — Release 1A</span>
       <!-- Pages DWG codec notice -->
     </footer>
   </div>
 
-  <script type="module" src="core/app.js"></script>
+  <script type="module" src="core/startup.js"></script>
 </body>
 </html>
