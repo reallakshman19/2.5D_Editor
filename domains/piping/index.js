@@ -2,7 +2,9 @@ import { parsePcf }                  from './parser.js';
 import { parseDxf, parseDxfWithCeg } from './dxf-importer.js';
 import { buildMesh, buildLabel }      from './geometry-builder.js';
 import { buildSupportSymbol }         from './symbol-library.js';
+import { buildGraphicPresentation }  from './graphic-presentation.js';
 import { getInfoPanelSections }       from './info-panel.js';
+import { isLineDiagramProfile } from '../../core/view/visual-profile.js';
 
 export const domain = {
   name:      'piping',
@@ -34,14 +36,17 @@ export const domain = {
     return buildMesh(comp, theme, options);
   },
 
-  buildSymbol(comp) {
+  buildSymbol(comp, {visualProfile, mesh} = {}) {
     if (!comp || !comp.type) return null;
-    if (comp.type === 'SUPPORT') return buildSupportSymbol(comp);
+    if (comp.type === 'SUPPORT') {
+      if (mesh?.userData?.graphicMapping || (mesh && isLineDiagramProfile(visualProfile))) return null;
+      return (visualProfile === '3d' && buildGraphicPresentation(comp)) || buildSupportSymbol(comp);
+    }
     return null;
   },
 
-  buildLabel(comp) {
-    return buildLabel(comp);
+  buildLabel(comp, options) {
+    return buildLabel(comp, options);
   },
 
   getHeatmapFields() {

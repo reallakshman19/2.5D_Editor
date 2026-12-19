@@ -13,6 +13,7 @@ export const VISUAL_PROFILES = Object.freeze({
 });
 
 export const DEFAULT_VISUAL_PROFILE = VISUAL_PROFILES.SOLID_3D;
+export const LINE_DIAGRAM_SYMBOL_OD_MM = 20;
 
 const LEGACY_PROFILE_ALIASES = Object.freeze({
   solid: VISUAL_PROFILES.SOLID_3D,

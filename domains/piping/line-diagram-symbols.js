@@ -3,6 +3,7 @@ import {sectionAxes,reducerRadii,reducerDirection,oletSymbol,sectionRing} from '
 import { toThree, SCALE } from '../../geometry/pipe-geometry.js';
 import { setUserData } from '../../js/vendor/buildDraftingScene.js';
 import { tangentBendCurve } from '../../geometry/tangent-bend-curve.js';
+import { LINE_DIAGRAM_SYMBOL_OD_MM } from '../../core/view/visual-profile.js';
 
 const COLORS = {
   NavisDark:           { pipe: 0xb8c4d2, fitting: 0x8899aa, support: 0xf6b161 },
@@ -12,6 +13,7 @@ const COLORS = {
   MonochromeTechnical: { pipe: 0xf5f5f5, fitting: 0xa3a3a3, support: 0xc8c8c8 },
   HighContrastReview:  { pipe: 0x00ff00, fitting: 0xff00ff, support: 0xffff00 },
 };
+const symbolRadius = LINE_DIAGRAM_SYMBOL_OD_MM * SCALE / 2;
 
 export function stickPipePalette(theme) {
   return COLORS[theme] || COLORS.NavisDark;
@@ -199,7 +201,7 @@ export function buildTeeStick(comp, theme) {
   if(oletSymbol(comp.type)&&!g.bp&&g.ep1&&g.ep2){
     const axis=direction(ep1,ep2),across=perpDraftPlane(axis);
     root.add(makeLine([ep1,ep2],c.pipe,comp));
-    root.add(makeLine(sectionRing(ep2,axis,across,36*SCALE),c.fitting,comp));
+    root.add(makeLine(sectionRing(ep2,axis,across,symbolRadius),c.fitting,comp));
     return root;
   }
 
@@ -215,7 +217,7 @@ export function buildTeeStick(comp, theme) {
   const dir = direction(mid, branchEnd);
   const perp = perpDraftPlane(dir);
   if(oletSymbol(comp.type)&&g.bp){
-    root.add(makeLine(sectionRing(branchEnd,dir,perp,36*SCALE),c.fitting,comp));
+    root.add(makeLine(sectionRing(branchEnd,dir,perp,symbolRadius),c.fitting,comp));
     return root;
   }
   const tick = 18 * SCALE;
@@ -295,7 +297,9 @@ export function buildReducerStick(comp, theme) {
   root.add(makeLine([ep1, ep2], c.pipe, comp));
 
   const dir=reducerDirection(comp,direction(ep1,ep2));
-  const [h1,h2]=reducerRadii(comp,44*SCALE);
+  const radii = reducerRadii(comp, symbolRadius);
+  const visualScale = Math.min(1, symbolRadius / Math.max(...radii));
+  const [h1,h2] = radii.map(radius => radius * visualScale);
 
   const across=perpDraftPlane(dir);
   root.add(makeSegments(sectionAxes(dir,across).flatMap(axis=>{
@@ -316,9 +320,9 @@ export function buildSupportStick(comp, theme) {
   const right = new THREE.Vector3(0, 0, -1); // model North
 
   const top = origin.clone();
-  const base = origin.clone().add(down.clone().multiplyScalar(80 * SCALE));
-  const footL = base.clone().add(right.clone().multiplyScalar(-45 * SCALE));
-  const footR = base.clone().add(right.clone().multiplyScalar( 45 * SCALE));
+  const base = origin.clone().addScaledVector(down, 4 * symbolRadius);
+  const footL = base.clone().addScaledVector(right, -2 * symbolRadius);
+  const footR = base.clone().addScaledVector(right,  2 * symbolRadius);
 
   root.add(makeSegments([
     top, base,

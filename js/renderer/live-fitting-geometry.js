@@ -26,7 +26,7 @@ export class LiveFittingGeometry{
   const r=this.renderer,c=entry.comp,started=performance.now();let mesh;
   if(geometry){
    const hex=themeColor(r._theme,c.type.includes('VALVE')?'valve':c.type.includes('FLANGE')?'flange':c.type==='SUPPORT'?'generic':'pipe');mesh=this.shapes.mesh(geometry,this.materials.material(hex),origin);this.materials.retain(mesh,hex);setUserData(mesh,c);mesh.userData.engineeringGeometrySource='worker';this.stats.worker++;
-  }else{mesh=entry.domain.buildMesh(c,r._theme,{lineDiagram:r._lineDiagram,visualProfile:r._visualProfile});this.stats.local++;if(warning)appLogger.warn('LIVE_GEOMETRY_FALLBACK',{compId:c.id,message:warning});}
+  }else{mesh=entry.domain.buildMesh(c,r._theme,{lineDiagram:r._lineDiagram,visualProfile:r._visualProfile,presentation:true});this.stats.local++;if(warning)appLogger.warn('LIVE_GEOMETRY_FALLBACK',{compId:c.id,message:warning});}
   const constructed=performance.now();this.stats.meshConstructionMs+=constructed-started;
   try{r._attachComponentRoots(c,entry.domain,mesh);}catch(error){if(mesh&&!mesh.parent)r._disposeObjectTree(mesh);throw error;}this.stats.rootAttachmentMs+=performance.now()-constructed;return true;
  }

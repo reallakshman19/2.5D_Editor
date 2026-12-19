@@ -1,5 +1,6 @@
 // Explicit native support host records and editable stations share one authority.
 import {SUPPORT_HOST_STATUS,inactiveSupportHost} from '../../core/engineering/support-host-state.js';
+import {certainHost} from '../../vendor/uxml-axes/uxml-axes.mjs';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const explicit=new Set(['EXACT_SOURCE','EXPLICIT_ENGINEERING']);
@@ -9,16 +10,22 @@ export function readNativeSupportHosts(adapter,graph){
  const segments=new Map((adapter.segments||[]).map(s=>[s.id,s]));
  for(const support of adapter.supports||[]){
   const c=graph.components[support.componentId];if(!c||c.type!=='SUPPORT')continue;
-  const rows=(support.hostCandidates||[]).filter(h=>explicit.has(h.confidence));
   if(inactiveSupportHost(c.attributes?.[SUPPORT_HOST_STATUS])){
    const derived={...c.derived};delete derived.uxmlNativeHost;
    if((support.hostCandidates||[]).length)derived.uxmlAdvisorySupportHosts=structuredClone(support.hostCandidates);
    c.derived=derived;continue;
   }
-  if(rows.length>1){c.derived={...c.derived,uxmlUnresolvedSupportHost:{nativeCandidates:structuredClone(rows),reason:'Multiple explicit native support hosts'}};c.diagnostics=[...(c.diagnostics||[]),'UXML_MULTIPLE_EXPLICIT_SUPPORT_HOSTS'];(graph.uxmlDocument?.issues||[]).push(c.id+': multiple explicit native support hosts; retained standalone');continue;}
-  if(rows.length!==1)continue;
-  const h=rows[0],s=segments.get(h.segmentId),pipe=graph.components[h.componentId],l=pipe&&length(graph,pipe);
-  if(s?.componentId!==h.componentId||pipe?.type!=='PIPE'||!(l>0)||!Number.isFinite(h.stationMm)||h.stationMm<0||h.stationMm>l){c.derived={...c.derived,uxmlUnresolvedSupportHost:{nativeCandidates:structuredClone(rows),reason:'Invalid explicit native host segment or station'}};(graph.uxmlDocument?.issues||[]).push(c.id+': invalid explicit native host; retained as provenance');continue;}
+  let h;
+  try{h=certainHost(support);}catch(error){
+   const rows=(support.hostCandidates||[]).filter(candidate=>explicit.has(candidate.confidence));
+   c.derived={...c.derived,uxmlUnresolvedSupportHost:{nativeCandidates:structuredClone(rows),reason:'Multiple explicit native support hosts'}};
+   c.diagnostics=[...(c.diagnostics||[]),'UXML_MULTIPLE_EXPLICIT_SUPPORT_HOSTS'];
+   (graph.uxmlDocument?.issues||[]).push(c.id+': multiple explicit native support hosts; retained standalone');
+   continue;
+  }
+  if(!h)continue;
+  const s=segments.get(h.segmentId),pipe=graph.components[h.componentId],l=pipe&&length(graph,pipe);
+  if((h.segmentId!=null&&s?.componentId!==h.componentId)||pipe?.type!=='PIPE'||!(l>0)||!Number.isFinite(h.stationMm)||h.stationMm<0||h.stationMm>l){c.derived={...c.derived,uxmlUnresolvedSupportHost:{nativeCandidates:structuredClone([h]),reason:'Invalid explicit native host segment or station'}};(graph.uxmlDocument?.issues||[]).push(c.id+': invalid explicit native host; retained as provenance');continue;}
   c.derived={...c.derived,uxmlNativeHost:{componentId:pipe.id,fraction:h.stationMm/l,...(Number.isFinite(h.distanceMm)?{distanceMm:h.distanceMm}:{})}};
  }
  return graph;

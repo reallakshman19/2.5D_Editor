@@ -5,6 +5,7 @@ import {buildSourcePortSpan} from './source-port-span.js';
 import {componentOutsideDiameter,pipeInnerRatio} from '../../core/engineering/physical-dimensions.js';
 import {buildDerivedSolid} from '../../geometry/derived-solid-mesh.js';
 import {buildSupportPlate} from '../../geometry/support-plate-mesh.js';
+import {buildGraphicPresentation} from './graphic-presentation.js';
 import * as THREE from 'three';
 import { toThree, SCALE } from '../../geometry/pipe-geometry.js';
 import {
@@ -21,6 +22,7 @@ import {
 import {lineLabelText,lineLabelPoint} from '../../geometry/line-label-placement.js';
 import {
   resolveVisualProfile,
+  LINE_DIAGRAM_SYMBOL_OD_MM,
   isLineDiagramProfile,
   isDraft2dProfile,
 } from '../../core/view/visual-profile.js';
@@ -337,11 +339,12 @@ export function buildMesh(comp, theme, options = {}) {
 
   if(comp.type==='GUIDE')return isDraft2dProfile(visualProfile)?buildProfessionalDraft2dMesh(comp,theme):buildGuideMesh(comp,theme);
   if (isLineDiagramProfile(visualProfile)) {
+    if (comp.type === 'SUPPORT') return buildGraphicPresentation(comp, {lineDiagram: true}) || buildSchematicLineDiagramMesh(comp, theme);
     return buildSchematicLineDiagramMesh(comp, theme);
   }
 
   if (isDraft2dProfile(visualProfile)) {
-    return buildProfessionalDraft2dMesh(comp, theme);
+    return buildGraphicPresentation(comp, {draft: true}) || buildProfessionalDraft2dMesh(comp, theme);
   }
 
   const builder = MESH_DISPATCH[comp.type];
@@ -352,10 +355,22 @@ export function buildMesh(comp, theme, options = {}) {
 
   if (builder === null) return null;
 
-  return builder(comp, theme);
+  const solid = builder(comp, theme);
+  if (!options.presentation) return solid;
+  // Keep measured walls and joint shapes. Apply the protocol only to display
+  // proxies for fittings that have no verified physical mesh.
+  if (!solid?.userData?.geometryWarning?.includes('schematic body')) return solid;
+  const presentation = buildGraphicPresentation(comp);
+  if (!presentation) return solid;
+  presentation.userData.geometryWarning = solid.userData.geometryWarning;
+  solid.traverse(node => {
+    node.geometry?.dispose();
+    node.material?.dispose?.();
+  });
+  return presentation;
 }
 
-export function buildLabel(comp) {
+export function buildLabel(comp, {visualProfile} = {}) {
   if(comp.type==='GUIDE'&&comp.geometry?.annotation?.labelPoint){const a=comp.geometry.annotation;return createDxfTextLabel(a.text,a.labelPoint,{color:comp.attributes?.guideColor,textHeight:a.height});}
   switch (comp.type) {
     case 'MESSAGE-CIRCLE':
@@ -367,7 +382,8 @@ export function buildLabel(comp) {
         ? createMessageSquareLabel(comp.metadata.squareText, comp.metadata.squarePos || comp.geometry.origin)
         : null;
     case 'SUPPORT': {
-      const name = supportLabelText(comp), at = supportLabelPoint(comp.geometry?.origin, supportPipeOdMm(comp));
+      const od = isLineDiagramProfile(visualProfile) ? LINE_DIAGRAM_SYMBOL_OD_MM : supportPipeOdMm(comp);
+      const name = supportLabelText(comp), at = supportLabelPoint(comp.geometry?.origin, od);
       return name && at ? createSupportLabel(name, at) : null;
     }
     case 'PIPE': {

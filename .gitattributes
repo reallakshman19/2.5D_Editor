@@ -1,3 +1,4 @@
 # Preserve canonical LF checksums on vendored byte-verified packages across Windows checkouts.
 vendor/pipe-component-data/** text eol=lf
+vendor/uxml-axes/** text eol=lf
 tools/dwg/patches/*.patch text eol=lf whitespace=-blank-at-eol
