@@ -24,9 +24,10 @@ const stop = {kind: 'LINESTOP', frame: 'PIPE', direction: 'AXIAL', unilateral: f
 const reopen = imported => fromUxmlXml(serializeEngineeringUxml({model: hydrateEditableUxml(imported).project.model}).text);
 
 test('headers qualify legacy inputs and preserve source provenance without rotating stored points', async () => {
-  const legacy = doc();
-  assert.deepEqual(legacy.header.axes, axesBlock('GLB-PCF-2.5-Editor', '+Z'));
-  delete legacy.header.axes;
+  const canonical = doc();
+  const {axes, ...legacyHeader} = canonical.header;
+  assert.deepEqual(axes, axesBlock('GLB-PCF-2.5-Editor', '+Z'));
+  const legacy = {...canonical, header: legacyHeader};
   const imported = await uxmlBlobToCeg(new Blob([toUxmlXml(legacy)]), options);
   assert.ok(imported.ceg.uxmlDocument.issues.some(w => w.startsWith('AXES_NOT_STATED')));
   assert.deepEqual(reopen(imported).header.axes, axesBlock('UXML without axes', '+Z'));
@@ -41,15 +42,16 @@ test('headers qualify legacy inputs and preserve source provenance without rotat
 });
 
 test('refuses a reflected map, noncanonical stored axes or unit, and unqualified InputXML provenance', async () => {
-  for (const [update, code] of [
-    [d => {d.header.axes.source.map = 'X,Z,Y';}, 'AXES_MAP_WRONG'],
-    [d => {d.header.axes.stored.up = '+Y';}, 'AXES_STORED_NOT_Z_UP'],
-    [d => {d.header.axes.source.plantNorth = 'Y';}, 'AXES_HEADER_INVALID'],
-    [d => {d.units.coordinates = 'IN';}, 'AXES_COORDINATE_UNIT_WRONG'],
-    [d => {delete d.header.axes; d.header.createdBy = 'InputXML Mapper';}, 'AXES_MISSING_INPUTXML'],
+  const canonical = doc();
+  const {axes, ...legacyHeader} = canonical.header;
+  const withAxes = block => ({...canonical, header: {...legacyHeader, axes: block}});
+  for (const [data, code] of [
+    [withAxes({...axes, source: {...axes.source, map: 'X,Z,Y'}}), 'AXES_MAP_WRONG'],
+    [withAxes({...axes, stored: {...axes.stored, up: '+Y'}}), 'AXES_STORED_NOT_Z_UP'],
+    [withAxes({...axes, source: {...axes.source, plantNorth: 'Y'}}), 'AXES_HEADER_INVALID'],
+    [{...canonical, units: {...canonical.units, coordinates: 'IN'}}, 'AXES_COORDINATE_UNIT_WRONG'],
+    [{...canonical, header: {...legacyHeader, createdBy: 'InputXML Mapper'}}, 'AXES_MISSING_INPUTXML'],
   ]) {
-    const data = doc();
-    update(data);
     const xml = toUxmlXml(data);
     assert.throws(() => uxmlToCeg(xml, options), {code});
     await assert.rejects(uxmlBlobToCeg(new Blob([xml]), options), {code});

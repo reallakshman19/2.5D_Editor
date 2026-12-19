@@ -13,7 +13,9 @@ test('G02E global restraint stays global and pipe lateral rotates with sloping h
  const e=engine();try{
   const id=e.createPolyline([p(0),p(1000,1000,0)]),s=e.getActiveRoute().segments[0].id,ctx={getRouteEngine:()=>e};
   await executeMacroAsync('PIPE_SUPPORT ROUTE='+id+' SEGMENT='+s+' ID=S KIND=REST+GUIDE STATION=500',ctx);
-  assert.match(schedule(e,'S').warning,/lateral reference missing/i);
+  const authored=schedule(e,'S'),guide=authored.restraints[1].resolvedAxis;
+  close(guide.x,-Math.SQRT1_2);close(guide.y,Math.SQRT1_2);assert.equal(guide.z,0);
+  assert.equal(authored.warning,'');
   await e.executePrepared([createCommand(CommandTypes.SET_SUPPORT_RESTRAINT,{routeId:id,id:'S',index:1,fields:{reference:p(0,0,1),gap:3,stiffness:1000,load:-5,unilateral:false}})]);
   const before=e.getState().model,row=schedule(e,'S');
   assert.deepEqual(row.restraints[0].resolvedAxis,p(0,0,1));assert.deepEqual(row.restraints[1].resolvedAxis,p(0,0,1));
