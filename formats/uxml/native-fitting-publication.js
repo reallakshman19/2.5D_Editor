@@ -5,6 +5,7 @@ const length=v=>Math.hypot(...v);
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
 const byRole=(rows,role)=>{const matches=rows.filter(a=>a.role===role&&finite(a.point));return matches.length===1?matches[0]:null;};
 import {validEquipmentJoint} from '../../core/engineering/equipment-joint-projection.js';
+import {publishOutletAnalysisDatums} from './native-outlet-analysis-datums.js';
 const near=(a,b)=>finite(a)&&finite(b)&&length(delta(a,b))<=1e-6;
 const point=(p,v,s)=>({x:p.x+v.x*s,y:p.y+v.y*s,z:p.z+v.z*s});
 const same=(a,b)=>Math.abs(a-b)<=1e-6;
@@ -30,7 +31,7 @@ function outletHost(c,original,ceg,owned,root,face,hostSegments){
 }
 
 export function publishNativeFittings(adapter,ceg){
- const owned=new Map(),existingPorts=new Set(adapter.ports.map(p=>p.componentId)),hostSegments=new Map(),previewIds=new Set(),linked=new Set((ceg.topologyLinks||[]).flatMap(l=>l.anchorIds||[]));
+ const owned=new Map(),anchorIds=new Set(adapter.anchors.map(a=>a.id)),existingPorts=new Set(adapter.ports.map(p=>p.componentId)),hostSegments=new Map(),previewIds=new Set(),linked=new Set((ceg.topologyLinks||[]).flatMap(l=>l.anchorIds||[]));
  for(const s of adapter.segments){if(!hostSegments.has(s.componentId))hostSegments.set(s.componentId,[]);hostSegments.get(s.componentId).push(s);}
  for(const a of adapter.anchors){if(!owned.has(a.componentId))owned.set(a.componentId,[]);owned.get(a.componentId).push(a);}
  for(const c of adapter.components){
@@ -74,7 +75,7 @@ export function publishNativeFittings(adapter,ceg){
   const span={id:c.id+':SEG',componentId:c.id,type:'OLET_BRANCH',startAnchorId:ep1.id,endAnchorId:ep2.id,supportAnchorId:'',bore:c.bore,length:length(delta(ep1.point,ep2.point)),lengthUnit:'MM',diagnostics:[]};
   adapter.ports.push(root,face);adapter.segments.push(span);c.portIds=[root.id,face.id];c.segmentIds=[span.id];
   const host=outletHost(c,original,ceg,owned,ep1,ep2,hostSegments);
-  if(host)c.derived={...c.derived,engineeringOutletHost:host,engineeringOutletHostStatus:'EXPLICIT_ENGINEERING'};
+  if(host){c.derived={...c.derived,engineeringOutletHost:host,engineeringOutletHostStatus:'EXPLICIT_ENGINEERING'};publishOutletAnalysisDatums(adapter,c,rows,host,ep2,anchorIds);}
   c.diagnostics=[...(c.diagnostics||[]),{severity:'WARNING',code:'ENGINEERING_OLET_HOST_INCIDENCE',message:host?'Explicit host station published; consumer must interpret midspan incidence (not a reciprocal endpoint)':'Physical outlet faces retained; host station unresolved'}];
  }
  if(previewIds.size){adapter.ports=adapter.ports.filter(p=>!previewIds.has(p.componentId));adapter.segments=adapter.segments.filter(s=>!previewIds.has(s.componentId));}
