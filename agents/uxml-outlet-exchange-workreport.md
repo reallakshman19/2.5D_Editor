@@ -1,0 +1,7 @@
+# UXML outlet analysis datums (GLB-29)
+
+LFEA expected CP on the carrier pipe centerline and BP at the branch face. The editor published only the physical saddle (EP1) and branch face (EP2). This caused the independent receiver to reject both baseline and edited files.
+
+The fix publishes CP/BP only after the existing reciprocal authored host geometry validates. Neither witness creates a new physical port, span or link. Unknown, moved or uncorroborated host facts do not create points. On editor import, only an exact, mutually consistent, unreferenced pair marked by this publisher is removed as redundant; foreign or linked source anchors are preserved. Reconciliation retains a same-identity descriptive SOURCE label when there is no live label; edited geometry remains authoritative.
+
+Verification before draft: 95 targeted tests, including four new cases; two real 8-inch project exports through the 3D Edit button in installed Windows Chrome. Pinned LFEA bbd505d accepted both exports and both editor returns: 20 components, 24 elements, two olets, four supports and seven restraints per case. Editor return retains 38 physical anchors and 13 links with 0 mm drift and four source labels. Receiver model defaults remain receiver defaults; no solver, merge, or deployment is part of this change. Private project data is not included.

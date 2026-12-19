@@ -15,7 +15,9 @@ function mergeRecord(old,live){
  if(live.type==='SUPPORT'&&live.attributes?.['ENGINEERING-SUPPORT-HOST-STATUS']==='HOSTED'&&derived.uxmlUnresolvedSupportHost){derived.uxmlHistoricalSupportHost=derived.uxmlUnresolvedSupportHost;delete derived.uxmlUnresolvedSupportHost;}
  const raw={...old.rawAttributes};for(const k of new Set([...Object.keys(old.attributes||{}),...Object.keys(live.attributes||{}),...nativeProcessKeys]))delete raw[k];
  if(raw.pipeAdapter){const envelope={...raw.pipeAdapter,derived};delete envelope.normalized;raw.pipeAdapter=envelope;}
- return {...old,...live,layerId:live.attributes?.['PIPELINE-REFERENCE']&&live.attributes['PIPELINE-REFERENCE']!=='ROUTE-AUTHORED'?live.layerId:old.layerId,rawAttributes:raw,derived};
+ // SOURCE is a descriptive source label, not permission to restore old geometry.
+ const attributes=old.type===live.type&&!Object.hasOwn(live.attributes||{},'SOURCE')&&typeof old.attributes?.SOURCE==='string'?{...live.attributes,SOURCE:old.attributes.SOURCE}:live.attributes;
+ return {...old,...live,attributes,layerId:live.attributes?.['PIPELINE-REFERENCE']&&live.attributes['PIPELINE-REFERENCE']!=='ROUTE-AUTHORED'?live.layerId:old.layerId,rawAttributes:raw,derived};
 }
 export function reconcileEditableUxml(live,source,model={}){
  const original=source.graph,projection=new Map(source.projectionIds),sourceIds=new Set(Object.keys(original.components||{})),assigned=new Set(),renames=new Map(),components=[],anchors=[],anchorRename=new Map(),sourceAnchors=new Set(Object.keys(original.anchors||{})),usedAnchors=new Set();
