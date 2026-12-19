@@ -58,6 +58,9 @@ export function insertCatalogueOutlet(route,frame,payload,index=null){
  }
  const face=inheritElevation(createRouteNode(uid(),v.face.x,v.face.y,v.face.z),frame.a,frame.b);
  const data={...catalogueOccurrencePayload(row),id,routeId:route.id,component:'OLET',outletSource:structuredClone(row),odMm:input.bodyOdMm,wallThicknessMm:(input.bodyOdMm-input.boreMm)/2,length:input.riseMm,outletBoreMm:input.boreMm,branchSize:row.size,catalogueOverrides:{odMm:input.bodyOdMm,outletBoreMm:input.boreMm,length:input.riseMm},outletProfile:'AUTHORED_STRAIGHT_BORE'};
+ // A profile explicitly placed as design geometry is not an as-built mass
+ // measurement. Keep the pinned source weight as data, not a dry-mass override.
+ if(input.referenceMassOnly===true)delete data.dryMassKg;
  const record={id,type:'OLET',payload:data,anchor:{segmentId:frame.segment.id,fraction:stationMm/frame.length},ports:{runOut:face.id},lastPoint:v.root,geometryStatus:'SADDLE_PROFILE_AUTHORED'};
  route.nodes.splice(Math.max(0,route.nodes.length-1),0,face);
  route.engineering||=[];route.engineering.push(record);

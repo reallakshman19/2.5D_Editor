@@ -15,6 +15,7 @@ import { pushHistory, undoLast, historyCount } from './macro-history.js';
 import { createMacroTerminalHost } from './macro-terminal-ui.js';
 
 const HELP_LINES = [
+  'Hosted catalogue branch: PIPE_OLET (exact record, named pipe host, station and explicit profile)',
   'Commands: USE_ROUTE, CURRENT_ROUTE, CLEAR_ROUTE, ROUTES, ROUTE_INFO, ROUTE_DERIVED, LINE, POLYLINE, SPLINE/SPLINE_GUIDE, PIPE, ELBOW, TEE, FLANGE, VALVE, REDUCER, SUPPORT, LABEL, CIRCLE',
   '  CIRCLE cx,cy,cz RADIUS=500  |  CIRCLE cx,cy,cz rx,ry,rz (radius point)',
   'Construction: ORIGIN, ALIGN, ARRAY LAST n dx,dy,dz, MIRROR LAST PLANE=XY/XZ/YZ',
@@ -53,7 +54,7 @@ function readTextFile(file) {
 export function initMacroTerminal(options) {
   let {
     container = document.getElementById('hifi-viewer-canvas'), renderer = null, getComponents, setComponents, getDomain,
-    getRouteEngine = null, getCadCoordinator = null, setStatus = () => {}, addComponents = null, refreshModel = null,
+    getRouteEngine = null, getCadCoordinator = null, getCatalogueLibrary = null, setStatus = () => {}, addComponents = null, refreshModel = null,
   } = options || {};
   if (typeof getRouteEngine !== 'function') getRouteEngine = () => null;
   if (typeof getCadCoordinator !== 'function') getCadCoordinator = () => null;
@@ -86,6 +87,7 @@ export function initMacroTerminal(options) {
     getDomain,
     getRouteEngine,
     getCadCoordinator,
+    getCatalogueLibrary,
   };
   const updateBadges = () => {
     const cad = getCadCoordinator?.();

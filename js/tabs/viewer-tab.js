@@ -567,6 +567,7 @@ export function initViewerTab() {
       getDomain,
       getRouteEngine,
       getCadCoordinator: () => _cad,
+      getCatalogueLibrary: () => _masterDbResolver?.library,
       setStatus: (tone, text) => setViewerStatus(text, tone),
       refreshModel: () => refreshScene('macro-terminal', { sourceName: 'macro-terminal', sourceType: 'macro' }),
     });

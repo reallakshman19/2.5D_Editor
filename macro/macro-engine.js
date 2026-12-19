@@ -1,3 +1,4 @@
+import {registerMacroCatalogueOutlet} from './macro-catalogue-outlet.js';
 import {createCommand,CommandTypes} from '../editor/command-types.js';
 import {recordPositions} from '../editor/fixed-collection-change.js';
 import {registerEngineeringAttachmentMacros} from './macro-engineering-attachments.js';
@@ -33,6 +34,7 @@ function ensureBuiltins() {
   registerEngineeringAttachmentMacros(getCommandHandler.register);
   registerConnectedEngineeringMacros(getCommandHandler.register);
   registerCadMacroCommands(getCommandHandler.register, getCommandHandler);
+  registerMacroCatalogueOutlet(getCommandHandler.register);
   _bootstrapped = true;
 }
 
