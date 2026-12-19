@@ -16,6 +16,9 @@ export function stationOnReplacement(point,chain,segments,{tolerance=1e-6}={}){
  }
  return null;
 }
+// The world station of a hosted outlet is on the host axis. Its last known
+// display datum is the shell-surface root, not that station.
+export const hasAuthoredOutletRoot=record=>record.type==='OLET'&&record.payload?.outletProfile==='AUTHORED_STRAIGHT_BORE';
 export function preserveStation(record,point,chain,segments,reason){
  let anchor=stationOnReplacement(point,chain,segments);
  const offset=record.type==='SUPPORT'&&record.anchor?.offsetMm,validOffset=offset&&[offset.x,offset.y,offset.z].every(Number.isFinite);
@@ -26,7 +29,7 @@ export function preserveStation(record,point,chain,segments,reason){
   else anchor={...record.anchor,...anchor};
  }
  if(anchor)anchor={...record.anchor,...anchor};
- const next={...record,lastPoint,anchor};
+ const next=hasAuthoredOutletRoot(record)?{...record,anchor}:{...record,lastPoint,anchor};
  if(!anchor)next.warning=reason;
  return next;
 }

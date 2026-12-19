@@ -32,6 +32,7 @@ export function replacePipeFitting(route,{id,component,fields={},retainDimension
  }
  let nodes=route.nodes,engineering=route.engineering;
  const fit=placementMode&&placementMode!=='keep'?planReplacementFit(route,old,payload,{placementMode,protectedPorts,hasUnboundRouteComponents}):null;
+ if(fit?.blockCommit)throw Error(fit.reason);
  if(fit?.ok){nodes=fit.nodes;engineering=fit.engineering;warnings.push(...(fit.warnings||[]));}
  else if(fit)warnings.push(fit.reason+'; original physical ports retained');
  const fittedRoute=nodes===route.nodes?route:{...route,nodes};
