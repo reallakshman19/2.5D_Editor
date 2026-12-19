@@ -1,6 +1,7 @@
 import {componentOutsideDiameter} from '../../core/engineering/physical-dimensions.js';
 import {resolveRestraint, restraintSchemaProblem} from '../../core/engineering/support-restraints.js';
 import {SUPPORT_HOST_STATUS, inactiveSupportHost} from '../../core/engineering/support-host-state.js';
+import {LINE_DIAGRAM_SYMBOL_OD_MM} from '../../core/view/visual-profile.js';
 import {supportPipeOdMm} from '../../geometry/support-label-placement.js';
 import {classifyComponentProtocol, compileComponentGraphicIR} from '../../vendor/graphic-mapping/components.js';
 import {SUPPORT_GRAPHIC_PROTOCOL_SCHEMA, compileSupportGraphicIR} from '../../vendor/graphic-mapping/supports.js';
@@ -41,7 +42,7 @@ export function compileEditorFitting(comp, detailTier) {
   return ir.spanContinuity.ok ? ir : null;
 }
 
-export function compileEditorSupport(comp) {
+export function compileEditorSupport(comp, {lineDiagram = false} = {}) {
   const g = comp.geometry || {}, attrs = comp.attributes || {};
   const origin = g.origin ?? g.supportCoord ?? g.ep1;
   if (!isPoint(origin)) return [];
@@ -51,7 +52,8 @@ export function compileEditorSupport(comp) {
   const offset = comp.metadata?.attachment?.offsetMm;
   const point = tangent && isPoint(offset) ?
     {x: origin.x - offset.x, y: origin.y - offset.y, z: origin.z - offset.z} : origin;
-  const odMm = supportPipeOdMm(comp) || undefined;
+  const odMm = lineDiagram ? LINE_DIAGRAM_SYMBOL_OD_MM : supportPipeOdMm(comp) || undefined;
+  const graphicContext = {point, tangent, odMm, worldUp, ...(lineDiagram ? {supportScale: 0.5} : {})};
   const rows = comp.metadata?.restraints;
   if (Array.isArray(rows) && !rows.length) {
     const radius = Math.max(10, (odMm ?? 100) / 8);
@@ -69,7 +71,7 @@ export function compileEditorSupport(comp) {
     const family = attrs['SUPPORT-KIND'] ?? attrs.SUPPORT_KIND ?? attrs.SUBTYPE;
     if (!family) return [];
     const directionIssue = localKinds.has(String(family).toUpperCase()) && !tangent ? 'HOST_UNRESOLVED' : null;
-    return [compileSupportGraphicIR({id: comp.id, family, attrs, directionIssue}, {point, tangent, odMm, worldUp})];
+    return [compileSupportGraphicIR({id: comp.id, family, attrs, directionIssue}, graphicContext)];
   }
   const occupiedDirs = rows.some(row => row?.kind === 'REST' && !restraintSchemaProblem(row)) ? [[0, 0, -1]] : [];
   return rows.map((row, slotIndex) => {
@@ -89,6 +91,6 @@ export function compileEditorSupport(comp) {
       id: comp.id, family, gapMm: row?.gap, heldDirections: held,
       unilateral: row?.unilateral, springResolved: row?.springRateNPerMm > 0 || row?.stiffness > 0,
       directionIssue,
-    }, {point, tangent, odMm, worldUp, slotIndex, occupiedDirs, hasHost: !!tangent});
+    }, {...graphicContext, slotIndex, occupiedDirs, hasHost: !!tangent});
   });
 }

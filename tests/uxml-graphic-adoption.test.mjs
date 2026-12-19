@@ -13,7 +13,7 @@ import {compileEditorFitting, compileEditorSupport} from '../domains/piping/grap
 import {resolveRestraint} from '../core/engineering/support-restraints.js';
 import {compileGraphicIrToRvmPrimitives} from '../vendor/graphic-mapping/rvm-adapter.js';
 import {renderGraphicIrToSvg} from '../vendor/graphic-mapping/svg-adapter.js';
-import {Vector3} from 'three';
+import {Box3, Vector3} from 'three';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/phase08-editor-native-ceg.json', import.meta.url)));
 const options = {skipCatalogueEnrichment: true};
@@ -124,4 +124,28 @@ test('fitting presentation and both external adapters consume the same conserved
   assert.ok(buildMesh(flange, 'NavisDark', {visualProfile: 'draft2d'}).userData.graphicMapping);
   assert.ok(buildMesh(flange, 'NavisDark', {visualProfile: '3d', presentation: true}).userData.graphicMapping);
   assert.equal(buildMesh(flange, 'NavisDark', {visualProfile: '3d'}).userData.graphicMapping, undefined);
+});
+
+test('line diagram keeps support contact and reducer sections compact without moving model endpoints', () => {
+  const support = {id: 'S', type: 'SUPPORT',
+    geometry: {origin: {x: 100, y: 200, z: 300}, pipeAxis: {x: 1, y: 0, z: 0}, odMm: 400},
+    attributes: {'ENGINEERING-SUPPORT-HOST-STATUS': 'HOSTED'}, metadata: {restraints: [guide]}};
+  const compiled = profile => buildMesh(support, 'NavisDark', {visualProfile: profile}).userData.graphicMapping.items[0];
+  const stick = compiled('stick');
+  assert.equal(stick.odMm, 20);
+  assert.deepEqual(stick.primitives.map(p => Math.abs(p.tipMm[1] - 200)), [13, 13]);
+  assert.equal(compiled('draft2d').odMm, 400);
+  assert.equal(buildGraphicPresentation(support).userData.graphicMapping.items[0].odMm, 400);
+  assert.equal(support.geometry.odMm, 400);
+
+  const reducer = {id: 'R', type: 'REDUCER', geometry: {
+    ep1: {x: 0, y: 0, z: 0}, ep2: {x: 1000, y: 0, z: 0}, odMm: 400, reducerSmallOdMm: 200,
+  }};
+  const mesh = buildMesh(reducer, 'NavisDark', {visualProfile: 'stick'});
+  const bounds = new Box3().setFromObject(mesh);
+  assert.equal(bounds.min.x, 0);
+  assert.equal(bounds.max.x, 1);
+  assert.ok(Math.abs(bounds.getSize(new Vector3()).y - 0.02) < 1e-8);
+  const positions = mesh.children[1].geometry.attributes.position;
+  assert.ok(Math.abs(positions.getZ(1)) < Math.abs(positions.getZ(0)), 'the outlet remains smaller than the inlet');
 });

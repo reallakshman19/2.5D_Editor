@@ -4,16 +4,16 @@ import {setUserData} from '../../js/vendor/buildDraftingScene.js';
 import {buildThreeObjectsFromGraphicIR} from '../../vendor/graphic-mapping/three-adapter.js';
 import {compileEditorFitting, compileEditorSupport} from './graphic-mapping.js';
 
-export function buildGraphicPresentation(comp, draft = false) {
+export function buildGraphicPresentation(comp, {draft = false, lineDiagram = false} = {}) {
   const isSupport = comp.type === 'SUPPORT';
-  const ir = isSupport ? compileEditorSupport(comp) :
+  const ir = isSupport ? compileEditorSupport(comp, {lineDiagram}) :
     compileEditorFitting(comp, draft ? 'schematic_2d' : 'engineering_3d');
   if (!ir || (isSupport && !ir.length)) return null;
   const root = buildThreeObjectsFromGraphicIR(THREE, ir, {sceneScale: SCENE_PER_MM});
   // Rotate the authoring basis only at the display boundary.
   const up = sceneDirection({x: 0, y: 0, z: 1});
   root.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(up.x, up.y, up.z));
-  if (draft) outlineMeshes(root);
+  if (draft || lineDiagram) outlineMeshes(root);
   root.traverse(node => {
     const protocol = node.userData;
     setUserData(node, comp);

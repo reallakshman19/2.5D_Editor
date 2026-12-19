@@ -46,7 +46,7 @@ export function detachBatchLabel(renderer,id){
 export function attachComponentRoots(renderer,comp,domain,mesh){
     renderer._renderDirty=true;
     const symbol = domain.buildSymbol(comp,{mesh,visualProfile:renderer._visualProfile});
-    const label = domain.buildLabel(comp);
+    const label = domain.buildLabel(comp,{visualProfile:renderer._visualProfile});
     if (mesh) {
       renderer._meshGroup.add(mesh);
       renderer._meshIndex.set(mesh.uuid, comp);
