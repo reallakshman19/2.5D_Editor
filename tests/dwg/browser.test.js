@@ -3,6 +3,21 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 const source=process.env.DWG_LINE_SOURCE;
 const out=process.env.DWG_EVIDENCE||'reports/dwg-browser';
+test('DWG open shows missing reader details and keeps the previous drawing',async({page})=>{
+  await page.route(/\/runtime\/dwg\/generated\/(?:codec|read-only)\.mjs$/,route=>route.fulfill({status:404,body:'Optional codec unavailable'}));
+  await page.goto('http://127.0.0.1:3098/index.html');
+  await page.waitForFunction(()=>window.__cadCoordinator);
+  await page.click('#hifi-btn-new-dxf');
+  await page.evaluate(()=>window.__cadCoordinator.commandBar.submit('LINE 0,0 1000,0'));
+  const before=await page.evaluate(()=>window.__cadCoordinator.session.document.id);
+  const buffer=Buffer.alloc(128);buffer.write('AC1024');
+  await page.locator('#hifi-input-pcf').setInputFiles({name:'local-reader.dwg',mimeType:'application/octet-stream',buffer});
+  const status=page.locator('#hifi-statusbar');
+  await expect(status).toContainText('Load failed: local-reader.dwg');
+  await expect(status).toContainText('DWG reader unavailable in this preview');
+  expect(await page.evaluate(()=>({id:window.__cadCoordinator.session.document.id,entities:window.__cadCoordinator.session.document.entities.length}))).toEqual({id:before,entities:1});
+});
+
 test('Missing optional DWG codec keeps the editable drawing and DXF export available',async({page})=>{
   await page.route('**/runtime/dwg/generated/codec.mjs',route=>route.fulfill({status:404,body:'Optional codec unavailable'}));
   await page.goto('http://127.0.0.1:3098/index.html');

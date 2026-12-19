@@ -73,8 +73,8 @@ function setViewerStatus(text, tone = 'idle') {
   const statusDot = byId(VIEWER_UI_IDS.statusDot);
   const statusText = byId(VIEWER_UI_IDS.statusText);
   const msg = text || 'Ready';
-  if (viewerStatus) viewerStatus.textContent = msg;
-  if (statusText) statusText.textContent = msg;
+  if (viewerStatus) { viewerStatus.textContent = msg; viewerStatus.title = msg; }
+  if (statusText) { statusText.textContent = msg; statusText.title = msg; }
   if (statusDot) {
     statusDot.classList.remove('idle', 'active', 'ok', 'error');
     statusDot.classList.add('hifi-status-dot', tone || 'idle');
@@ -180,8 +180,9 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
     return components;
   } catch (err) {
     if(!current()||err?.code==='CAD_LOAD_SUPERSEDED')return [];
-    setViewerStatus(`Load failed: ${sourceName}`, 'error');
-    appLogger.error('VIEWER_TAB_OPEN_TEXT_FAIL', { sourceName, message: String(err?.message || err) });
+    const message=String(err?.message||err);
+    setViewerStatus(`Load failed: ${sourceName} · ${message}`, 'error');
+    appLogger.error('VIEWER_TAB_OPEN_TEXT_FAIL', { sourceName, message });
     throw err;
   }
 }

@@ -6,7 +6,7 @@ export function createDwgClient(){
     const job=active;active=null;job.worker.terminate();
     job.reject(Object.assign(Error('DWG operation superseded'),{code:'CAD_LOAD_SUPERSEDED'}));
   }
-  function run(op,payload,{generation=0,revision=0}={}){
+  function run(op,payload,{generation=0,revision=0,transfer=[]}={}){
     cancel();
     const worker=new Worker(new URL('./codec.worker.js',import.meta.url),{type:'module'});
     const jobId='dwg:'+ ++sequence;
@@ -22,7 +22,8 @@ export function createDwgClient(){
       };
       worker.onerror=e=>finish(null,Error(e.message||'DWG worker failed'));
       worker.onmessageerror=()=>finish(null,Error('DWG worker response could not be decoded'));
-      worker.postMessage({jobId,generation,revision,op,payload});
+      try{worker.postMessage({jobId,generation,revision,op,payload},transfer);}
+      catch(error){finish(null,error);}
     });
   }
   return {run,cancel};
