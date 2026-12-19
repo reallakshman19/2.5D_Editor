@@ -18,7 +18,8 @@ concurrency:
 jobs:
   build:
     name: Validate and package static editor
-    runs-on: ubuntu-latest
+    # Keep the runner within the supported releases for Playwright 1.59.1.
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -35,6 +36,22 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
+
+      - name: Check out the tested LibreDWG source
+        uses: actions/checkout@v4
+        with:
+          repository: LibreDWG/libredwg
+          ref: 97c7225596c17430b82fd0161e7eff6beb5b1034
+          path: .pages-libredwg
+          persist-credentials: false
+
+      - name: Check out the Emscripten SDK installer
+        uses: actions/checkout@v4
+        with:
+          repository: emscripten-core/emsdk
+          ref: 7f4280111b8477703938110161e480c85229f710
+          path: .pages-emsdk
+          persist-credentials: false
 
       - name: Stage browser runtime only
         shell: bash
@@ -55,8 +72,26 @@ jobs:
       - name: Prepare source-backed browser runtime
         run: node tools/prepare-browser-runtime.mjs --source .pcd-upstream --target _site
 
+      - name: Build and package DWG codec and corresponding source
+        shell: bash
+        env:
+          DWG_BUILD_JOBS: '2'
+        run: |
+          .pages-emsdk/emsdk install 4.0.23
+          .pages-emsdk/emsdk activate 4.0.23
+          source .pages-emsdk/emsdk_env.sh
+          DWG_LIBREDWG_SOURCE="$PWD/.pages-libredwg" bash tools/dwg/package-pages-codec.sh _site
+
       - name: Validate deployable site and excluded fixtures
         run: node tools/verify-pages-site.mjs _site
+
+      - name: Install Chromium for the Pages smoke test
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Open an AC1024 DWG from the staged Pages site
+        run: npx playwright test --config tests/dwg/pages.config.js
 
       - name: Configure GitHub Pages
         if: github.event_name != 'pull_request'

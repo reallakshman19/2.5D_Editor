@@ -4,6 +4,7 @@
  * Run after staging the static website into _site.
  */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -32,9 +33,27 @@ for (const file of [
   'benchmarks/bm1-ui-hud-surface.js',
 ]) assertFile(file);
 
+const codecPath = 'runtime/dwg/generated';
+const codecDirectory = path.join(site, codecPath);
+const codecPayloads = ['codec.mjs', 'codec.wasm', 'codec-source.tar.gz'];
+const requiredCodecFiles = [...codecPayloads, 'Emscripten-LICENSE.txt', 'GPL-3.0.txt',
+  'index.html', 'musl-COPYRIGHT.txt', 'SHA256SUMS'];
+for (const file of requiredCodecFiles) assertFile(`${codecPath}/${file}`);
+assert.deepEqual(readdirSync(codecDirectory).sort(), requiredCodecFiles.sort(),
+  'Unexpected files in the published DWG codec bundle');
+
+const expectedChecksums = codecPayloads.map(file => {
+  const bytes = readFileSync(path.join(codecDirectory, file));
+  assert.ok(bytes.length, `Empty DWG codec payload: ${file}`);
+  return `${createHash('sha256').update(bytes).digest('hex')}  ${file}`;
+});
+assert.deepEqual(readFileSync(path.join(codecDirectory, 'SHA256SUMS'), 'utf8').trim().split(/\r?\n/),
+  expectedChecksums, 'DWG codec and source checksums must match the packaged files');
+
 const html = readFileSync(path.join(site, 'index.html'), 'utf8');
 assert.match(html, /<script\s+type="module"\s+src="core\/app\.js"/);
 assert.match(html, /<script\s+type="importmap">/);
+assert.match(html, /href="runtime\/dwg\/generated\/index\.html"/, 'Missing DWG license and source link');
 
 const mapMatch = html.match(/<script\s+type="importmap">([\s\S]*?)<\/script>/);
 assert.ok(mapMatch, 'Missing embedded import map');
@@ -83,5 +102,6 @@ function treeBytes(dir) {
   }, 0);
 }
 const bytes = treeBytes(site);
-assert.ok(bytes < 25 * 1024 * 1024, `Unexpectedly large Pages payload: ${bytes} bytes`);
-console.log(`GitHub Pages site OK: ${bytes} bytes, correct assets, non-runtime fixtures excluded.`);
+const editorBytes = bytes - treeBytes(codecDirectory);
+assert.ok(editorBytes < 25 * 1024 * 1024, `Unexpectedly large editor payload: ${editorBytes} bytes`);
+console.log(`GitHub Pages site OK: ${bytes} bytes including verified DWG codec and source.`);
