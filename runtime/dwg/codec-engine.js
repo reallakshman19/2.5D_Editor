@@ -5,7 +5,9 @@ import {simpleGeometryInput,verifySimpleGeometry} from '../../formats/dwg/simple
 import {compareProjectedRecords} from '../../formats/dwg/projection-audit.js';
 import {compareNativeGraph,nativePatchVerification} from '../../formats/dwg/native-graph-audit.js';
 import {compareInventory} from '../../formats/dwg/compatibility.js';
+import {createOpenProjectionSink} from './open-projection-sink.js';
 const CRITICAL=128;
+const IO_ERROR=4096;
 const file=(m,path)=>m.FS.readFile(path);
 const json=(m,path)=>JSON.parse(new TextDecoder().decode(file(m,path)));
 const ccall=(m,name,types,args)=>m.ccall(name,'number',types,args);
@@ -14,14 +16,26 @@ function flag(flags,stage,issues){
   if(flags)issues.push({code:'CODEC_FLAGS',stage,outcome:'unknown',message:'LibreDWG flags '+flags});
 }
 function read(m,bytes,dxf,issues,graph=false){
-  m.FS.writeFile('/input',new Uint8Array(bytes));
+  m.FS.writeFile('/input',bytes,{canOwn:true});
   flag(ccall(m,'bridge_open',['string','number'],['/input',dxf?1:0]),'read',issues);
   flag(ccall(m,graph?'bridge_inventory_graph':'bridge_inventory',['string'],['/inventory']),'inventory',issues);
   return json(m,'/inventory');
 }
-function project(m,issues){
- flag(ccall(m,'bridge_project',['string'],['/projection.dxf']),'projection',issues);
- const {bytes,repairs}=repairLegacyMtextProjection(file(m,'/projection.dxf'));
+function project(m,issues,opening=false){
+ let result,sink;
+ try{
+  sink=opening?createOpenProjectionSink(m.FS):null;
+  const streamed=sink?ccall(m,'bridge_project',['string'],[sink.path]):null;
+  // Newer LibreDWG uses fopen_new and refuses an existing device path.
+  if(sink&&streamed===IO_ERROR&&sink.size===0){sink.dispose();sink=null;}
+  const flags=sink?streamed:ccall(m,'bridge_project',['string'],['/projection.dxf']);
+  flag(flags,'projection',issues);
+  result=sink?sink.bytes().buffer:file(m,'/projection.dxf');
+ }catch(error){
+  if(error instanceof RangeError)throw Error('DWG projection exceeded available memory',{cause:error});
+  throw error;
+ }finally{sink?.dispose();}
+ const {bytes,repairs}=repairLegacyMtextProjection(result);
  if(repairs)issues.push({code:'MTEXT_PROJECTION_CONTINUATION',stage:'projection',outcome:'unknown',message:repairs+' MTEXT missing-group continuations restored; original binary retained'});
  if(!bytes.length)throw Error('Empty projection');
  return bytes;
@@ -56,7 +70,7 @@ export async function executeCodec(job,createModule){
       issues.push({code:'GEOMETRY_ONLY_COPY',stage:'create',outcome:'changed',message:'New handles, layer 0, default styles/dictionaries; model geometry and units only'});
     }else before=read(m,bytes,isCreate,issues,payload.includeNativeGraph===true||['rewrite','apply'].includes(op));
     if(op==='open'||op==='probe'){
-      const projection=project(m,issues);
+      const projection=project(m,issues,true);
       return {version,sourceSha256,inventory:before,projection,issues,elapsedMs:performance.now()-started};
     }
     let patches=[],expectedProjection=null,projectionAudit=null,nativeGraphAudit=null,editVerification=null;

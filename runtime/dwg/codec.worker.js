@@ -7,9 +7,11 @@ self.onmessage=async({data:job})=>{
   try{
     let createModule,result;
     try{({default:createModule}=await import('./generated/codec.mjs'));}
-    catch(error){
+    catch{
       if(job.op!=='open'&&job.op!=='probe')throw Error('Binary writer not installed. Build the pinned codec locally; Export DXF remains available.');
-      const {default:reader}=await import('./generated/read-only.mjs');
+      let reader;
+      try{({default:reader}=await import('./generated/read-only.mjs'));}
+      catch{throw Error('DWG reader unavailable in this preview. Use a local preview with the DWG codec installed or open a DXF copy.');}
       result=await readOnlyDwg(new Uint8Array(job.payload.bytes),reader);
     }
     if(!result&&['typed-create','typed-apply','typed-rewrite'].includes(job.op)){

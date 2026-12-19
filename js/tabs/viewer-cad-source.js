@@ -20,7 +20,7 @@ export async function openViewerCadSource({input,sourceName,cad,current,active,s
     const file=input instanceof Blob?input:new File([input],sourceName);
     const bytes=await file.arrayBuffer();requireDwg(bytes);
     if(!current())return true;
-    const result=await dwgClient.run('open',{bytes});
+    const result=await dwgClient.run('open',{bytes},{transfer:[bytes]});
     if(mislabeled)result.issues.push({code:'EXTENSION_MISMATCH',stage:'probe',outcome:'unknown',message:'Binary DWG signature found in file named .dxf'});
     if(!active())return true;
     const opened=await cad.openDxfAsync(result.projection,mislabeled?sourceName.replace(/\.dxf$/i,'.dwg'):sourceName,{isCurrent:active,sourceType:'dwg',bindSource:doc=>{
