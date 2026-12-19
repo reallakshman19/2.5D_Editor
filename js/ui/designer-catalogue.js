@@ -13,7 +13,7 @@ import {appendFlangeSourcePlacement} from './flange-source-placement.js';
 import {appendReducerEndSourceControls} from './reducer-end-source-controls.js';
 import {useMatchingPipeEndWalls,useMatchingPipeEndOds} from '../../data/catalogue/pipe-end-authority.js';
 import {createDiscoveryIndex,contextCompatibility} from '../../data/catalogue/discovery.js';
-import {catalogueReplacement} from '../../data/catalogue/replacement.js';
+import {catalogueReplacement,gateLayoutComparison} from '../../data/catalogue/replacement.js';
 import {PCD_FAMILIES,familyForComponent} from '../../data/catalogue/source-pin.js';
 const node=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
 const option=(value,label=value)=>{const e=node('option',label);e.value=value;return e;};
@@ -54,12 +54,42 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
   const useContext=node('button','Use selected pipe context'),clearFacets=node('button','Clear filters');useContext.type=clearFacets.type='button';facets.append(useContext,clearFacets);
   const cols=node('div');cols.className='designer-catalogue-columns';cols.append(results,source);results.className='designer-catalogue-results';
   const closeButton=node('button','Close'),overrides=node('button','Project overrides');closeButton.onclick=close;overrides.onclick=()=>{close();openOverrides?.();};
-  let rows=[],page=0,selected=null,index=createDiscoveryIndex([]),inspectEpoch=0,loadState='loading';
+  let rows=[],page=0,selected=null,index=createDiscoveryIndex([]),inspectEpoch=0,loadState='loading',layoutNotice='';
   const setLoadState=state=>{loadState=state;d.dataset.catalogueState=state;};
   const limit=node('select');limit.setAttribute('aria-label','Catalogue results per page');limit.append(...[20,50,100].map(x=>option(String(x))));pager.append(limit);
   const prev=node('button','Previous'),next=node('button','Next'),pageLabel=node('span');pager.className='designer-catalogue-pager';pager.append(prev,pageLabel,next);
   function inspect(r){
    previewQueue.clear();const ticket=++inspectEpoch;selected=r;source.replaceChildren(node('h3',r.component+' '+r.subtype),node('p',label(r)),node('p',r.dataStatus||'Source status unspecified'));
+   if(r.usage==='LAYOUT_ONLY'){
+    const spec=r.referenceOnly,refMass=spec?.buttWeldKg?.value,alternative=spec?.alternateSource;
+    source.append(node('p','Layout only. No approved bore, weld-end detail or installed dry mass.'),
+     node('p','Weld-end to weld-end: '+r.length+' mm · Class '+r.rating),
+     node('p','Catalogue mass: '+refMass+' kg (reference only; not assigned to MTO)'),
+     node('p',r.source+' · row '+r.sourceRow+' · BW-F/F'),
+     node('p','Alternate source: '+alternative?.length?.value+' in · '+alternative?.source+' · row '+alternative?.line));
+    const link=node('a','Open pinned BW source row');link.href='https://github.com/reallakshman19/PipeComponentData/blob/'+r.revision+'/'+r.source+'#L'+r.sourceRow;link.target='_blank';link.rel='noopener';source.append(link);
+    if(!onPreviewReplacement||!gateLayoutComparison(r,selection,'keep')){
+     source.append(node('p','Select an existing NPS 8 butt-weld gate of the same class, or with no class assigned, to preview the fit.'));return;
+    }
+    const modeField=node('select'),button=node('button','Preview layout fit'),result=node('p'),diagram=node('div');
+    modeField.setAttribute('aria-label','Layout reference placement');modeField.append(option('keep','Keep current weld ends'),option('centre','Keep valve centre'));
+    button.type='button';result.setAttribute('aria-live','polite');
+    source.append(modeField,button,result,diagram);
+    const current=()=>dialog===d&&inspectEpoch===ticket&&r===selected&&sourceCurrent();
+    modeField.onchange=()=>{previewQueue.clear();result.textContent='';diagram.replaceChildren();};
+    button.onclick=()=>{
+     if(!requireSource())return;
+     result.textContent='Preparing read-only comparison…';diagram.replaceChildren();
+     const payload=gateLayoutComparison(r,selection,modeField.value);
+     previewQueue.submit(()=>onPreviewReplacement(payload,selection),p=>{
+      if(!current())return;
+      if(!p||!p.placement){result.textContent='Comparison unavailable; model unchanged.';return;}
+      result.textContent='Preview span '+p.placement.installedLengthMm.toFixed(1)+' mm · catalogue '+r.length+' mm. Model unchanged. '+p.warnings.join('; ');
+      if(p.preparedRoutes)renderTerminalPreview(diagram,physicalTerminalPreview({routes:p.beforeRoutes||[]},{routes:p.preparedRoutes},payload.routeId),{includeIso:true});
+     },err=>{if(current())result.textContent=err.message;});
+    };
+    return;
+   }
    const raw=library.raw(r.id),items=node('dl');items.className='designer-catalogue-fields';
    for(const [k,v] of Object.entries(r))if(typeof v==='number'&&k!=='angle'){items.append(node('dt',k),node('dd',String(v)));}
    const rawFields=node('details');rawFields.append(node('summary','Original source dimensions'),node('pre',JSON.stringify({dimensions:raw?.dimensions,weights:raw?.weights,valueBasis:raw?.valueBasis},null,2)));
@@ -100,13 +130,15 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
    if(loadState!=='ready')return;
    updateFacingFacet();
    const filtered=index({text:search.value,size:size.value,subtype:subtype.value,context:selection?.attributes,compatibleOnly:compatToggle.checked,facets:Object.fromEntries([...facetInputs].map(([k,{sel}])=>[k,sel.value]))}),n=Number(limit.value),pages=Math.max(1,Math.ceil(filtered.length/n));page=Math.min(page,pages-1);results.replaceChildren();
-   for(const {row,compatibility:c} of filtered.slice(page*n,(page+1)*n)){const suffix=c.conflicts.length?' · Context differs':c.unknown.length?' · Source incomplete':c.matches.length?' · Context matches':'';const b=node('button',label(row)+suffix);b.type='button';b.className='designer-catalogue-row';b.dataset.recordId=row.id;b.onclick=()=>inspect(row);results.append(b);}
+   for(const {row,compatibility:c} of filtered.slice(page*n,(page+1)*n)){const suffix=c.conflicts.length?' · Context differs':c.unknown.length?' · Source incomplete':c.matches.length?' · Context matches':'';const b=node('button',label(row)+(row.usage==='LAYOUT_ONLY'?' · Layout only':'')+suffix);b.type='button';b.className='designer-catalogue-row';b.dataset.recordId=row.id;b.onclick=()=>inspect(row);results.append(b);}
    if(!filtered.length)results.append(node('p','No matching records. Clear filters or use manual modelling.'));
-   pageLabel.textContent=(page+1)+' / '+pages+' · '+filtered.length+' records';prev.disabled=page===0;next.disabled=page+1>=pages;status.textContent=rows.length+' source rows loaded';
+   pageLabel.textContent=(page+1)+' / '+pages+' · '+filtered.length+' records';prev.disabled=page===0;next.disabled=page+1>=pages;status.textContent=rows.length+' source rows loaded'+layoutNotice;
   }
   async function load(){
-   previewQueue.clear();const ticket=++epoch;setLoadState('loading');status.textContent='Loading source catalogue…';rows=[];index=createDiscoveryIndex([]);notApplicable.hidden=true;facingInput.disabled=false;page=0;selected=null;results.replaceChildren();source.replaceChildren();pageLabel.textContent='';prev.disabled=next.disabled=true;
-   try{const found=await library.loadFamily(family.value);if(dialog!==d||ticket!==epoch)return;rows=found;index=createDiscoveryIndex(rows);setLoadState('ready');for(const [k,{sel,label}] of facetInputs){const values=[...new Set(rows.map(r=>r[k]).filter(v=>v!==null&&v!==undefined&&v!=='').map(String))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));sel.replaceChildren(option('','All '+label),...values.map(v=>option(v)));sel.hidden=!values.length;}subtype.replaceChildren(option('','All types'),...[...new Set(rows.map(x=>x.subtype).filter(Boolean))].sort().map(x=>option(x)));render();}
+   previewQueue.clear();const ticket=++epoch;setLoadState('loading');status.textContent='Loading source catalogue…';rows=[];layoutNotice='';index=createDiscoveryIndex([]);notApplicable.hidden=true;facingInput.disabled=false;page=0;selected=null;results.replaceChildren();source.replaceChildren();pageLabel.textContent='';prev.disabled=next.disabled=true;
+   try{
+    const key=family.value,[found,layout]=await Promise.all([library.loadFamily(key),(library.loadLayoutReferences?.(key)||Promise.resolve([])).catch(()=>{if(dialog===d&&ticket===epoch)layoutNotice=' · Layout references unavailable';return [];} )]);
+    if(dialog!==d||ticket!==epoch)return;rows=[...found,...layout];index=createDiscoveryIndex(rows);setLoadState('ready');for(const [k,{sel,label}] of facetInputs){const values=[...new Set(rows.map(r=>r[k]).filter(v=>v!==null&&v!==undefined&&v!=='').map(String))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));sel.replaceChildren(option('','All '+label),...values.map(v=>option(v)));sel.hidden=!values.length;}subtype.replaceChildren(option('','All types'),...[...new Set(rows.map(x=>x.subtype).filter(Boolean))].sort().map(x=>option(x)));render();}
    catch(e){if(dialog===d&&ticket===epoch){setLoadState('unavailable');status.textContent=e.message+' — manual modelling remains available.';const retry=node('button','Retry catalogue');retry.type='button';retry.onclick=()=>load();status.append(' ',retry);}}
   }
   family.onchange=load;for(const c of [search,size,subtype,limit,compatToggle,...[...facetInputs.values()].map(x=>x.sel)]){c.oninput=()=>{previewQueue.clear();page=0;source.replaceChildren();selected=null;render();};}

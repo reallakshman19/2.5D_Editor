@@ -62,7 +62,11 @@ export function createRouteEngine(options = {}) {
     lastPublicationTiming={metricsMs:measured-start,subscriberMs:performance.now()-measured};
   });
   const networkEdit=commands=>networkEditForCommands(getState(),commands);
+  const requireWritableFitting=command=>{
+    if(command.payload?.layoutPreviewOnly===true||command.payload?.usage==='LAYOUT_ONLY')throw Error('Layout references cannot be committed to the model');
+  };
   function execute(command) {
+    requireWritableFitting(command);
     command=applyRouteDefaults(normalizeHostedInsertion(command),getState().model.projectDefaults);
     authority?.beforeCompatibilityMutation();const network=networkEdit([command]);
     let applied;
@@ -93,7 +97,7 @@ export function createRouteEngine(options = {}) {
     return store.applyPatch(mergeAuxiliaryCommand(getState(),capture,result),command);
   }
   function executeNetworkSync(command){
-    authority?.beforeCompatibilityMutation();const state=getState(),capture=captureNetworkTransaction(state,command),result=prepareNetworkTransaction(capture);
+    requireWritableFitting(command);authority?.beforeCompatibilityMutation();const state=getState(),capture=captureNetworkTransaction(state,command),result=prepareNetworkTransaction(capture);
     store.applyPatch(mergeNetworkTransaction(state,capture,result),createCommand('NETWORK_TRANSACTION',command,{source:'engineering-network'}));return result;
   }
   async function prepareAndPublishNetwork(command,{isCurrent=()=>true,directLocal=false}={}){
@@ -148,13 +152,13 @@ export function createRouteEngine(options = {}) {
     }catch(e){authority.relinquish();throw e;}
   }
   const executePrepared=(commands,{isCurrent=()=>true}={})=>mutations.run(current=>{
-    const normalized=commands.map(normalizeHostedInsertion);return authoritative({kind:'route',commands:normalized},current,directLocal=>prepareAndPublish(normalized,{isCurrent:current,directLocal}));
+    for(const command of commands)requireWritableFitting(command);const normalized=commands.map(normalizeHostedInsertion);return authoritative({kind:'route',commands:normalized},current,directLocal=>prepareAndPublish(normalized,{isCurrent:current,directLocal}));
   },isCurrent);
   const executeAsync=(command,{isCurrent=()=>true}={})=>mutations.run(current=>{
-    const normalized=normalizeHostedInsertion(command);return authoritative(isAuxiliaryCommand(normalized.type)?{kind:'auxiliary',command:normalized}:{kind:'route',commands:[normalized]},current,directLocal=>prepareAndPublishAuxiliary(normalized,{isCurrent:current,directLocal}));
+    requireWritableFitting(command);const normalized=normalizeHostedInsertion(command);return authoritative(isAuxiliaryCommand(normalized.type)?{kind:'auxiliary',command:normalized}:{kind:'route',commands:[normalized]},current,directLocal=>prepareAndPublishAuxiliary(normalized,{isCurrent:current,directLocal}));
   },isCurrent);
   const executeNetwork=(command,{isCurrent=()=>true}={})=>mutations.run(current=>{
-    if(needsSourceNetworkPreparation(command)){
+    requireWritableFitting(command);if(needsSourceNetworkPreparation(command)){
       // Preview and apply both use full source custody; abandon only the idle
       // stripped replica, not the authoritative UI store or its history.
       clearTimeout(warmTimer);warmTimer=null;authority?.relinquish();
