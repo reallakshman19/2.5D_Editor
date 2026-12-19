@@ -4,6 +4,7 @@ import {resolve,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {gateLayoutRows} from './pcd-gate-layout-source.mjs';
 import {recoverFlangeFamily} from './pcd-flange-source-columns.mjs';
 import {PCD_REVISION,PCD_REPOSITORY,PCD_FAMILIES} from '../data/catalogue/source-pin.js';
 const source=resolve(process.argv[2]||'.pcd-upstream');
@@ -33,6 +34,11 @@ for(const family of PCD_FAMILIES){
  await writeFile(join(target,file),serialized);
  manifest.families.push({family,file,rowCount:rows.length,advertisedRows:entry.rowCount,sourceRows:raw.length,publicMatches:rows.filter(r=>publicIds.has(r.id)).length,conflictingIds:conflictIds.size,sha256:createHash('sha256').update(serialized).digest('hex')});
 }
+const layoutRows=await gateLayoutRows(path=>readFile(join(source,path),'utf8'));
+for(const row of layoutRows)if(allIds.has(row.id))throw Error('Layout reference collides with promoted catalogue data: '+row.id);
+const layoutFile='valve-layout.json',layoutBytes=JSON.stringify({family:'VALVE',revision:head,rows:layoutRows});
+await writeFile(join(target,layoutFile),layoutBytes);
+manifest.layoutReferences={family:'VALVE',file:layoutFile,rowCount:layoutRows.length,sha256:createHash('sha256').update(layoutBytes).digest('hex')};
 manifest.rows=allIds.size;
 manifest.runtimeOnly=[...allIds].filter(id=>!publicIds.has(id)).length;
 manifest.publicOnlyIds=[...publicIds].filter(id=>!allIds.has(id));

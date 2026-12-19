@@ -7,7 +7,7 @@ import {createMasterDbResolver} from '../masterdb-resolver.js';
 import {createResolverResult} from '../masterdb-contract.js';
 const base=new URL('./snapshot/',import.meta.url);
 export function createCatalogueLibrary({read=async name=>{const response=await fetch(new URL(name,base));if(!response.ok)throw Error('Catalogue snapshot unavailable ('+response.status+'): '+name+'. Prepare the pinned browser runtime with npm run prepare:runtime or use the prepared deployment');return response.json();}}={}){
- let manifestPromise,pipeEndLookup;
+ let manifestPromise,pipeEndLookup,layoutPromise;
  const packs=new Map(),pending=new Map(),mapped=new Map(),byId=new Map(),conflicts=new Set();
  const manifest=()=>manifestPromise??=read('manifest.json').then(m=>{if(m.revision!==PCD_REVISION||!Array.isArray(m.families))throw Error('Catalogue version mismatch');return m;}).catch(e=>{manifestPromise=null;throw e;});
  async function rawFamily(family){
@@ -27,7 +27,22 @@ export function createCatalogueLibrary({read=async name=>{const response=await f
   const nominalMap=createNominalMap(pipes);let result=rows.map(row=>projectCatalogueRow(row,family,nominalMap,PCD_REVISION));if(family==='REDUCER'){pipeEndLookup??=createPipeEndAuthority(pipes.map(row=>projectCatalogueRow(row,'PIPE',nominalMap,PCD_REVISION)),id=>conflicts.has(id));result=result.map(row=>enrichReducerPipeEnds(row,pipeEndLookup));}
   mapped.set(family,result);return result;
  }
- return {manifest,loadFamily,rows:family=>mapped.get(family)||null,raw:id=>byId.get(id)||null,hasConflict:id=>conflicts.has(id)};
+ async function loadLayoutReferences(family){
+  if(family!=='VALVE')return [];
+  return layoutPromise??=manifest().then(async m=>{
+   const meta=m.layoutReferences;if(!meta)return [];
+   const found=await read(meta.file),ordinary=await rawFamily('VALVE');
+   if(meta.family!==family||found.family!==family||found.revision!==m.revision||!Array.isArray(found.rows)||found.rows.length!==meta.rowCount)
+    throw Error('Layout reference snapshot mismatch');
+   const ids=new Set(ordinary.map(r=>r.id));
+   return found.rows.map(row=>{
+    if(ids.has(row.id)||!row.id||row.usage!=='LAYOUT_ONLY'||Object.keys(row.weights||{}).length||Object.keys(row.dimensions||{}).join()!=='buttWeldLengthMm')throw Error('Invalid layout reference '+row.id);
+    ids.add(row.id);
+    return {...projectCatalogueRow(row,family,new Map(),m.revision),usage:row.usage,referenceOnly:row.referenceOnly};
+   });
+  }).catch(e=>{layoutPromise=null;throw e;});
+ }
+ return {manifest,loadFamily,loadLayoutReferences,rows:family=>mapped.get(family)||null,raw:id=>byId.get(id)||null,hasConflict:id=>conflicts.has(id)};
 }
 // WT-01 SP-05: load the PIPE rows so size + schedule resolve OD and wall without a record.
 export function preloadPipeSections(library){library.loadFamily('PIPE').then(registerPipeSectionRows).catch(e=>console.warn('Pipe table unavailable; OD/wall need a catalogue record:',e?.message||e));return library;}
