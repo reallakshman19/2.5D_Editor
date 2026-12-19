@@ -1,6 +1,7 @@
 import {effectivePipeSpecification} from './connected-pipe-specification.js';
 import {routeDependencies,routeNode,routeSegment} from './route-dependencies.js';
-import {preserveStation} from './attachment-station-remap.js';
+import {preserveStation,hasAuthoredOutletRoot} from './attachment-station-remap.js';
+import {resolveCatalogueOutlet} from './catalogue-branch-outlet.js';
 import {replaceFixedRecords} from '../../editor/fixed-collection-change.js';
 const EPS=1e-6;
 const sub=(a,b)=>[a.x-b.x,a.y-b.y,a.z-b.z],dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),length=v=>Math.hypot(...v);
@@ -8,13 +9,13 @@ const point=(a,v,k)=>({...a,x:a.x+v[0]*k,y:a.y+v[1]*k,z:a.z+v[2]*k});
 const xyz=p=>({x:p.x,y:p.y,z:p.z});
 // Local fit only: leave original geometry editable if a network relocation is needed.
 export function planReplacementFit(route,old,payload,{placementMode,protectedPorts=[],hasUnboundRouteComponents=false}={}){
- const reject=reason=>({ok:false,reason,nodes:route.nodes,engineering:route.engineering});
+ const reject=(reason,blockCommit=false)=>({ok:false,reason,nodes:route.nodes,engineering:route.engineering,...(blockCommit?{blockCommit:true}:{})});
  if(placementMode==='auto'){
   const attempts=['centre','inlet','outlet'].map(mode=>({mode,result:planReplacementFit(route,old,payload,{placementMode:mode,protectedPorts,hasUnboundRouteComponents})}));
   // Prefer feasible placement retaining all stations; use centre first only on a tie.
   const viable=attempts.filter(a=>a.result.ok).sort((a,b)=>(a.result.warnings?.length||0)-(b.result.warnings?.length||0));
   if(viable.length)return {...viable[0].result,selectedMode:viable[0].mode};
-  return reject('No feasible local placement: '+attempts.map(a=>a.mode+': '+a.result.reason).join('; '));
+  return reject('No feasible local placement: '+attempts.map(a=>a.mode+': '+a.result.reason).join('; '),attempts.some(a=>a.result.blockCommit));
  }
  if(!['inlet','centre','outlet'].includes(placementMode))return reject('Existing ports retained by placement choice');
  const index=routeDependencies(route),ports=old.ports||{},a=routeNode(route,ports.runIn,index),b=routeNode(route,ports.runOut,index);
@@ -68,14 +69,27 @@ export function planReplacementFit(route,old,payload,{placementMode,protectedPor
   const start=routeNode(route,seg.from,index),end=routeNode(route,seg.to,index);
   affected.push({seg,start,end,nextStart:seg.from===p.id?moved:start,nextEnd:seg.to===p.id?moved:end});
  }
- const nodes=replaceFixedRecords(route.nodes,changes),edits=[],warnings=[];
+ const nodes=replaceFixedRecords(route.nodes,changes),edits=[],warnings=[],outlets=[];
  for(const {seg,start,end,nextStart,nextEnd} of affected)for(const id of index.bySegment.get(seg.id)||[]){
   if(id===old.id)continue;
   const j=index.attachments.get(id),e=route.engineering[j],t=e.anchor?.fraction;
   if(!Number.isFinite(t))return reject('Attached component station is unresolved');
   const at=xyz(point(start,sub(end,start),t)),next=preserveStation(e,at,[nextStart,nextEnd],[seg],'Attachment lies outside resized pipe; retained at original station');
+  if(hasAuthoredOutletRoot(e)){
+   const prior=resolveCatalogueOutlet(route,e,index);
+   if(!next.anchor||!prior.equipmentJoint)return reject('Cannot preserve the hosted saddle of '+e.id+' on the resized pipe',true);
+   outlets.push({j,prior});
+  }
   if(!next.anchor)warnings.push(e.id+': '+next.warning);
   edits.push([j,next]);
  }
- return {ok:true,nodes,engineering:replaceFixedRecords(route.engineering,edits),warnings,selectedMode:placementMode};
+ const engineering=replaceFixedRecords(route.engineering,edits),proposed={...route,nodes,engineering};
+ if(outlets.length){
+  const nextIndex=routeDependencies(proposed);
+  for(const {j,prior} of outlets){
+   const e=engineering[j],after=resolveCatalogueOutlet(proposed,e,nextIndex);
+   if(!after.equipmentJoint||length(sub(prior.ep1,after.ep1))>EPS||length(sub(prior.ep2,after.ep2))>EPS)return reject('Cannot preserve the hosted saddle of '+e.id+' on the resized pipe',true);
+  }
+ }
+ return {ok:true,nodes,engineering,warnings,selectedMode:placementMode};
 }

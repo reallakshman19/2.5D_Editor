@@ -1,3 +1,4 @@
+import {REDUCER_LOCAL_CENTRE} from './reducer-fit-mode.js';
 import {PHYSICAL_DIMENSION_FIELDS} from './physical-dimensions.js';
 import {routeDependencies,routeNode} from './route-dependencies.js';
 import {replaceFixedRecords} from '../../editor/fixed-collection-change.js';
@@ -15,6 +16,7 @@ const validPoint=p=>p&&['x','y','z'].every(k=>Number.isFinite(p[k]));
 // ports, not a second insertion into already-cut pipe. Preserve occurrences,
 // neighboring pipe and links, even when the new catalog size is incompatible.
 export function replacePipeFitting(route,{id,component,fields={},retainDimensions=false,branchPoint,placementMode,protectedPorts,hasUnboundRouteComponents}){
+ if(placementMode===REDUCER_LOCAL_CENTRE)throw Error('Local reducer centre fit requires a dedicated replacement transaction');
  const index=routeDependencies(route),i=index.attachments.get(id),old=route.engineering?.[i];
  if(!old||!types.has(old.type)||!types.has(component))throw Error('Choose an existing valve, flange, tee or reducer and replacement type');
  const retain=retainDimensions===true&&old.type===component;
@@ -32,6 +34,7 @@ export function replacePipeFitting(route,{id,component,fields={},retainDimension
  }
  let nodes=route.nodes,engineering=route.engineering;
  const fit=placementMode&&placementMode!=='keep'?planReplacementFit(route,old,payload,{placementMode,protectedPorts,hasUnboundRouteComponents}):null;
+ if(fit?.blockCommit)throw Error(fit.reason);
  if(fit?.ok){nodes=fit.nodes;engineering=fit.engineering;warnings.push(...(fit.warnings||[]));}
  else if(fit)warnings.push(fit.reason+'; original physical ports retained');
  const fittedRoute=nodes===route.nodes?route:{...route,nodes};

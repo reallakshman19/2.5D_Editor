@@ -1,3 +1,4 @@
+import {isButtWeld,buttWeldFacing} from '../../core/engineering/valve-end.js';
 import {canonicalNps} from './nominal.js';
 // Discovery only: no score or alias is ever dimensional authority.
 const clean=v=>String(v??'').trim().toUpperCase();
@@ -13,8 +14,9 @@ export function contextCompatibility(row,attrs={}){
  if(size&&row.component==='OLET')unknown.push('Header size (olet record gives the outlet size)');
  else if(size){if(!row.size&&!row.nominalNps)unknown.push('Nominal size');else (nominalMatches(size,row)?matches:conflicts).push('Nominal size');}
  for(const [field,attr,label] of [['rating','RATING','Pressure class'],['schedule','SCHEDULE','Schedule'],['smallSchedule','SMALL-SCHEDULE','Small-end schedule'],['facing','FACING','Facing'],['endType','END-TYPE','End type'],['branchSize','BRANCH-SIZE','Branch nominal size'],['materialGrade','MATERIAL-GRADE','Material grade']]){
-  const value=attrs[attr]??attrs[field];if(!value)continue;
+  const value=attrs[attr]??(field==='endType'?attrs.ENDTYPE:undefined)??attrs[field];if(!value)continue;
   const actual=field==='materialGrade'?(row.materialGrade??row.grade):row[field];
+  if(row.component==='VALVE'&&isButtWeld(row.endType)&&field==='facing'&&buttWeldFacing(value)==='NA')continue;
   if(!actual){unknown.push(label);continue;}
   const normalized=v=>field==='branchSize'?clean(v).replace(/^DN\s*/,''):key(v);
   (normalized(value)===normalized(actual)?matches:conflicts).push(label);

@@ -1,3 +1,4 @@
+import {isButtWeld,buttWeldFacing} from '../core/engineering/valve-end.js';
 import {createCommand,CommandTypes} from '../editor/command-types.js';
 import {physicalGeometryFields} from '../core/engineering/physical-dimensions.js';
 import {routeDependencies,routeNode,routeSegment} from '../core/engineering/route-dependencies.js';
@@ -14,6 +15,16 @@ export function registerEngineeringAttachmentMacros(register){
   if(!segmentId)throw Error('Specify SEGMENT=pipe-segment-id');
   const id=opts.ID||opts.NAME||uid('attached'),payload={routeId,segmentId,id,component,stationMm,subtype:opts.SUBTYPE||opts.KIND||'',supportType:opts.KIND,supportName:opts.NAME,
    length:opts.LENGTH,branchLength:opts.BRANCH_LENGTH,branchSize:opts.BRANCH_SIZE,facing:opts.FACING||'AUTO',branchDirection:opts.BRANCH_DIRECTION,eccentricFacing:opts.ECCENTRIC_FACING,eccentricDirection:opts.ECCENTRIC_DIRECTION,isonote:opts.ISONOTE,provenance:'macro-manual'};
+  if(component==='VALVE'){
+   const ends=[opts.END_TYPE,opts.ENDTYPE].filter(value=>value!==undefined)
+    .map(value=>isButtWeld(value)?'BW':value.trim().toUpperCase());
+   if(ends.includes('')||new Set(ends).size>1)throw Error('Specify one consistent valve END_TYPE');
+   if(ends.length)payload.endType=ends[0];
+   if(payload.endType==='BW'){
+    payload.facing=buttWeldFacing(opts.FACING);
+    if(payload.facing!=='NA')throw Error('Butt-weld valves require no flange facing; omit FACING or use N/A');
+   }
+  }
   // Missing optional property values inherit from the host route.
   for(const [key,option] of [['size','SIZE'],['schedule','SCHEDULE'],['pipingClass','PIPING_CLASS'],['rating','RATING'],['material','MATERIAL'],['insulation','INSULATION']])if(opts[option]!==undefined)payload[key]=opts[option];
   const dimensions={};for(const [k,v] of Object.entries(opts)){const name=k.toUpperCase().replaceAll('_','');const field=['odMm','wallThicknessMm','branchOdMm','branchWallThicknessMm','reducerSmallOdMm','reducerSmallWallThicknessMm','faceToFaceMm','flangeOdMm','flangeThicknessMm','flangeBoreMm','flangeHubBaseOdMm','flangeHubEndOdMm','flangeHubLengthMm','flangeBoltCircleMm','flangeBoltHoleMm','flangeBoltCount','flangeBoltClockDeg','valveProfile','valveSections','valveBodyOdMm','valveBoreMm','valveEndOdMm','valveBodyLengthMm','valveEndLengthMm','supportProfile','supportPrismVertices','supportPrismHoles','supportSolidParts','supportUnionMaxWork','supportUnionToleranceUm','supportPlateLengthMm','supportPlateWidthMm','supportPlateThicknessMm','supportPlateOffsetMm','supportPlateAzimuthDeg'].find(s=>s.toUpperCase()===name);if(field)dimensions[field]=v;}
