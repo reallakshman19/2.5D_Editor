@@ -1,4 +1,5 @@
 import {chooseDwgSave} from '../ui/cad/dwg-save.js';
+import {openPreparedViewerDxf} from './viewer-cad-source.js';
 import {showCoordinatorRecovery} from '../ui/cad/native-recovery-dialog.js';
 import {resolveBlockDefinition} from '../../formats/dxf/model/block-registry.js';
 import {openCadBlockChooser} from '../ui/cad/cad-block-chooser.js';
@@ -427,24 +428,7 @@ export class ViewerCadCoordinator {
     return this._publishOpenedDxf(this.session.loadDxf(text,sourceName),sourceName);
   }
   showNativeRecovery(beginSourceIntent){return showCoordinatorRecovery(this,beginSourceIntent);}
-  async openDxfAsync(text,sourceName,{isCurrent=()=>true,bindSource=null,sourceType='dxf',stableSource=false}={}){
-    const ctx=this._ctx;if(!ctx||!isCurrent())return null;
-    this.retireCommand();
-    const showStage = (stage, {phase, completed, total} = {}) => {
-      if(this._ctx!==ctx||!isCurrent())return;
-      const progress=Number.isFinite(completed)&&total>0?' '+Math.min(100,Math.floor(completed*100/total))+'%':'';
-      ctx.setViewerStatus(stage+(phase?' · '+phase+progress:'')+' — '+sourceName,'active');
-    };
-    showStage('DXF parsing');
-    const prepareView = ctx.renderer?.prepareCadModel ? (model, options) => {
-      showStage('First render');
-      return ctx.renderer.prepareCadModel(model, {...options, onProgress: step => showStage('First render', step)});
-    } : null;
-    const result=await this.session.loadDxfAsync(text,sourceName,{
-      isCurrent,bindSource,stableSource,prepareView,onProgress:step=>showStage('DXF parsing',step)
-    });
-    try{if(this._ctx!==ctx||this.session.document!==result.document)return null;return this._publishOpenedDxf(result,sourceName,sourceType);}finally{result.prepared?.dispose?.();}
-  }
+  openDxfAsync(text,sourceName,options){return openPreparedViewerDxf(this,text,sourceName,options);}
   _publishOpenedDxf({document:cadDoc,renderModel,prepared},sourceName,sourceType='dxf'){
     const ctx=this._ctx;if(!ctx||this.session.document!==cadDoc)return null;
     this.retireCommand();

@@ -1,5 +1,4 @@
-import {cancelViewerDwg,openViewerCadSource,chooseDwgSave} from './viewer-cad-source.js';
-import {createSourceIntent} from '../../core/source-intent.js';
+import {createViewerSourceOpen,chooseDwgSave} from './viewer-cad-source.js';
 import {engineeringDraftRevision} from '../../editor/catalogue-source-custody.js';
 import {chooseNativeDxfVersion} from '../ui/cad/native-dxf-version-editor.js';
 import {activatePaletteCommand} from '../ui/palette-activation.js';
@@ -140,30 +139,21 @@ function applySharedSelection(ids,primary){if(_cad.hasDocument()){const next=sha
 function showInspector(){_viewerUiStore?.dispatch({type:VIEWER_UI_ACTIONS.setPanelVisibility,panelKey:'inspector',open:true});}
 function canDesignerPick(){if(!_viewerActive||_sharedEdit?.isAcquiring())return false;const mode=_hudApi?.getState?.()?.mode;return Boolean(_sceneRenderer&&!_cad.hasDocument()&&!_cad.isAnyToolActive()&&!_cad.shouldSuppressCanvasClick?.()&&(!mode||mode==='idle'));}
 function pickDesigner(ev){const rect=_sceneRenderer?._renderer?.domElement?.getBoundingClientRect();if(!rect?.width||!rect.height)return null;return _sceneRenderer?.pick(((ev.clientX-rect.left)/rect.width)*2-1,1-((ev.clientY-rect.top)/rect.height)*2);}
-const sourceIntent=createSourceIntent();
-let pendingCadOpen = null;
-function setPendingCadOpen(current) {
-  pendingCadOpen = current;
-  const button = byId('hifi-btn-cancel-cad-open');
-  if (button) button.hidden = !current;
-}
-function beginSourceIntent(){const current=sourceIntent.begin();setPendingCadOpen(null);cancelViewerDwg();_cad.session?.cancelPendingLoad?.();glbImport.invalidate();return current;}
-function cancelCadOpen() {
-  if (!pendingCadOpen?.()) return;
-  beginSourceIntent();
-  setViewerStatus('Open cancelled', 'idle');
-}
+const sourceOpen = createViewerSourceOpen(() => {
+  _cad.session?.cancelPendingLoad?.();
+  glbImport.invalidate();
+}, setViewerStatus);
+const beginSourceIntent = sourceOpen.begin;
 async function openTextModel(textOrBytes, sourceName = 'text-model') {
   const current=beginSourceIntent(),engine=_routeEngine,model=engine?.getState().model,modelRevision=engine?.getModelRevision?.();
   const domain = getDomain();
   if (!domain) throw new Error('No active domain registered');
-  if (/\.(dwg|dxf)$/i.test(sourceName)) setPendingCadOpen(current);
   setViewerStatus(`Loading ${sourceName}...`, 'active');
   appLogger.info('VIEWER_TAB_OPEN_TEXT_START', { sourceName });
   try {
     const lowerName = String(sourceName || '').toLowerCase();
     if (lowerName.endsWith('.json') || lowerName.endsWith('.sjson')) return openSjsonModelOp(textOrBytes, sourceName, getViewerShellApi(), getSceneComponents, setViewerStatus, appLogger,current);
-    if(await openViewerCadSource({input:textOrBytes,sourceName,cad:_cad,current,
+    if(await sourceOpen.openCadSource({input:textOrBytes,sourceName,cad:_cad,current,
       active:()=>current()&&engine===_routeEngine&&engine?.getState().model===model&&engine?.getModelRevision?.()===modelRevision,status:setViewerStatus}))return [];
     const file=textOrBytes instanceof Blob?textOrBytes:null;
     let text=file?(lowerName.endsWith('.uxml')?file:await file.slice(0,65536).text()):typeof textOrBytes==='string'?textOrBytes:new TextDecoder('utf-8').decode(textOrBytes);
@@ -196,8 +186,6 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
     setViewerStatus(`Load failed: ${sourceName} · ${message}`, 'error');
     appLogger.error('VIEWER_TAB_OPEN_TEXT_FAIL', { sourceName, message });
     throw err;
-  } finally {
-    if (pendingCadOpen === current) setPendingCadOpen(null);
   }
 }
 const glbImport=createViewerGlbImport();
@@ -301,7 +289,7 @@ function buildViewerUiBindingsConfig() {
     onActivateAnnotateTool: (tool) => ensureCadWorkspace()?_cad.activateAnnotateTool(tool):_sharedEdit?.open(getSelectedComponent(),'annotation-create',{kind:String(tool).toUpperCase()}),
     onToggleSnap: (enabled) => _cad.setSnapEnabled(enabled),
     onToggleGridSnap: () => _cad.toggleGridSnap(),
-    onCancelCadOpen: cancelCadOpen,
+    onCancelCadOpen: sourceOpen.cancelCadOpen,
     onObjectSnapModeChange: (mode, enabled) => _cad.getSnapController()?.setObjectSnapMode(mode, enabled),
     onToggleOrtho: (enabled) => _cad.setOrthoEnabled(enabled),
     onTogglePolar: (enabled) => _cad.setPolarEnabled(enabled),
