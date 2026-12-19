@@ -223,7 +223,7 @@ export class CadBreakJoinController {
 
   _resolveSnappedPoint(rawPt) {
     if (!rawPt) return null;
-    if (this.snapController?.isSnapEnabled?.()) {
+    if (this.snapController?.shouldResolvePoint?.() ?? this.snapController?.isSnapEnabled?.()) {
       const cand = this.snapController.resolveSnap(rawPt, this.breakPoint1);
       if (cand?.point) {
         this.renderer?.setSnapGlyph?.(cand);

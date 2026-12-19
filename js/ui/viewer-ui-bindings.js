@@ -128,7 +128,7 @@ function updateCanvasOverlays(state) {
   }
 
   if (snapMode) {
-    snapMode.textContent = `SNAP: ${state.snapEnabled ? 'Grid' : 'Off'}`;
+    snapMode.textContent = `OSNAP: ${state.snapEnabled ? 'On' : 'Off'}`;
     snapMode.classList?.toggle?.('active', Boolean(state.snapEnabled));
     snapMode.setAttribute?.('aria-pressed',String(Boolean(state.snapEnabled)));
   }
@@ -194,6 +194,9 @@ export function initViewerUiBindings(config) {
     onActivateModifyTool,
     onActivateAnnotateTool,
     onToggleSnap,
+    onToggleGridSnap,
+    onObjectSnapModeChange,
+    onCancelCadOpen,
     onToggleOrtho,
     onTogglePolar,
     onToggleEscMode,
@@ -357,6 +360,11 @@ export function initViewerUiBindings(config) {
   };
   bindClick(VIEWER_UI_IDS.snapToggle, triggerSnapToggle, unsubs);
   bindClick(VIEWER_UI_IDS.snapMode, triggerSnapToggle, unsubs);
+  bindClick('hifi-grid-mode', () => onToggleGridSnap?.(), unsubs);
+  bindClick('hifi-btn-cancel-cad-open', () => onCancelCadOpen?.(), unsubs);
+  bindChange('hifi-osnap-settings', ({target}) => {
+    if (target?.type === 'checkbox') onObjectSnapModeChange?.(target.value, target.checked);
+  }, unsubs);
 
   bindClick(VIEWER_UI_IDS.orthoMode, () => {
     const nextState = store.dispatch({ type: VIEWER_UI_ACTIONS.toggleOrtho });

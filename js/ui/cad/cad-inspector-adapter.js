@@ -246,16 +246,18 @@ export function formatCadInspectorSections(entity, renderPrim = null, cadDoc = n
 
     case 'DIMENSION': {
       const dp = geom.defPoints || {};
-      const rawText = entity?.attributes?.text ?? renderPrim?.text ?? '';
+      const rawText = entity ? entity.attributes?.text ?? '' : renderPrim?.text ?? '';
+      const fixedText = hasFixedDimensionText(rawText);
       const dimType = (entity?.attributes?.dimType ?? 0) & 7;
       const typeLabel = ['Linear', 'Aligned', 'Angular', 'Diameter', 'Radius', 'Angular (3-point)', 'Ordinate'][dimType] || 'Unknown';
       const canEdit = Boolean(editableLinearDimension(entity) && !cadDoc?.readOnly && !cadDoc?.getLayer?.(layer)?.locked);
       const length = linearDimension(entity)?.length ?? geom.actualMeasurement;
       if (Number.isFinite(length)) geomRows.push({ label: 'Measurement', value: formatNum(length), highlight: true,
         editable: canEdit, field: 'measurement', type: 'number', min: 1e-8, rawValue: length });
-      geomRows.push({ label: 'Dimension text', value: rawText || 'Automatic', editable: Boolean(entity),
-        field: 'text', type: 'text', rawValue: String(rawText), placeholder: 'Automatic',
-        canUseMeasurement: canEdit && hasFixedDimensionText(rawText) });
+      geomRows.push({ label: 'Text source', value: fixedText ? 'Text override' : 'Measured' });
+      geomRows.push({ label: 'Dimension text', value: rawText || 'Measured', editable: Boolean(entity),
+        field: 'text', type: 'text', rawValue: String(rawText), placeholder: 'Measured',
+        canUseMeasurement: canEdit && fixedText });
       geomRows.push({ label: 'Dim Type', value: typeLabel });
       for (const [label, field, point] of [['Origin 1', 'start', dp.p13], ['Origin 2', 'end', dp.p14], ['Dimension line', 'placement', dp.p10]]) {
         if (point) geomRows.push({ label, value: formatPoint(point), editable: canEdit, field, type: 'point3',

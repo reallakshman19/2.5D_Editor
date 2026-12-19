@@ -46,6 +46,11 @@ export class CadInputRouter {
       coord.toggleSnap?.();
       return true;
     }
+    if (fnKey === 'F9' && !isTyping) {
+      ev.preventDefault?.();
+      coord.toggleGridSnap?.();
+      return true;
+    }
 
     if (ev.key === 'Escape') {
       return handleCadEscapeKey(coord, ev, { isTyping, target });

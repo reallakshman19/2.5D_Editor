@@ -270,6 +270,7 @@ export class CadGripController {
         this.renderer?.clearSnapGlyph?.();
       }
 
+      this.snapController?.updateSnapbarUI?.(snapCandidate ? { ...snapCandidate, point: targetPt } : { point: targetPt });
       // 2. Update dynamic rubber-band stretch guide
       this.overlay?.setPreviewStretch(this.dragStartPoint, targetPt);
 

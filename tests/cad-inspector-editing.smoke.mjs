@@ -42,7 +42,7 @@ function createFakeDomEnv() {
       tagName: String(tag).toUpperCase(),
       style: {},
       className: '',
-      classList: { remove() {}, add() {}, contains: () => false },
+      classList: { remove() {}, add() {}, toggle() {}, contains: () => false },
       children: [],
       textContent: '',
       value: '',
@@ -215,12 +215,13 @@ test('Mini-Phase 16: CadInspectorController interactive DOM edits, batch styling
     // 2. MTEXT height & rotation (degrees -> radians)
     inspector.renderSelection([mtext]);
     const heightInput = findByField(container, 'height');
-    const rotInput = findByField(container, 'rotation');
-    assert.ok(heightInput && rotInput);
+    assert.ok(heightInput);
     heightInput.value = '180';
     await heightInput.onchange();
     assert.equal(mtext.attributes.height, 180);
 
+    const rotInput = findByField(container, 'rotation');
+    assert.ok(rotInput);
     rotInput.value = '45';
     await rotInput.onchange();
     assert.ok(Math.abs(mtext.attributes.rotation - Math.PI / 4) < 1e-6);

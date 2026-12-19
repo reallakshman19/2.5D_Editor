@@ -246,7 +246,7 @@ export class CadUtilityToolsController {
     if (!this.activeTool || !this.cadSession?.hasDocument?.()) return;
     if (ev.target?.closest?.('.hud-overlay, .masterdb-popup-portal, .hifi-layer-panel, #hifi-cad-cmdbar')) return;
 
-    const rawPt = this._pickWorldPoint(ev, 0);
+    const rawPt = this._pickWorldPoint(ev, this.firstPoint?.z || 0);
     if(!rawPt){this.onPromptChange('Choose a visible point on the working plane.');return;}
     const snap = this._resolvePoint(rawPt, this.firstPoint, Boolean(ev?.shiftKey));
     const clickPt = snap?.point || rawPt;
@@ -439,6 +439,7 @@ export class CadUtilityToolsController {
 
     const snap = this._resolvePoint(rawPt, this.firstPoint, Boolean(ev?.shiftKey));
     const pt = snap?.point || rawPt;
+    this.snapController?.updateSnapbarUI?.(snap ?? { point: rawPt });
     if (snap?.isObjectSnap || snap?.isConstrained) {
       this.renderer?.setSnapGlyph?.(snap);
     } else {

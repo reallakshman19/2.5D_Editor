@@ -1,4 +1,5 @@
 import {chooseDwgSave} from '../ui/cad/dwg-save.js';
+import {openPreparedViewerDxf} from './viewer-cad-source.js';
 import {showCoordinatorRecovery} from '../ui/cad/native-recovery-dialog.js';
 import {resolveBlockDefinition} from '../../formats/dxf/model/block-registry.js';
 import {openCadBlockChooser} from '../ui/cad/cad-block-chooser.js';
@@ -274,13 +275,23 @@ export class ViewerCadCoordinator {
     const snapCtrl = this.getSnapController();
     snapCtrl?.setSnapEnabled?.(next);
     this._ctx?.syncDraftAidUi?.('snap', next);
-    this._ctx?.setViewerStatus?.(`Snap ${next ? 'ON' : 'OFF'}`, next ? 'ok' : 'idle');
+    this._ctx?.setViewerStatus?.(`OSNAP ${next ? 'ON' : 'OFF'}`, next ? 'ok' : 'idle');
     return next;
   }
 
   toggleSnap() {
     const cur = this.getSnapController()?.isSnapEnabled?.() ?? true;
     return this.setSnapEnabled(!cur);
+  }
+
+  setGridSnapEnabled(enabled) {
+    const next = this.getSnapController()?.setGridEnabled(enabled) ?? false;
+    this._ctx?.setViewerStatus?.(`Grid snap ${next ? 'ON' : 'OFF'}`, next ? 'ok' : 'idle');
+    return next;
+  }
+
+  toggleGridSnap() {
+    return this.setGridSnapEnabled(!this.getSnapController()?.gridEnabled);
   }
 
   setOrthoEnabled(enabled) {
@@ -372,7 +383,7 @@ export class ViewerCadCoordinator {
     if (except !== 'annotate') { this.annotateController?.cancelTool?.(); this.annotateController?.cancel?.(); }
     if (except !== 'modify') { this.modifyController?.cancelTool?.(); this.modifyController?.cancel?.(); }
     if (except !== 'ocr') { this.ocrConvertController?.cancelTool?.(); }
-    if(this._snapController)this._snapController.lastCandidate=null;
+    this._snapController?.clearSnapFeedback?.();
     if (!except) this._ctx?.clearActiveToolUi?.();
   }
 
@@ -417,16 +428,7 @@ export class ViewerCadCoordinator {
     return this._publishOpenedDxf(this.session.loadDxf(text,sourceName),sourceName);
   }
   showNativeRecovery(beginSourceIntent){return showCoordinatorRecovery(this,beginSourceIntent);}
-  async openDxfAsync(text,sourceName,{isCurrent=()=>true,bindSource=null,sourceType='dxf'}={}){
-    const ctx=this._ctx;if(!ctx)return null;
-    this.retireCommand();
-    const result=await this.session.loadDxfAsync(text,sourceName,{isCurrent,bindSource,prepareView:ctx.renderer?.prepareCadModel?.bind(ctx.renderer),onProgress:({phase,completed,total})=>{
-      if(this._ctx!==ctx)return;
-      const progress=Number.isFinite(completed)&&total>0?' '+Math.min(100,Math.floor(completed*100/total))+'%':'';
-      ctx.setViewerStatus(phase+progress+' — '+sourceName,'active');
-    }});
-    try{if(this._ctx!==ctx||this.session.document!==result.document)return null;return this._publishOpenedDxf(result,sourceName,sourceType);}finally{result.prepared?.dispose?.();}
-  }
+  openDxfAsync(text,sourceName,options){return openPreparedViewerDxf(this,text,sourceName,options);}
   _publishOpenedDxf({document:cadDoc,renderModel,prepared},sourceName,sourceType='dxf'){
     const ctx=this._ctx;if(!ctx||this.session.document!==cadDoc)return null;
     this.retireCommand();

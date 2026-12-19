@@ -3,6 +3,7 @@ import {finishNativeAction} from '../../renderer/cad-interactive-transaction.js'
 import {paletteCommandFor} from '../shared-palette-intents.js';
 import {isTypedPoint} from '../../../hud/hud-typed-point.js';
 import {submitCommandBarMacro} from './cad-command-macro-dispatch.js';
+import {runDraftingAidCommand} from './cad-drafting-aid-commands.js';
 import {BooleanRegionCommand,EditInsertAttributesCommand} from '../../../core/commands/cad/index.js';
 /**
  * js/ui/cad/cad-command-bar.js
@@ -318,7 +319,12 @@ export class CadCommandBar {
         try {
           const base = tc.basePoint || this.lastPoint;
           const parsed = parseDraftCommandOrThrow(raw, base, { axisLock: 'X' });
-          const beforeStep=tc.step;return finishNativeAction(tc.processAction(null,parsed.toPoint),res=>{const ok=beforeStep===1||Boolean(res);if(ok)this.lastPoint={...parsed.toPoint};return {ok,mode:'transform-point',point:parsed.toPoint,res};});
+          const beforeStep = tc.step;
+          return finishNativeAction(tc.processAction(null, parsed.toPoint, { exact: true }), res => {
+            const ok = beforeStep === 1 || Boolean(res);
+            if (ok) this.lastPoint = { ...parsed.toPoint };
+            return { ok, mode: 'transform-point', point: parsed.toPoint, res };
+          });
         } catch (err) {
           this.setViewerStatus(`Transform input error: ${err.message}`, 'error');
           return { ok: false, error: err.message };
@@ -432,7 +438,6 @@ export class CadCommandBar {
     const coord = this.coordinator;
     const tokens = String(raw || '').trim().split(/\s+/);
     const cmd = tokens[0]?.toUpperCase();
-    const arg = tokens[1]?.toUpperCase();
     if (!cmd) return null;
     const palette=tokens.length===1?paletteCommandFor(cmd):null;
     if(palette&&coord?._ctx?.launchPaletteTool){
@@ -441,31 +446,8 @@ export class CadCommandBar {
     }
     if (!coord?.hasDocument?.()) return null;
 
-    if (cmd === 'ORTHO' && tokens.length <= 2) {
-      const next = arg === 'ON' || arg === '1' ? true : (arg === 'OFF' || arg === '0' ? false : null);
-      if (tokens.length === 2 && next === null) return null;
-      const enabled = next === null ? coord.toggleOrtho?.() : coord.setOrthoEnabled?.(next);
-      return { ok: true, mode: 'aid-ortho', enabled: Boolean(enabled) };
-    }
-
-    if (cmd === 'POLAR' && tokens.length <= 2) {
-      const num = arg ? Number(arg) : NaN;
-      if (tokens.length === 2 && Number.isFinite(num) && num > 0 && num <= 90) {
-        const enabled = coord.setPolarEnabled?.(true, num);
-        return { ok: true, mode: 'aid-polar', enabled: Boolean(enabled), angleDeg: num };
-      }
-      const next = arg === 'ON' || arg === '1' ? true : (arg === 'OFF' || arg === '0' ? false : null);
-      if (tokens.length === 2 && next === null) return null;
-      const enabled = next === null ? coord.togglePolar?.() : coord.setPolarEnabled?.(next);
-      return { ok: true, mode: 'aid-polar', enabled: Boolean(enabled) };
-    }
-
-    if ((cmd === 'SNAP' || cmd === 'OSNAP') && tokens.length <= 2) {
-      const next = arg === 'ON' || arg === '1' ? true : (arg === 'OFF' || arg === '0' ? false : null);
-      if (tokens.length === 2 && next === null) return null;
-      const enabled = next === null ? coord.toggleSnap?.() : coord.setSnapEnabled?.(next);
-      return { ok: true, mode: 'aid-snap', enabled: Boolean(enabled) };
-    }
+    const draftingAid = runDraftingAidCommand(coord, cmd, tokens);
+    if (draftingAid !== undefined) return draftingAid;
 
     if ((cmd === 'BLOCK' || cmd === 'BDEF') && tokens.length >= 2) {
       const name = tokens[1];

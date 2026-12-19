@@ -304,7 +304,7 @@ export class CadInsertController {
     if (!rawPoint) return;
 
     let targetPoint = rawPoint;
-    if (this.snapController?.isSnapEnabled?.()) {
+    if (this.snapController?.shouldResolvePoint?.() ?? this.snapController?.isSnapEnabled?.()) {
       const snapCandidate = this.snapController.resolveSnap(rawPoint);
       if (snapCandidate?.point) {
         targetPoint = snapCandidate.point;

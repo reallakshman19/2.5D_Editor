@@ -482,7 +482,7 @@ export class CadInspectorController {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'cad-inspector-btn';
-        button.textContent = 'Use measured value';
+        button.textContent = 'Use measurement';
         this._styleButton(button);
         button.onclick = async () => {
           if (input.readOnly) return;

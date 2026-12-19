@@ -34,13 +34,14 @@ test('recovery client coalesces edits while write pending; failed storage preser
 test('recovery omits oversized GLB bytes from its delta and history, preserving the live project',async()=>{
  const messages=[],worker={postMessage:m=>messages.push(m),terminate(){}};
  const statuses=[],c=new EngineeringProjectClient({workerFactory:()=>worker,onStatus:s=>statuses.push(s)});
- const reference={kind:'glb',name:'large.glb',bytes:new ArrayBuffer(64*1024*1024+4)};
+ const reference={kind:'glb',name:'large.glb',metresPerUnit:0.001,bytes:new ArrayBuffer(64*1024*1024+4)};
  const record={id:'replace-reference',meta:{deltaFormat:1},patch:{model:{},values:{reference:{before:null,after:reference}},selection:{before:{ids:[]},after:{ids:[]}}}};
  const original={model:{routes:[],components:[],guides:[],reference},history:{contractVersion:1,undoStack:[record],redoStack:[]},selection:{ids:[]}};
  try{
   c.sync(original);
   const request=messages[0];
   assert.match(request.referenceOmitted,/larger than 64 MiB/);
+  assert.deepEqual(request.referenceRelink,{name:'large.glb',metresPerUnit:0.001});
   assert.equal(request.changes.find(change=>change.kind==='reference').value,null);
   assert.equal(request.changes.find(change=>change.kind==='history').value.patch.values.reference.after,null);
   worker.onmessage({data:{id:request.id,result:{revision:1}}});
@@ -48,6 +49,10 @@ test('recovery omits oversized GLB bytes from its delta and history, preserving 
   assert.match(statuses.at(-1).referenceOmitted,/Save project/);
   assert.equal(original.model.reference,reference);
   assert.equal(original.history.undoStack[0].patch.values.reference.after,reference);
+  c.fork('Recovered copy',{projectId:request.projectId,revision:1,
+   referenceOmitted:request.referenceOmitted,referenceRelink:request.referenceRelink});
+  c.sync({...original,model:{...original.model,reference:null},history:{...original.history,undoStack:[]}});
+  assert.deepEqual(messages.at(-1).referenceRelink,request.referenceRelink);
  }finally{c.dispose();}
 });
 

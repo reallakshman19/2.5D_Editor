@@ -22,6 +22,7 @@ import {
 } from '../core/geometry/cad-constraints.js';
 import { CadSnapController } from '../js/renderer/cad-snap-controller.js';
 import { CadDraftController, CadDraftTool } from '../js/renderer/cad-draft-controller.js';
+import { CadTransformController } from '../js/renderer/cad-transform-controller.js';
 import { CadCommandBar } from '../js/ui/cad/cad-command-bar.js';
 import { createCadDocumentSession } from '../js/ui/cad/cad-document-session.js';
 import { VIEWER_UI_IDS } from '../js/ui/viewer-ui-contract.js';
@@ -83,6 +84,7 @@ test('Mini-Phase 17: CadSnapController integrates Ortho, Polar, Shift-Ortho & O-
     _container: { clientHeight: 1000 },
   };
   const snap = new CadSnapController({ renderer: mockRenderer, tolerancePx: 20 });
+  snap.setGridEnabled(true);
   const base = { x: 0, y: 0, z: 0 };
 
   // 1. Ortho ON constrains cursor in open space
@@ -97,6 +99,13 @@ test('Mini-Phase 17: CadSnapController integrates Ortho, Polar, Shift-Ortho & O-
   assert.equal(endRes.isObjectSnap, true);
   assert.equal(endRes.mode, 'END');
   assert.deepEqual(endRes.point, { x: 1000, y: 0, z: 0 });
+
+  line.geometry.end.y = 8;
+  const projected = snap.resolveSnap({ x: 1000, y: 8, z: 0 }, base);
+  assert.equal(projected.mode, 'ORTHO');
+  assert.equal(projected.isObjectSnap, false);
+  assert.equal(projected.entityId, undefined);
+  assert.deepEqual(projected.point, { x: 1000, y: 0, z: 0 });
 
   // 3. Holding Shift flips Ortho (Ortho ON + Shift => unconstrained Grid/Polar fallback)
   const shiftRelease = snap.resolveSnap({ x: 640, y: 240, z: 0 }, base, { shiftKey: true });
@@ -115,6 +124,7 @@ test('Mini-Phase 17: CadSnapController integrates Ortho, Polar, Shift-Ortho & O-
   assert.equal(polarWhileSnapOff.mode, 'POLAR');
 
   snap.setPolarEnabled(false);
+  snap.setGridEnabled(false);
   const offRes = snap.resolveSnap({ x: 512, y: 123, z: 0 }, base);
   assert.equal(offRes.mode, 'OFF');
   assert.deepEqual(offRes.point, { x: 512, y: 123, z: 0 });
@@ -123,6 +133,32 @@ test('Mini-Phase 17: CadSnapController integrates Ortho, Polar, Shift-Ortho & O-
   const shiftTempOrtho = snap.resolveSnap({ x: 512, y: 123, z: 0 }, base, { shiftKey: true });
   assert.equal(shiftTempOrtho.mode, 'ORTHO');
   assert.deepEqual(shiftTempOrtho.point, { x: 512, y: 0, z: 0 });
+});
+
+test('typed MOVE uses exact coordinates and relative displacement with all snap aids active', async () => {
+  const session = createCadDocumentSession();
+  session.createBlankDocument('precision.dxf');
+  const snap = new CadSnapController();
+  const draft = new CadDraftController({ cadSession: session });
+  draft.activateTool(CadDraftTool.LINE);
+  await draft.handlePointClick({ x: 0, y: 0, z: 0 });
+  await draft.handlePointClick({ x: 100, y: 0, z: 0 });
+  const [line] = session.document.entities;
+  session.selectionManager.select([line.id]);
+  snap.setGridEnabled(true);
+  snap.setOrthoEnabled(true);
+  const transform = new CadTransformController({ cadSession: session, snapController: snap });
+  const bar = new CadCommandBar({
+    coordinator: { modifyController: { transformController: transform } },
+  });
+  transform.activateTool('MOVE');
+  assert.equal((await bar.submit('3,8')).ok, true);
+  assert.deepEqual(transform.basePoint, { x: 3, y: 8, z: 0 });
+  assert.equal((await bar.submit('@25,7')).ok, true);
+  assert.deepEqual(session.getEntity(line.id).geometry.start, { x: 25, y: 7, z: 0 });
+  session.undo();
+  assert.deepEqual(session.getEntity(line.id).geometry.start, { x: 0, y: 0, z: 0 });
+  session.clear();
 });
 
 test('Mini-Phase 17: CadDraftController propagates shiftKey into snap resolution', () => {
@@ -191,6 +227,7 @@ test('Mini-Phase 17: ViewerUI state, HTML snapbar toggles & Idle Command Bar too
     togglePolar: () => mockCoordinator.setPolarEnabled(!polarState),
     setSnapEnabled: (v) => { snapState = v; calls.push(['snap', v]); return v; },
     toggleSnap: () => mockCoordinator.setSnapEnabled(!snapState),
+    setGridSnapEnabled: (v) => { calls.push(['grid', v]); return v; },
   };
 
   const bar = new CadCommandBar({
@@ -203,13 +240,16 @@ test('Mini-Phase 17: ViewerUI state, HTML snapbar toggles & Idle Command Bar too
   assert.equal(bar.submit('DL').tool, 'dim_linear');
   assert.equal(bar.submit('ORTHO ON').enabled, true);
   assert.equal(bar.submit('POLAR 30').angleDeg, 30);
-  assert.equal(bar.submit('SNAP OFF').enabled, false);
+  assert.equal(bar.submit('SNAP ON').enabled, true);
+  assert.equal(snapState, true);
+  assert.equal(bar.submit('OSNAP OFF').enabled, false);
   assert.deepEqual(calls, [
     ['draft', 'rectangle'],
     ['modify', 'COPY'],
     ['annotate', 'dim_linear'],
     ['ortho', true],
     ['polar', true, 30],
+    ['grid', true],
     ['snap', false],
   ]);
 
