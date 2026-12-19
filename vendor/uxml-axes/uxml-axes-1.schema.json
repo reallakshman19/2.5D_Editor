@@ -1,0 +1,77 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "uxml-axes/1",
+  "title": "UXML axes and restraints, contract uxml-axes/1 (19 Dec 2026)",
+  "description": "Checks a parsed uxml-topology-v1 document: its header block and its support rows. The rest of the document is left alone. Coordinates and directions in the file are ALWAYS stored with X and Y level, Z up, in mm.",
+  "type": "object",
+  "required": ["header", "supports"],
+  "properties": {
+    "header": { "type": "object", "required": ["axes"], "properties": { "axes": { "$ref": "#/definitions/axes" } } },
+    "supports": { "type": "array", "items": { "$ref": "#/definitions/support" } }
+  },
+  "definitions": {
+    "axes": {
+      "description": "'stored' never changes. 'source' says which way was up in the file the coordinates came from.",
+      "type": "object", "additionalProperties": false, "required": ["version", "stored", "source"],
+      "properties": {
+        "version": { "const": "uxml-axes/1" },
+        "stored": {
+          "type": "object", "additionalProperties": false, "required": ["id", "up", "unit"],
+          "properties": { "id": { "const": "PSI116_XYZ_MM" }, "up": { "const": "+Z" }, "unit": { "const": "mm" } }
+        },
+        "source": {
+          "type": "object", "additionalProperties": false, "required": ["format", "up", "map"],
+          "properties": {
+            "format": { "type": "string", "minLength": 1, "description": "For example CII 11.0, INPUT_XML, PSI116, or the app's own name." },
+            "up": { "enum": ["+Y", "+Z"], "description": "The vertical axis of the source's coordinates." },
+            "map": { "enum": ["X,-Z,Y", "X,Y,Z"], "description": "The stored X, Y, Z written in the source's axes. A mirror image is not allowed." },
+            "plantNorth": { "enum": ["+X", "-X", "+Y", "-Y", "+Z", "-Z", null], "description": "North in the source's own axes. Information only: it never turns the model." }
+          },
+          "oneOf": [
+            { "properties": { "up": { "const": "+Y" }, "map": { "const": "X,-Z,Y" } } },
+            { "properties": { "up": { "const": "+Z" }, "map": { "const": "X,Y,Z" } } }
+          ]
+        }
+      }
+    },
+    "support": {
+      "type": "object", "required": ["id", "restraint"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "hostCandidates": {
+          "description": "At most one host is certain (EXPLICIT_ENGINEERING or EXACT_SOURCE); its pipe gives AXIAL and LATERAL. The module checks this, because a schema cannot count.",
+          "type": "array",
+          "items": { "type": "object", "required": ["componentId", "confidence"], "properties": { "componentId": { "type": "string", "minLength": 1 }, "stationMm": { "type": ["number", "null"], "minimum": 0 }, "confidence": { "type": "string", "minLength": 1 } } }
+        },
+        "restraint": {
+          "allOf": [{ "$ref": "#/definitions/restraint" }],
+          "properties": { "additionalRestraints": { "type": "array", "items": { "$ref": "#/definitions/restraint" } } }
+        }
+      }
+    },
+    "restraint": {
+      "type": "object", "required": ["kind", "frame", "unilateral"],
+      "properties": {
+        "kind": { "type": "string", "minLength": 1, "description": "ANCHOR, REST, GUIDE, LINESTOP, SPRING and RESTRAINT have one fixed shape each (below). Any other kind is kept as it is, and no converter guesses it." },
+        "frame": { "enum": ["GLOBAL", "PIPE"] },
+        "direction": { "type": ["string", "null"], "pattern": "^$|^([XYZ]|AXIAL|LATERAL|LATERAL_2)[+-]?$|^CUSTOM$", "description": "GLOBAL: letters of the STORED axes (Z is up). PIPE: AXIAL is along the pipe, LATERAL is level and square to it. One-way: the sign follows the letter, and is the way the support pushes the pipe." },
+        "unilateral": { "type": "boolean", "description": "true: one-way." },
+        "vector": { "type": ["object", "null"], "required": ["x", "y", "z"], "description": "CUSTOM only: the direction in stored axes." },
+        "gap": { "type": ["number", "null"], "minimum": 0, "description": "mm" },
+        "stiffness": { "type": ["number", "null"], "minimum": 0, "description": "N/mm. null: rigid." },
+        "frictionCoefficient": { "type": ["number", "null"], "minimum": 0 }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "ANCHOR" } } }, "then": { "properties": { "direction": { "enum": [null, ""] }, "unilateral": { "const": false } } } },
+        { "if": { "properties": { "kind": { "enum": ["REST", "SPRING"] } } }, "then": { "required": ["direction"], "properties": { "frame": { "const": "GLOBAL" }, "direction": { "const": "Z" } } } },
+        { "if": { "properties": { "kind": { "const": "GUIDE" } } }, "then": { "required": ["direction"], "properties": { "frame": { "const": "PIPE" }, "direction": { "const": "LATERAL" }, "unilateral": { "const": false }, "reference": { "const": null } } } },
+        { "if": { "properties": { "kind": { "const": "LINESTOP" } } }, "then": { "required": ["direction"], "properties": { "frame": { "const": "PIPE" }, "direction": { "const": "AXIAL" }, "unilateral": { "const": false } } } },
+        { "if": { "properties": { "kind": { "const": "RESTRAINT" } } }, "then": { "required": ["direction"], "properties": { "frame": { "const": "GLOBAL" } }, "oneOf": [
+          { "properties": { "direction": { "enum": ["X", "Y"] }, "unilateral": { "const": false } } },
+          { "properties": { "direction": { "enum": ["X+", "X-", "Y+", "Y-", "Z-"] }, "unilateral": { "const": true } } },
+          { "required": ["vector"], "properties": { "direction": { "const": "CUSTOM" }, "vector": { "type": "object" } } }
+        ] } }
+      ]
+    }
+  }
+}

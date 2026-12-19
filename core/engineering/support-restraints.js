@@ -1,4 +1,5 @@
 import {radialFittingDirection,parseFittingDirection} from './fitting-direction.js';
+import {directionsHeld,rowProblem} from '../../vendor/uxml-axes/uxml-axes.mjs';
 const axes={X:{x:1,y:0,z:0},Y:{x:0,y:1,z:0},Z:{x:0,y:0,z:1}};
 function unit(v){const m=v&&Math.hypot(v.x,v.y,v.z);return m>0&&Number.isFinite(m)?{x:v.x/m,y:v.y/m,z:v.z/m}:null;}
 const cross=(a,b)=>({x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x});
@@ -41,7 +42,15 @@ export function editSupportRestraints(rows=[],{index,action='update',fields,fiel
  return action==='add'?[...rows,next]:rows.map((v,i)=>i===index?next:v);
 }
 export function resolveRestraint(row,pipeAxis){
+ if(!row||typeof row!=='object')return {resolvedAxes:[],resolvedAxis:null,directionWarning:'Restraint row not understood'};
  let axis=null,warning=null;const raw=typeof row.direction==='string'?row.direction:'',sign=raw.endsWith('-')?-1:1,direction=raw.replace(/[+-]$/,'');
+ const schemaWarning=rowProblem(row);
+ if(!schemaWarning&&['ANCHOR','REST','SPRING','GUIDE','LINESTOP','RESTRAINT'].includes(row.kind)){
+  try{
+   const resolvedAxes=directionsHeld(row,pipeAxis);
+   return {...row,resolvedAxes,resolvedAxis:resolvedAxes.length===1?resolvedAxes[0]:null,directionWarning:null};
+  }catch(error){return {...row,resolvedAxes:[],resolvedAxis:null,directionWarning:error.message};}
+ }
  if(row.frame==='GLOBAL'){
   axis=direction==='CUSTOM'?unit(row.vector):axes[direction]??null;
   if(!axis)warning='Global restraint direction unresolved';
@@ -52,11 +61,17 @@ export function resolveRestraint(row,pipeAxis){
   else if(['LATERAL','LATERAL_2'].includes(direction)){
    const radial=radialFittingDirection(run,row.reference);
    if(radial)axis=direction==='LATERAL'?radial:unit(cross(run,radial));
+   else if(direction==='LATERAL'&&!row.reference){
+    const resolvedAxes=directionsHeld({kind:'GUIDE',frame:'PIPE',direction:'LATERAL'},run)
+     .map(a=>({x:a.x*sign||0,y:a.y*sign||0,z:a.z*sign||0}));
+    return {...row,resolvedAxes,resolvedAxis:resolvedAxes.length===1?resolvedAxes[0]:null,directionWarning:null};
+   }
    else warning='Pipe-local lateral reference missing or parallel to pipe';
   }else warning='Pipe-local restraint direction unresolved';
  }else warning='Restraint frame unresolved';
  return {...row,resolvedAxis:axis?{x:sign*axis.x||0,y:sign*axis.y||0,z:sign*axis.z||0}:null,directionWarning:warning};
 }
+export const restraintSchemaProblem=rowProblem;
 export function rotatePipeRestraints(rows,vector){
  if(!Array.isArray(rows))return rows;
  return rows.map(r=>r.frame==='PIPE'&&r.reference&&unit(r.reference)?{...r,reference:vector(r.reference)}:r);

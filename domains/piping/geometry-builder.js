@@ -5,6 +5,7 @@ import {buildSourcePortSpan} from './source-port-span.js';
 import {componentOutsideDiameter,pipeInnerRatio} from '../../core/engineering/physical-dimensions.js';
 import {buildDerivedSolid} from '../../geometry/derived-solid-mesh.js';
 import {buildSupportPlate} from '../../geometry/support-plate-mesh.js';
+import {buildGraphicPresentation} from './graphic-presentation.js';
 import * as THREE from 'three';
 import { toThree, SCALE } from '../../geometry/pipe-geometry.js';
 import {
@@ -337,11 +338,12 @@ export function buildMesh(comp, theme, options = {}) {
 
   if(comp.type==='GUIDE')return isDraft2dProfile(visualProfile)?buildProfessionalDraft2dMesh(comp,theme):buildGuideMesh(comp,theme);
   if (isLineDiagramProfile(visualProfile)) {
+    if (comp.type === 'SUPPORT') return buildGraphicPresentation(comp, true) || buildSchematicLineDiagramMesh(comp, theme);
     return buildSchematicLineDiagramMesh(comp, theme);
   }
 
   if (isDraft2dProfile(visualProfile)) {
-    return buildProfessionalDraft2dMesh(comp, theme);
+    return buildGraphicPresentation(comp, true) || buildProfessionalDraft2dMesh(comp, theme);
   }
 
   const builder = MESH_DISPATCH[comp.type];
@@ -352,7 +354,19 @@ export function buildMesh(comp, theme, options = {}) {
 
   if (builder === null) return null;
 
-  return builder(comp, theme);
+  const solid = builder(comp, theme);
+  if (!options.presentation) return solid;
+  // Keep measured walls and joint shapes. Apply the protocol only to display
+  // proxies for fittings that have no verified physical mesh.
+  if (!solid?.userData?.geometryWarning?.includes('schematic body')) return solid;
+  const presentation = buildGraphicPresentation(comp);
+  if (!presentation) return solid;
+  presentation.userData.geometryWarning = solid.userData.geometryWarning;
+  solid.traverse(node => {
+    node.geometry?.dispose();
+    node.material?.dispose?.();
+  });
+  return presentation;
 }
 
 export function buildLabel(comp) {

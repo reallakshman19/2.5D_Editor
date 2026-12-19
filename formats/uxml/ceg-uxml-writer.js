@@ -6,13 +6,14 @@ import {writeNativePortLinks} from './native-port-topology.js';
 import {writeNativeSupportHosts} from './native-support-hosts.js';
 import {writeNativeSourceMetadata} from './native-source-metadata.js';
 import {publishNativeDocumentMetadata} from './native-unit-authority.js';
+import {publishNativeAxes} from './native-axes.js';
 import {liveNativeProcessAttributes} from './native-process-publication.js';
 import {nativeDimensions} from './native-dimension-publication.js';
 import {publishNativeFittings} from './native-fitting-publication.js';
 import {publishExchangeSummary,exchangeWarnings} from './native-exchange-summary.js';
 export function prepareNativeUxmlAdapter(ceg) {
   if (!ceg) throw new Error('cegToUxmlXml: no CEG provided');
-  const adapter=publishNativeDocumentMetadata(indexedNativeAdapter(ceg),ceg),byAnchor=new Map(adapter.anchors.map(a=>[a.id,a.componentId])),byComponent=new Map(adapter.components.map(c=>[c.id,c]));
+  const adapter=publishNativeAxes(publishNativeDocumentMetadata(indexedNativeAdapter(ceg),ceg),ceg),byAnchor=new Map(adapter.anchors.map(a=>[a.id,a.componentId])),byComponent=new Map(adapter.components.map(c=>[c.id,c]));
   // Vendor adapter rebuilds internal ports but has no CEG link mapping.
   // Preserve explicit links through its structured Derived payload; anchor
   // ID arrays are rewritten by the vendor namespace importer.

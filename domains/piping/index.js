@@ -2,6 +2,7 @@ import { parsePcf }                  from './parser.js';
 import { parseDxf, parseDxfWithCeg } from './dxf-importer.js';
 import { buildMesh, buildLabel }      from './geometry-builder.js';
 import { buildSupportSymbol }         from './symbol-library.js';
+import { buildGraphicPresentation }  from './graphic-presentation.js';
 import { getInfoPanelSections }       from './info-panel.js';
 
 export const domain = {
@@ -34,9 +35,12 @@ export const domain = {
     return buildMesh(comp, theme, options);
   },
 
-  buildSymbol(comp) {
+  buildSymbol(comp, {visualProfile, mesh} = {}) {
     if (!comp || !comp.type) return null;
-    if (comp.type === 'SUPPORT') return buildSupportSymbol(comp);
+    if (comp.type === 'SUPPORT') {
+      if (mesh?.userData?.graphicMapping) return null;
+      return (visualProfile === '3d' && buildGraphicPresentation(comp)) || buildSupportSymbol(comp);
+    }
     return null;
   },
 

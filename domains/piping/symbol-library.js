@@ -51,6 +51,7 @@ export function buildSupportSymbol(comp) {
   if(restraints.length){
     group=new THREE.Group();
     for(const restraint of restraints){
+      if(!restraint||typeof restraint!=='object')continue;
       // Do not invent a direction for an unspecified limit stop.
       let symbolKind=restraint.kind==='GUIDE'?'GUIDE_ONLY':restraint.kind==='LINESTOP'?'AXIAL_STOP':restraint.kind==='HANGER'?'SPRING':restraint.kind;
       if(restraint.kind==='LIMITSTOP')symbolKind=restraint.direction==='AXIAL'?'AXIAL_STOP':restraint.direction==='LATERAL'?'GUIDE_ONLY':null;

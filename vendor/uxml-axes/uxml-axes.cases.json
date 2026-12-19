@@ -1,0 +1,105 @@
+{
+  "contract": "uxml-axes/1",
+  "note": "Expected values written by hand from the rules. A row reads: kind, frame, direction, one-way or two-way.",
+  "points": [
+    { "up": "+Y", "source": [1000, 2000, -3000], "stored": [1000, 3000, 2000] },
+    { "up": "+Z", "source": [1000, 3000, 2000], "stored": [1000, 3000, 2000] },
+    { "up": "+Y", "source": [0, 1, 0], "stored": [0, 0, 1] },
+    { "up": "+Y", "source": [0, 0, 1], "stored": [0, -1, 0] }
+  ],
+  "cii": [
+    { "type": 1, "numbers": [0, 0, 0], "up": "+Y", "row": "ANCHOR GLOBAL - two-way" },
+    { "type": 2, "numbers": [1, 0, 0], "up": "+Y", "row": "RESTRAINT GLOBAL X two-way" },
+    { "type": 3, "numbers": [0, 1, 0], "up": "+Y", "row": "REST GLOBAL Z two-way" },
+    { "type": 4, "numbers": [0, 0, 1], "up": "+Y", "row": "RESTRAINT GLOBAL Y two-way" },
+    { "type": 8, "numbers": [1, 0, 0], "up": "+Y", "row": "GUIDE PIPE LATERAL two-way" },
+    { "type": 9, "numbers": [1, 0, 0], "up": "+Y", "row": "LINESTOP PIPE AXIAL two-way" },
+    { "type": 13, "numbers": [1, 0, 0], "up": "+Y", "row": "RESTRAINT GLOBAL X+ one-way" },
+    { "type": 14, "numbers": [0, 1, 0], "up": "+Y", "row": "REST GLOBAL Z one-way" },
+    { "type": 15, "numbers": [0, 0, 1], "up": "+Y", "row": "RESTRAINT GLOBAL Y- one-way" },
+    { "type": 16, "numbers": [-1, 0, 0], "up": "+Y", "row": "RESTRAINT GLOBAL X- one-way" },
+    { "type": 17, "numbers": [0, 1, 0], "up": "+Y", "row": "RESTRAINT GLOBAL Z- one-way" },
+    { "type": 18, "numbers": null, "up": "+Y", "row": "RESTRAINT GLOBAL Y+ one-way" },
+    { "type": 3, "numbers": [0, 1, 0], "up": "+Z", "row": "RESTRAINT GLOBAL Y two-way" },
+    { "type": 4, "numbers": [0, 0, 1], "up": "+Z", "row": "REST GLOBAL Z two-way" },
+    { "type": 14, "numbers": [0, 1, 0], "up": "+Z", "row": "RESTRAINT GLOBAL Y+ one-way" },
+    { "type": 15, "numbers": [0, 0, 1], "up": "+Z", "row": "REST GLOBAL Z one-way" },
+    { "type": 17, "numbers": [0, 1, 0], "up": "+Z", "row": "RESTRAINT GLOBAL Y- one-way" },
+    { "type": 18, "numbers": [0, 0, -1], "up": "+Z", "row": "RESTRAINT GLOBAL Z- one-way" }
+  ],
+  "skewed": [{ "type": 2, "numbers": [0.6, 0, 0.8], "up": "+Y", "row": "RESTRAINT GLOBAL CUSTOM two-way", "vector": [0.6, -0.8, 0] }],
+  "inputXml": [
+    { "type": 0, "up": "+Y", "row": "ANCHOR GLOBAL - two-way" },
+    { "type": 1, "up": "+Y", "row": "RESTRAINT GLOBAL X two-way" },
+    { "type": 2, "up": "+Y", "row": "REST GLOBAL Z two-way" },
+    { "type": 3, "up": "+Y", "row": "RESTRAINT GLOBAL Y two-way" },
+    { "type": 7, "up": "+Y", "row": "GUIDE PIPE LATERAL two-way" },
+    { "type": 10, "up": "+Y", "row": "LINESTOP PIPE AXIAL two-way" },
+    { "type": 17, "up": "+Y", "row": "REST GLOBAL Z one-way" },
+    { "type": 18, "up": "+Y", "row": "RESTRAINT GLOBAL Y- one-way" },
+    { "type": 17, "up": "+Z", "row": "RESTRAINT GLOBAL Y+ one-way" },
+    { "type": 18, "up": "+Z", "row": "REST GLOBAL Z one-way" }
+  ],
+  "psi116": [
+    { "type": "+Y", "row": "REST GLOBAL Z one-way", "cii": 14, "back": "+Y" },
+    { "type": "Z", "row": "REST GLOBAL Z two-way", "cii": 3, "back": "Z" },
+    { "type": "Y", "numbers": [0, 1, 0], "row": "REST GLOBAL Z two-way", "cii": 3, "back": "Z" },
+    { "type": "X", "row": "RESTRAINT GLOBAL X two-way", "cii": 2, "back": "X" },
+    { "type": "Y", "row": "RESTRAINT GLOBAL Y two-way", "cii": 4, "back": "Y" },
+    { "type": "+X", "row": "RESTRAINT GLOBAL X+ one-way", "cii": 13, "back": "+X" },
+    { "type": "-Y", "row": "RESTRAINT GLOBAL Z- one-way", "cii": 17, "back": "-Y" },
+    { "type": "+Z", "row": "RESTRAINT GLOBAL Y- one-way", "cii": 15, "back": "+Z" },
+    { "type": "-Z", "row": "RESTRAINT GLOBAL Y+ one-way", "cii": 18, "back": "-Z" },
+    { "type": "GUI", "numbers": [0, 0, 1], "row": "GUIDE PIPE LATERAL two-way", "cii": 8, "back": "GUI" },
+    { "type": "LIM", "numbers": [0.707107, 0, 0.707107], "row": "LINESTOP PIPE AXIAL two-way", "cii": 9, "back": "LIM" },
+    { "type": "A", "row": "ANCHOR GLOBAL - two-way", "cii": 1, "back": "ANC" }
+  ],
+  "held": [
+    { "row": "GUIDE PIPE LATERAL two-way", "pipe": [1, 0, 0], "directions": [[0, 1, 0]] },
+    { "row": "GUIDE PIPE LATERAL two-way", "pipe": [0.866025, 0, 0.5], "directions": [[0, 1, 0]] },
+    { "row": "GUIDE PIPE LATERAL two-way", "pipe": [0, 0, 1], "directions": [[1, 0, 0], [0, 1, 0]] },
+    { "row": "LINESTOP PIPE AXIAL two-way", "pipe": [0.6, 0, 0.8], "directions": [[0.6, 0, 0.8]] },
+    { "row": "REST GLOBAL Z one-way", "pipe": [0, 0, 1], "directions": [[0, 0, 1]] },
+    { "row": "RESTRAINT GLOBAL X- one-way", "pipe": [0, 1, 0], "directions": [[-1, 0, 0]] }
+  ],
+  "refused": [
+    { "read": "cii", "type": 99, "numbers": null, "up": "+Y", "code": "RESTRAINT_TYPE_UNKNOWN" },
+    { "read": "cii", "type": 14, "numbers": [0.6, 0.8, 0], "up": "+Y", "code": "RESTRAINT_SKEWED_ONE_WAY" },
+    { "read": "cii", "type": 14, "numbers": [0, -1, 0], "up": "+Y", "code": "RESTRAINT_DIRECTION_DISAGREES" },
+    { "read": "cii", "type": 14, "numbers": null, "up": "Y", "code": "AXES_UP_UNKNOWN" },
+    { "read": "cii", "type": "14", "numbers": null, "up": "+Y", "code": "RESTRAINT_TYPE_UNKNOWN" },
+    { "read": "inputXml", "type": 9, "numbers": null, "up": "+Y", "code": "RESTRAINT_TYPE_UNKNOWN" },
+    { "read": "inputXml", "type": "", "numbers": null, "up": "+Y", "code": "RESTRAINT_TYPE_UNKNOWN" },
+    { "read": "psi116", "type": "SPRING", "numbers": null, "code": "RESTRAINT_TYPE_UNKNOWN" },
+    { "read": "toCii", "row": "SPRING GLOBAL Z two-way", "code": "RESTRAINT_NOT_CONVERTED" },
+    { "read": "toCii", "row": "LIMITSTOP PIPE AXIAL two-way", "code": "RESTRAINT_NOT_CONVERTED" },
+    { "read": "toCii", "row": "GUIDE GLOBAL X two-way", "code": "RESTRAINT_NOT_CONVERTED" },
+    { "read": "held", "row": "GUIDE PIPE LATERAL two-way", "code": "RESTRAINT_PIPE_NOT_NAMED" }
+  ],
+  "inputXmlUp": [
+    { "north": [0, 0, -1], "types": [17, 18], "up": "+Y" },
+    { "north": [0, 1, 0], "types": [], "up": "+Z" },
+    { "north": [-1, 0, 0], "types": [17, 7, 10], "up": "+Y" },
+    { "north": [-1, 0, 0], "types": [18], "up": "+Z" },
+    { "north": [-1, 0, 0], "types": [17, 18], "up": null },
+    { "north": [-1, 0, 0], "types": [7], "up": null }
+  ],
+  "headers": [
+    { "name": "Y-up source", "change": {}, "result": "stated" },
+    { "name": "Z-up source", "change": { "source": { "format": "PSI116", "up": "+Z", "map": "X,Y,Z", "plantNorth": null } }, "result": "stated" },
+    { "name": "mirror image", "change": { "source": { "format": "X", "up": "+Y", "map": "X,Z,Y" } }, "result": "AXES_MAP_WRONG" },
+    { "name": "map disagrees with up", "change": { "source": { "format": "X", "up": "+Z", "map": "X,-Z,Y" } }, "result": "AXES_MAP_WRONG" },
+    { "name": "stored Y up", "change": { "stored": { "id": "PSI116_XYZ_MM", "up": "+Y", "unit": "mm" } }, "result": "AXES_STORED_NOT_Z_UP" },
+    { "name": "newer version", "change": { "version": "uxml-axes/2" }, "result": "AXES_VERSION_UNKNOWN" },
+    { "name": "no block", "doc": { "header": {} }, "result": "AXES_NOT_STATED" },
+    { "name": "no block, made from an InputXML", "doc": { "header": {}, "sources": [{ "format": "CAESARII_INPUTXML" }] }, "result": "AXES_MISSING_INPUTXML" }
+  ],
+  "rows": [
+    { "row": "REST GLOBAL Z one-way", "ok": true }, { "row": "GUIDE PIPE LATERAL two-way", "ok": true }, { "row": "LINESTOP PIPE AXIAL two-way", "ok": true },
+    { "row": "ANCHOR GLOBAL - two-way", "ok": true }, { "row": "SPRING GLOBAL Z two-way", "ok": true }, { "row": "RESTRAINT GLOBAL X+ one-way", "ok": true },
+    { "row": "LIMITSTOP PIPE AXIAL two-way", "ok": true }, { "row": "HANGER GLOBAL - two-way", "ok": true },
+    { "row": "REST PIPE LATERAL one-way", "ok": false }, { "row": "GUIDE GLOBAL X two-way", "ok": false }, { "row": "RESTRAINT GLOBAL +X one-way", "ok": false },
+    { "row": "RESTRAINT GLOBAL X one-way", "ok": false }, { "row": "RESTRAINT GLOBAL X+ two-way", "ok": false }, { "row": "RESTRAINT GLOBAL CUSTOM two-way", "ok": false },
+    { "row": "LINESTOP PIPE LATERAL two-way", "ok": false }, { "row": "REST LOCAL Z one-way", "ok": false }
+  ]
+}

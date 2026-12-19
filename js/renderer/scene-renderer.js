@@ -135,7 +135,7 @@ export class SceneRenderer {
   _addComponentToScene(comp, domain) {
     this._renderDirty=true;if(domain.name==='piping'&&this._pipeBatches.add(comp)){this._compIndex.set(comp.id,comp);attachBatchLabel(this,comp,domain);return;}
     if(this._liveFittings?.accept(comp,domain))return;
-    const mesh = domain.buildMesh(comp, this._theme, { lineDiagram: this._lineDiagram, visualProfile: this._visualProfile });
+    const mesh = domain.buildMesh(comp, this._theme, { lineDiagram: this._lineDiagram, visualProfile: this._visualProfile, presentation: true });
     this._attachComponentRoots(comp,domain,mesh);
   }
 
