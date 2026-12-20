@@ -29,6 +29,7 @@ export const RUNTIME_SETTINGS=Object.freeze({
  nativeCadPageCapacity:{label:'Native CAD line records per GPU page (subsequent publication)',initial:1024,min:128,max:4096},
  pipeLineCapacity:{label:'Pipe records per 2D batch',initial:256,min:16,max:8192},
  pipeSpatialCellMm:{label:'Pipe spatial cell width (mm)',initial:20000,min:1000,max:1000000},
+ exportUxmlResolvedGeometry:{label:'UXML publish resolved physical geometry for RVM (1 enabled, 0 topology only)',initial:0,min:0,max:1},
  exportDxfOccurrenceBlocks:{label:'DXF standalone pipe/valve/annotation occurrence blocks (1 enabled, 0 ordinary entities)',initial:0,min:0,max:1},
  exportDxfConnectedNetworkBlock:{label:'DXF rigid translation / Z rotation of eligible connected network (1 enabled, 0 ordinary entities)',initial:0,min:0,max:1},
  exportDxfFittingMeshes:{label:'DXF export authored fitting and support meshes (1 physical, 0 centerlines)',initial:0,min:0,max:1},

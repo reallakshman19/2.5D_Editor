@@ -7,7 +7,7 @@ const role=(r,type)=>({RUN_IN:'EP1',RUN_OUT:'EP2',BP:'BRANCH_OUT',...(type==='SU
 const keyFor=ids=>JSON.stringify([...new Set(ids)].sort());
 function mergeRecord(old,live){
  if(!old)return live;
- const derived={...old.derived};for(const k of ['bore','branchBore','outletBore','engineeringGeometry','engineeringAttributes','engineeringTopologyLinks','sourceAnchorRolesExplicit','sourceAnnotations','uxmlNativeHost','radius','startAngle','endAngle','clockwise','closed','extrusion'])delete derived[k];
+ const derived={...old.derived};for(const k of ['bore','branchBore','outletBore','engineeringGeometry','geometryExchange','engineeringAttributes','engineeringTopologyLinks','sourceAnchorRolesExplicit','sourceAnnotations','uxmlNativeHost','radius','startAngle','endAngle','clockwise','closed','extrusion'])delete derived[k];
  // Only a successfully hydrated live guide may replace its exact source basis.
  if(live.type==='GUIDE'&&(live.derived?.guideConic||live.derived?.guidePlanar||live.derived?.guidePath||live.derived?.guideAnnotation))for(const k of ['guideConic','guidePlanar','guidePath','guideAnnotation','guideCoordinateUnit','guideBasisVersion'])delete derived[k];
  if(JSON.stringify(old.derived?.engineeringGeometry)!==JSON.stringify(live.derived?.engineeringGeometry))delete derived.dimensions;

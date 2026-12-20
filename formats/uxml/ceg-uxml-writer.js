@@ -1,3 +1,4 @@
+import {publishResolvedGeometry} from './resolved-geometry-publication.js';
 // Pure CEG publication path; no import, catalogue or renderer dependencies.
 import {indexedNativeAdapter} from './indexed-native-adapter.js';
 import {compactNativeEnvelope} from './compact-native-envelope.js';
@@ -11,7 +12,7 @@ import {liveNativeProcessAttributes} from './native-process-publication.js';
 import {nativeDimensions} from './native-dimension-publication.js';
 import {publishNativeFittings} from './native-fitting-publication.js';
 import {publishExchangeSummary,exchangeWarnings} from './native-exchange-summary.js';
-export function prepareNativeUxmlAdapter(ceg) {
+export function prepareNativeUxmlAdapter(ceg,policy) {
   if (!ceg) throw new Error('cegToUxmlXml: no CEG provided');
   const adapter=publishNativeAxes(publishNativeDocumentMetadata(indexedNativeAdapter(ceg),ceg),ceg),byAnchor=new Map(adapter.anchors.map(a=>[a.id,a.componentId])),byComponent=new Map(adapter.components.map(c=>[c.id,c]));
   // Vendor adapter rebuilds internal ports but has no CEG link mapping.
@@ -26,6 +27,8 @@ export function prepareNativeUxmlAdapter(ceg) {
   }
   for(const c of adapter.components){
     const original=ceg.components?.[c.id];
+    if(policy?.exportUxmlResolvedGeometry===1)c.derived={...c.derived,geometryExchange:publishResolvedGeometry(original,ceg,policy)};
+    else if(c.derived?.geometryExchange){const {geometryExchange,...rest}=c.derived;c.derived=rest;}
     // Preserve current explicit attributes independently of the vendor's normalized subset.
     if(original?.attributes||original?.derived?.engineeringAttributes){const attrs={...original.derived?.engineeringAttributes,...original.attributes};c.derived={...c.derived,engineeringAttributes:attrs};c.rawAttributes=liveNativeProcessAttributes(c.rawAttributes,attrs);}
     if(original?.derived?.engineeringGeometry){
@@ -58,5 +61,7 @@ export function prepareNativeUxmlAdapter(ceg) {
 export function cegToUxmlXml(ceg){return [...nativeXmlChunks(prepareNativeUxmlAdapter(ceg))].join('');}
 export function cegToUxmlBlob(ceg){return nativeXmlBlob(prepareNativeUxmlAdapter(ceg));}
 // One adapter pass for both the file and its export warnings.
-export function cegToUxmlXmlWithWarnings(ceg){const adapter=prepareNativeUxmlAdapter(ceg);return {text:[...nativeXmlChunks(adapter)].join(''),warnings:exchangeWarnings(adapter)};}
-export function cegToUxmlBlobWithWarnings(ceg){const adapter=prepareNativeUxmlAdapter(ceg);return {blob:nativeXmlBlob(adapter),warnings:exchangeWarnings(adapter)};}
+export function cegToUxmlXmlWithWarnings(ceg,policy){const adapter=prepareNativeUxmlAdapter(ceg,policy);return {text:[...nativeXmlChunks(adapter)].join(''),warnings:[...exchangeWarnings(adapter),...geometryWarnings(adapter)]};}
+export function cegToUxmlBlobWithWarnings(ceg,policy){const adapter=prepareNativeUxmlAdapter(ceg,policy);return {blob:nativeXmlBlob(adapter),warnings:[...exchangeWarnings(adapter),...geometryWarnings(adapter)]};}
+
+function geometryWarnings(adapter){return adapter.components.flatMap(c=>c.derived?.geometryExchange?.warning?[c.id+': '+c.derived.geometryExchange.warning]:[]);}

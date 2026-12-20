@@ -1,0 +1,249 @@
+{
+  "schemaVersion": "uxml-topology-v1",
+  "profile": "UXML-TOPOLOGY-FULL",
+  "header": {
+    "projectId": "",
+    "modelId": "",
+    "createdBy": "piping-adapter",
+    "createdAt": "2026-12-16T02:10:46.904Z",
+    "purpose": "cross-repo-piping-exchange",
+    "notes": ""
+  },
+  "units": {
+    "coordinates": "MM",
+    "bore": "MM",
+    "length": "MM",
+    "weight": "KG",
+    "pressure": "kPa",
+    "temperature": "C",
+    "rotation": "DEGREES"
+  },
+  "adapter": {
+    "schema": "piping-adapter/v1",
+    "importSessionId": "",
+    "idNamespace": "CEG",
+    "datasetVersions": {}
+  },
+  "sources": [],
+  "mappings": [],
+  "pipelines": [],
+  "components": [
+    {
+      "id": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93",
+      "sourceRefs": [
+        {
+          "format": "CEG",
+          "componentId": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93"
+        }
+      ],
+      "type": "PIPE",
+      "normalizedType": "PIPE",
+      "pipelineRef": "WT01-A",
+      "lineKey": "",
+      "refNo": "",
+      "seqNo": "",
+      "name": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93",
+      "bore": 200,
+      "branchBore": null,
+      "boreUnit": "MM",
+      "sizeRaw": "200",
+      "skey": "",
+      "ca": {},
+      "rawAttributes": {
+        "INSTALLATION-TEMPERATURE": 21,
+        "TEMPERATURE-1": 250,
+        "PRESSURE-1": 1500,
+        "CORROSION-ALLOWANCE": 1.5,
+        "SIZE": "200",
+        "SCHEDULE": "40",
+        "PIPING-CLASS": "CS150-A106B",
+        "MATERIAL": "A106-B",
+        "INSULATION-SPEC": "MINERAL-WOOL",
+        "INSULATION-THICKNESS": 50,
+        "RATING": "150",
+        "MATERIAL-DENSITY-KG-M3": 7850,
+        "FLUID": "Water",
+        "FLUID-DENSITY-KG-M3": 1000,
+        "INSULATION-DENSITY-KG-M3": 130,
+        "CATALOGUE-RECORD-ID": "PIPE|NPS8|SCH40",
+        "CATALOGUE-SOURCE": "Database/Pipe/PIPE40.csv",
+        "CATALOGUE-VERSION": "pipedata-db/2026.06.dbphase85",
+        "CATALOGUE-REVISION": "85e2c1ae0c49703ebbe3e23ae42942852d24ba7d",
+        "CATALOGUE-FIELD-SOURCES": "{\"odMm\":{\"recordId\":\"PIPE|NPS8|SCH40\",\"revision\":\"85e2c1ae0c49703ebbe3e23ae42942852d24ba7d\",\"source\":\"Database/Pipe/PIPE40.csv\",\"sourceRow\":17,\"sourceColumn\":\"odMm\",\"sourceField\":\"odMm\",\"sourceGroup\":\"dimensions\",\"sourceValue\":219.1,\"factor\":1,\"unit\":\"mm\",\"basis\":\"SOURCE_DIMENSION\"},\"wallThicknessMm\":{\"recordId\":\"PIPE|NPS8|SCH40\",\"revision\":\"85e2c1ae0c49703ebbe3e23ae42942852d24ba7d\",\"source\":\"Database/Pipe/PIPE40.csv\",\"sourceRow\":17,\"sourceColumn\":\"wallMm\",\"sourceField\":\"wallMm\",\"sourceGroup\":\"dimensions\",\"sourceValue\":8.18,\"factor\":1,\"unit\":\"mm\",\"basis\":\"SOURCE_DIMENSION\"},\"weightKgPerM\":{\"recordId\":\"PIPE|NPS8|SCH40\",\"revision\":\"85e2c1ae0c49703ebbe3e23ae42942852d24ba7d\",\"source\":\"Database/Pipe/PIPE40.csv\",\"sourceRow\":17,\"sourceColumn\":\"weightKgPerM\",\"sourceField\":\"weightKgPerM\",\"sourceGroup\":\"weights\",\"sourceValue\":42.55,\"factor\":1,\"unit\":\"kg/m\",\"basis\":\"SOURCE_DIMENSION\"}}",
+        "CATALOGUE-IDENTITY": "{\"size\":\"200\",\"schedule\":\"40\",\"odMm\":219.1,\"wallThicknessMm\":8.18}",
+        "catalogueWeightKgPerM": 42.55,
+        "SOURCE": "route-engine",
+        "ROUTE_ID": "0811cb79-bca8-44fb-979d-3164df78e379",
+        "SEGMENT_ID": "d1018202-d2a9-4cb9-ba27-229d9233bd93",
+        "ORIENTATION": "HORIZONTAL",
+        "PIPELINE-REFERENCE": "WT01-A",
+        "routeId": "0811cb79-bca8-44fb-979d-3164df78e379",
+        "segmentId": "d1018202-d2a9-4cb9-ba27-229d9233bd93"
+      },
+      "normalized": {
+        "type": "PIPE",
+        "subtype": "",
+        "nps": "200",
+        "dn": "",
+        "schedule": "40",
+        "classRating": "150",
+        "facing": "",
+        "endType": "",
+        "supportKind": ""
+      },
+      "derived": {
+        "bore": 200,
+        "outletBore": null,
+        "branchBore": null,
+        "sourceAnchorRolesExplicit": true,
+        "engineeringGeometry": {
+          "odMm": 219.1,
+          "wallThicknessMm": 8.18
+        },
+        "sourceAnnotations": {
+          "squareText": null,
+          "squarePos": null,
+          "circleText": null,
+          "circleCoord": null
+        },
+        "engineeringAttributes": {
+          "INSTALLATION-TEMPERATURE": 21,
+          "TEMPERATURE-1": 250,
+          "PRESSURE-1": 1500,
+          "CORROSION-ALLOWANCE": 1.5,
+          "SIZE": "200",
+          "SCHEDULE": "40",
+          "PIPING-CLASS": "CS150-A106B",
+          "MATERIAL": "A106-B",
+          "INSULATION-SPEC": "MINERAL-WOOL",
+          "INSULATION-THICKNESS": 50,
+          "RATING": "150",
+          "MATERIAL-DENSITY-KG-M3": 7850,
+          "FLUID": "Water",
+          "FLUID-DENSITY-KG-M3": 1000,
+          "INSULATION-DENSITY-KG-M3": 130,
+          "CATALOGUE-RECORD-ID": "PIPE|NPS8|SCH40",
+          "CATALOGUE-SOURCE": "Database/Pipe/PIPE40.csv",
+          "CATALOGUE-VERSION": "pipedata-db/2026.06.dbphase85",
+          "CATALOGUE-REVISION": "85e2c1ae0c49703ebbe3e23ae42942852d24ba7d",
+          "CATALOGUE-FIELD-SOURCES": "{\"odMm\":{\"recordId\":\"PIPE|NPS8|SCH40\",\"revision\":\"85e2c1ae0c49703ebbe3e23ae42942852d24ba7d\",\"source\":\"Database/Pipe/PIPE40.csv\",\"sourceRow\":17,\"sourceColumn\":\"odMm\",\"sourceField\":\"odMm\",\"sourceGroup\":\"dimensions\",\"sourceValue\":219.1,\"factor\":1,\"unit\":\"mm\",\"basis\":\"SOURCE_DIMENSION\"},\"wallThicknessMm\":{\"recordId\":\"PIPE|NPS8|SCH40\",\"revision\":\"85e2c1ae0c49703ebbe3e23ae42942852d24ba7d\",\"source\":\"Database/Pipe/PIPE40.csv\",\"sourceRow\":17,\"sourceColumn\":\"wallMm\",\"sourceField\":\"wallMm\",\"sourceGroup\":\"dimensions\",\"sourceValue\":8.18,\"factor\":1,\"unit\":\"mm\",\"basis\":\"SOURCE_DIMENSION\"},\"weightKgPerM\":{\"recordId\":\"PIPE|NPS8|SCH40\",\"revision\":\"85e2c1ae0c49703ebbe3e23ae42942852d24ba7d\",\"source\":\"Database/Pipe/PIPE40.csv\",\"sourceRow\":17,\"sourceColumn\":\"weightKgPerM\",\"sourceField\":\"weightKgPerM\",\"sourceGroup\":\"weights\",\"sourceValue\":42.55,\"factor\":1,\"unit\":\"kg/m\",\"basis\":\"SOURCE_DIMENSION\"}}",
+          "CATALOGUE-IDENTITY": "{\"size\":\"200\",\"schedule\":\"40\",\"odMm\":219.1,\"wallThicknessMm\":8.18}",
+          "catalogueWeightKgPerM": 42.55,
+          "SOURCE": "route-engine",
+          "ROUTE_ID": "0811cb79-bca8-44fb-979d-3164df78e379",
+          "SEGMENT_ID": "d1018202-d2a9-4cb9-ba27-229d9233bd93",
+          "ORIENTATION": "HORIZONTAL",
+          "PIPELINE-REFERENCE": "WT01-A"
+        },
+        "dimensions": {
+          "odMm": 219.1,
+          "wallMm": 8.18,
+          "wallThicknessMm": 8.18,
+          "boreMm": 202.74,
+          "materialDensityKgM3": 7850
+        },
+        "engineeringTopologyLinks": [
+          {
+            "anchorIds": [
+              "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93:a2",
+              "47a79844-0933-4a32-8649-b5191edc8ecc:INLET_FLANGE:a35"
+            ],
+            "metadata": {
+              "kind": "engineering-node",
+              "routeId": "0811cb79-bca8-44fb-979d-3164df78e379",
+              "nodeId": "149289a4-cd16-4a85-9934-cdfb901a190f"
+            }
+          }
+        ]
+      },
+      "anchorIds": [
+        "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93:a1",
+        "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93:a2"
+      ],
+      "portIds": [
+        "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93:PIPE_END_1",
+        "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93:PIPE_END_2"
+      ],
+      "segmentIds": [
+        "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93:SEG"
+      ],
+      "supportId": "",
+      "confidence": "EXACT_SOURCE",
+      "diagnostics": []
+    }
+  ],
+  "anchors": [
+    {
+      "id": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93:a1",
+      "componentId": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93",
+      "role": "EP1",
+      "point": {
+        "x": 0,
+        "y": 0,
+        "z": 1000
+      },
+      "sourceField": "EP1",
+      "confidence": "EXACT_SOURCE",
+      "fallbackLevel": "",
+      "derivationMethod": "CEG_ANCHOR",
+      "diagnostics": []
+    },
+    {
+      "id": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93:a2",
+      "componentId": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93",
+      "role": "EP2",
+      "point": {
+        "x": 750.8,
+        "y": 0,
+        "z": 1000
+      },
+      "sourceField": "EP2",
+      "confidence": "EXACT_SOURCE",
+      "fallbackLevel": "",
+      "derivationMethod": "CEG_ANCHOR",
+      "diagnostics": []
+    }
+  ],
+  "ports": [
+    {
+      "id": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93:PIPE_END_1",
+      "componentId": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93",
+      "anchorId": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93:a1",
+      "role": "PIPE_END_1",
+      "bore": 200,
+      "connectsTo": "ENDPOINT",
+      "maxDegree": 1,
+      "diagnostics": []
+    },
+    {
+      "id": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93:PIPE_END_2",
+      "componentId": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93",
+      "anchorId": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93:a2",
+      "role": "PIPE_END_2",
+      "bore": 200,
+      "connectsTo": "47a79844-0933-4a32-8649-b5191edc8ecc:INLET_FLANGE:FLANGE_END_1",
+      "maxDegree": 1,
+      "diagnostics": [],
+      "connectionConfidence": "EXPLICIT_ENGINEERING"
+    }
+  ],
+  "segments": [
+    {
+      "id": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93:SEG",
+      "componentId": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93",
+      "type": "PIPE_AXIS",
+      "startAnchorId": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93:a1",
+      "endAnchorId": "route:0811cb79-bca8-44fb-979d-3164df78e379:seg:d1018202-d2a9-4cb9-ba27-229d9233bd93:a2",
+      "supportAnchorId": "",
+      "bore": 200,
+      "length": null,
+      "lengthUnit": "MM",
+      "diagnostics": []
+    }
+  ],
+  "supports": [],
+  "topologyHints": [],
+  "rayEvidence": [],
+  "lossContract": [],
+  "diagnostics": []
+}

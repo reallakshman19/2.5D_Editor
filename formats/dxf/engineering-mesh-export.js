@@ -15,7 +15,7 @@ const local=(g,o)=>{const out={...g};for(const k of ['ep1','ep2','cp','bp'])if(f
 function fromBuffers(b,o){
  if(!b||!finite(o))return null;const vertices=[];
  for(let i=0;i<b.positions.length;i+=3){const m=modelPoint({x:b.positions[i],y:b.positions[i+1],z:b.positions[i+2]});vertices.push({x:o.x+m.x,y:o.y+m.y,z:o.z+m.z});}
- return {vertices,indices:b.indices,...((b.closed===false||b.boundaryWarnings?.length)?{warning:[b.closed===false?(b.basis||'non-manifold authored support boundary exported as actual mesh; solid operations may be unresolved'):'',...(b.boundaryWarnings||[])].filter(Boolean).join('; ')}:{})};
+ return {vertices,indices:b.indices,...(b.basis?{basis:b.basis}:{}),...((b.closed===false||b.boundaryWarnings?.length)?{warning:[b.closed===false?(b.basis||'non-manifold authored support boundary exported as actual mesh; solid operations may be unresolved'):'',...(b.boundaryWarnings||[])].filter(Boolean).join('; ')}:{})};
 }
 export function physicalDxfMesh(component,graph,policy){
  const c={id:component.id,type:component.type,attributes:component.attributes,geometry:componentToGeometryView(component,graph).geometry},g=c.geometry;
