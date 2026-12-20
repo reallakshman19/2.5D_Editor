@@ -25,7 +25,6 @@ const HELP_LINES = [
   'Route inspect: ROUTES / ROUTE_INFO ROUTE=<id> / ROUTE_DERIVED ROUTE=<id>',
   'Route session: USE_ROUTE <id> / CURRENT_ROUTE / CLEAR_ROUTE',
   'Script runner: terminal.runScript(script, { stopOnError:true|false })',
-  'Atomic engineering: SET_DRY_MASS ROUTE=... ID=... KG=...; ENGINEERING_DIM_LINEAR p1 p2 p3 ID=... HEIGHT=... (mm).',
   'Queries: LIST [TYPE], DIST p1 p2, INSPECT id, VALIDATE',
   'Keys: ↑↓ history, Ctrl+Z undo, Ctrl+L clear, F1 help',
 ];
@@ -357,7 +356,7 @@ export function initMacroTerminal(options) {
   const atomicBtn=document.createElement('button');
   atomicBtn.type='button';atomicBtn.id='macro-run-atomic-engineering';atomicBtn.textContent='Run engineering batch atomically';
   Object.assign(atomicBtn.style,el.runScriptBtn.style.cssText?{cssText:el.runScriptBtn.style.cssText}:{});
-  atomicBtn.title='Engineering moves, fitting dry mass, and non-associative dimensions. One Undo; a failure applies nothing.';
+  atomicBtn.title='Run supported engineering script commands in one Undo step. A failure applies nothing.';
   const runAtomic=script=>enqueueUi(async()=>{
     const scope=getDomain();setStatus('active','Preparing atomic engineering batch.');
     const report=await runAtomicEngineeringScript(script,ctx,{sourceName:'macro-terminal-atomic',isCurrent:()=>host.isConnected&&getDomain()===scope});
