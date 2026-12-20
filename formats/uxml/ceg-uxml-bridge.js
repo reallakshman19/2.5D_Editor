@@ -59,6 +59,14 @@ export async function uxmlBlobToCeg(blob,options={}){
   return adapterToCeg(adapter,options);
 }
 function adapterToCeg(adapterGraph,options){
+  // Original imported attributes are historical evidence, not current editable
+  // route/process authority. Capture before unit normalization and enrichment.
+  const sourceAttributes=new Map((adapterGraph.components||[]).map(c=>{
+    const prior=c.derived?.geometrySourceRecord;
+    const raw=Object.fromEntries(Object.entries(c.rawAttributes||{}).filter(([k])=>k!=='pipeAdapter'));
+    return [c.id,prior?.schema==='geometry-source-record/1'&&prior.rawAttributes&&typeof prior.rawAttributes==='object'&&!Array.isArray(prior.rawAttributes)
+      ?structuredClone(prior):{schema:'geometry-source-record/1',sourceOccurrenceId:c.id,rawAttributes:structuredClone(raw)}];
+  }));
   const axes=readNativeAxes(adapterGraph);
   const unitAuthority=canonicalizeNativeUnits(adapterGraph);
   omitRedundantOutletAnalysisDatums(adapterGraph);
@@ -74,7 +82,7 @@ function adapterToCeg(adapterGraph,options){
     }
     // Native source anchor roles are explicit even in pre-editor-extension files.
     // In particular, a tee CP must not be replaced by a derived midpoint.
-    c.derived={...c.derived,sourceAnchorRolesExplicit:true};
+    c.derived={...c.derived,sourceAnchorRolesExplicit:true,...(sourceAttributes.has(c.id)?{geometrySourceRecord:sourceAttributes.get(c.id)}:{})};
     const attrs=c.derived?.engineeringAttributes;
     c.attributes=nativeEditableAttributes(c.attributes,c.rawAttributes,attrs);
     if(c.derived?.uxmlUnresolvedBore){delete c.attributes.BORE;delete c.attributes.BRANCH_BORE;}

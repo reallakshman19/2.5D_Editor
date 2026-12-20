@@ -14,8 +14,8 @@ for(const [variant,size] of [[0,{width:1440,height:900}],[1,{width:390,height:84
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.setViewportSize(size);
  await page.goto(base+'/index.html',{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell?.getRouteEngine?.(),{},{timeout:60000});
  await page.locator('#hifi-btn-piping').click();
- const source=variant?'editor-olet-drain-sp02':'editor-l-elbow-sp01';
- await page.locator('#hifi-input-pcf').setInputFiles(path.resolve(info.config.rootDir,'fixtures/geometry-native',source+'.uxml'));
+ const source=variant?'editor-olet-drain-sp02':'editor-l-elbow-sp01',sourcePath=path.resolve(info.config.rootDir,'fixtures/geometry-native',source+'.uxml'),original=readNativeXmlText(await fs.readFile(sourcePath,'utf8'));
+ await page.locator('#hifi-input-pcf').setInputFiles(sourcePath);
  await page.waitForFunction(()=>!!window.__viewerShell.getRouteEngine().getState().model.uxmlSource);
  const existing=await page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model.components.map(c=>c.id));
  const uid='GENERIC-CANVAS-'+variant;
@@ -57,6 +57,12 @@ for(const [variant,size] of [[0,{width:1440,height:900}],[1,{width:390,height:84
  await page.getByRole('button',{name:'Runtime settings',exact:true}).click();const cfg=page.locator('dialog[open]').last();await cfg.getByLabel(/UXML publish resolved physical geometry for RVM/).fill('1');await cfg.getByRole('button',{name:'Apply',exact:true}).click();await cfg.getByRole('button',{name:'Close',exact:true}).click();
  const ev=page.waitForEvent('download',{timeout:60000});await page.locator('#hifi-btn-export-uxml').click();const file=await (await ev).path(),raw=await fs.readFile(file,'utf8'),doc=readNativeXmlText(raw),bodies=collectGeometry(doc).bodies.filter(b=>b.uid===uid);
  assert.equal(collectGeometry(doc).bodies.filter(b=>b.uid!==uid).length,3,'Original source physical bodies retained after editable canvas roundtrip');assert.equal(bodies.length,4);assert.deepEqual(bodies.map(b=>b.body.id),shapeSets[variant].map(v=>v[0]));assert.deepEqual(bodies[0].body.transform.originMm,[497,208,169]);
+ for(const sourceRecord of original.components){
+  const current=doc.components.find(c=>c.id===sourceRecord.id),historical=current?.derived?.geometrySourceRecord;
+  assert.equal(historical?.sourceOccurrenceId,sourceRecord.id);
+  assert.deepEqual(historical.rawAttributes,Object.fromEntries(Object.entries(sourceRecord.rawAttributes||{}).filter(([k])=>k!=='pipeAdapter')));
+ }
+ assert.equal(doc.components.find(c=>c.id===uid).derived.geometrySourceRecord,undefined);
  await fs.writeFile(info.outputPath('generic-canvas-'+variant+'.uxml'),raw);assert.deepEqual(errors,[]);
- console.log('GEO21_CANVAS',JSON.stringify({source,viewport:size.width,canvas:variant?'3D Edit':'2.5D',bodyKinds:shapeSets[variant].map(x=>x[0]),edits:11,undos:11,redos:11,actualBodyPick:first,localBodyEdit:[7,8,9],sourceIdentity:true,exported:bodies.length,meshReceipt}));
+ console.log('GEO21_CANVAS',JSON.stringify({source,viewport:size.width,canvas:variant?'3D Edit':'2.5D',bodyKinds:shapeSets[variant].map(x=>x[0]),edits:11,undos:11,redos:11,actualBodyPick:first,localBodyEdit:[7,8,9],sourceIdentity:true,sourceRawAttributeProvenance:true,exported:bodies.length,meshReceipt}));
 });
