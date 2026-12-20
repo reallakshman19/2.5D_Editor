@@ -39,9 +39,7 @@ const codecPath = 'runtime/dwg/generated';
 const codecDirectory = path.join(site, codecPath);
 const codecPayloads = ['codec.mjs', 'codec.wasm', 'codec-source.tar.gz'];
 const requiredCodecFiles = [...codecPayloads, 'Emscripten-LICENSE.txt', 'GPL-3.0.txt',
-  'index.html',
-  'geometry-assembly.html',
-  'runtime/engineering/generated-geometry-assembly.js', 'musl-COPYRIGHT.txt', 'SHA256SUMS'];
+  'index.html', 'musl-COPYRIGHT.txt', 'SHA256SUMS'];
 for (const file of requiredCodecFiles) assertFile(`${codecPath}/${file}`);
 assert.deepEqual(readdirSync(codecDirectory).sort(), requiredCodecFiles.sort(),
   'Unexpected files in the published DWG codec bundle');
