@@ -168,7 +168,7 @@ export function createRouteEngine(options = {}) {
     return authoritative({kind:'network',command},current,directLocal=>prepareAndPublishNetwork(command,{isCurrent:current,directLocal}));
   },isCurrent);
   function executeEngineeringMoveBatch(operations,{isCurrent=()=>true}={}){
-    if(!Array.isArray(operations)||!operations.length||operations.length>100)throw Error('An atomic engineering batch requires 1 to 100 moves');
+    if(!Array.isArray(operations)||!operations.length||operations.length>100)throw Error('An atomic engineering batch requires 1 to 100 operations');
     const list=structuredClone(operations),base=getState(),revision=modelRevision;
     const sameSource=()=>isCurrent()&&getState().model===base.model&&getState().selection===base.selection&&modelRevision===revision;
     return mutations.run(async current=>{
@@ -177,6 +177,30 @@ export function createRouteEngine(options = {}) {
       for(const [i,op] of list.entries()){
         if(!current())return null;
         try{
+          if(op.name==='SET_DRY_MASS'||op.name==='ENGINEERING_DIM'){
+            let patch;
+            if(op.name==='SET_DRY_MASS'){
+              const r=routeRecords(staged.model.routes).get(op.routeId),found=(r?.engineering||[]).filter(a=>a.id===op.id);
+              if(found.length!==1||!['VALVE','FLANGE','GASKET','REDUCER','OLET','TEE','ELBOW'].includes(found[0].type))throw Error('Dry mass requires one supported fitting on the explicit route');
+              if(!Number.isFinite(op.kg)||op.kg<=0||found[0].fixed||found[0].locked)throw Error('Enter positive dry mass for an unlocked fitting');
+              const c=createCommand(CommandTypes.SET_ENGINEERING_PROPERTY,{routeId:op.routeId,id:op.id,key:'dryMassKg',value:op.kg},{source:'atomic-engineering-macro'});
+              const capture=captureRouteCommand(staged,[c]),ready=await preparation.prepare(capture);
+              if(!current())return null;
+              patch=mergePreparedRoute(staged,capture,ready);
+            }else{
+              if(!['DIM_LINEAR','DIM_ALIGNED'].includes(op.kind)||typeof op.id!=='string'||!op.id||op.id.length>120||
+                 (staged.model.guides||[]).some(g=>g.id===op.id)||(staged.model.components||[]).some(c=>c.id===op.id))
+                throw Error('Engineering dimension requires a new guide ID and a supported annotation kind');
+              const c=createCommand(CommandTypes.GUIDE_CREATE,{id:op.id,guideType:op.kind,points:op.points,options:{height:op.height}},{source:'atomic-engineering-macro'});
+              const capture=captureAuxiliaryCommand(staged,c),ready=await preparation.prepare(capture.request);
+              if(!current())return null;
+              patch=mergeAuxiliaryCommand(staged,capture,ready);
+            }
+            if(!patch.model)throw Error('Engineering field or annotation was not prepared');
+            staged={...staged,model:{...staged.model,...patch.model},diagnostics:{...staged.diagnostics,...patch.diagnostics}};
+            outcomes.push({id:op.id,routeId:op.routeId,warnings:[]});
+            continue;
+          }
           const {routeId,nodeId,dx,dy,dz}=op;
           if(!['MOVE','STRETCH','MOVE_BRANCH'].includes(op.name)||typeof routeId!=='string'||!routeId||typeof nodeId!=='string'||!nodeId||
              ![dx,dy,dz].every(Number.isFinite)||!(Math.hypot(dx,dy,dz)>0))throw Error('Unsupported or empty engineering move');
