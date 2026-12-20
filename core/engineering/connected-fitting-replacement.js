@@ -5,6 +5,7 @@ import {connectedPortGraph,routeRecords} from './network-record-index.js';
 import {routeDependencies,routeNode} from './route-dependencies.js';
 import {replacePipeFitting} from './replace-pipe-fitting.js';
 import {effectivePipeSpecification} from './connected-pipe-specification.js';
+import {requireTeeCatalogueFit,TEE_REFERENCE} from './tee-catalogue-fit.js';
 import {replaceFixedRecords} from '../../editor/fixed-collection-change.js';
 import {fittingRefs,translateBoundFittings} from './legacy-fitting-ports.js';
 const eps=1e-6,key=(r,n)=>JSON.stringify([r,n]),zero={x:0,y:0,z:0};
@@ -19,6 +20,8 @@ export function compatibleFittingPortTopology(old,target){
 // Reuse the existing exact axis-span constraints for compatible port topology.
 export function prepareConnectedFittingReplacement(capture){
  const {command,originals,components=[],connections=[],localConnections}=capture,p=command.payload,records=routeRecords(originals),root=records.get(command.routeId),idx=routeDependencies(root),old=root.engineering[idx.attachments.get(p.id)],links=localConnections??connections;
+ if(p.catalogueTeeAction===TEE_REFERENCE)throw Error('A tee reference never moves geometry');
+ requireTeeCatalogueFit(originals,links,{...p,routeId:root.id});
  const base=replacePipeFitting(root,{...p,placementMode:'keep'}),replacement=base.route.engineering[idx.attachments.get(p.id)],v=replacement.payload;
  const fail=reason=>({kind:'network',routes:[],components:[],connections,warnings:[reason+'; original geometry retained']});
  if(!compatibleFittingPortTopology(old,p.component)||/BLIND/i.test(v.subtype||''))return fail('Unsupported connected fitting placement');

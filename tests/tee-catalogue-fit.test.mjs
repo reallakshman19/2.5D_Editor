@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {teeCatalogueFit} from '../core/engineering/tee-catalogue-fit.js';
+import {editTopologyRecord} from '../editor/local-topology-command.js';
+import {CommandTypes} from '../editor/command-types.js';
+import {prepareConnectedFittingReplacement} from '../core/engineering/connected-fitting-replacement.js';
+
+const n=(id,x,y)=>({id,x,y,z:0}),pipe=(id,from,to,odMm,wallThicknessMm)=>({id,from,to,kind:'PIPE',properties:{odMm,wallThicknessMm}});
+const fixture=()=>({id:'r',spec:{size:'200',odMm:219.1,wallThicknessMm:8.18},nodes:[n('a',-1000,0),n('l',-150,0),n('r',150,0),n('z',1000,0),n('b',0,156),n('w',0,1000)],segments:[pipe('p1','a','l',219.1,8.18),pipe('p2','r','z',219.1,8.18),pipe('p3','b','w',114.3,6.02)],engineering:[{id:'t',type:'TEE',ports:{runIn:'l',runOut:'r',branch:'b'},payload:{size:'200',weight:8},lastPoint:n('t',0,0)}]});
+const base={routeId:'r',id:'t',component:'TEE',placementMode:'keep',fields:{size:'200',catalogueRecordId:'tee:ref',catalogueSource:'pinned-source',odMm:219.1,wallThicknessMm:8.18,branchOdMm:114.3,branchWallThicknessMm:6.02,length:300,branchLength:156,weight:28}};
+const run=(r,p)=>editTopologyRecord(r,{type:CommandTypes.REPLACE_PIPE_FITTING,payload:p});
+test('a true three-face match at existing ports can author the catalogue identity',()=>{
+ const r=fixture(),fit=teeCatalogueFit([r],[],base);
+ assert.deepEqual(fit.rows.map(x=>x.status),['MATCH','MATCH','MATCH']);assert.equal(fit.placement.installedLengthMm,300);
+ const out=run(r,base);assert.equal(out.route.engineering[0].payload.catalogueRecordId,'tee:ref');assert.equal(out.route.engineering[0].geometryStatus,'SPAN_MATCHED');assert.strictEqual(out.route.nodes,r.nodes);
+});
+test('equal nominal span cannot hide a known run conflict; original data is immutable',()=>{
+ const r=fixture(),before=structuredClone(r),p={...base,fields:{...base.fields,odMm:219}};
+ assert.deepEqual(teeCatalogueFit([r],[],p).rows.map(x=>x.status),['CONFLICT','CONFLICT','MATCH']);assert.throws(()=>run(r,p),/not verified/);assert.deepEqual(r,before);
+});
+test('matching run ODs and a requested centre move cannot hide missing branch information in local or network preparation',()=>{
+ const r=fixture(),p={...base,placementMode:'centre',fields:{...base.fields,length:356,branchOdMm:undefined,branchWallThicknessMm:undefined}};
+ assert.deepEqual(teeCatalogueFit([r],[],p).rows.map(x=>x.status),['MATCH','MATCH','UNKNOWN']);
+ assert.throws(()=>run(r,p),/Branch/);assert.throws(()=>prepareConnectedFittingReplacement({command:{routeId:'r',payload:p},originals:[r],connections:[]}),/Branch/);
+});
+test('known dimensions do not authorize ambiguous incidence or unresolved geometry',()=>{
+ const r=fixture();r.segments.push(pipe('duplicate','r','z',219.1,8.18));assert.throws(()=>run(r,base),/no unique resolved/);
+ assert.throws(()=>run(fixture(),{...base,fields:{...base.fields,length:356}}),/face-to-face/);
+});
+test('reference-only is explicit, non-authoritative and idempotent',()=>{
+ const r=fixture(),p={...base,catalogueTeeAction:'reference-only',fields:{...base.fields,odMm:219,length:356}};
+ const next=run(r,p).route,t=next.engineering[0];assert.equal(t.teeCatalogueReference.status,'REFERENCE_ONLY');
+ assert.equal(t.teeCatalogueReference.recordId,'tee:ref');assert.strictEqual(t.payload,r.engineering[0].payload);assert.equal(t.payload.weight,8);assert.equal(t.payload.catalogueRecordId,undefined);
+ assert.strictEqual(next.nodes,r.nodes);assert.strictEqual(next.segments,r.segments);assert.strictEqual(run(next,p).route,next);
+ assert.throws(()=>run(r,{...p,placementMode:'centre'}),/existing geometry/);
+});
+test('pipe-source selection does not infer an unlinked coincident cross-route end',()=>{
+ const r=fixture(),external={id:'other',spec:r.spec,nodes:[n('k',0,156),n('v',0,300)],segments:[pipe('p','k','v',114.3,6.02)]};r.segments.pop();
+ assert.equal(teeCatalogueFit([r,external],[],base).rows[2].status,'UNKNOWN');
+ const l={a:{routeId:'r',nodeId:'b'},b:{routeId:'other',nodeId:'k'}};
+ assert.equal(teeCatalogueFit([r,external],[l],base).rows[2].status,'MATCH');
+});
+import {createRouteEngine} from '../editor/route-engine.js';
+test('shared engine refuses catalogue mismatch without touching model or history; explicit reference is undoable',async()=>{
+ const e=createRouteEngine();try{e.replaceProject({model:{routes:[fixture()],components:[],guides:[],connections:[]}});const before=e.getState(),p={...base,placementMode:'centre',fields:{...base.fields,odMm:219}};const c={id:'guard',type:CommandTypes.REPLACE_PIPE_FITTING,payload:p};const preview=await e.previewFitting(c);assert.equal(preview.geometryStatus,'UNRESOLVED');assert.equal(preview.teeFit.rows[0].status,'CONFLICT');await assert.rejects(e.executePrepared([c]),/not verified/);assert.strictEqual(e.getState().model,before.model);assert.strictEqual(e.getState().history,before.history);await e.executePrepared([{...c,id:'ref',payload:{...p,placementMode:'keep',catalogueTeeAction:'reference-only'}}]);assert.equal(e.getState().model.routes[0].engineering[0].teeCatalogueReference.status,'REFERENCE_ONLY');assert.equal(e.getState().history.undoStack.length,1);assert.equal(e.undo(),true);assert.deepEqual(e.getState().model,before.model);}finally{e.dispose();}
+});

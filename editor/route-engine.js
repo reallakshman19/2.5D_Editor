@@ -1,3 +1,4 @@
+import {isTeeCatalogueReplacement,teeCatalogueFit,teeFitMessage,TEE_REFERENCE} from '../core/engineering/tee-catalogue-fit.js';
 import {needsSourceNetworkPreparation,historyChangesSource} from './source-aware-network.js';
 import {normalizeHostedInsertion} from './hosted-insertion-command.js';
 import {coldScopedRoute} from './cold-scoped-route.js';
@@ -298,11 +299,15 @@ export function createRouteEngine(options = {}) {
     },
     async previewFitting(command){
       if(![CommandTypes.INSERT_PIPE_ATTACHMENT,CommandTypes.REPLACE_PIPE_FITTING].includes(command.type))throw Error('Preview requires a fitting operation');
-      const state=getState(),normalized=normalizeHostedInsertion(command),network=networkEditForCommands(state,[normalized]),capture=network?captureNetworkTransaction(state,network):captureRouteCommand(state,[normalized]),prepared=await preparation.prepare(capture),preparedRoute=network?(prepared.routes.find(r=>r.id===network.routeId)||capture.originals.find(r=>r.id===network.routeId)):prepared.route;
-      if(getState().model!==state.model)throw Error('Model changed; preview refreshed from current geometry');
+      const state=getState(),revision=modelRevision,normalized=normalizeHostedInsertion(command);
+      const p=normalized.payload,teeFit=normalized.type===CommandTypes.REPLACE_PIPE_FITTING&&isTeeCatalogueReplacement(p)?teeCatalogueFit(state.model.routes,state.model.connections,p):null;
+      if(teeFit&&!teeFit.ok&&p.catalogueTeeAction!==TEE_REFERENCE)return {teeFit,portCount:3,geometryStatus:'UNRESOLVED',warnings:['Weld-end compatibility is not verified'],teeFaceSummary:teeFitMessage(teeFit),placement:teeFit.placement,preparedRoutes:[],beforeRoutes:[]};
+      const network=networkEditForCommands(state,[normalized]),capture=network?captureNetworkTransaction(state,network):captureRouteCommand(state,[normalized]),prepared=await preparation.prepare(capture),preparedRoute=network?(prepared.routes.find(r=>r.id===network.routeId)||capture.originals.find(r=>r.id===network.routeId)):prepared.route;
+      if(getState().model!==state.model||modelRevision!==revision)throw Error('Model changed; preview refreshed from current geometry');
       const record=preparedRoute.engineering?.find(e=>e.id===command.payload.id);if(!record)throw Error('Prepared fitting missing');
       const component=routeAttachmentToComponent(preparedRoute,record),warnings=[...new Set([...(prepared.warnings||[]),...(component.metadata?.warnings||[])])];
-      return {geometry:component.geometry,portCount:Object.keys(record.ports||{}).length,warnings,placement:record.placement||null,geometryStatus:record.geometryStatus||null,recordId:record.payload.catalogueRecordId||null,type:record.type,preparedRoutes:network?prepared.routes:[prepared.route],beforeRoutes:network?capture.originals:[capture.original].filter(Boolean)};
+      const tookEffect=!network||prepared.routes.some(r=>r.id===network.routeId);
+      return {teeFit,teeFaceSummary:teeFit?teeFitMessage(teeFit):null,geometry:component.geometry,portCount:Object.keys(record.ports||{}).length,warnings,placement:record.placement||null,geometryStatus:tookEffect?(record.geometryStatus||null):'UNRESOLVED',recordId:record.payload.catalogueRecordId||null,type:record.type,preparedRoutes:network?prepared.routes:[prepared.route],beforeRoutes:network?capture.originals:[capture.original].filter(Boolean)};
     },
     getAuthorityWarmProfile:()=>authority?.lastWarmTiming??null,
     warmActiveRoute:({foreground=true}={})=>authority?authority.warm(getState(),{foreground}):preparation.warm(getActiveRoute()),
