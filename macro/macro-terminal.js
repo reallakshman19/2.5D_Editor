@@ -355,7 +355,7 @@ export function initMacroTerminal(options) {
   });
   const atomicBtn=document.createElement('button');
   atomicBtn.type='button';atomicBtn.id='macro-run-atomic-engineering';atomicBtn.textContent='Run engineering moves atomically';
-  atomicBtn.style.cssText=el.runScriptBtn.style.cssText;
+  Object.assign(atomicBtn.style,el.runScriptBtn.style.cssText?{cssText:el.runScriptBtn.style.cssText}:{});
   atomicBtn.title='MOVE, STRETCH, MOVE_BRANCH with explicit ROUTE only. One Undo; a failure applies nothing.';
   const runAtomic=script=>enqueueUi(async()=>{
     const scope=getDomain();setStatus('active','Preparing atomic engineering moves.');
@@ -365,7 +365,8 @@ export function initMacroTerminal(options) {
     const summary=report.ok?'Engineering batch applied in one Undo step':'Engineering batch not applied; no changes';
     log(summary,report.ok?'#4ade80':'#ef4444');setStatus(report.ok?'idle':'error',summary);updateBadges();return report;
   });
-  el.scriptLint.after(atomicBtn);
+  if(typeof el.scriptLint.after==='function')el.scriptLint.after(atomicBtn);
+  else el.scriptPanel.appendChild?.(atomicBtn);
   atomicBtn.addEventListener('click',()=>runAtomic(getScript()));
   el.runScriptBtn.addEventListener('click',()=>runScriptAsync(getScript(),{stopOnError:Boolean(el.scriptStopOnError.checked),lintBeforeRun:Boolean(el.scriptLintBeforeRun.checked),sourceName:'macro-terminal-panel'}));
   el.scriptExample.addEventListener('click', () => { setScript(buildMacroScriptExample()); toggleScriptPanel(true); });
