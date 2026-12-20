@@ -44,3 +44,51 @@ import {createRouteEngine} from '../editor/route-engine.js';
 test('shared engine refuses catalogue mismatch without touching model or history; explicit reference is undoable',async()=>{
  const e=createRouteEngine();try{e.replaceProject({model:{routes:[fixture()],components:[],guides:[],connections:[]}});const before=e.getState(),p={...base,placementMode:'centre',fields:{...base.fields,odMm:219}};const c={id:'guard',type:CommandTypes.REPLACE_PIPE_FITTING,payload:p};const preview=await e.previewFitting(c);assert.equal(preview.geometryStatus,'UNRESOLVED');assert.equal(preview.teeFit.rows[0].status,'CONFLICT');await assert.rejects(e.executePrepared([c]),/not verified/);assert.strictEqual(e.getState().model,before.model);assert.strictEqual(e.getState().history,before.history);await e.executePrepared([{...c,id:'ref',payload:{...p,placementMode:'keep',catalogueTeeAction:'reference-only'}}]);assert.equal(e.getState().model.routes[0].engineering[0].teeCatalogueReference.status,'REFERENCE_ONLY');assert.equal(e.getState().history.undoStack.length,1);assert.equal(e.undo(),true);assert.deepEqual(e.getState().model,before.model);}finally{e.dispose();}
 });
+
+import {registerPipeSectionRows} from '../core/engineering/pipe-section.js';
+test('warming the pipe table preserves unknown weld authority and discloses the reference row',()=>{
+ const r=fixture();r.segments[2].properties={size:'100',schedule:'40',odMm:null,wallThicknessMm:null};
+ registerPipeSectionRows([]);
+ assert.equal(teeCatalogueFit([r],[],base).rows[2].status,'UNKNOWN');
+ try{
+  registerPipeSectionRows([{id:'test-pipe-row',nominalNps:'4',schedule:'40',odMm:114.3,wallThicknessMm:6.02}]);
+  const f=teeCatalogueFit([r],[],base);assert.equal(f.ok,false);assert.equal(f.rows[2].status,'UNKNOWN');
+  assert.equal(f.rows[2].pipe.advisoryRecordId,'test-pipe-row');assert.equal(f.rows[2].pipe.odMm,114.3);
+  assert.throws(()=>run(r,base),/test-pipe-row/);
+ }finally{registerPipeSectionRows([]);}
+});
+test('two tee face roles cannot share an endpoint even when all measured numbers match',()=>{
+ const r=fixture(),p={...base,fields:{...base.fields,branchOdMm:219.1,branchWallThicknessMm:8.18}};
+ r.engineering[0].ports.branch='r';
+ assert.deepEqual(teeCatalogueFit([r],[],p).rows.map(x=>x.status),['MATCH','UNKNOWN','UNKNOWN']);
+ assert.throws(()=>run(r,p),/shared physical endpoint/);
+});
+test('catalogue tee insertion cannot cut pipe, book weight or create history; manual open geometry remains available',async()=>{
+ const e=createRouteEngine();try{
+  const r=fixture();e.replaceProject({model:{routes:[r],components:[],guides:[],connections:[]}});
+  const b=e.getState(),payload={routeId:'r',segmentId:'p1',id:'new-tee',component:'TEE',facing:'Y+',length:300,branchLength:156,odMm:219,weight:28,dryMassKg:28,catalogueRecordId:'candidate-tee'};
+  const command={id:'test-insert',type:CommandTypes.INSERT_PIPE_ATTACHMENT,payload};
+  await assert.rejects(e.previewFitting(command),/not inserted.*219.00 mm.*219.10 mm.*CONFLICT.*Branch/);
+  await assert.rejects(e.executePrepared([command]),/not inserted/);
+  assert.strictEqual(e.getState().model,b.model);assert.strictEqual(e.getState().history,b.history);
+  const {catalogueRecordId,dryMassKg,weight,...manual}=payload;
+  await e.executePrepared([{...command,payload:manual}]);
+  const inserted=e.getState().model.routes[0].engineering.find(t=>t.id===manual.id);
+  assert.equal(Object.keys(inserted.ports).length,3);assert.equal(inserted.payload.catalogueRecordId,undefined);assert.equal(inserted.payload.dryMassKg,undefined);
+ }finally{e.dispose();}
+});
+test('changing a mating pipe dimension invalidates a previously matching fit without moving the tee',()=>{
+ const r=fixture(),placed=run(r,base).route;
+ const changed={...placed,segments:placed.segments.map(s=>s.id==='p1'?{...s,properties:{...s.properties,wallThicknessMm:7}}:s)};
+ const f=teeCatalogueFit([changed],[],base);
+ assert.equal(f.rows[0].status,'CONFLICT');assert.equal(f.ok,false);
+ assert.strictEqual(changed.nodes,placed.nodes);assert.throws(()=>run(changed,base),/Run 1/);
+});
+
+test('a stale pipe catalogue identity never labels an edited weld dimension as source-adopted',()=>{
+ const r=fixture(),p=r.segments[0].properties;p.size='200';p.schedule='40';
+ p.custom={'CATALOGUE-RECORD-ID':'run-pipe','CATALOGUE-REVISION':'pinned-test','CATALOGUE-IDENTITY':JSON.stringify({size:'200',schedule:'40',odMm:219.1,wallThicknessMm:8.18})};
+ assert.equal(teeCatalogueFit([r],[],base).rows[0].pipe.odSource,'ADOPTED_CATALOGUE');
+ p.wallThicknessMm=7;
+ const a=teeCatalogueFit([r],[],base).rows[0];assert.equal(a.pipe.odSource,'MODEL');assert.equal(a.pipe.adoptedRevision,null);assert.equal(a.status,'CONFLICT');
+});

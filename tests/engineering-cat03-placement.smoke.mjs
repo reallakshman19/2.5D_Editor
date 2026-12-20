@@ -32,6 +32,12 @@ for(const type of ['VALVE','FLANGE','TEE','REDUCER','SUPPORT']){
    const size=i===4&&type!=='SUPPORT'?'9999':row.size||'100';
    const id=e.createPolyline([pt(0),pt(6000)],{size}),route=e.getRoutes().find(r=>r.id===id);
    const station=i===3?0:1000+i*500,cmd=command(row,route,station),before=e.getState().model;
+   if(type==='TEE'){
+    const history=e.getState().history;
+    await assert.rejects(e.previewFitting(cmd),/not inserted.*Branch/);
+    await assert.rejects(e.executePrepared([cmd]),/not inserted.*Branch/);
+    assert.deepEqual(e.getState().model,before);assert.deepEqual(e.getState().history,history);return;
+   }
    const preview=await e.previewFitting(cmd);
    assert.equal(e.getState().model,before,'Preview must not mutate model');
    assert.equal(preview.recordId,row.id);
@@ -77,7 +83,9 @@ test('actual catalogue tee reference cannot replace weld or mass authority in th
  const e=makeEngine(),row=source('TEE');
  try{
   const id=e.createPolyline([pt(0),pt(6000)],{size:row.size}),r=e.getRoutes().find(r=>r.id===id);
-  await e.executePrepared([command(row,r,3000,{weight:999})]);
+  const authored=createCommand(CommandTypes.INSERT_PIPE_ATTACHMENT,{routeId:id,segmentId:r.segments[0].id,
+   id:'catalogue-fitting',component:'TEE',size:row.size,length:row.length,branchLength:row.branchCenterToEnd,facing:'Y+',weight:999});
+  await e.executePrepared([authored]);
   const before=e.getState().model,history=e.getState().history,target=e.getDerivedComponents().find(c=>c.id==='catalogue-fitting'),old=before.routes.find(r=>r.id===id).engineering[0];
   const p=catalogueReplacement(row,target).payload;
   await assert.rejects(e.executePrepared([createCommand(CommandTypes.REPLACE_PIPE_FITTING,p)]),/weld-end dimensions not verified/);

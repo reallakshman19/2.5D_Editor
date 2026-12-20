@@ -10,6 +10,7 @@ import {effectivePipeSpecification} from './connected-pipe-specification.js';
 import {reconcileClassPipeEdits} from './class-pipe-reconciliation.js';
 import {prepareCoupledClassFittings} from './coupled-class-fitting.js';
 import {replaceFixedRecords} from '../../editor/fixed-collection-change.js';
+import {teeCatalogueFit,teeFitMessage} from './tee-catalogue-fit.js';
 const safeTypes=new Set(['VALVE','FLANGE','TEE','REDUCER']);
 const nominal=v=>String(v??'').trim().toUpperCase().replace(/^DN\s*/,'');
 const nominalMatches=(pipe,row,branch,small)=>{const v=nominal(pipe.size),dn=nominal(branch||small?row.branchSize:row.size),nps=String((branch||small?row.branchNps:row.nominalNps)??'').trim();if(!v)return null;if(v.startsWith('NPS'))return nps?Boolean(canonicalNps(v)&&canonicalNps(v)===canonicalNps(nps)):null;return dn?v===dn:null;};
@@ -67,6 +68,10 @@ function classAttempt(capture,assigned,edits,retained){
   }
   const compatibility=classPortCompatibility([...routes.values()],capture.localConnections??connections,r,e,edit.row);
   warnings.push(...compatibility.warnings.map(w=>label+': '+w));
+  if(e.type==='TEE'){
+   const fit=teeCatalogueFit([...routes.values()],capture.localConnections??connections,{routeId:r.id,id:e.id,fields:edit.row});
+   if(!fit.ok){warnings.push(label+': Tee weld-end dimensions not verified; '+teeFitMessage(fit));continue;}
+  }
   if(!compatibility.compatible)continue;
   if(!needsConnectedClassFit(r,e,edit.row)){
    const v=applyClassCatalogueEdits(r,[edit],{retain});routes.set(r.id,v.route);warnings.push(...v.warnings);continue;

@@ -3,6 +3,7 @@ import {projectPointOnSegment3D} from './segment-spatial-index.js';
 import {routeDependencies} from './route-dependencies.js';
 import {radialFittingDirection,teeBranchDirection} from './fitting-direction.js';
 import {teePlacementWarning,isObliqueBranch} from './tee-placement.js';
+import {requireTeeCatalogueInsertionFit} from './tee-catalogue-fit.js';
 import {supportRestraints,editSupportRestraints} from './support-restraints.js';
 export {supportRestraints} from './support-restraints.js';
 import {physicalGeometryFields} from './physical-dimensions.js';
@@ -80,6 +81,7 @@ export function insertPipeAttachment(route,payload,access=null){
   const f=segmentFrame(route,payload.segmentId,access?.frame);
   if(!f)throw Error('Selected pipe segment no longer exists');
   const type=String(payload.component||'').toUpperCase(),id=payload.id||uid();
+  requireTeeCatalogueInsertionFit(route,f.segment,payload);
   if(type==='OLET'&&payload.outlet)return insertCatalogueOutlet(route,f,{...payload,id},access?.index);
   const requestedPoint=payload.point??payload.origin,hasStation=payload.stationMm!==''&&payload.stationMm!=null;
   const projected=!hasStation&&requestedPoint?projectPointOnSegment3D(requestedPoint,f.a,f.b):null;
