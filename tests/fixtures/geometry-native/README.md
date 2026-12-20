@@ -7,3 +7,4 @@ Original five native UXML fixtures used in GEO-06–10 real-model evidence (not 
 WT01 is the existing 3DM samples/WT01_C2.uxml. Do not fill missing dimensions on these fixtures. Generic authored additions are separate conformance witnesses, not recovered plant geometry.
 
 - editor-tee-branch-wt01.uxml: unchanged native source from Simplified_Analysis commit 180c0509905241ee165e8901d61ccfd7f2e05fb6, tests/fixtures/uxml/editor-tee-branch-wt01.uxml; Git blob 78472d5c198efa68b058bfc849695fea232d11b1. All 14 occurrences have source-authoritative physical bodies with the configured existing publication path.
+- editor-sp02-browser-before-joint-remap.uxml: actual Chromium output from PR96 f4f9379, mobile 3D Edit generic assembly authoring, artifact 17350728842; kept as a failing source-joint namespace regression receipt, not a fabricated model. Original SP02 source + exact produced file are the test pair.

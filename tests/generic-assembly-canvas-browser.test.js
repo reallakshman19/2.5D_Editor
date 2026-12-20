@@ -49,7 +49,7 @@ for(const [variant,size] of [[0,{width:1440,height:900}],[1,{width:390,height:84
  const ids=await page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model.components.map(c=>c.id));assert.deepEqual(ids.filter(x=>x!==uid),existing);
  await page.getByRole('button',{name:'Runtime settings',exact:true}).click();const cfg=page.locator('dialog[open]').last();await cfg.getByLabel(/UXML publish resolved physical geometry for RVM/).fill('1');await cfg.getByRole('button',{name:'Apply',exact:true}).click();await cfg.getByRole('button',{name:'Close',exact:true}).click();
  const ev=page.waitForEvent('download',{timeout:60000});await page.locator('#hifi-btn-export-uxml').click();const file=await (await ev).path(),raw=await fs.readFile(file,'utf8'),doc=readNativeXmlText(raw),bodies=collectGeometry(doc).bodies.filter(b=>b.uid===uid);
- assert.equal(bodies.length,4);assert.deepEqual(bodies.map(b=>b.body.id),shapeSets[variant].map(v=>v[0]));
+ assert.equal(collectGeometry(doc).bodies.filter(b=>b.uid!==uid).length,3,'Original source physical bodies retained after editable canvas roundtrip');assert.equal(bodies.length,4);assert.deepEqual(bodies.map(b=>b.body.id),shapeSets[variant].map(v=>v[0]));
  await fs.writeFile(info.outputPath('generic-canvas-'+variant+'.uxml'),raw);assert.deepEqual(errors,[]);
  console.log('GEO16_CANVAS',JSON.stringify({source,viewport:size.width,canvas:variant?'3D Edit':'2.5D',bodyKinds:shapeSets[variant].map(x=>x[0]),edits:10,undos:10,redos:10,sourceIdentity:true,exported:bodies.length,meshReceipt}));
 });

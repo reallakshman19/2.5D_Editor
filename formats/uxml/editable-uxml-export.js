@@ -2,6 +2,7 @@ import {remapEquipmentGeometry,remapEquipmentAttributes} from '../engineering/ex
 // Source graph is provenance only: current live occurrences own geometry.
 import {reconcileUnprojectedAnchors} from './source-anchor-fidelity.js';
 import {splitSourceAnchorBindings} from './source-split-anchor-identity.js';
+import {remapUnchangedSourceJointIdentity} from './source-joint-identity.js';
 import {nativeProcessKeys} from './native-process-publication.js';
 const role=(r,type)=>({RUN_IN:'EP1',RUN_OUT:'EP2',BP:'BRANCH_OUT',...(type==='SUPPORT'?{ORIGIN:'SUPPORT_ORIGIN'}:{})}[r]||r);
 const keyFor=ids=>JSON.stringify([...new Set(ids)].sort());
@@ -59,5 +60,5 @@ export function reconcileEditableUxml(live,source,model={}){
   if(consistent)result.topologyLinks.push(structuredClone(l));else{const owner=ownerByAnchor.get(ids[0]);if(owner){owner.derived={...owner.derived,uxmlUnresolvedSourceLinks:[...(owner.derived?.uxmlUnresolvedSourceLinks||[]),structuredClone(l)]};owner.diagnostics=[...(owner.diagnostics||[]),'UXML_SOURCE_LINK_GEOMETRY_CHANGED'];}}
  }
  if(original.lossContract)result.lossContract=Object.fromEntries(Object.entries(original.lossContract).map(([k,v])=>[k,Array.isArray(v)?v.filter(x=>!x?.componentId||assigned.has(x.componentId)):v]));
- return result;
+ return remapUnchangedSourceJointIdentity(result,original);
 }

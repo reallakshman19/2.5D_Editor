@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {readNativeXmlText} from '../formats/uxml/native-xml-stream.js';
+import {toCeg} from '../vendor/pipe-component-data/src/index.js';
+import {remapUnchangedSourceJointIdentity} from '../formats/uxml/source-joint-identity.js';
+import {cegToUxmlXmlWithWarnings} from '../formats/uxml/ceg-uxml-writer.js';
+import {normalizeRuntimeSettings} from '../core/engineering/runtime-settings.js';
+const read=f=>{const g=toCeg(readNativeXmlText(fs.readFileSync(new URL('./fixtures/geometry-native/'+f+'.uxml',import.meta.url),'utf8')));for(const c of Object.values(g.components))c.attributes={...c.attributes,...c.derived?.engineeringAttributes};return g;};
+const original=read('editor-olet-drain-sp02'),actual=read('editor-sp02-browser-before-joint-remap'),uid=Object.values(actual.components).find(c=>c.type==='OLET').id,host='route:R1:seg:H';
+const p=normalizeRuntimeSettings({exportUxmlResolvedGeometry:1,exportUxmlRecoverRouteTangents:1}),publish=g=>readNativeXmlText(cegToUxmlXmlWithWarnings(g,p).text),body=(doc,id)=>doc.components.find(c=>c.id===id).derived.geometryExchange.bodies.length;
+const baseline=publish(actual);assert.equal(body(baseline,uid),0);assert.equal(body(baseline,host),0);
+const old=JSON.stringify(original),live=JSON.stringify(actual),repaired=remapUnchangedSourceJointIdentity(actual,original),after=publish(repaired);
+assert.equal(body(after,uid),1);assert.equal(body(after,host),1);assert.equal(body(after,'GENERIC-CANVAS-1'),4);assert.equal(JSON.stringify(actual),live);assert.equal(JSON.stringify(original),old);assert.deepEqual(repaired.anchors,actual.anchors);assert.deepEqual(repaired.components['GENERIC-CANVAS-1'],actual.components['GENERIC-CANVAS-1']);
+const controls=[];
+function deny(name,mutate){const o=structuredClone(original),g=structuredClone(actual);mutate(o,g);const r=remapUnchangedSourceJointIdentity(g,o);assert.equal(body(publish(r),uid),0,name);assert.equal(body(publish(r),host),0,name);controls.push(name);}
+deny('source anchor stale',(o,g)=>{const a=o.anchors[o.components[uid].anchorIds[0]];a.point.x+=5;});
+deny('live anchor moved',(o,g)=>{const a=g.anchors[g.components[uid].anchorIds[0]];a.point.z+=5;});
+deny('conflicting current route',(o,g)=>{g.components[uid].attributes.ROUTE_ID='other';});
+deny('contradictory station',(o,g)=>{g.components[uid].attributes['ENGINEERING-HOST-STATION-FRACTION']=.4;});
+deny('inconsistent peer dimensions',(o,g)=>{g.components[host].derived.engineeringGeometry.equipmentJoint.neckOuterRadiusMm+=1;});
+deny('missing source alias',(o,g)=>{delete o.components[uid].attributes.ENGINEERING_ATTACHMENT_ID;delete o.components[uid].derived.engineeringAttributes.ENGINEERING_ATTACHMENT_ID;});
+console.log(JSON.stringify({result:'PASS',originalBrowserBodies:1,restoredOriginalBodies:3,authoredBodies:4,controls,general:3}));

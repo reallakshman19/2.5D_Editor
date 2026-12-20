@@ -9,7 +9,7 @@
     "prepare:runtime": "node tools/prepare-browser-runtime.mjs",
     "serve": "npm run prepare:runtime && npx serve . -p 3000 --no-clipboard",
     "test": "cd tests && npx playwright test --config playwright.config.js",
-    "test:pcd": "node tests/geometry-first-uxml.test.mjs && node tests/geometry-route-recovery.test.mjs && node tests/native-geometry-assembly.test.mjs && node tests/source-geometry-authority.test.mjs && node tests/pcd-vendor.smoke.mjs && node tests/pcd-ceg-enrichment.smoke.mjs && node tests/pcd-uxml-roundtrip.smoke.mjs && node tests/pcd-solid3d-dims.smoke.mjs && node tests/pcd-semantic-dxf-contract.smoke.mjs",
+    "test:pcd": "node tests/geometry-first-uxml.test.mjs && node tests/geometry-route-recovery.test.mjs && node tests/native-geometry-assembly.test.mjs && node tests/source-geometry-authority.test.mjs && node tests/source-joint-identity.test.mjs && node tests/pcd-vendor.smoke.mjs && node tests/pcd-ceg-enrichment.smoke.mjs && node tests/pcd-uxml-roundtrip.smoke.mjs && node tests/pcd-solid3d-dims.smoke.mjs && node tests/pcd-semantic-dxf-contract.smoke.mjs",
     "test:no-large-modules": "node tests/no-large-modules.smoke.mjs",
     "test:no-pcd-shims": "node tests/no-pcd-shims.smoke.mjs",
     "test:no-pcd-mutation": "node tests/no-pcd-mutation.smoke.mjs",
