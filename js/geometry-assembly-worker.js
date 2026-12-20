@@ -1,7 +1,9 @@
+import {createAdapterGraph} from '../vendor/pipe-component-data/src/index.js';
 import {publishNativeGeometryDocument} from '../formats/uxml/native-geometry-document.js';
 import {nativeXmlBlob,readNativeXmlStream} from '../formats/uxml/native-xml-stream.js';
 import {addAssembly} from '../formats/uxml/authored-geometry-assembly.js';
 self.onmessage=async({data})=>{try{
+ if(data.operation==='new'){self.postMessage({document:createAdapterGraph()});return;}
  if(data.operation==='read'){self.postMessage({document:await readNativeXmlStream(data.file)});return;}
  if(data.operation==='add'){self.postMessage({document:addAssembly(data.document,data.assembly,data.config)});return;}
  const document=publishNativeGeometryDocument(data.document,data.policy);

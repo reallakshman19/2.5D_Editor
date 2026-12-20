@@ -1,4 +1,3 @@
-import {createAdapterGraph} from '../vendor/pipe-component-data/src/index.js';
 import {normalizeRuntimeSettings} from '../core/engineering/runtime-settings.js';
 const $=id=>document.getElementById(id),status=s=>$('status').textContent=s;
 let source=null,staged=[],worker=null,published=null,name='model';
@@ -9,11 +8,11 @@ $('kind').onchange=hintUpdate;hintUpdate();
 function vector(id){const a=$(id).value.split(',');if(a.length!==3||a.some(x=>!x.trim()||!Number.isFinite(Number(x))))throw Error('Enter explicit X,Y,Z coordinates: '+id);return a.map(Number);}
 function reset(){published=null;$('download').disabled=true;}
 function finish(){worker?.terminate();worker=null;$('cancel').disabled=true;$('publish').disabled=!source;}
-function run(data,message,receive){finish();reset();worker=new Worker(new URL('./geometry-assembly-worker.js',import.meta.url),{type:'module'});$('cancel').disabled=false;$('publish').disabled=true;status(message);worker.onmessage=({data})=>{finish();if(data.error){status(data.error);return;}receive(data);};worker.onerror=e=>{finish();status(e.message);};worker.postMessage(data);}
+function run(data,message,receive){finish();reset();worker=new Worker(new URL('../runtime/engineering/generated-geometry-assembly.js',import.meta.url),{type:'module'});$('cancel').disabled=false;$('publish').disabled=true;status(message);worker.onmessage=({data})=>{finish();if(data.error){status(data.error);return;}receive(data);};worker.onerror=e=>{finish();status(e.message);};worker.postMessage(data);}
 function modelChanged(doc){source=doc;reset();$('sourceState').textContent=source.components.length+' occurrences; '+source.anchors.length+' source anchors';$('publish').disabled=false;$('ledger').textContent=JSON.stringify(source.components.map(c=>({id:c.id,type:c.type})),null,2);}
 function stage(){ $('staged').textContent=staged.length+' staged bodies: '+staged.map(b=>b.id).join(', ');}
 $('source').onchange=()=>{const f=$('source').files[0];if(f){name=f.name.replace(/\.[^.]+$/,'');run({operation:'read',file:f},'Reading native source…',d=>{staged=[];stage();modelChanged(d.document);status('Loaded '+f.name);});}};
-$('new').onclick=()=>{finish();name='model';staged=[];stage();modelChanged(createAdapterGraph());status('New native model');};
+$('new').onclick=()=>{finish();name='model';staged=[];stage();run({operation:'new'},'Preparing native model…',d=>{modelChanged(d.document);status('New native model');});};
 $('add').onclick=()=>{try{if(worker)throw Error('Wait for active operation or cancel');const id=$('bodyId').value.trim();if(!id||staged.some(b=>b.id===id))throw Error('Unique explicit body ID required');staged.push({id,kind:$('kind').value,role:$('role').value,parameters:JSON.parse($('parameters').value),transform:{originMm:vector('offset'),basis:JSON.parse($('basis').value)}});stage();status('Staged '+id+' — validation on apply');}catch(e){status(e.message);}};
 $('clear').onclick=()=>{staged=[];stage();};
 $('apply').onclick=()=>{try{if(!source)throw Error('Open or create a model');if(worker)throw Error('Wait for active operation or cancel');const a={id:$('uid').value.trim(),originMm:vector('origin'),attributes:JSON.parse($('attributes').value||'{}'),bodies:staged};run({operation:'add',document:source,assembly:a,config:inputs()},'Validating authored solid boundaries…',d=>{staged=[];stage();modelChanged(d.document);status('Added '+a.id);});}catch(e){status(e.message);}};

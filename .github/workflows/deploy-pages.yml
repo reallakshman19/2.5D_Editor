@@ -58,7 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p _site
-          cp index.html capabilities-status.json design-canvas.state.json _site/
+          cp index.html geometry-assembly.html capabilities-status.json design-canvas.state.json _site/
           for dir in assets core css data domains editor formats geometry hud integration js macro runtime vendor; do
             test -d "$dir"
             cp -R "$dir" "_site/$dir"

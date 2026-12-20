@@ -32,9 +32,13 @@ async function prepareCatalogue(){
  }finally{await rm(temp,{recursive:true,force:true});}
 }
 try{await prepareCatalogue();}catch(e){console.warn('Catalogue unavailable: '+e.message+'; manual modelling remains available.');}
-const out=join(target,'runtime/engineering/generated-uxml-export.js');await mkdir(dirname(out),{recursive:true});
-try{const args=['formats/engineering/export-uxml.js','--bundle','--format=esm','--platform=browser','--minify','--alias:node:assert/strict=./vendor/shims/node-assert.js','--alias:node:assert=./vendor/shims/node-assert.js','--outfile='+out];
- if(process.env.npm_execpath)run(process.execPath,[process.env.npm_execpath,'exec','--yes','--package=esbuild@0.25.12','--','esbuild',...args]);
- else if(process.platform==='win32'){const cli=join(dirname(process.execPath),'node_modules','npm','bin','npm-cli.js');if(!existsSync(cli))throw Error('Use npm run prepare:runtime to resolve the installed npm CLI');run(process.execPath,[cli,'exec','--yes','--package=esbuild@0.25.12','--','esbuild',...args]);}
- else run('npx',['--yes','esbuild@0.25.12',...args]);console.log('Browser UXML worker prepared: '+out);
-}catch(e){console.warn('UXML worker build unavailable: '+e.message+'; other editing remains available.');}
+// Both UXML entry points require the existing browser shim for the vendored
+// public PCD index. Bundle workers, not the app, and keep all runtime local.
+for(const [entry,file] of [['formats/engineering/export-uxml.js','generated-uxml-export.js'],['js/geometry-assembly-worker.js','generated-geometry-assembly.js']]){
+ const out=join(target,'runtime/engineering',file);await mkdir(dirname(out),{recursive:true});
+ try{const args=[entry,'--bundle','--format=esm','--platform=browser','--minify','--alias:node:assert/strict=./vendor/shims/node-assert.js','--alias:node:assert=./vendor/shims/node-assert.js','--outfile='+out];
+  if(process.env.npm_execpath)run(process.execPath,[process.env.npm_execpath,'exec','--yes','--package=esbuild@0.25.12','--','esbuild',...args]);
+  else if(process.platform==='win32'){const cli=join(dirname(process.execPath),'node_modules','npm','bin','npm-cli.js');if(!existsSync(cli))throw Error('Use npm run prepare:runtime to resolve the installed npm CLI');run(process.execPath,[cli,'exec','--yes','--package=esbuild@0.25.12','--','esbuild',...args]);}
+  else run('npx',['--yes','esbuild@0.25.12',...args]);console.log('Browser UXML worker prepared: '+out);
+ }catch(e){console.warn(file+' build unavailable: '+e.message+'; other editing remains available.');}
+}
