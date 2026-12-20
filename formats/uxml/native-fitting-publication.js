@@ -40,11 +40,14 @@ export function publishNativeFittings(adapter,ceg){
   if(c.type==='ELBOW'&&ep1&&ep2&&cp){
    // A visual route corner has no physically trimmed pipe endpoints. Never
    // promote its display-only tangent length to an analysis bend.
-   if(attrs.PREV_SEGMENT_ID&&attrs.NEXT_SEGMENT_ID&&!attrs.ENGINEERING_ATTACHMENT_ID&&attrs['ENGINEERING-BEND-BASIS']!=='EXPLICIT_ROUTE_RADIUS'){
+   const declaredPreview=original?.derived?.engineeringGeometryStatus==='VISUAL_CORNER_ONLY';
+   if(declaredPreview||attrs.PREV_SEGMENT_ID&&attrs.NEXT_SEGMENT_ID&&!attrs.ENGINEERING_ATTACHMENT_ID&&attrs['ENGINEERING-BEND-BASIS']!=='EXPLICIT_ROUTE_RADIUS'){
     c.diagnostics=[...(c.diagnostics||[]),{severity:'WARNING',code:'ENGINEERING_PREVIEW_BEND',message:'Unconverted route corner: authored bend geometry and incidence are unresolved'}];
     // Keep the CEG anchors for visual/corner SIF readers. An unlinked
     // overlay is not an extra physical segment or a pair of open ends.
-    if(!(c.anchorIds||[]).some(id=>linked.has(id))){previewIds.add(c.id);c.portIds=[];c.segmentIds=[];
+    const hasLinks=(c.anchorIds||[]).some(id=>linked.has(id));
+    if(declaredPreview||!hasLinks){previewIds.add(c.id);c.portIds=[];c.segmentIds=[];
+     if(hasLinks)c.diagnostics.push({severity:'WARNING',code:'ENGINEERING_PREVIEW_BEND_SOURCE_LINK_CONFLICT',message:'Source links retained as explicit references; a visual corner does not publish physical ports or a bend segment'});
      const {arcLengthMm,developedLengthMm,centerlineRadiusMm,angleDeg,...rest}=c.derived?.dimensions||{};
      c.derived={...c.derived,dimensions:rest,engineeringGeometryStatus:'VISUAL_CORNER_ONLY'};
     }
@@ -75,7 +78,16 @@ export function publishNativeFittings(adapter,ceg){
   const span={id:c.id+':SEG',componentId:c.id,type:'OLET_BRANCH',startAnchorId:ep1.id,endAnchorId:ep2.id,supportAnchorId:'',bore:c.bore,length:length(delta(ep1.point,ep2.point)),lengthUnit:'MM',diagnostics:[]};
   adapter.ports.push(root,face);adapter.segments.push(span);c.portIds=[root.id,face.id];c.segmentIds=[span.id];
   const host=outletHost(c,original,ceg,owned,ep1,ep2,hostSegments);
-  if(host){c.derived={...c.derived,engineeringOutletHost:host,engineeringOutletHostStatus:'EXPLICIT_ENGINEERING'};publishOutletAnalysisDatums(adapter,c,rows,host,ep2,anchorIds);}
+  if(host){
+   c.derived={...c.derived,engineeringOutletHost:host,engineeringOutletHostStatus:'EXPLICIT_ENGINEERING'};
+   // The validated joint uses stable occurrence IDs. Refresh its parallel
+   // editor route/segment declaration from the current host, not the old file.
+   const ha=ceg.components[host.hostComponentId].attributes||{};
+   if(typeof ha.ROUTE_ID==='string'&&ha.ROUTE_ID&&typeof ha.SEGMENT_ID==='string'&&ha.SEGMENT_ID){
+    c.derived.engineeringAttributes={...c.derived.engineeringAttributes,ROUTE_ID:ha.ROUTE_ID,'ENGINEERING-HOST-SEGMENT':ha.SEGMENT_ID,'ENGINEERING-HOST-STATION-FRACTION':host.fraction};
+   }
+   publishOutletAnalysisDatums(adapter,c,rows,host,ep2,anchorIds);
+  }
   c.diagnostics=[...(c.diagnostics||[]),{severity:'WARNING',code:'ENGINEERING_OLET_HOST_INCIDENCE',message:host?'Explicit host station published; consumer must interpret midspan incidence (not a reciprocal endpoint)':'Physical outlet faces retained; host station unresolved'}];
  }
  if(previewIds.size){adapter.ports=adapter.ports.filter(p=>!previewIds.has(p.componentId));adapter.segments=adapter.segments.filter(s=>!previewIds.has(s.componentId));}

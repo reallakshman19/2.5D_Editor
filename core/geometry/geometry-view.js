@@ -221,6 +221,11 @@ export function componentToGeometryView(component, graph) {
   }
 
   copyPipeDataDimensions(geometry, derived);
+  // In native UXML, a gasket's flat dimensions.odMm is its annulus
+  // envelope, not interchangeable with engineeringGeometry.odMm (pipe OD).
+  const authored=derived.engineeringGeometry;
+  if(component.type==='GASKET'&&Number.isFinite(authored?.gasketOdMm)
+     &&!Object.hasOwn(authored,'odMm')&&geometry.odMm===authored.gasketOdMm)delete geometry.odMm;
   const equipmentWarnings=validateNativeEquipmentGeometry(component,graph,geometry);
 
   if (['ARC', 'ELBOW', 'BEND'].includes(String(component?.type || '').toUpperCase())) {
