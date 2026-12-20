@@ -30,8 +30,17 @@ export function buildGenericAssemblyMesh(component,theme,{visualProfile}={}){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(row.positions,3));g.setIndex(new THREE.BufferAttribute(row.indices,1));g.computeVertexNormals();
   const physical=row.body.role==='physical',material=new THREE.MeshStandardMaterial({color:themeColor(theme,'generic'),side:row.topology==='closed'?THREE.FrontSide:THREE.DoubleSide,transparent:!physical,opacity:physical?1:.45,wireframe:!physical||visualProfile==='wireframe'});
   // Roles are visual states, not assumptions about material thickness or MTO.
-  const mesh=new THREE.Mesh(g,material);setUserData(mesh,component);mesh.userData.geometryBodyId=row.body.id;mesh.userData.geometryRole=row.body.role;
+  const mesh=new THREE.Mesh(g,material);setUserData(mesh,component);mesh.userData.geometryOccurrenceId=component.id;mesh.userData.geometryBodyId=row.body.id;mesh.userData.geometryRole=row.body.role;
   g.userData.physicalSolid=physical&&row.topology==='closed';root.add(mesh);
  }
  return root;
+}
+
+// Fit the actual published surface, never a nominal catalogue envelope.
+export function fitGenericAssembly(renderer,uid){
+ if(!renderer?._meshGroup||typeof renderer.fitBox!=='function')return false;
+ renderer._meshGroup.updateMatrixWorld(true);const bounds=new THREE.Box3();
+ renderer._meshGroup.traverse(mesh=>{if(mesh.isMesh&&mesh.userData.geometryOccurrenceId===uid)bounds.expandByObject(mesh,true);});
+ if(bounds.isEmpty())return false;
+ renderer.fitBox(bounds,.12,{preserveOrientation:true});renderer.invalidatePresentation?.();return true;
 }

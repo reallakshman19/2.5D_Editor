@@ -5,3 +5,5 @@ Original five native UXML fixtures used in GEO-06–10 real-model evidence (not 
 - glb-pcf-route-z.uxml: 711aa53f6a19528fa61aa824d834d4f2f8057864
 - lfea-bm1-drawing.uxml: bdd60b78ad061da5eafa80deca422924258e5e34
 WT01 is the existing 3DM samples/WT01_C2.uxml. Do not fill missing dimensions on these fixtures. Generic authored additions are separate conformance witnesses, not recovered plant geometry.
+
+- editor-tee-branch-wt01.uxml: unchanged native source from Simplified_Analysis commit 180c0509905241ee165e8901d61ccfd7f2e05fb6, tests/fixtures/uxml/editor-tee-branch-wt01.uxml; Git blob 78472d5c198efa68b058bfc849695fea232d11b1. All 14 occurrences have source-authoritative physical bodies with the configured existing publication path.

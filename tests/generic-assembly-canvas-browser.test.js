@@ -19,7 +19,7 @@ for(const [variant,size] of [[0,{width:1440,height:900}],[1,{width:390,height:84
  await page.waitForFunction(()=>!!window.__viewerShell.getRouteEngine().getState().model.uxmlSource);
  const existing=await page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model.components.map(c=>c.id));
  const uid='GENERIC-CANVAS-'+variant;
- const select=()=>page.evaluate(id=>window.__viewerShell.setSharedSelection([id],id),uid);
+ const select=()=>page.evaluate(({id,variant})=>variant?window.__threeEdit.select(id):window.__viewerShell.setSharedSelection([id],id),{id:uid,variant});
  const open=async()=>{if(variant)await page.locator('#hifi-panel-three-edit').getByRole('button',{name:'Generic geometry',exact:true}).click();else await page.locator('#hifi-btn-generic-geometry').click();await page.getByRole('dialog',{name:'Generic geometry assembly'}).waitFor();};
  if(variant)await page.locator('#hifi-tab-three-edit').click();
  await open();const d=page.getByRole('dialog',{name:'Generic geometry assembly'}),field=n=>d.locator('[data-ga-field="'+n+'"]');
@@ -30,11 +30,14 @@ for(const [variant,size] of [[0,{width:1440,height:900}],[1,{width:390,height:84
   if(['extrusion','sweep'].includes(kind))await field('parameters').fill(JSON.stringify(parameters));else for(const [k,v] of Object.entries(parameters))await field('dimension-'+k).fill(String(v));
   await d.getByRole('button',{name:'Add / update body'}).click();assert.match(await d.getByRole('status').textContent(),/Staged/);
  }
- await d.getByRole('button',{name:'Create assembly'}).click();await d.waitFor({state:'detached',timeout:60000});
+ await d.getByRole('checkbox',{name:'Fit actual assembly after apply'}).check();await d.getByRole('button',{name:'Create assembly'}).click();await d.waitFor({state:'detached',timeout:60000});
  const get=()=>page.evaluate(id=>window.__viewerShell.getRouteEngine().getState().model.components.find(c=>c.id===id),uid);
  const record=await get();assert.equal(record.geometry.geometryAssembly.bodies.length,4);
  assert.deepEqual(await page.evaluate(id=>window.__viewerShell.getRouteEngine().getDerivedComponents().find(c=>c.id===id).geometry.geometryAssembly.bodies.map(b=>b.id),uid),shapeSets[variant].map(v=>v[0]));
- await page.screenshot({path:info.outputPath('canvas-'+variant+'.png'),fullPage:true});
+ const meshes=()=>page.evaluate(({uid,variant})=>{const renderer=variant?window.__threeEdit.renderer:window.__viewerShell.renderer,rows=[];renderer._meshGroup.traverse(m=>{if(m.isMesh&&m.userData.geometryOccurrenceId===uid)rows.push({id:m.userData.geometryBodyId,vertices:m.geometry.attributes.position.count,triangles:m.geometry.index.count/3});});return rows;},{uid,variant});
+ await page.waitForFunction(({uid,variant})=>{let n=0;const r=variant?window.__threeEdit.renderer:window.__viewerShell.renderer;r._meshGroup.traverse(m=>{if(m.isMesh&&m.userData.geometryOccurrenceId===uid)n++});return n===4;},{uid,variant});
+ const meshReceipt=await meshes();assert.equal(meshReceipt.length,4);assert.ok(meshReceipt.every(m=>m.vertices>=3&&m.triangles>=1));
+ await page.waitForTimeout(250);await page.screenshot({path:info.outputPath('canvas-'+variant+'.png'),fullPage:true});
  for(let i=0;i<10;i++){
   await select();await open();assert.equal(await field('uid').inputValue(),uid);
   await field('origin').fill([481+i,200,160].join(','));await d.getByRole('button',{name:'Apply assembly edit'}).click();await d.waitFor({state:'detached',timeout:60000});
@@ -48,5 +51,5 @@ for(const [variant,size] of [[0,{width:1440,height:900}],[1,{width:390,height:84
  const ev=page.waitForEvent('download',{timeout:60000});await page.locator('#hifi-btn-export-uxml').click();const file=await (await ev).path(),raw=await fs.readFile(file,'utf8'),doc=readNativeXmlText(raw),bodies=collectGeometry(doc).bodies.filter(b=>b.uid===uid);
  assert.equal(bodies.length,4);assert.deepEqual(bodies.map(b=>b.body.id),shapeSets[variant].map(v=>v[0]));
  await fs.writeFile(info.outputPath('generic-canvas-'+variant+'.uxml'),raw);assert.deepEqual(errors,[]);
- console.log('GEO16_CANVAS',JSON.stringify({source,viewport:size.width,canvas:variant?'3D Edit':'2.5D',bodyKinds:shapeSets[variant].map(x=>x[0]),edits:10,undos:10,redos:10,sourceIdentity:true,exported:bodies.length}));
+ console.log('GEO16_CANVAS',JSON.stringify({source,viewport:size.width,canvas:variant?'3D Edit':'2.5D',bodyKinds:shapeSets[variant].map(x=>x[0]),edits:10,undos:10,redos:10,sourceIdentity:true,exported:bodies.length,meshReceipt}));
 });

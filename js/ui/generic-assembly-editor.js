@@ -1,6 +1,7 @@
 import {authoredBodyInputs,GENERIC_ASSEMBLY,triple} from '../../core/engineering/generic-assembly.js';
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
 import {IDENTITY_BASIS} from '../../vendor/geometry-contract/geometry-contract.mjs';
+import {fitGenericAssembly} from '../../geometry/generic-assembly-mesh.js';
 import {ownWorkspaceDialog,activeWorkspace} from './workspace-overlay-lifecycle.js';
 
 const make=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
@@ -60,6 +61,7 @@ export function openGenericAssemblyEditor({engine,getSelectedId,settings,status=
  const saved=selected?.geometry.geometryAssembly.tessellation,policy=settings?.get?.()||{};
  const cfg=make('details');cfg.append(make('summary','Tessellation and material settings'));form.append(cfg);
  const radial=field(cfg,'radial','Radial segments',saved?.radialSegments??policy.equipmentJointRadialSegments??'','number'),longitudinal=field(cfg,'longitudinal','Longitudinal segments',saved?.longitudinalSegments??policy.bendLongitudinalSegments??'','number'),tolerance=field(cfg,'tolerance','Material tolerance (mm)',policy.solidBooleanToleranceMicrometres!=null?policy.solidBooleanToleranceMicrometres/1000:'','number'),work=field(cfg,'work','Validation work limit',policy.solidBooleanMaxWork??'','number');
+ const fitLabel=make('label','Fit actual assembly after apply'),fit=make('input');fit.type='checkbox';fit.setAttribute('aria-label','Fit actual assembly after apply');fitLabel.prepend(fit);form.append(fitLabel);
  const footer=line();
  const apply=button(footer,selected?'Apply assembly edit':'Create assembly',()=>{
   if(busy||closed)return;
@@ -68,7 +70,7 @@ export function openGenericAssemblyEditor({engine,getSelectedId,settings,status=
    const a={id:uid.value.trim(),originMm:vector(origin),attributes:JSON.parse(attributes.value),bodies:structuredClone(rows),label:selected?.label||uid.value.trim()},config={tessellation:{radialSegments:number(radial),longitudinalSegments:number(longitudinal)},toleranceMm:number(tolerance),maxWork:number(work)};
    worker=newWorker();busy=true;apply.disabled=true;msg.textContent='Validating explicit geometry…';worker.onerror=e=>{finish();msg.textContent='Geometry worker: '+e.message;};worker.onmessage=async({data})=>{
     finish();if(closed)return;if(data.error){msg.textContent=data.error;return;}
-    try{const current=()=>!closed&&isCurrent()&&engine.getState().model===model;if(!current())throw Error('Model changed; staged geometry not applied');busy=true;apply.disabled=true;const result=await engine.executeAsync(createCommand(CommandTypes.SET_GENERIC_ASSEMBLY,{mode:selected?'edit':'create',record:data.record},{source:'generic-geometry-canvas'}),{isCurrent:current});if(!result)throw Error('Assembly publication cancelled');status('Applied generic assembly '+a.id,'ok');retire();onApplied(a.id);}
+    try{const current=()=>!closed&&isCurrent()&&engine.getState().model===model;if(!current())throw Error('Model changed; staged geometry not applied');busy=true;apply.disabled=true;const result=await engine.executeAsync(createCommand(CommandTypes.SET_GENERIC_ASSEMBLY,{mode:selected?'edit':'create',record:data.record},{source:'generic-geometry-canvas'}),{isCurrent:current});if(!result)throw Error('Assembly publication cancelled');status('Applied generic assembly '+a.id,'ok');retire();onApplied(a.id);if(fit.checked){let attempts=0;const focus=()=>{if(!isCurrent())return;if(!fitGenericAssembly(getRenderer?.(),a.id)&&++attempts<10)requestAnimationFrame(focus);};requestAnimationFrame(focus);}}
     catch(e){if(!closed){msg.textContent=e.message;busy=false;apply.disabled=false;}}
    };worker.postMessage({operation:'prepare-assembly',assembly:a,config});
   }catch(e){finish();msg.textContent=e.message;}
