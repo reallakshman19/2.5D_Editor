@@ -61,6 +61,8 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   const snapController = new CadSnapController({ shellApi, renderer: shellApi.renderer });
   const store = createHudStore({ ...clone(initialHudState), visible: false, mode: 'idle', errors: [], lastLengthMm: null });
   const patchDraft = (draft) => store.patch({ draft, draftPoints: draft.points || [], currentPreviewPoint: draft.previewPoint || null, errors: draft.errors || [] });
+  // The last drawn point fixes the depth of a side-view pick; before it, only an elevation is known.
+  const pickReference=(basePt,state)=>Number.isFinite(basePt?.z)?basePt:(Number(state.draft?.startElevationMm)||0);
   const pickPlane = (ev, z = 0) => {
     const ndc=cadPointerNdc(ev,shellApi.renderer,container);
     return ndc?shellApi.renderer?.pickPlane?.(ndc.x,ndc.y,z):null;
@@ -359,7 +361,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     const state = store.getState();
     if (!state.visible || state.mode === 'cad-tool' || _isCadActive?.()) return;
     const basePt = state.draft?.anchorPoint || (state.draftPoints?.length ? state.draftPoints[state.draftPoints.length - 1] : null);
-    const rawPt = pickForState(ev,state,basePt?.z ?? (Number(state.draft?.startElevationMm)||0));
+    const rawPt = pickForState(ev,state,pickReference(basePt,state));
     const snapResult = snapController.resolveSnap(rawPt, basePt);
     const worldPt = snappedForState(rawPt,snapResult,state);
     if(isPlanarMode(state)&&!worldPt){store.patch({errors:['No intersection with selected construction plane; choose another plane/view or use exact XYZ guide creation.']});return;}
@@ -436,7 +438,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     }
     if(intent.kind!=='break'){store.patch({errors:[intent.kind==='unimplemented'?state.activeTool+' is not implemented for engineering geometry': 'Select the appropriate editable source for '+state.activeTool]});return;}
     try{
-      const {routeId,segmentId}=intent,point=pickPlane(ev,hit.comp.geometry.origin.z)||hit.comp.geometry.origin;
+      const {routeId,segmentId}=intent,point=pickPlane(ev,hit.comp.geometry.origin)||hit.comp.geometry.origin;
       const placement=await resolveRouteBreakPlacement({shellApi,engine,routeId,segmentId,point});
       if(!current())return;
       if(!placement||placement.endpoint){store.patch({errors:[placement?'Selected point is already a pipe endpoint.':'Pipe changed; select the segment again.']});return;}
@@ -454,7 +456,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     const state = store.getState();
     if (!state.visible || state.mode === 'cad-tool' || _isCadActive?.()) return;
     const basePt = state.draft?.anchorPoint || (state.draftPoints?.length ? state.draftPoints[state.draftPoints.length - 1] : null);
-    const rawHit = pickForState(ev,state,basePt?.z ?? (Number(state.draft?.startElevationMm)||0));
+    const rawHit = pickForState(ev,state,pickReference(basePt,state));
     const snapResult = snapController.resolveSnap(rawHit, basePt);
     const hit = snappedForState(rawHit,snapResult,state);
     if (snapResult?.isObjectSnap) shellApi.renderer?.setSnapGlyph?.(snapResult);

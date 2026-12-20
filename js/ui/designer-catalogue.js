@@ -13,7 +13,7 @@ import {appendCatalogueBodyAuthoring} from './catalogue-body-authoring.js';
 import {appendFlangeSourcePlacement} from './flange-source-placement.js';
 import {appendReducerEndSourceControls} from './reducer-end-source-controls.js';
 import {useMatchingPipeEndWalls,useMatchingPipeEndOds} from '../../data/catalogue/pipe-end-authority.js';
-import {createDiscoveryIndex,contextCompatibility} from '../../data/catalogue/discovery.js';
+import {createDiscoveryIndex,contextCompatibility,preferredRecordComponent} from '../../data/catalogue/discovery.js';
 import {catalogueReplacement,gateLayoutComparison} from '../../data/catalogue/replacement.js';
 import {PCD_FAMILIES,familyForComponent} from '../../data/catalogue/source-pin.js';
 const node=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
@@ -36,13 +36,13 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
    if(pressed&&source.contains(pressed)){const m=existing||node('p');m.className='designer-catalogue-stale';m.setAttribute('role','alert');pressed.after(m);m.textContent=staleMessage;status.textContent='Catalogue browsing remains available.';}else if(!existing)status.textContent=staleMessage;
    for(const b of source.querySelectorAll('button'))b.disabled=true;return false;};
   family.setAttribute('aria-label','Catalogue family');family.append(...PCD_FAMILIES.map(x=>option(x)));
-  family.value=familyForComponent(component||selection?.type)||'PIPE';
+  let initialType=component||selection?.type;family.value=familyForComponent(initialType)||'PIPE';
   search.type='search';search.placeholder='Search type, alias, schedule, class';search.setAttribute('aria-label','Catalogue search');
   size.placeholder='DN200 or NPS8';size.setAttribute('aria-label','Catalogue nominal size');size.value=contextSize??'';
   subtype.setAttribute('aria-label','Catalogue type');status.setAttribute('aria-live','polite');
   const controls=node('div');controls.className='designer-catalogue-controls';const compatToggle=node('input');compatToggle.type='checkbox';compatToggle.setAttribute('aria-label','Hide conflicting catalogue records');const compatLabel=node('label','Hide conflicting records ');compatLabel.append(compatToggle);const sizeHint=node('span');sizeHint.setAttribute('data-testid','catalogue-size-reading');sizeHint.className='designer-catalogue-size-reading';controls.append(family,size,sizeHint,subtype,search,compatLabel);
   const facets=node('div');facets.className='designer-catalogue-controls';
-  const facetInputs=new Map();for(const [key,label] of [['rating','Class'],['schedule','Schedule'],['smallSchedule','Small-end schedule'],['endType','End type'],['facing','Facing'],['branchSize','Branch size'],['angle','Angle'],['materialGrade','Material grade']]){const sel=node('select');sel.setAttribute('aria-label','Catalogue '+label);sel.append(option('','All '+label));facetInputs.set(key,{sel,label});facets.append(sel);}
+  const facetInputs=new Map();for(const [key,label] of [['component','Component'],['rating','Class'],['schedule','Schedule'],['smallSchedule','Small-end schedule'],['endType','End type'],['facing','Facing'],['branchSize','Branch size'],['angle','Angle'],['materialGrade','Material grade']]){const sel=node('select');sel.setAttribute('aria-label','Catalogue '+label);sel.append(option('','All '+label));facetInputs.set(key,{sel,label});facets.append(sel);}
   const facingInput=facetInputs.get('facing').sel;
   const notApplicable=node('span','Facing: N/A for butt-weld valves');notApplicable.hidden=true;notApplicable.setAttribute('role','status');facets.append(notApplicable);
   function updateFacingFacet(){
@@ -142,7 +142,8 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
    previewQueue.clear();const ticket=++epoch;setLoadState('loading');status.textContent='Loading source catalogue…';rows=[];layoutNotice='';index=createDiscoveryIndex([]);notApplicable.hidden=true;facingInput.disabled=false;page=0;selected=null;results.replaceChildren();source.replaceChildren();pageLabel.textContent='';prev.disabled=next.disabled=true;
    try{
     const key=family.value,[found,layout]=await Promise.all([library.loadFamily(key),(library.loadLayoutReferences?.(key)||Promise.resolve([])).catch(()=>{if(dialog===d&&ticket===epoch)layoutNotice=' · Layout references unavailable';return [];} )]);
-    if(dialog!==d||ticket!==epoch)return;rows=[...found,...layout];index=createDiscoveryIndex(rows);setLoadState('ready');for(const [k,{sel,label}] of facetInputs){const values=[...new Set(rows.map(r=>r[k]).filter(v=>v!==null&&v!==undefined&&v!=='').map(String))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));sel.replaceChildren(option('','All '+label),...values.map(v=>option(v)));sel.hidden=!values.length;}subtype.replaceChildren(option('','All types'),...[...new Set(rows.map(x=>x.subtype).filter(Boolean))].sort().map(x=>option(x)));render();}
+    if(dialog!==d||ticket!==epoch)return;rows=[...found,...layout];index=createDiscoveryIndex(rows);setLoadState('ready');for(const [k,{sel,label}] of facetInputs){const values=[...new Set(rows.map(r=>r[k]).filter(v=>v!==null&&v!==undefined&&v!=='').map(String))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));sel.replaceChildren(option('',k==='component'?'All components':'All '+label),...values.map(v=>option(v,k==='component'&&v==='FITTING'?'OTHER FITTINGS':v)));sel.hidden=k==='component'?values.length<2:!values.length;}
+    facetInputs.get('component').sel.value=preferredRecordComponent(initialType,rows);initialType=null;subtype.replaceChildren(option('','All types'),...[...new Set(rows.map(x=>x.subtype).filter(Boolean))].sort().map(x=>option(x)));render();}
    catch(e){if(dialog===d&&ticket===epoch){setLoadState('unavailable');status.textContent=e.message+' — manual modelling remains available.';const retry=node('button','Retry catalogue');retry.type='button';retry.onclick=()=>load();status.append(' ',retry);}}
   }
   family.onchange=load;for(const c of [search,size,subtype,limit,compatToggle,...[...facetInputs.values()].map(x=>x.sel)]){c.oninput=()=>{previewQueue.clear();page=0;source.replaceChildren();selected=null;render();};}
