@@ -19,6 +19,18 @@ function onSegment(pipe,at,tangent,tol){
  const end=pipe.geometry[at],other=pipe.geometry[at==='ep1'?'ep2':'ep1'],d=vec(other,end),v=vec(tangent,end),s=dot(v,d)/dot(d,d);
  return Number.isFinite(s)&&s>=0&&s<1&&length(v.map((x,i)=>x-s*d[i]))<=tol;
 }
+// Existing tangent endpoints are equally valid when the opposite endpoint
+// extends along the outward ray; a mixed already-trimmed/CP model can be
+// repaired without moving the intact leg or inventing an elbow datum.
+function tangentLegEnd(pipe,cp,tangent,tol){
+ const at=endpointAt(pipe,cp,tol);
+ if(at&&onSegment(pipe,at,tangent,tol))return at;
+ const end=endpointAt(pipe,tangent,tol);if(!end)return null;
+ const ray=vec(tangent,cp),direction=vec(pipe.geometry[end==='ep1'?'ep2':'ep1'],tangent),L=length(ray),D=length(direction);
+ if(!(L>tol&&D>tol))return null;
+ const t=dot(direction,ray)/(L*L);
+ return t>0&&length(direction.map((x,i)=>x-t*ray[i]))<=tol?end:null;
+}
 export function projectRouteGeometry(graph,policy){
  const projections=new Map(),issues=new Map();
  const tol=policy.exportUxmlGeometryMatchToleranceUm/1000;
@@ -40,7 +52,7 @@ export function projectRouteGeometry(graph,policy){
  const incident=(g)=>finite(g.cp)?geometricPipes.filter(p=>endpointAt(p,g.cp,tol)): [];
  if(policy?.exportUxmlRecoverRouteTangents!==1){
   for(const e of records.filter(r=>['ELBOW','BEND'].includes(r.type))){
-   const pipes=incident(e.geometry);if(pipes.length<2)continue;
+   const pipes=incident(e.geometry);if(!pipes.length)continue;
    const warning='Physical tangent projection disabled; adjacent pipe walls may overlap at the bend control point';
    issues.set(e.id,warning);for(const p of pipes)issues.set(p.id,warning+' ('+e.id+')');
   }
@@ -49,7 +61,7 @@ export function projectRouteGeometry(graph,policy){
  for(const e of records.filter(r=>r.type==='ELBOW'||r.type==='BEND')){
   const a=e.attributes,g=e.geometry,cpPipes=incident(g),reason=msg=>{
    issues.set(e.id,msg);
-   if(cpPipes.length>=2)for(const p of cpPipes)issues.set(p.id,'Unresolved adjacent bend '+e.id+': possible physical overlap at control point; no unsupported trim applied');
+   if(cpPipes.length>=1)for(const p of cpPipes)issues.set(p.id,'Unresolved adjacent bend '+e.id+': possible physical overlap at control point; no unsupported trim applied');
   };
   if(!finite(g.cp)||!finite(g.ep1)||!finite(g.ep2)){reason('Missing typed elbow control or tangent points');continue;}
   const hasRoute=!!(a.ROUTE_ID||a.PREV_SEGMENT_ID||a.NEXT_SEGMENT_ID||a.SOURCE==='route-engine');
@@ -62,14 +74,14 @@ export function projectRouteGeometry(graph,policy){
   }else{
    const typed=e.original.derived?.sourceAnchorRolesExplicit&&['EP1','EP2','CP'].every(role=>(e.original.anchorIds||[]).filter(id=>graph.anchors[id]?.role===role).length===1);
    const own=dimension(e,g);
-   if(!typed||!own||cpPipes.length!==2){reason('Raw bend requires explicit typed CP/EP, physical OD/wall, and exactly two unique incident pipe endpoints');continue;}
-   const m1=cpPipes.filter(p=>onSegment(p,endpointAt(p,g.cp,tol),g.ep1,tol)),m2=cpPipes.filter(p=>onSegment(p,endpointAt(p,g.cp,tol),g.ep2,tol));
+   if(!typed||!own){reason('Raw bend requires explicit typed CP/EP and physical OD/wall');continue;}
+   const m1=geometricPipes.filter(p=>tangentLegEnd(p,g.cp,g.ep1,tol)),m2=geometricPipes.filter(p=>tangentLegEnd(p,g.cp,g.ep2,tol));
    if(m1.length!==1||m2.length!==1||m1[0]===m2[0]){reason('Raw bend tangent-to-pipe ownership ambiguous');continue;}
    p=m1[0];q=m2[0];sourceBasis='Unique typed CP incidence and explicit source tangent stations; circular radius derived from source points';
   }
-  const d=dimension(p,p.geometry),d2=dimension(q,q.geometry),base1=endpointAt(p,g.cp,tol),base2=endpointAt(q,g.cp,tol);
+  const d=dimension(p,p.geometry),d2=dimension(q,q.geometry),base1=tangentLegEnd(p,g.cp,g.ep1,tol),base2=tangentLegEnd(q,g.cp,g.ep2,tol);
   if(!sameDim(d,d2)||!d||!matches(e,'odMm',d.odMm)||!matches(e,'wallThicknessMm',d.wallThicknessMm)){reason('Adjoining physical end dimensions missing, conflicting or explicitly unknown');continue;}
-  if(!base1||!base2||!onSegment(p,base1,g.ep1,tol)||!onSegment(q,base2,g.ep2,tol)){reason('Tangent datums do not lie on the uniquely identified pipe legs');continue;}
+  if(!base1||!base2){reason('Tangent datums do not lie on the uniquely identified pipe legs');continue;}
   const u=vec(g.cp,g.ep1),v=vec(g.ep2,g.cp),l1=length(u),l2=length(v);
   const angle=Math.acos(Math.max(-1,Math.min(1,dot(u,v)/l1/l2))),r=l1/Math.tan(angle/2),declaredR=Number(a['BEND-RADIUS-MM']),declaredAngle=Number(a.ANGLE)*Math.PI/180;
   const rDeclared=Object.hasOwn(a,'BEND-RADIUS-MM'),angleDeclared=Object.hasOwn(a,'ANGLE');

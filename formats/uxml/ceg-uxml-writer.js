@@ -27,14 +27,22 @@ export function prepareNativeUxmlAdapter(ceg,policy) {
     if(!linksByOwner.has(owner))linksByOwner.set(owner,[]);
     linksByOwner.get(owner).push({...link,anchorIds});
   }
-  const routeProjection=policy?.exportUxmlResolvedGeometry===1?projectRouteGeometry(ceg,policy):null;
+  const geometryGraph=ceg.nativeGeometryAuthority||ceg;
+  const routeProjection=policy?.exportUxmlResolvedGeometry===1?projectRouteGeometry(geometryGraph,policy):null;
   for(const c of adapter.components){
     const original=ceg.components?.[c.id];
     for(const key of ['geometryBodyEdits','geometryBodyEditHistorical','geometryBodyEditOriginalAssembly'])if(original?.derived?.[key])c.derived={...c.derived,[key]:original.derived[key]};
+    if(original?.derived?.uxmlContradictoryNativePorts)c.derived={...c.derived,uxmlContradictoryNativePorts:original.derived.uxmlContradictoryNativePorts};
     if(original?.derived?.geometrySourceRecord)c.derived={...c.derived,geometrySourceRecord:original.derived.geometrySourceRecord};
     if(original?.derived?.geometryAssembly)c.derived={...c.derived,geometryAssembly:original.derived.geometryAssembly};
     else if(c.derived?.geometryAssembly){const {geometryAssembly,...rest}=c.derived;c.derived=rest;}
-    if(policy?.exportUxmlResolvedGeometry===1)c.derived={...c.derived,geometryExchange:publishResolvedGeometry(original,ceg,policy,routeProjection)};
+    if(policy?.exportUxmlResolvedGeometry===1){
+      // Source-authored route ownership survives independent editable routes.
+      // Current explicit body/assembly edits still own their material pose.
+      const currentBody=original?.derived?.geometryExchange||original?.derived?.geometryAssembly||original?.derived?.geometryBodyEdits;
+      const authority=currentBody?original:geometryGraph.components?.[c.id]||original;
+      c.derived={...c.derived,geometryExchange:publishResolvedGeometry(authority,currentBody?ceg:geometryGraph,policy,routeProjection)};
+    }
     else if(c.derived?.geometryExchange){const {geometryExchange,...rest}=c.derived;c.derived=rest;}
     // Preserve current explicit attributes independently of the vendor's normalized subset.
     if(original?.attributes||original?.derived?.engineeringAttributes){const attrs={...original.derived?.engineeringAttributes,...original.attributes};c.derived={...c.derived,engineeringAttributes:attrs};c.rawAttributes=liveNativeProcessAttributes(c.rawAttributes,attrs);}
@@ -72,4 +80,4 @@ export function cegToUxmlBlob(ceg){return nativeXmlBlob(prepareNativeUxmlAdapter
 export function cegToUxmlXmlWithWarnings(ceg,policy){const adapter=prepareNativeUxmlAdapter(ceg,policy);return {text:[...nativeXmlChunks(adapter)].join(''),warnings:[...exchangeWarnings(adapter),...geometryWarnings(adapter,policy)]};}
 export function cegToUxmlBlobWithWarnings(ceg,policy){const adapter=prepareNativeUxmlAdapter(ceg,policy);return {blob:nativeXmlBlob(adapter),warnings:[...exchangeWarnings(adapter),...geometryWarnings(adapter,policy)]};}
 
-function geometryWarnings(adapter,policy){return adapter.components.flatMap(c=>{const warnings=[];if(c.derived?.geometryExchange?.warning)warnings.push(c.id+': '+c.derived.geometryExchange.warning);if(policy?.exportUxmlResolvedGeometry!==1&&c.derived?.geometryBodyEdits)warnings.push(c.id+': physical body edits retained as edit records, but resolved geometry export is disabled');return warnings;});}
+function geometryWarnings(adapter,policy){return adapter.components.flatMap(c=>{const warnings=(c.derived?.uxmlContradictoryNativePorts||[]).map(r=>r.message+'; original contradiction retained as evidence');if(c.derived?.geometryExchange?.warning)warnings.push(c.id+': '+c.derived.geometryExchange.warning);if(policy?.exportUxmlResolvedGeometry!==1&&c.derived?.geometryBodyEdits)warnings.push(c.id+': physical body edits retained as edit records, but resolved geometry export is disabled');return warnings;});}

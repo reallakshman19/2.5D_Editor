@@ -20,7 +20,7 @@ import {readNativeSupportHosts} from './native-support-hosts.js';
 import {readNativeSourceMetadata} from './native-source-metadata.js';
 import {canonicalizeNativeUnits,retainNativeDocumentMetadata} from './native-unit-authority.js';
 import {readNativeAxes,recordNativeAxes} from './native-axes.js';
-import {captureNativeTopology} from './native-topology-custody.js';
+import {captureNativeTopology,contradictoryNativePorts} from './native-topology-custody.js';
 import {recoverNativePipeDimensions} from './source-dimension-authority.js';
 import {hydrateStandaloneExchange} from './imported-geometry-exchange.js';
 import {nativeEditableAttributes} from './native-attribute-authority.js';
@@ -74,9 +74,12 @@ function adapterToCeg(adapterGraph,options){
   const axes=readNativeAxes(adapterGraph);
   const unitAuthority=canonicalizeNativeUnits(adapterGraph);
   const nativeTopologySource=captureNativeTopology(adapterGraph);
+  const contradictory=contradictoryNativePorts(nativeTopologySource),excludedPorts=new Set(contradictory.map(r=>r.record.id));
+  if(excludedPorts.size){adapterGraph.ports=adapterGraph.ports.filter(p=>!excludedPorts.has(p.id));for(const c of adapterGraph.components){const evidence=contradictory.filter(r=>r.record.componentId===c.id);if(evidence.length){c.portIds=(c.portIds||[]).filter(id=>!excludedPorts.has(id));c.derived={...c.derived,uxmlContradictoryNativePorts:evidence};}}}
   omitRedundantOutletAnalysisDatums(adapterGraph);
   const cegRaw = retainNativeDocumentMetadata(adapterGraph,toCeg(adapterGraph, { name: options.name || 'UXML Import' }),unitAuthority);
   cegRaw.nativeTopologySource=nativeTopologySource;
+  cegRaw.uxmlDocument.issues.push(...contradictory.map(r=>r.message+'; retained as source evidence, not live connectivity'));
   recordNativeAxes(cegRaw,axes);
   cegRaw.topologyLinks=[];
   const seen=new Set();

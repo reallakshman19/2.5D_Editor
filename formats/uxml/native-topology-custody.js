@@ -26,7 +26,7 @@ export function editableTopologySignature(graph){
  return hashText(canonicalJson(clean([components,anchors,graph.topologyLinks||[]])));
 }
 export function certifyNativeTopology(source,live){
- return source?.nativeTopologySignature&&source.nativeTopologySignature===editableTopologySignature(live)&&Array.isArray(source.graph?.nativeTopologySource)?source.graph.nativeTopologySource:null;
+ return source?.nativeTopologySignature&&source.nativeTopologySignature===editableTopologySignature(live)&&Array.isArray(source.graph?.nativeTopologySource)&&!contradictoryNativePorts(source.graph.nativeTopologySource).length?source.graph.nativeTopologySource:null;
 }
 export function restoreNativeTopology(adapter,rows){
  if(!Array.isArray(rows))return adapter;
@@ -43,4 +43,12 @@ export function restoreNativeTopology(adapter,rows){
   return next;
  });
  return restored;
+}
+
+// A native port may only designate its own unique source anchor. Preserve the
+// contradictory record as source evidence, not as a live connectivity claim.
+export function contradictoryNativePorts(rows){
+ const anchors=new Map();
+ for(const [kind,a] of rows)if(kind==='anchors'){if(anchors.has(a.id))anchors.set(a.id,null);else anchors.set(a.id,a);}
+ return rows.filter(([kind,p])=>kind==='ports'&&(!p.anchorId||anchors.get(p.anchorId)?.componentId!==p.componentId)).map(([,p])=>({record:copy(p),message:p.id+': native port anchor is absent, ambiguous or belongs to a different occurrence'}));
 }

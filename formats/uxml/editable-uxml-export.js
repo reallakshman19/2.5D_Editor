@@ -67,6 +67,6 @@ export function reconcileEditableUxml(live,source,model={}){
  }
  if(original.lossContract)result.lossContract=Object.fromEntries(Object.entries(original.lossContract).map(([k,v])=>[k,Array.isArray(v)?v.filter(x=>!x?.componentId||assigned.has(x.componentId)):v]));
  const topologyCustody=certifyNativeTopology(source,live);
- if(topologyCustody)result.nativeTopologyCustody=topologyCustody;
+ if(topologyCustody){result.nativeTopologyCustody=topologyCustody;result.nativeGeometryAuthority=original;}
  return remapUnchangedSourceJointIdentity(result,original);
 }

@@ -135,3 +135,4 @@ Owner approved next five tasks with actual source models and browser validation;
 - Scene context toggle and explicit physical export-off warning for body edits. No solver defaults changed.
 - Reproducible browser and native checks, source documentation and immutable receipts held in owner-private GEO-41–45 evidence; no proprietary models added to Git. Independent GEO-45 Stage 1 sealed before candidate inspection. Remaining geometry with insufficient source data is not represented as physical geometry.
 - Draft only; no merge/deploy.
+- Independent GEO45 negative corrections: raw main-editor no-edit publication now retains source route authority (rather than rewritten editable route IDs); SP01 mixed CP/already-tangent end recovers the documented trim. Cross-owned source port rows are quarantined from live topology, retained as structured evidence and warned, not certified as valid.
