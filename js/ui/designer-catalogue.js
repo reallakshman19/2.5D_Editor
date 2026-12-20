@@ -118,7 +118,7 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
      modeSelect.append(option(REDUCER_LOCAL_CENTRE,'Fix centre locally; keep support and olet stations'));
     }
     if(r.component==='FLANGE'&&r.subtype==='BLIND')modeSelect.append(option('close-inlet','Close inlet; retain separate outlet pipe'));
-    const controlledTee=r.component==='TEE',reference=controlledTee?node('button','Keep existing geometry and save reference'):null;
+    const controlledTee=r.component==='TEE',reference=controlledTee&&selection?.type==='TEE'?node('button','Keep existing geometry and save reference'):null;
     button.type='button';source.append(modeSelect,status,networkView,button);
     if(reference){reference.type='button';source.append(node('p','A saved reference does not verify weld fit or change geometry, catalogue assignment, or material quantities.'),reference);}
     let stage=null;

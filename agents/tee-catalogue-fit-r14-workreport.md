@@ -11,3 +11,7 @@ Focused checks cover equal-span OD conflict, unknown branch OD/wall, ambiguous i
 Installed Windows Chrome replay, the source-backed reducer journey, RTJ/gate and full MTO/export checks are tracked separately; do not infer browser acceptance from Node checks. Use only approved local inputs and preserve originals.
 
 Weld-end dimensional compatibility is not fabrication approval. A reference is not propagated as catalogue assignment or solver data into neutral exports. No solver defaults or original model were changed.
+
+## Hosted preflight follow-up
+
+The old real-source worker smoke case expected a two-port valve to accept a tee from an under-specified catalogue row. The corrected test proves that the rejected substitution preserves the existing valve, geometry and history. A separate real-catalogue worker case proves the explicit reference succeeds on a tee and does not replace its existing payload or mass; the designer no longer offers the reference action on a non-tee target. The existing P8 receiver advisory still reports ambiguous coincident host H2 instead of H, reproduced in the prior #107 job log; no change here.
