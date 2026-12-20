@@ -65,6 +65,11 @@ export function createDesignerCatalogueResolver(store,library){
  return {library,async prepare(component){const family=familyForComponent(component);return family?library.loadFamily(family):[];},
  resolveComponent(query={}, {publish=true}={}){
   const family=familyForComponent(query.component),rows=family&&library.rows(family);
+  const held=rows?.find(r=>r.id===query.recordId&&r.placementHold);
+  if(held){
+   const result=createResolverResult({alternatives:[held],warnings:['CATALOGUE_PLACEMENT_HELD',held.placementHold.code]});
+   if(publish)store.setLastResolution(result);return result;
+  }
   // Explicit project record selection is retained, never automatic seed fallback.
   if(query.recordId&&store.getRows().some(r=>r.id===query.recordId))return legacy.resolveComponent(query);
   if(!rows){const result=createResolverResult({warnings:[family?'CATALOGUE_NOT_LOADED':'NO_CATALOGUE_FAMILY']});if(publish)store.setLastResolution(result);return result;}
@@ -76,6 +81,10 @@ export function createDesignerCatalogueResolver(store,library){
   // A route schedule can coexist with a class-keyed component; it must not be mistaken for a source schedule.
   if(['VALVE','FLANGE','GASKET','LINE_BLANK'].includes(family)&&rows.every(r=>!r.schedule))delete normalized.schedule;
   const result=resolvers.get(family).resolveComponent(normalized);
+  if(result.ok&&result.resolved.placementHold){
+   result.alternatives=[result.resolved,...result.alternatives.filter(r=>r.id!==result.resolved.id)];
+   result.ok=false;result.resolved=null;result.matchKey=null;result.source='manual';result.warnings=['CATALOGUE_PLACEMENT_HELD',result.alternatives[0].placementHold.code];
+  }
   if(result.ok&&library.hasConflict(result.resolved.id)&&!query.recordId){
    result.alternatives=[result.resolved,...result.alternatives];result.ok=false;result.resolved=null;result.matchKey=null;result.source='manual';result.warnings=['CATALOGUE_SOURCE_CONFLICT'];
   }
