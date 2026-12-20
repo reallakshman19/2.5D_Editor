@@ -3,7 +3,7 @@
 // in every subsequent edit. Unknown source fields remain in the manifest.
 export const UXML_SOURCE_KIND='uxml-source';
 const chunkRows=256;
-const groups=[['components',true,true],['anchors',true,true],['topologyLinks',true,false],['projectionIds',false,false],['managedLinks',false,false]];
+const groups=[['components',true,true],['anchors',true,true],['topologyLinks',true,false],['projectionIds',false,false],['managedLinks',false,false],['exchangeProjections',false,false]];
 function split(source){
  const graph=source?.graph;if(!graph||typeof graph!=='object')return null;
  const header={...source,graph:{...graph}},sections=[];

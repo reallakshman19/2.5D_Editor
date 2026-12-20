@@ -1,3 +1,4 @@
+import {selectFacetBudget,validateChordBudget} from './geometry-tessellation-budget.js';
 // Bounded analytic/section kernel. Exact polyhedral extrusion (holes included),
 // placed-section sweep, and explicit tessellation. Not a general BREP Boolean solver.
 import {Earcut} from '../../vendor/earcut-r160/earcut.js';
@@ -109,12 +110,13 @@ function torus(p,n,m){
 export function validateTessellation(config){
  const n=config?.radialSegments,m=config?.longitudinalSegments;
  if(!Number.isInteger(n)||n<8||n>256||!Number.isInteger(m)||m<4||m>512)fail('Explicit tessellation: radial 8–256, longitudinal 4–512');
- return {radialSegments:n,longitudinalSegments:m};
+ const chordErrorMm=validateChordBudget(config?.chordErrorMm);
+ return {radialSegments:n,longitudinalSegments:m,...(chordErrorMm!=null?{chordErrorMm}:{})};
 }
 export function tessellateAsset(asset,config){
  validateAsset(asset);
  if(asset.kind==='mesh')return asset.parameters;
- const {radialSegments:n,longitudinalSegments:m}=validateTessellation(config),p=asset.parameters;
+ const {radialSegments:n,longitudinalSegments:m}=selectFacetBudget(asset,validateTessellation(config)),p=asset.parameters;
  let result;
  switch(asset.kind){
  case 'box':result=extrudeProfile({outer:rect(...p.lengths.slice(0,2)),heightMm:p.lengths[2]});break;

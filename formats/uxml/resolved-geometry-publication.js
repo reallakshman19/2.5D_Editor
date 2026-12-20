@@ -1,3 +1,4 @@
+import {publicationFacetPolicy} from './publication-facet-policy.js';
 import {preserveExchange} from './imported-geometry-exchange.js';
 import {missingGeometryAuthority} from './geometry-source-diagnostics.js';
 import {resolveAssembly} from './authored-geometry-assembly.js';
@@ -9,12 +10,14 @@ export function publishResolvedGeometry(original,graph,policy,routeProjection=nu
  if(!original)return envelope([],'No current canonical occurrence');
  const authored=resolveAssembly(original,graph);if(authored)return authored;
  const explicit=preserveExchange(original.derived?.geometryExchange);if(explicit)return explicit;
+ const historicalWarning=original.derived?.geometryExchangeHistorical?.warning;
  if(original.type==='GUIDE')return envelope([],'Construction/reference geometry not emitted as a physical body');
  try{
   const projection=routeProjection?.projections.get(original.id);
   const current={...original,attributes:{...original.derived?.engineeringAttributes,...original.attributes}};
-  const mesh=physicalDxfMesh(current,graph,policy,projection?.geometry);
-  if(!mesh?.vertices?.length||!mesh.indices?.length)return envelope([],missingGeometryAuthority(current,routeProjection?.issues.get(original.id)));
+  const {policy:meshPolicy,precision}=publicationFacetPolicy(current,graph,policy,projection?.geometry);
+  const mesh=physicalDxfMesh(current,graph,meshPolicy,projection?.geometry);
+  if(!mesh?.vertices?.length||!mesh.indices?.length)return envelope([],[historicalWarning,missingGeometryAuthority(current,routeProjection?.issues.get(original.id))].filter(Boolean).join('; '));
   const origin=mesh.vertices[0],positionsMm=mesh.vertices.flatMap(v=>[v.x-origin.x,v.y-origin.y,v.z-origin.z]);
   const indices=Array.from(mesh.indices);
   // Remove zero-area triangles only, explicitly recording the count. Their area
@@ -27,8 +30,9 @@ export function publishResolvedGeometry(original,graph,policy,routeProjection=nu
    if(Math.hypot(...n)===0){dropped++;continue;}valid.push(...indices.slice(i,i+3));
   }
   const topology=meshTopology({indices:valid});
-  const warning=[mesh.warning,dropped?dropped+' zero-area triangles removed':null,topology.topology!=='closed'?'Indexed boundary status: '+topology.topology:null].filter(Boolean).join('; ');
-  const asset={kind:'mesh',frame:FRAME,parameters:{positionsMm,indices:valid,topology:topology.topology},resolution:{method:'canonical engineering physical mesh kernel',...(mesh.basis?{basis:mesh.basis}:{}),...(projection?{sourceBasis:projection.basis,sourceOccurrences:projection.source}:{}),radialSegments:policy.exportDxfPipeRadialSegments,...Object.fromEntries(Object.entries(policy).filter(([k])=>/Segments$/.test(k))) }};
+  const precisionWarning=precision&&(precision.achievedMm==null?'Analytic facet error unverified for this boundary; existing geometry retained':precision.achievedMm>precision.requestedMm?'Facet error budget not met within configured segment caps; body retained':null);
+  const warning=[historicalWarning,precisionWarning,mesh.warning,dropped?dropped+' zero-area triangles removed':null,topology.topology!=='closed'?'Indexed boundary status: '+topology.topology:null].filter(Boolean).join('; ');
+  const asset={kind:'mesh',frame:FRAME,parameters:{positionsMm,indices:valid,topology:topology.topology},resolution:{method:'canonical engineering physical mesh kernel',...(mesh.basis?{basis:mesh.basis}:{}),...(projection?{sourceBasis:projection.basis,sourceOccurrences:projection.source}:{}),radialSegments:meshPolicy.exportDxfPipeRadialSegments,...(precision?{facetPrecision:precision}:{}),...Object.fromEntries(Object.entries(meshPolicy).filter(([k])=>/Segments$/.test(k))) }};
   const body=makeBody({id:'physical-0',role:'physical',transform:{originMm:[origin.x,origin.y,origin.z],basis:IDENTITY_BASIS},asset,provenance:projection?projection.basis:'current 2.5D canonical engineering geometry'});
   return envelope([body],warning);
  }catch(e){return envelope([],'Resolved geometry unavailable: '+e.message);}

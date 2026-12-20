@@ -1,3 +1,4 @@
+import {reconcileAnchoredExchange} from './anchored-exchange-custody.js';
 import {remapEquipmentGeometry,remapEquipmentAttributes} from '../engineering/export-equipment-identity.js';
 // Source graph is provenance only: current live occurrences own geometry.
 import {reconcileUnprojectedAnchors} from './source-anchor-fidelity.js';
@@ -22,6 +23,7 @@ function mergeRecord(old,live){
 }
 export function reconcileEditableUxml(live,source,model={}){
  const original=source.graph,projection=new Map(source.projectionIds),sourceIds=new Set(Object.keys(original.components||{})),assigned=new Set(),renames=new Map(),components=[],anchors=[],anchorRename=new Map(),sourceAnchors=new Set(Object.keys(original.anchors||{})),usedAnchors=new Set();
+ const exchangeBaselines=new Map((source.exchangeProjections||[]).map(row=>[row[0],row]));
  const split=splitSourceAnchorBindings(model,live,original,projection);
  // A split/cut replaces the original segment ID. Retain original identity
  // on the first surviving descendant on the same source route only.
@@ -46,6 +48,7 @@ export function reconcileEditableUxml(live,source,model={}){
   const current={...c,attributes:remapEquipmentAttributes(c.attributes,renames),derived:c.derived?.engineeringGeometry?{...c.derived,engineeringGeometry:remapEquipmentGeometry(c.derived.engineeringGeometry,renames)}:c.derived};
   const record=mergeRecord(old,current),unresolved=reconcileUnprojectedAnchors({old,live:c,original,matched:split.splitSources.has(target)?[]:matched,used:usedAnchors,keep:a=>{usedAnchors.add(a.id);ids.push(a.id);anchors.push([a.id,a]);}});
   if(unresolved.length){record.derived={...record.derived,uxmlUnresolvedAnchors:[...(record.derived?.uxmlUnresolvedAnchors||[]).filter(a=>!unresolved.some(u=>u.id===a.id)),...unresolved]};record.diagnostics=[...(record.diagnostics||[]),'UXML_SOURCE_ANCHORS_UNRESOLVED'];}
+  reconcileAnchoredExchange({old,record,live:c,graph:live,baseline:exchangeBaselines.get(id)});
   components.push([target,{...record,id:target,anchorIds:ids}]);
  }
  const result={...original,...live,components:Object.fromEntries(components),anchors:Object.fromEntries(anchors),topologyLinks:[]};

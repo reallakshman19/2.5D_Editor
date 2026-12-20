@@ -1,3 +1,4 @@
+import {canvasModelPoint,startBodyGesture} from '../../geometry/generic-body-gesture.js';
 import {authoredBodyInputs,GENERIC_ASSEMBLY,triple} from '../../core/engineering/generic-assembly.js';
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
 import {IDENTITY_BASIS} from '../../vendor/geometry-contract/geometry-contract.mjs';
@@ -33,7 +34,7 @@ export function openGenericAssemblyEditor({engine,getSelectedId,settings,status=
  button(originRow,'Pick origin on canvas',()=>{
   if(busy)return;retirePick?.();const r=getRenderer?.(),canvas=r?._renderer?.domElement;if(!canvas){msg.textContent='Canvas unavailable; enter XYZ';return;}
   msg.textContent='Click a point on the active construction plane (existing canvas view).';
-  const capture=e=>{if(e.button!==0)return;const box=canvas.getBoundingClientRect();const point=r.pickViewPlane?.((e.clientX-box.left)/box.width*2-1,1-(e.clientY-box.top)/box.height*2,null);retirePick?.();if(point&&[point.x,point.y,point.z].every(Number.isFinite)){origin.value=triple(point).join(',');msg.textContent='Picked explicit model XYZ';}else msg.textContent='No plane intersection; use numeric XYZ';};
+  const capture=e=>{if(e.button!==0)return;const point=canvasModelPoint(r,canvas,e);retirePick?.();if(point){origin.value=point.join(',');msg.textContent='Picked explicit model XYZ';}else msg.textContent='No plane intersection; use numeric XYZ';};
   canvas.addEventListener('pointerdown',capture,true);retirePick=()=>{canvas.removeEventListener('pointerdown',capture,true);retirePick=null;};
  });
  const attributes=field(form,'attrs','Catalogue / occurrence properties (JSON)',JSON.stringify(selected?.attributes||{}),'textarea');
@@ -71,24 +72,39 @@ export function openGenericAssemblyEditor({engine,getSelectedId,settings,status=
    msg.textContent='Click a visible body of this assembly to edit its dimensions, local origin, basis or role.';
    captureCanvas(canvas,'Pick the rendered body',e=>{const box=canvas.getBoundingClientRect();const id=pickGenericAssemblyBody(r,selected.id,(e.clientX-box.left)/box.width*2-1,1-(e.clientY-box.top)/box.height*2);const i=rows.findIndex(b=>b.id===id);if(i>=0){load(i);msg.textContent='Picked actual body '+id;}else msg.textContent='No matching published body; select from the list';});
   });
+  function gesture(mode){
+   if(busy||editing<0){msg.textContent='Select a published body first';return;}
+   const r=getRenderer?.(),canvas=r?._renderer?.domElement;if(!canvas){msg.textContent='Canvas unavailable; use explicit pose fields';return;}
+   const b=rows[editing],published=selected.geometry.geometryAssembly.bodies.find(x=>x.id===b.id);
+   try{const p={originMm:vector(offset),basis:JSON.parse(basis.value)},o=vector(origin);if(!published||JSON.stringify(p)!==JSON.stringify(published.transform)||o.some((v,i)=>v!==triple(selected.geometry.origin)[i])){msg.textContent='Apply staged pose first to align the rendered body and gesture datum';return;}}catch(e){msg.textContent=e.message;return;}
+   retirePick?.();let dispose=null;const note=make('button',(mode==='move'?'Drag':'Rotate')+' on selected body · Cancel');
+   note.type='button';note.className='hifi-btn';note.style.cssText='position:fixed;top:8px;left:8px;z-index:2147483647;max-width:calc(100vw - 16px);';document.body.append(note);d.style.visibility='hidden';
+   const cancel=(message='Gesture cancelled; original pose retained')=>{retirePick?.();msg.textContent=message;},key=e=>{if(e.key==='Escape')cancel();};
+   retirePick=()=>{dispose?.();document.removeEventListener('keydown',key,true);note.remove();d.style.visibility='';retirePick=null;};
+   note.onclick=()=>cancel();document.addEventListener('keydown',key,true);
+   try{dispose=startBodyGesture({renderer:r,canvas,uid:selected.id,bodyId:b.id,occurrenceMm:vector(origin),pose:{originMm:vector(offset),basis:JSON.parse(basis.value)},mode,cancel,complete:p=>{retirePick?.();offset.value=p.originMm.join(',');basis.value=JSON.stringify(p.basis);msg.textContent='Canvas pose staged in fields; Add / update body then Apply';}});}catch(e){cancel(e.message);}
+  }
+  button(bodyActions,'Drag selected body',()=>gesture('move'));
+  button(bodyActions,'Rotate selected body',()=>gesture('rotate'));
   button(bodyActions,'Fit selected body',()=>{const b=rows[bodyList.selectedIndex];msg.textContent=b&&fitGenericAssembly(getRenderer?.(),selected.id,b.id)?'Fit actual body '+b.id:'Select a published body to fit';});
   button(bodyActions,'Move body origin on view plane',()=>{
    if(busy||editing<0){msg.textContent='Select a body to move';return;}
    const r=getRenderer?.(),canvas=r?._renderer?.domElement;if(!canvas){msg.textContent='Canvas unavailable; enter local XYZ';return;}
    retirePick?.();msg.textContent='Pick body origin on the active view plane; stage the resulting local XYZ before applying.';
-   captureCanvas(canvas,'Pick the new body origin',e=>{const box=canvas.getBoundingClientRect(),p=r.pickViewPlane?.((e.clientX-box.left)/box.width*2-1,1-(e.clientY-box.top)/box.height*2,null);try{const a=vector(origin);if(!p||!triple(p).every(Number.isFinite))throw Error('No plane intersection; use numeric XYZ');offset.value=triple(p).map((v,i)=>v-a[i]).join(',');msg.textContent='Picked local body XYZ; stage to apply';}catch(error){msg.textContent=error.message;}});
+   captureCanvas(canvas,'Pick the new body origin',e=>{const p=canvasModelPoint(r,canvas,e,vector(origin).map((v,i)=>v+vector(offset)[i]));try{const a=vector(origin);if(!p)throw Error('No plane intersection; use numeric XYZ');offset.value=p.map((v,i)=>v-a[i]).join(',');msg.textContent='Picked local body XYZ; stage to apply';}catch(error){msg.textContent=error.message;}});
   });
  }
  const saved=selected?.geometry.geometryAssembly.tessellation,policy=settings?.get?.()||{};
  const cfg=make('details');cfg.append(make('summary','Tessellation and material settings'));form.append(cfg);
  const radial=field(cfg,'radial','Radial segments',saved?.radialSegments??policy.equipmentJointRadialSegments??'','number'),longitudinal=field(cfg,'longitudinal','Longitudinal segments',saved?.longitudinalSegments??policy.bendLongitudinalSegments??'','number'),tolerance=field(cfg,'tolerance','Material tolerance (mm)',policy.solidBooleanToleranceMicrometres!=null?policy.solidBooleanToleranceMicrometres/1000:'','number'),work=field(cfg,'work','Validation work limit',policy.solidBooleanMaxWork??'','number');
+ const chord=field(cfg,'chord','Facet chord error budget (mm, optional; segments become caps)',saved?.chordErrorMm??'','number');
  const fitLabel=make('label','Fit actual assembly after apply'),fit=make('input');fit.type='checkbox';fit.setAttribute('aria-label','Fit actual assembly after apply');fitLabel.prepend(fit);form.append(fitLabel);
  const footer=line();
  const apply=button(footer,selected?'Apply assembly edit':'Create assembly',()=>{
   if(busy||closed)return;
   try{if(engine.getState().model!==model||!isCurrent())throw Error('Model changed; reopen assembly editor');if(bodyId.value.trim())throw Error('Stage or clear the active body before applying');if(!uid.value.trim()||!rows.length)throw Error('Enter occurrence ID and stage at least one body');
    if(engine.getDerivedComponents?.().some(c=>c.id===uid.value.trim())&&!selected)throw Error('Duplicate live occurrence ID');
-   const a={id:uid.value.trim(),originMm:vector(origin),attributes:JSON.parse(attributes.value),bodies:structuredClone(rows),label:selected?.label||uid.value.trim()},config={tessellation:{radialSegments:number(radial),longitudinalSegments:number(longitudinal)},toleranceMm:number(tolerance),maxWork:number(work)};
+   const a={id:uid.value.trim(),originMm:vector(origin),attributes:JSON.parse(attributes.value),bodies:structuredClone(rows),label:selected?.label||uid.value.trim()},config={tessellation:{radialSegments:number(radial),longitudinalSegments:number(longitudinal),...(chord.value.trim()?{chordErrorMm:number(chord)}:{})},toleranceMm:number(tolerance),maxWork:number(work)};
    worker=newWorker();busy=true;apply.disabled=true;msg.textContent='Validating explicit geometry…';worker.onerror=e=>{finish();msg.textContent='Geometry worker: '+e.message;};worker.onmessage=async({data})=>{
     finish();if(closed)return;if(data.error){msg.textContent=data.error;return;}
     try{const current=()=>!closed&&isCurrent()&&engine.getState().model===model;if(!current())throw Error('Model changed; staged geometry not applied');busy=true;apply.disabled=true;const result=await engine.executeAsync(createCommand(CommandTypes.SET_GENERIC_ASSEMBLY,{mode:selected?'edit':'create',record:data.record},{source:'generic-geometry-canvas'}),{isCurrent:current});if(!result)throw Error('Assembly publication cancelled');status('Applied generic assembly '+a.id,'ok');retire();onApplied(a.id);if(fit.checked){let attempts=0;const focus=()=>{if(!isCurrent())return;if(!fitGenericAssembly(getRenderer?.(),a.id)&&++attempts<10)requestAnimationFrame(focus);};requestAnimationFrame(focus);}}

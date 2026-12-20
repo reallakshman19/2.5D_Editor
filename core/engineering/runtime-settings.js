@@ -31,6 +31,7 @@ export const RUNTIME_SETTINGS=Object.freeze({
  pipeSpatialCellMm:{label:'Pipe spatial cell width (mm)',initial:20000,min:1000,max:1000000},
  exportUxmlRecoverRouteTangents:{label:'UXML recover explicit route tangents and matching pipe-end walls (1 enabled)',initial:0,min:0,max:1},
  exportUxmlGeometryMatchToleranceUm:{label:'UXML route datum matching tolerance (micrometres)',initial:1,min:1,max:1000},
+ exportUxmlFacetToleranceUm:{label:'UXML analytic facet chord error budget (µm; 0 fixed segments; segment settings are caps)',initial:0,min:0,max:1000000},
  exportUxmlResolvedGeometry:{label:'UXML publish resolved physical geometry for RVM (1 enabled, 0 topology only)',initial:0,min:0,max:1},
  exportDxfOccurrenceBlocks:{label:'DXF standalone pipe/valve/annotation occurrence blocks (1 enabled, 0 ordinary entities)',initial:0,min:0,max:1},
  exportDxfConnectedNetworkBlock:{label:'DXF rigid translation / Z rotation of eligible connected network (1 enabled, 0 ordinary entities)',initial:0,min:0,max:1},

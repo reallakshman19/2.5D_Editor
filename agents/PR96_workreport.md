@@ -74,3 +74,33 @@ editor assertions passed. Source pack and benchmark artifacts remain private.
 Limits: anchored complex source assemblies lacking an explicit edit relation,
 direct industrial RVM viewer, protected 372-body scale model, full CI and
 fresh independent delta review remain open. Do not merge or deploy.
+
+## 2026-12-20 — GEO-31–35 continuation
+Owner authorized five corrective batches and actual-source Chromium validation;
+PR96 must remain draft/unmerged. Prior remote tree 3487ab46102e99c2deaad1e0bf6b4cd240f9596b.
+Work: anchored exchange custody, direct canvas edit, tolerance-controlled mesh
+publication/readback, original-source replay and delta evidence. No invented dimensions,
+no default change, no release. Independent re-review is distinct from developer replay.
+
+GEO-31: snapshot exact geometry-bearing editable projection for routed/anchored
+exchange; no-op retains body hash, pose, provenance and typed source anchors.
+Changed geometry retains historical body plus explicit warning, never stale
+current geometry. Known descriptive edits leave geometry intact. Recovery
+records chunk the projection snapshot. Source-bound assembly authority remains
+separate from editable unbound geometry.
+GEO-33: rendered body drag and view-normal rotation on desktop and touch;
+model-mm/scene-m axis conversion, transient mesh preview, explicit stage/apply,
+single undoable transaction; cancellation restores prior geometry.
+GEO-34: optional UXML analytic chord error budget (µm, 0 preserves manual
+segments); generic analytic assembly budget in mm. For annular pipe and circular
+bend surfaces use radius/sweep-derived bounds; unknown curved boundaries retain
+existing mesh and warn, caps warn without suppressing geometry.
+Actual input replay (owner-private): 10 originals, 139 occurrences, 53 native
+physical bodies, 86 lack sufficient/consistent physical authority. 53/53
+published bodies and typed source anchors survived computational editable
+round-trip; 10 endpoint-change/revert controls passed. Chromium 20/20
+cross-application original-source publication/conversion journeys, 12 actual-body
+drag/rotation, 20 rollback cycles and 2 cancellations passed (desktop/mobile
+touch); 18 existing editor and 12 reverse checks passed. Three facet budgets
+on all 10 originals, 30/30 retained eligible inventory. Targeted PCD suite
+and new regression test passed. This developer replay is not a fresh IR.
