@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "build:uxml-worker": "npx --yes esbuild@0.25.12 formats/engineering/export-uxml.js --bundle --format=esm --platform=browser --minify --alias:node:assert/strict=./vendor/shims/node-assert.js --alias:node:assert=./vendor/shims/node-assert.js --outfile=runtime/engineering/generated-uxml-export.js",
+    "build:geometry-assembly-worker": "npx --yes esbuild@0.25.12 js/geometry-assembly-worker.js --bundle --format=esm --platform=browser --minify --alias:node:assert/strict=./vendor/shims/node-assert.js --alias:node:assert=./vendor/shims/node-assert.js --outfile=runtime/engineering/generated-geometry-assembly.js",
     "prepare:runtime": "node tools/prepare-browser-runtime.mjs",
     "serve": "npm run prepare:runtime && npx serve . -p 3000 --no-clipboard",
     "test": "cd tests && npx playwright test --config playwright.config.js",
-    "test:pcd": "node tests/pcd-vendor.smoke.mjs && node tests/pcd-ceg-enrichment.smoke.mjs && node tests/pcd-uxml-roundtrip.smoke.mjs && node tests/pcd-solid3d-dims.smoke.mjs && node tests/pcd-semantic-dxf-contract.smoke.mjs",
+    "test:pcd": "node tests/anchored-exchange-custody.test.mjs && node tests/geometry-ir-corrections.test.mjs && node tests/geometry-source-recovery.test.mjs && node tests/geometry-first-uxml.test.mjs && node tests/geometry-route-recovery.test.mjs && node tests/native-geometry-assembly.test.mjs && node tests/source-geometry-authority.test.mjs && node tests/source-joint-identity.test.mjs && node tests/pcd-vendor.smoke.mjs && node tests/pcd-ceg-enrichment.smoke.mjs && node tests/pcd-uxml-roundtrip.smoke.mjs && node tests/pcd-solid3d-dims.smoke.mjs && node tests/pcd-semantic-dxf-contract.smoke.mjs",
     "test:no-large-modules": "node tests/no-large-modules.smoke.mjs",
     "test:no-pcd-shims": "node tests/no-pcd-shims.smoke.mjs",
     "test:no-pcd-mutation": "node tests/no-pcd-mutation.smoke.mjs",

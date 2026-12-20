@@ -1,13 +1,17 @@
+import {certifyNativeTopology} from './native-topology-custody.js';
+import {reconcileSourceBodyEdits} from './source-bound-body-edit.js';
+import {reconcileAnchoredExchange} from './anchored-exchange-custody.js';
 import {remapEquipmentGeometry,remapEquipmentAttributes} from '../engineering/export-equipment-identity.js';
 // Source graph is provenance only: current live occurrences own geometry.
 import {reconcileUnprojectedAnchors} from './source-anchor-fidelity.js';
 import {splitSourceAnchorBindings} from './source-split-anchor-identity.js';
+import {remapUnchangedSourceJointIdentity} from './source-joint-identity.js';
 import {nativeProcessKeys} from './native-process-publication.js';
 const role=(r,type)=>({RUN_IN:'EP1',RUN_OUT:'EP2',BP:'BRANCH_OUT',...(type==='SUPPORT'?{ORIGIN:'SUPPORT_ORIGIN'}:{})}[r]||r);
 const keyFor=ids=>JSON.stringify([...new Set(ids)].sort());
 function mergeRecord(old,live){
  if(!old)return live;
- const derived={...old.derived};for(const k of ['bore','branchBore','outletBore','engineeringGeometry','engineeringAttributes','engineeringTopologyLinks','sourceAnchorRolesExplicit','sourceAnnotations','uxmlNativeHost','radius','startAngle','endAngle','clockwise','closed','extrusion'])delete derived[k];
+ const derived={...old.derived};for(const k of ['bore','branchBore','outletBore','engineeringGeometry','geometryAssembly','geometryExchange','engineeringAttributes','engineeringTopologyLinks','sourceAnchorRolesExplicit','sourceAnnotations','uxmlNativeHost','radius','startAngle','endAngle','clockwise','closed','extrusion'])delete derived[k];
  // Only a successfully hydrated live guide may replace its exact source basis.
  if(live.type==='GUIDE'&&(live.derived?.guideConic||live.derived?.guidePlanar||live.derived?.guidePath||live.derived?.guideAnnotation))for(const k of ['guideConic','guidePlanar','guidePath','guideAnnotation','guideCoordinateUnit','guideBasisVersion'])delete derived[k];
  if(JSON.stringify(old.derived?.engineeringGeometry)!==JSON.stringify(live.derived?.engineeringGeometry))delete derived.dimensions;
@@ -21,6 +25,7 @@ function mergeRecord(old,live){
 }
 export function reconcileEditableUxml(live,source,model={}){
  const original=source.graph,projection=new Map(source.projectionIds),sourceIds=new Set(Object.keys(original.components||{})),assigned=new Set(),renames=new Map(),components=[],anchors=[],anchorRename=new Map(),sourceAnchors=new Set(Object.keys(original.anchors||{})),usedAnchors=new Set();
+ const exchangeBaselines=new Map((source.exchangeProjections||[]).map(row=>[row[0],row]));
  const split=splitSourceAnchorBindings(model,live,original,projection);
  // A split/cut replaces the original segment ID. Retain original identity
  // on the first surviving descendant on the same source route only.
@@ -45,6 +50,8 @@ export function reconcileEditableUxml(live,source,model={}){
   const current={...c,attributes:remapEquipmentAttributes(c.attributes,renames),derived:c.derived?.engineeringGeometry?{...c.derived,engineeringGeometry:remapEquipmentGeometry(c.derived.engineeringGeometry,renames)}:c.derived};
   const record=mergeRecord(old,current),unresolved=reconcileUnprojectedAnchors({old,live:c,original,matched:split.splitSources.has(target)?[]:matched,used:usedAnchors,keep:a=>{usedAnchors.add(a.id);ids.push(a.id);anchors.push([a.id,a]);}});
   if(unresolved.length){record.derived={...record.derived,uxmlUnresolvedAnchors:[...(record.derived?.uxmlUnresolvedAnchors||[]).filter(a=>!unresolved.some(u=>u.id===a.id)),...unresolved]};record.diagnostics=[...(record.diagnostics||[]),'UXML_SOURCE_ANCHORS_UNRESOLVED'];}
+  reconcileAnchoredExchange({old,record,live:c,graph:live,baseline:exchangeBaselines.get(id)});
+  reconcileSourceBodyEdits({source,live,liveId:id,record});
   components.push([target,{...record,id:target,anchorIds:ids}]);
  }
  const result={...original,...live,components:Object.fromEntries(components),anchors:Object.fromEntries(anchors),topologyLinks:[]};
@@ -59,5 +66,7 @@ export function reconcileEditableUxml(live,source,model={}){
   if(consistent)result.topologyLinks.push(structuredClone(l));else{const owner=ownerByAnchor.get(ids[0]);if(owner){owner.derived={...owner.derived,uxmlUnresolvedSourceLinks:[...(owner.derived?.uxmlUnresolvedSourceLinks||[]),structuredClone(l)]};owner.diagnostics=[...(owner.diagnostics||[]),'UXML_SOURCE_LINK_GEOMETRY_CHANGED'];}}
  }
  if(original.lossContract)result.lossContract=Object.fromEntries(Object.entries(original.lossContract).map(([k,v])=>[k,Array.isArray(v)?v.filter(x=>!x?.componentId||assigned.has(x.componentId)):v]));
- return result;
+ const topologyCustody=certifyNativeTopology(source,live);
+ if(topologyCustody){result.nativeTopologyCustody=topologyCustody;result.nativeGeometryAuthority=original;}
+ return remapUnchangedSourceJointIdentity(result,original);
 }

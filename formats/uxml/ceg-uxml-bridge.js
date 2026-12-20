@@ -20,6 +20,11 @@ import {readNativeSupportHosts} from './native-support-hosts.js';
 import {readNativeSourceMetadata} from './native-source-metadata.js';
 import {canonicalizeNativeUnits,retainNativeDocumentMetadata} from './native-unit-authority.js';
 import {readNativeAxes,recordNativeAxes} from './native-axes.js';
+import {captureNativeTopology,contradictoryNativePorts} from './native-topology-custody.js';
+import {recoverNativePipeDimensions} from './source-dimension-authority.js';
+import {nativePortConnectionWarnings} from './native-port-connection-warnings.js';
+import {retainedGeometryConflicts} from './native-source-conflicts.js';
+import {hydrateStandaloneExchange} from './imported-geometry-exchange.js';
 import {nativeEditableAttributes} from './native-attribute-authority.js';
 import {omitRedundantOutletAnalysisDatums} from './native-outlet-analysis-datums.js';
 import {normalizeProcessAttributes} from '../../core/engineering/process-properties.js';
@@ -59,22 +64,42 @@ export async function uxmlBlobToCeg(blob,options={}){
   return adapterToCeg(adapter,options);
 }
 function adapterToCeg(adapterGraph,options){
+  // Original imported attributes are historical evidence, not current editable
+  // route/process authority. Capture before unit normalization and enrichment.
+  const sourceAttributes=new Map((adapterGraph.components||[]).map(c=>{
+    const prior=c.derived?.geometrySourceRecord;
+    const raw=Object.fromEntries(Object.entries(c.rawAttributes||{}).filter(([k])=>k!=='pipeAdapter'));
+    return [c.id,prior?.schema==='geometry-source-record/1'&&prior.rawAttributes&&typeof prior.rawAttributes==='object'&&!Array.isArray(prior.rawAttributes)
+      ?structuredClone(prior):{schema:'geometry-source-record/1',sourceOccurrenceId:c.id,rawAttributes:structuredClone(raw)}];
+  }));
+  const sourceClassifications=new Map(adapterGraph.components.map(c=>[c.id,c.type]));
+  const portConnectionWarnings=nativePortConnectionWarnings(adapterGraph.ports);
+  const sourceConflicts=new Map(adapterGraph.components.map(c=>[c.id,retainedGeometryConflicts(c)]));
   const axes=readNativeAxes(adapterGraph);
   const unitAuthority=canonicalizeNativeUnits(adapterGraph);
+  const nativeTopologySource=captureNativeTopology(adapterGraph);
+  const contradictory=contradictoryNativePorts(nativeTopologySource),excludedPorts=new Set(contradictory.map(r=>r.record.id));
+  if(excludedPorts.size){adapterGraph.ports=adapterGraph.ports.filter(p=>!excludedPorts.has(p.id));for(const c of adapterGraph.components){const evidence=contradictory.filter(r=>r.record.componentId===c.id);if(evidence.length){c.portIds=(c.portIds||[]).filter(id=>!excludedPorts.has(id));c.derived={...c.derived,uxmlContradictoryNativePorts:evidence};}}}
   omitRedundantOutletAnalysisDatums(adapterGraph);
   const cegRaw = retainNativeDocumentMetadata(adapterGraph,toCeg(adapterGraph, { name: options.name || 'UXML Import' }),unitAuthority);
+  cegRaw.nativeTopologySource=nativeTopologySource;
+  cegRaw.uxmlDocument.issues.push(...contradictory.map(r=>r.message+'; retained as source evidence, not live connectivity'));
   recordNativeAxes(cegRaw,axes);
   cegRaw.topologyLinks=[];
   const seen=new Set();
   for(const c of Object.values(cegRaw.components||{})){
-    if(['DERIVED-SOLID','GUIDE'].includes(c.derived?.engineeringOriginalType))c.type=c.derived.engineeringOriginalType;
+    if(['DERIVED-SOLID','GUIDE','GENERIC-ASSEMBLY'].includes(c.derived?.engineeringOriginalType))c.type=c.derived.engineeringOriginalType;
     if(c.type==='DERIVED-SOLID'&&options.idNamespace){
       const m=c.derived?.engineeringGeometry?.solidMesh;
       if(m){const operands=m.operands.map(id=>Object.hasOwn(cegRaw.components,id)?id:Object.hasOwn(cegRaw.components,options.idNamespace+':'+id)?options.idNamespace+':'+id:id);c.derived={...c.derived,engineeringGeometry:{...c.derived.engineeringGeometry,solidMesh:{...m,operands}}};}
     }
     // Native source anchor roles are explicit even in pre-editor-extension files.
     // In particular, a tee CP must not be replaced by a derived midpoint.
-    c.derived={...c.derived,sourceAnchorRolesExplicit:true};
+    c.derived={...c.derived,sourceAnchorRolesExplicit:true,...(sourceAttributes.has(c.id)?{geometrySourceRecord:sourceAttributes.get(c.id)}:{})};
+    const portEvidence=portConnectionWarnings.filter(r=>r.record.componentId===c.id);if(portEvidence.length){c.derived={...c.derived,geometrySourceTopologyWarnings:portEvidence};cegRaw.uxmlDocument.issues.push(...portEvidence.map(r=>r.message));}
+    const conflicts=sourceConflicts.get(c.id)||[];if(conflicts.length){c.derived={...c.derived,geometrySourceConflicts:conflicts};cegRaw.uxmlDocument.issues.push(...conflicts.map(r=>c.id+': '+r.message));}
+    for(const w of recoverNativePipeDimensions(c,unitAuthority.sourceUnits))cegRaw.uxmlDocument.issues.push(c.id+': '+w);
+    hydrateStandaloneExchange(c,cegRaw,sourceClassifications.get(c.id)??c.type);
     const attrs=c.derived?.engineeringAttributes;
     c.attributes=nativeEditableAttributes(c.attributes,c.rawAttributes,attrs);
     if(c.derived?.uxmlUnresolvedBore){delete c.attributes.BORE;delete c.attributes.BRANCH_BORE;}

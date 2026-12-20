@@ -1,3 +1,6 @@
+import {buildEngineeringExportGraph} from '../engineering/export-graph.js';
+import {editableTopologySignature} from './native-topology-custody.js';
+import {captureExchangeProjections,hasAnchoredExchange} from './anchored-exchange-custody.js';
 import {ADVISORY_SUPPORT_HOST,restoreAdvisorySupport} from './advisory-support-exchange.js';
 import {exactGuideFromDerived,hasExactGuideBasis} from '../../geometry/engineering-guide-exchange.js';
 import {createEmptyRoute,createRouteNode,createRouteSegment} from '../../editor/route-contract.js';
@@ -89,5 +92,9 @@ export function hydrateEditableUxml({ceg,components},name='UXML',{takeOwnership=
  }
  restoreEquipmentShellOwnership(inline,warnings);
  bindImportedElbowCenters({ceg,inline,routes,used,warnings});
- return {project:{format:'engineering-2.5d-project',version:1,name,model:{routes,components:inline,guides,connections,uxmlSource:{version:1,graph:takeOwnership?ceg:structuredClone(ceg),projectionIds,managedLinks}},selection:{ids:[]}},warnings};
+ const editable={routes,components:inline,guides,connections};
+ const live=buildEngineeringExportGraph({model:editable});
+ const exchangeProjections=Object.values(ceg.components).some(hasAnchoredExchange)?captureExchangeProjections(ceg,live,projectionIds):[];
+ const nativeTopologySignature=Array.isArray(ceg.nativeTopologySource)?editableTopologySignature(live):null;
+ return {project:{format:'engineering-2.5d-project',version:1,name,model:{...editable,uxmlSource:{version:1,graph:takeOwnership?ceg:structuredClone(ceg),projectionIds,managedLinks,exchangeProjections,nativeTopologySignature}},selection:{ids:[]}},warnings};
 }

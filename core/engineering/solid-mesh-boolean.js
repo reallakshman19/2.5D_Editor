@@ -1,5 +1,5 @@
 import {authoredShellGroups} from './closed-shell-containment.js';
-import {materialShells,closedMaterialVolume,separatedMaterialBoundaries} from './material-shell-topology.js';
+import {materialShells,closedMaterialVolume,separatedMaterialBoundaries,strictSingleShellContainment} from './material-shell-topology.js';
 import {booleanBoundaryPolygons} from './mesh-boolean-bsp.js';
 import {conformBooleanBoundary,orientedClosedIndices,indexMaterialBoundaries} from './mesh-boolean-output.js';
 import {materialBoundaryAreas,measuredBoundaryAreas} from './material-boundary-areas.js';
@@ -15,16 +15,21 @@ export function solidMeshBoolean(a,b,operation,{tolerance=1e-7,maxWork=2000000,m
  try{
   const A=materialShells(groupsA.map(g=>local(g,origin)),ctx),B=materialShells(groupsB.map(g=>local(g,origin)),ctx),left=A.rows,right=B.rows,av=A.volume,bv=B.volume;
   if(!(av>tolerance**3&&bv>tolerance**3))return unresolved('Input shell has unresolved material volume');
-  const disjoint=separatedMaterialBoundaries(A,B,ctx),boundaries=operation==='intersection'?[]:operation==='difference'?A.boundaries:[...A.boundaries,...B.boundaries];
-  const mesh=disjoint?indexMaterialBoundaries(boundaries,ctx):conformBooleanBoundary(booleanBoundaryPolygons(left,right,operation,ctx),ctx);
+  const disjoint=separatedMaterialBoundaries(A,B,ctx),containment=disjoint?null:strictSingleShellContainment(A,B,ctx);
+  let direct=disjoint||Boolean(containment),boundaries;
+  if(disjoint)boundaries=operation==='intersection'?[]:operation==='difference'?A.boundaries:[...A.boundaries,...B.boundaries];
+  else if(containment){const outer=containment==='left'?A:B,inner=outer===A?B:A;
+   boundaries=operation==='union'?outer.boundaries:operation==='intersection'?inner.boundaries:outer===B?[]:[...outer.boundaries,...inner.boundaries.map(b=>({...b,rows:b.rows.map(r=>({points:r.points.slice().reverse()})),materialVolume:-b.materialVolume,enclosed:true}))];
+  }
+  const mesh=direct?indexMaterialBoundaries(boundaries,ctx):conformBooleanBoundary(booleanBoundaryPolygons(left,right,operation,ctx),ctx);
   if(!orientedClosedIndices(mesh.indices))return unresolved('Boolean boundary did not resolve to a closed oriented mesh; source geometry retained');
   const faces=[];for(let i=0;i<mesh.indices.length;i+=3)faces.push({points:mesh.indices.slice(i,i+3).map(id=>mesh.points[id])});
-  const volume=disjoint?(operation==='intersection'?0:operation==='difference'?av:av+bv):closedMaterialVolume(faces),limit=operation==='union'?av+bv:operation==='difference'?av:Math.min(av,bv),roundoff=Math.max(tolerance**3,limit*1e-7);
+  const volume=direct?boundaries.reduce((sum,b)=>sum+b.materialVolume,0):closedMaterialVolume(faces),limit=operation==='union'?av+bv:operation==='difference'?av:Math.min(av,bv),roundoff=Math.max(tolerance**3,limit*1e-7);
   if(!Number.isFinite(volume)||volume< -roundoff||volume>limit+roundoff)return unresolved('Boolean material volume inconsistent with source shells');
-  const areas=measureBoundary?(disjoint?{...materialBoundaryAreas(boundaries),boundaryWarnings:[]}:measuredBoundaryAreas(faces,ctx)):{boundaryWarnings:[]};
+  const areas=measureBoundary?(direct?{...materialBoundaryAreas(boundaries),boundaryWarnings:[]}:measuredBoundaryAreas(faces,ctx)):{boundaryWarnings:[]};
   const boundaryWarnings=[...areas.boundaryWarnings];
   if(ctx.toleranceSensitive)boundaryWarnings.push('Boolean boundary is tolerance-sensitive; nearby authored distances treated as coincident at '+tolerance+' m. Surface quantities describe the computed boundary, not verified physical contact.');
-  return {...areas,boundaryWarnings,boundaryToleranceM:tolerance,complete:true,positions:mesh.points.flatMap(p=>p.map((v,i)=>v+origin[i])),indices:mesh.indices,volumeM3:Math.max(0,volume),work,basis:disjoint?'disjoint oriented closed boundaries; metres, scene XYZ':'oriented BSP tessellated boundary; metres, scene XYZ; normalized exterior and authored cavity winding',inputShells:[groupsA.length,groupsB.length]};
+  return {...areas,boundaryWarnings,boundaryToleranceM:tolerance,complete:true,positions:mesh.points.flatMap(p=>p.map((v,i)=>v+origin[i])),indices:mesh.indices,volumeM3:Math.max(0,volume),work,basis:direct?(disjoint?'disjoint oriented closed boundaries; metres, scene XYZ':'strict disjoint-boundary containment; metres, scene XYZ'):'oriented BSP tessellated boundary; metres, scene XYZ; normalized exterior and authored cavity winding',inputShells:[groupsA.length,groupsB.length]};
  }catch(e){return unresolved(e.message);}
 }
 export function booleanMeshObj(result,operation){

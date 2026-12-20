@@ -1,3 +1,5 @@
+import {openSourceBodyEditor} from './source-body-editor.js';
+import {openGenericAssemblyEditor} from './generic-assembly-editor.js';
 import {ownWorkspaceDialog,workspaceOverlays,activeWorkspace} from './workspace-overlay-lifecycle.js';
 import {attachEquipmentWorkspace} from './equipment-3d-workspace.js';
 import {attachLafeaExport} from './engineering-lafea-export-dialog.js';
@@ -13,12 +15,16 @@ const download=(text,name,mime='application/json')=>{
  const url=URL.createObjectURL(text instanceof Blob?text:new Blob(Array.isArray(text)?text:[text],{type:mime})),a=document.createElement('a');
  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
-export function attachEngineeringWorkspace({engine,activate,isCadActive,subscribeCad,onSourceIntent,onRecoverNative,status,onRestore,restoreReference,relinkReference,scheduler,getExportSnapshot,getSolidSnapshot,runtimeSettings,getSelectedId,onSelectContactSource,onEquipmentView,onEquipmentSelect,onEquipmentFit,onPipingPlanView}){
+export function attachEngineeringWorkspace({engine,activate,isCadActive,subscribeCad,onSourceIntent,onRecoverNative,status,onRestore,restoreReference,relinkReference,scheduler,getExportSnapshot,getSolidSnapshot,runtimeSettings,getSelectedId,onSelectContactSource,onEquipmentView,onEquipmentSelect,onEquipmentFit,onPipingPlanView,getRenderer}){
  const nodes=['hifi-btn-piping','hifi-btn-project-save','hifi-btn-project-open','hifi-btn-project-recover','hifi-input-project','hifi-project-state'].map(id=>document.getElementById(id));
  const [piping,save,open,recover,file,label]=nodes;
  if(nodes.some(n=>!n))return {dispose(){},isPiping:()=>false};
  label.style.display='inline-block';label.style.minWidth='15ch';label.style.whiteSpace='nowrap';label.style.overflow='hidden';label.style.textOverflow='ellipsis';
  const disposeSettings=runtimeSettings?attachRuntimeSettings(piping,runtimeSettings,status):()=>{};
+ const generic=document.createElement('button');generic.type='button';generic.className='hifi-btn';generic.textContent='Generic geometry';generic.id='hifi-btn-generic-geometry';piping.insertAdjacentElement('afterend',generic);
+ let closeGeneric=null;generic.onclick=()=>{try{if(activeWorkspace()!=='viewer')return;if(isCadActive()){status('Switch to Piping 2.5D to author geometry; native CAD retained','active');return;}closeSourceBodies?.();closeGeneric?.();closeGeneric=openGenericAssemblyEditor({engine,getSelectedId,settings:runtimeSettings,status,getRenderer,owner:'viewer',isCurrent:()=>activeWorkspace()==='viewer'&&!isCadActive(),onApplied:id=>onEquipmentSelect?.(id)});}catch(e){status(e.message,'error');}};
+ const sourceBodies=document.createElement('button');sourceBodies.type='button';sourceBodies.className='hifi-btn';sourceBodies.textContent='Source bodies';sourceBodies.id='hifi-btn-source-bodies';generic.insertAdjacentElement('afterend',sourceBodies);
+ let closeSourceBodies=null;sourceBodies.onclick=()=>{try{if(activeWorkspace()!=='viewer'||isCadActive())return;closeSourceBodies?.();closeGeneric?.();closeSourceBodies=openSourceBodyEditor({engine,getRenderer,status,settings:runtimeSettings,isCurrent:()=>activeWorkspace()==='viewer'&&!isCadActive()});}catch(e){status(e.message,'error');}};
  const disposeProjectDefaults=attachProjectDefaults(piping,engine,status);
  const settings=document.createElement('details'),summary=document.createElement('summary'),menu=document.createElement('div'),anchor=document.createElement('span');summary.textContent='Project settings';summary.className='hifi-btn';settings.className='designer-project-settings';anchor.className='engineering-settings-anchor';menu.className='designer-project-settings-menu';menu.append(anchor);settings.append(summary,menu);piping.insertAdjacentElement('afterend',settings);menu.addEventListener('click',e=>{if(e.target.closest('button'))settings.open=false;});
  let releaseSettings;const claimSettings=()=>{releaseSettings?.();releaseSettings=workspaceOverlays.register('viewer',settings,{isOpen:()=>settings.open,contains:t=>settings.contains(t),close:()=>{settings.open=false;}});};
@@ -151,5 +157,5 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
  const disposeDiagnostics=attachDiagnosticsPanel(document.getElementById('hifi-btn-engineering-diagnostics'),engine,scheduler,getSolidSnapshot,runtimeSettings,onSelectContactSource);
  const disposeInventory=attachInventoryPanel(document.getElementById('hifi-btn-engineering-inventory'),engine,scheduler,status,runtimeSettings);
  const unsubscribe=engine.subscribe(state=>{if(state.model.routes?.length||state.model.components?.length||state.model.guides?.length||state.model.reference||state.model.projectDefaults||state.model.propertySchema||state.model.materials||active||client.latest)client.sync(state);});
- return {restoreProject:restore,encodeGlbProject:(buffer,state)=>client.embedGlb(buffer,state),readGlbProject:buffer=>client.readGlb(buffer),isPiping:()=>active&&!isCadActive(),export:exportNative,dispose(){closed=true;epoch++;unsubscribe();listeners.forEach(fn=>fn());disposeProjectDefaults();disposePropertySchema();disposeMaterials();releaseSettings?.();settings.remove();disposeSettings();disposeInventory();disposeDiagnostics();client.dispose();}};
+ return {restoreProject:restore,encodeGlbProject:(buffer,state)=>client.embedGlb(buffer,state),readGlbProject:buffer=>client.readGlb(buffer),isPiping:()=>active&&!isCadActive(),export:exportNative,dispose(){closed=true;epoch++;unsubscribe();listeners.forEach(fn=>fn());disposeProjectDefaults();disposePropertySchema();disposeMaterials();releaseSettings?.();settings.remove();disposeSettings();closeGeneric?.();closeSourceBodies?.();sourceBodies.remove();generic.remove();disposeInventory();disposeDiagnostics();client.dispose();}};
 }

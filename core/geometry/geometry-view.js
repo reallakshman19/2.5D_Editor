@@ -221,6 +221,7 @@ export function componentToGeometryView(component, graph) {
   }
 
   copyPipeDataDimensions(geometry, derived);
+  if(derived.geometryAssembly)geometry.geometryAssembly=structuredClone(derived.geometryAssembly);
   const equipmentWarnings=validateNativeEquipmentGeometry(component,graph,geometry);
 
   if (['ARC', 'ELBOW', 'BEND'].includes(String(component?.type || '').toUpperCase())) {

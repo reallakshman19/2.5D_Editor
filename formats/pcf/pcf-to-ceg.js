@@ -90,6 +90,7 @@ export function pcfComponentsToCeg(components, options) {
         outletBore: component.geometry?.outletBore ?? component.geometry?.ep2?.bore ?? null,
         branchBore: component.geometry?.branchBore ?? component.geometry?.bp?.bore ?? null,
         sourceAnchorRolesExplicit: true,
+        ...(component.geometry?.geometryAssembly?{geometryAssembly:structuredClone(component.geometry.geometryAssembly),engineeringOriginalType:component.type}:{}),
         ...(['ARC','GUIDE'].includes(component.type)?Object.fromEntries(['radius','closed','clockwise','startAngle','endAngle','extrusion'].filter(k=>component.geometry?.[k]!=null).map(k=>[k,component.geometry[k]])):{}),
         ...(component.type==='GUIDE'&&component.geometry?.conic?{guideConic:structuredClone(component.geometry.conic)}:{}),
         ...(component.type==='GUIDE'&&component.geometry?.planar?{guidePlanar:structuredClone(component.geometry.planar)}:{}),

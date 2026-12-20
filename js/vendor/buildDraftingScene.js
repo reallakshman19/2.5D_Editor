@@ -90,8 +90,9 @@ export function buildPipeDraft(comp, theme) {
   if (len < 0.001) return null;
 
   const radius = mmToScene((componentOutsideDiameter(comp)??minBore(comp.geometry.bore)) / 2);
-  const geo = pipeInnerRatio(comp)===null?new THREE.CylinderGeometry(radius,radius,len,16,1):unitPipeGeometry(comp,16).scale(radius,len,radius);
-  const mat = new THREE.MeshStandardMaterial({ color: themeColor(theme, 'pipe') });
+  const proxy=pipeInnerRatio(comp)===null;
+  const geo = unitPipeGeometry(comp,16).scale(radius,len,radius);
+  const mat = new THREE.MeshStandardMaterial({ color: proxy?0xc58632:themeColor(theme, 'pipe'),wireframe:proxy });
   const mesh = new THREE.Mesh(geo, mat);
 
   mesh.position.copy(ep1V).addScaledVector(dir.normalize(), len / 2);
@@ -119,8 +120,8 @@ export function buildBendDraft(comp, theme) {
   const radialSegments = fittingPolicy.bendRadialSegments;
   const radius = mmToScene((componentOutsideDiameter(comp)??minBore(comp.geometry.bore)) / 2);
 
-  const geo=wallGeometry(bendBuffers(comp,fittingPolicy))||new THREE.TubeGeometry(curve, tubeSegments, radius, radialSegments, false);
-  const mat = new THREE.MeshStandardMaterial({ color: themeColor(theme, 'pipe') });
+  const physical=wallGeometry(bendBuffers(comp,fittingPolicy)),geo=physical||new THREE.TubeGeometry(curve, tubeSegments, radius, radialSegments, false);
+  const mat = new THREE.MeshStandardMaterial({ color: physical?themeColor(theme, 'pipe'):0xc58632,wireframe:!physical });
   const mesh = new THREE.Mesh(geo, mat);
 
   setUserData(mesh, comp);

@@ -49,9 +49,14 @@ test('editor return does not create duplicate anchors; source labels survive wit
  assert.equal(out.ports.filter(x=>x.componentId==='O').length,2);
  const sourceOnly=readNativeXmlText(serializeEngineeringUxml({model:hydrateEditableUxml(reopened,'olet.uxml').project.model}).text);
  assert.equal(sourceOnly.components.find(c=>c.id==='O').derived.engineeringAttributes.SOURCE,'route-engine-inline');
- // This CEG-only fixture intentionally lacks native route attachment ownership.
- // Do not upgrade the source declaration alone into a live host authority.
- assert.equal(analysis(sourceOnly).length,0);
+ // The unedited exchange retains source-only witnesses exactly, but this
+ // CEG-only fixture lacks native route attachment authority in the live editor.
+ assert.deepEqual(analysis(sourceOnly),analysis(first));
+ assert.equal(host(sourceOnly),undefined);
+ for(const datum of analysis(sourceOnly)){
+  assert.ok(!sourceOnly.ports.some(p=>p.anchorId===datum.id));
+  assert.ok(!sourceOnly.segments.some(s=>[s.startAnchorId,s.endAnchorId,s.supportAnchorId].includes(datum.id)));
+ }
 });
 
 test('foreign or inconsistent source CP is not silently stripped',()=>{

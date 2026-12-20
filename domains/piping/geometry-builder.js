@@ -1,3 +1,4 @@
+import {buildGenericAssemblyMesh} from '../../geometry/generic-assembly-mesh.js';
 import {buildGuidePresentation} from './guide-renderer.js';
 import {supportLabelText,supportLabelPoint,supportPipeOdMm} from '../../geometry/support-label-placement.js';
 import {createDxfTextLabel} from '../../geometry/labels.js';
@@ -327,6 +328,7 @@ function buildAuthoredTube(comp,theme){
 }
 
 export function buildMesh(comp, theme, options = {}) {
+  if(comp.geometry?.geometryAssembly&&!comp.geometry.geometryAssembly.authority)return buildGenericAssemblyMesh(comp,theme,options);
   if(comp.type==='DERIVED-SOLID')return buildDerivedSolid(comp,theme);
   const visualProfile = resolveVisualProfile({
     visualProfile: options.visualProfile,

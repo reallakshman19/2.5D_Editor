@@ -1,7 +1,8 @@
 // Native coordinate/bore declarations are not nominal size. The existing
 // editor uses millimetres; fields ending Mm already carry explicit units.
 const factors={MM:1,MILLIMETER:1,MILLIMETERS:1,MILLIMETRE:1,MILLIMETRES:1,CM:10,M:1000,IN:25.4,INCH:25.4,INCHES:25.4,FT:304.8,FEET:304.8,FOOT:304.8};
-const scaleFor=u=>typeof u==='string'?factors[u.trim().toUpperCase()]??null:null;
+export const nativeCoordinateScaleMm=u=>typeof u==='string'?factors[u.trim().toUpperCase()]??null:null;
+const scaleFor=nativeCoordinateScaleMm;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
 const scaled=(v,s)=>finite(v)&&s!==null?v*s:v;
 export function canonicalizeNativeUnits(adapter){

@@ -14,8 +14,8 @@ const defineConfig = pw.defineConfig || ((cfg) => cfg);
 
 export default defineConfig({
   testDir: '.',
-  testMatch: ['audit-remediation-browser.test.js'],
-  timeout: 180000,
+  testMatch: ['audit-remediation-browser.test.js','geometry-uxml-export-browser.test.js','generic-assembly-canvas-browser.test.js'],
+  timeout: 300000,
   use: {
     headless: true,
     launchOptions: { args: ['--use-angle=swiftshader','--enable-unsafe-swiftshader'], ...(process.env.CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.CHROMIUM_EXECUTABLE_PATH}:{}) },

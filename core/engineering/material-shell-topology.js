@@ -67,3 +67,20 @@ export function materialShells(groups,ctx){
  }
  return {rows:normalized,boundaries,volume:total.get(),bounds:shellBounds(normalized)};
 }
+
+// A strict single-shell containment proof. AABB is only a cheap rejection;
+ // all triangle boundaries must be disjoint and solid-angle winding must agree.
+ // An optional bounded probe must not consume the entire fallback budget.
+export function strictSingleShellContainment(A,B,ctx){
+ if(A.boundaries.length!==1||B.boundaries.length!==1)return null;
+ const strict=(a,b)=>axes.every(k=>a[k]<b[k]-ctx.eps&&a[k+3]>b[k+3]+ctx.eps);
+ const outer=strict(A.bounds,B.bounds)?A:strict(B.bounds,A.bounds)?B:null;
+ if(!outer)return null;const inner=outer===A?B:A;
+ const budget=Math.floor(ctx.remaining()/4);let used=0;const abort=Symbol('containment probe budget');
+ const probe={eps:ctx.eps,remaining:()=>budget-used,consume(n){if(used+n>budget)throw abort;used+=n;ctx.consume(n);}};
+ try{
+  const ot=shellBoundaryTree(outer.rows,probe),it=shellBoundaryTree(inner.rows,probe);
+  if(shellBoundariesContact(ot,it,probe)||inside(inner.rows[0].points[0],outer.rows,probe)!==true)return null;
+  return outer===A?'left':'right';
+ }catch(e){if(e===abort)return null;throw e;}
+}

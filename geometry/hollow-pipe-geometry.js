@@ -5,7 +5,7 @@ import {pipeInnerRatio} from '../core/engineering/physical-dimensions.js';
 export function pipeShapeKey(component){const ratio=pipeInnerRatio(component);return ratio===null?'envelope':String(ratio);}
 export function unitPipeGeometry(component,radialSegments=16){
  const ratio=pipeInnerRatio(component);
- if(ratio===null)return new THREE.CylinderGeometry(1,1,1,radialSegments,1);
+ if(ratio===null){const g=new THREE.CylinderGeometry(1,1,1,radialSegments,1,true);g.userData.renderOnlyEnvelope=true;return g;}
  // Four closed surfaces, separate normals at the annular end faces.
  const positions=[],indices=[];
  function strip(r0,y0,r1,y1,invert=false){

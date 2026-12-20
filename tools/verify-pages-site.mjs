@@ -22,6 +22,8 @@ function assertFile(relativePath) {
 
 for (const file of [
   'index.html',
+  'geometry-assembly.html',
+  'runtime/engineering/generated-geometry-assembly.js',
   '.nojekyll',
   'core/app.js',
   'css/app.css',
