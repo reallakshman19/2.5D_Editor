@@ -29,6 +29,8 @@ export function prepareNativeUxmlAdapter(ceg,policy) {
   const routeProjection=policy?.exportUxmlResolvedGeometry===1?projectRouteGeometry(ceg,policy):null;
   for(const c of adapter.components){
     const original=ceg.components?.[c.id];
+    if(original?.derived?.geometryAssembly)c.derived={...c.derived,geometryAssembly:original.derived.geometryAssembly};
+    else if(c.derived?.geometryAssembly){const {geometryAssembly,...rest}=c.derived;c.derived=rest;}
     if(policy?.exportUxmlResolvedGeometry===1)c.derived={...c.derived,geometryExchange:publishResolvedGeometry(original,ceg,policy,routeProjection)};
     else if(c.derived?.geometryExchange){const {geometryExchange,...rest}=c.derived;c.derived=rest;}
     // Preserve current explicit attributes independently of the vendor's normalized subset.

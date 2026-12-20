@@ -1,15 +1,18 @@
+import {missingGeometryAuthority} from './geometry-source-diagnostics.js';
+import {resolveAssembly} from './authored-geometry-assembly.js';
 import {physicalDxfMesh} from '../dxf/engineering-mesh-export.js';
 import {envelope,makeBody,FRAME,IDENTITY_BASIS,cross,meshTopology} from '../../vendor/geometry-contract/geometry-contract.mjs';
 // Publish only current resolved physical kernel output, never historical geometry
 // or a screenshot mesh. Existing engineering dimensions and roles stay intact.
 export function publishResolvedGeometry(original,graph,policy,routeProjection=null){
  if(!original)return envelope([],'No current canonical occurrence');
+ const authored=resolveAssembly(original,graph);if(authored)return authored;
  if(original.type==='GUIDE')return envelope([],'Construction/reference geometry not emitted as a physical body');
  try{
   const projection=routeProjection?.projections.get(original.id);
   const current={...original,attributes:{...original.derived?.engineeringAttributes,...original.attributes}};
   const mesh=physicalDxfMesh(current,graph,policy,projection?.geometry);
-  if(!mesh?.vertices?.length||!mesh.indices?.length)return envelope([],routeProjection?.issues.get(original.id)||'No resolved physical mesh for this occurrence');
+  if(!mesh?.vertices?.length||!mesh.indices?.length)return envelope([],missingGeometryAuthority(current,routeProjection?.issues.get(original.id)));
   const origin=mesh.vertices[0],positionsMm=mesh.vertices.flatMap(v=>[v.x-origin.x,v.y-origin.y,v.z-origin.z]);
   const indices=Array.from(mesh.indices);
   // Remove zero-area triangles only, explicitly recording the count. Their area

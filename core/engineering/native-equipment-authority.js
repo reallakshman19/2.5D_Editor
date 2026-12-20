@@ -1,5 +1,16 @@
 // Native endpoints and explicit owner records must agree; stale metadata cannot cut moved equipment.
 import {validEquipmentJoint,validEquipmentJoints,deriveRadialEquipmentJoint,finitePoint,vectorSub,vectorNorm} from './equipment-joint-projection.js';
+// Explicit route attachment identity may differ from a regenerated canonical
+// occurrence ID. Resolve only a unique authored alias; never use proximity.
+function resolveAttachment(j,graph){
+ if(!j||graph?.components?.[j.nozzleId])return j;
+ const shell=graph?.components?.[j.shellId];
+ if(shell?.type!=='PIPE')return j;
+ const route=shell.attributes?.ROUTE_ID;
+ if(!route)return j;
+ const peers=Object.values(graph.components).filter(c=>c.type==='OLET'&&c.attributes?.ROUTE_ID===route&&c.attributes?.['ENGINEERING_ATTACHMENT_ID']===j.nozzleId);
+ return peers.length===1?{...j,nozzleId:peers[0].id}:j;
+}
 function nativeEquipmentJointMatches(j,graph){
  const shell=graph?.components?.[j.shellId],nozzle=graph?.components?.[j.nozzleId];
  const outlet=shell?.type==='PIPE'&&nozzle?.type==='OLET';
@@ -14,7 +25,7 @@ function nativeEquipmentJointMatches(j,graph){
  }
  const s=get(shell),n=get(nozzle);
  if(![s.ep1,s.ep2,n.ep1,n.ep2].every(finitePoint))return false;
- const matches=q=>q&&q.shellId===j.shellId&&q.nozzleId===j.nozzleId&&['shellLengthMm','stationMm','shellRadiusMm','shellInnerRadiusMm','neckOuterRadiusMm','neckInnerRadiusMm','faceDistanceMm'].every(k=>Math.abs(q[k]-j[k])<=1e-6)&&Math.abs((q.axialSlope??0)-(j.axialSlope??0))<=1e-8&&Math.abs((q.tangentialSlope??0)-(j.tangentialSlope??0))<=1e-8&&vectorNorm(vectorSub(q.axis,j.axis))<=1e-8&&vectorNorm(vectorSub(q.normal,j.normal))<=1e-8;
+ const matches=source=>{const q=resolveAttachment(source,graph);return q&&q.shellId===j.shellId&&q.nozzleId===j.nozzleId&&['shellLengthMm','stationMm','shellRadiusMm','shellInnerRadiusMm','neckOuterRadiusMm','neckInnerRadiusMm','faceDistanceMm'].every(k=>Math.abs(q[k]-j[k])<=1e-6)&&Math.abs((q.axialSlope??0)-(j.axialSlope??0))<=1e-8&&Math.abs((q.tangentialSlope??0)-(j.tangentialSlope??0))<=1e-8&&vectorNorm(vectorSub(q.axis,j.axis))<=1e-8&&vectorNorm(vectorSub(q.normal,j.normal))<=1e-8;};
  const peerShell=validEquipmentJoints(s.equipmentJoints??(s.equipmentJoint?[s.equipmentJoint]:[])),peerNozzle=validEquipmentJoint(n.equipmentJoint);
  if(!peerShell?.some(matches)||!matches(peerNozzle))return false;
  const actual=deriveRadialEquipmentJoint({id:shell.id,type:'EQUIPMENT-SHELL',fixed:true,geometry:s},{id:nozzle.id,type:'NOZZLE',fixed:true,geometry:n,metadata:{shellJoint:{shellId:shell.id}}});
@@ -24,7 +35,7 @@ export function validateNativeEquipmentGeometry(component,graph,geometry){
  const had=Boolean(geometry.equipmentJoint||geometry.equipmentJoints);
  if(!had)return [];
  const joints=validEquipmentJoints(geometry.equipmentJoints??(geometry.equipmentJoint?[geometry.equipmentJoint]:[]))||[];
- const owned=joints.filter(j=>(['EQUIPMENT-SHELL','PIPE'].includes(component.type)?j.shellId===component.id:['NOZZLE','OLET'].includes(component.type)&&j.nozzleId===component.id)&&nativeEquipmentJointMatches(j,graph));
+ const owned=joints.map(j=>resolveAttachment(j,graph)).filter(j=>(['EQUIPMENT-SHELL','PIPE'].includes(component.type)?j.shellId===component.id:['NOZZLE','OLET'].includes(component.type)&&j.nozzleId===component.id)&&nativeEquipmentJointMatches(j,graph));
  delete geometry.equipmentJoint;delete geometry.equipmentJoints;
  if(owned.length===1)geometry.equipmentJoint=owned[0];else if(owned.length>1)geometry.equipmentJoints=owned;
  return !joints.length||owned.length!==joints.length?['Native equipment joint reference or physical endpoint changed; unresolved bore/saddle omitted, authored endpoints retained']:[]; 
