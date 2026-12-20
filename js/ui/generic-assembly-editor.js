@@ -1,7 +1,7 @@
 import {authoredBodyInputs,GENERIC_ASSEMBLY,triple} from '../../core/engineering/generic-assembly.js';
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
 import {IDENTITY_BASIS} from '../../vendor/geometry-contract/geometry-contract.mjs';
-import {fitGenericAssembly} from '../../geometry/generic-assembly-mesh.js';
+import {fitGenericAssembly,pickGenericAssemblyBody} from '../../geometry/generic-assembly-mesh.js';
 import {ownWorkspaceDialog,activeWorkspace} from './workspace-overlay-lifecycle.js';
 
 const make=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
@@ -58,6 +58,27 @@ export function openGenericAssemblyEditor({engine,getSelectedId,settings,status=
   }catch(e){msg.textContent=e.message;}
  }
  const commands=line();button(commands,'Add / update body',stage);button(commands,'New body',()=>{editing=-1;bodyId.value='';bodyList.selectedIndex=-1;dimensions();msg.textContent='New body';});button(commands,'Remove selected body',()=>{if(bodyList.selectedIndex>=0){rows.splice(bodyList.selectedIndex,1);editing=-1;refresh();bodyId.value='';}});form.append(bodyList);refresh();
+ if(selected){
+  const bodyActions=line();
+  function captureCanvas(canvas,instruction,fn){
+   retirePick?.();const note=make('button',instruction+' · Cancel');note.type='button';note.className='hifi-btn';note.style.cssText='position:fixed;top:8px;left:8px;z-index:2147483647;max-width:calc(100vw - 16px);';document.body.append(note);d.style.visibility='hidden';
+   const cancel=()=>retirePick?.(),key=e=>{if(e.key==='Escape')cancel();};const capture=e=>{if(e.button!==0)return;e.preventDefault();e.stopImmediatePropagation();cancel();fn(e);};
+   note.onclick=cancel;document.addEventListener('keydown',key,true);canvas.addEventListener('pointerdown',capture,true);retirePick=()=>{canvas.removeEventListener('pointerdown',capture,true);document.removeEventListener('keydown',key,true);note.remove();d.style.visibility='';retirePick=null;};
+  }
+  button(bodyActions,'Pick body on canvas',()=>{
+   if(busy)return;if(bodyId.value.trim()){msg.textContent='Stage or clear the active body first';return;}
+   retirePick?.();const r=getRenderer?.(),canvas=r?._renderer?.domElement;if(!canvas){msg.textContent='Canvas unavailable; use assembly body list';return;}
+   msg.textContent='Click a visible body of this assembly to edit its dimensions, local origin, basis or role.';
+   captureCanvas(canvas,'Pick the rendered body',e=>{const box=canvas.getBoundingClientRect();const id=pickGenericAssemblyBody(r,selected.id,(e.clientX-box.left)/box.width*2-1,1-(e.clientY-box.top)/box.height*2);const i=rows.findIndex(b=>b.id===id);if(i>=0){load(i);msg.textContent='Picked actual body '+id;}else msg.textContent='No matching published body; select from the list';});
+  });
+  button(bodyActions,'Fit selected body',()=>{const b=rows[bodyList.selectedIndex];msg.textContent=b&&fitGenericAssembly(getRenderer?.(),selected.id,b.id)?'Fit actual body '+b.id:'Select a published body to fit';});
+  button(bodyActions,'Move body origin on view plane',()=>{
+   if(busy||editing<0){msg.textContent='Select a body to move';return;}
+   const r=getRenderer?.(),canvas=r?._renderer?.domElement;if(!canvas){msg.textContent='Canvas unavailable; enter local XYZ';return;}
+   retirePick?.();msg.textContent='Pick body origin on the active view plane; stage the resulting local XYZ before applying.';
+   captureCanvas(canvas,'Pick the new body origin',e=>{const box=canvas.getBoundingClientRect(),p=r.pickViewPlane?.((e.clientX-box.left)/box.width*2-1,1-(e.clientY-box.top)/box.height*2,null);try{const a=vector(origin);if(!p||!triple(p).every(Number.isFinite))throw Error('No plane intersection; use numeric XYZ');offset.value=triple(p).map((v,i)=>v-a[i]).join(',');msg.textContent='Picked local body XYZ; stage to apply';}catch(error){msg.textContent=error.message;}});
+  });
+ }
  const saved=selected?.geometry.geometryAssembly.tessellation,policy=settings?.get?.()||{};
  const cfg=make('details');cfg.append(make('summary','Tessellation and material settings'));form.append(cfg);
  const radial=field(cfg,'radial','Radial segments',saved?.radialSegments??policy.equipmentJointRadialSegments??'','number'),longitudinal=field(cfg,'longitudinal','Longitudinal segments',saved?.longitudinalSegments??policy.bendLongitudinalSegments??'','number'),tolerance=field(cfg,'tolerance','Material tolerance (mm)',policy.solidBooleanToleranceMicrometres!=null?policy.solidBooleanToleranceMicrometres/1000:'','number'),work=field(cfg,'work','Validation work limit',policy.solidBooleanMaxWork??'','number');

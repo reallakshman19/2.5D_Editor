@@ -37,10 +37,20 @@ export function buildGenericAssemblyMesh(component,theme,{visualProfile}={}){
 }
 
 // Fit the actual published surface, never a nominal catalogue envelope.
-export function fitGenericAssembly(renderer,uid){
+export function fitGenericAssembly(renderer,uid,bodyId=null){
  if(!renderer?._meshGroup||typeof renderer.fitBox!=='function')return false;
  renderer._meshGroup.updateMatrixWorld(true);const bounds=new THREE.Box3();
- renderer._meshGroup.traverse(mesh=>{if(mesh.isMesh&&mesh.userData.geometryOccurrenceId===uid)bounds.expandByObject(mesh,true);});
+ renderer._meshGroup.traverse(mesh=>{if(mesh.isMesh&&mesh.userData.geometryOccurrenceId===uid&&(!bodyId||mesh.userData.geometryBodyId===bodyId))bounds.expandByObject(mesh,true);});
  if(bounds.isEmpty())return false;
  renderer.fitBox(bounds,.12,{preserveOrientation:true});renderer.invalidatePresentation?.();return true;
+}
+
+// Pick the actual visible authored mesh, not a nominal catalogue proxy or the
+// occurrence's bounding box. Restrict custody to the currently edited owner.
+export function pickGenericAssemblyBody(renderer,uid,ndcX,ndcY){
+ if(!renderer?._meshGroup||!renderer._camera||![ndcX,ndcY].every(Number.isFinite))return null;
+ const meshes=[];renderer._meshGroup.updateMatrixWorld(true);renderer._camera.updateMatrixWorld(true);
+ renderer._meshGroup.traverseVisible(m=>{if(m.isMesh&&m.userData.geometryOccurrenceId===uid&&m.userData.geometryBodyId)meshes.push(m);});
+ const ray=new THREE.Raycaster();ray.setFromCamera({x:ndcX,y:ndcY},renderer._camera);
+ const hit=ray.intersectObjects(meshes,false)[0];return hit?hit.object.userData.geometryBodyId:null;
 }

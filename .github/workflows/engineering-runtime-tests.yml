@@ -18,10 +18,45 @@ on:
       - 'formats/uxml/**'
       - 'formats/engineering/**'
       - 'geometry/annular-wall-kernel.js'
+      - 'geometry/generic-assembly-mesh.js'
+      - 'js/ui/generic-assembly-editor.js'
+      - 'tests/generic-assembly-canvas-browser.test.js'
       - 'js/ui/engineering-workspace.js'
       - '.github/workflows/engineering-runtime-tests.yml'
   workflow_dispatch:
 jobs:
+  geometry-prototype-canvas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.PCD_REPOSITORY || format('{0}/PipeComponentData', github.repository_owner) }}
+          ref: 85e2c1ae0c49703ebbe3e23ae42942852d24ba7d
+          path: .pcd-upstream
+          persist-credentials: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run prepare:runtime -- --source .pcd-upstream
+      - name: Exact desktop and mobile assembly canvas
+        run: |
+          deps="$RUNNER_TEMP/engineering-render-deps"
+          npm install --prefix "$deps" --no-save --ignore-scripts --no-audit --no-fund three@0.160.0 playwright@1.59.1
+          export ENGINEERING_TEST_DEPS="$deps"
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/engineering-chromium"
+          node "$deps/node_modules/playwright/cli.js" install chromium --with-deps
+          mkdir -p artifacts/geometry-prototype
+          node node_modules/playwright/cli.js test --config tests/playwright.audit-remediation.config.js generic-assembly-canvas-browser.test.js --workers=1 --reporter=json --output artifacts/geometry-prototype/screens > artifacts/geometry-prototype/replay.json
+      - name: Retain exact canvas receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: geometry-prototype-canvas
+          path: artifacts/geometry-prototype
+          if-no-files-found: warn
   runtime:
     # Playwright 1.59.1 supports Ubuntu 24.04; ubuntu-latest has moved to 26.04.
     runs-on: ubuntu-24.04
