@@ -23,6 +23,14 @@ export function contextCompatibility(row,attrs={}){
  }
  return {conflicts,unknown,matches};
 }
+// WT-01 E-44: the FITTING family mixes elbows, tees and other fittings. Name the record
+// component to preselect for a selected component; '' when the family holds one kind only.
+export function preferredRecordComponent(type,rows){
+ const kinds=new Set(rows.map(r=>r.component)),t=clean(type);
+ if(kinds.size<2)return '';
+ const wanted=t==='BEND'?'ELBOW':['CAP','COUPLING','CROSS'].includes(t)?'FITTING':t;
+ return kinds.has(wanted)?wanted:'';
+}
 export function createDiscoveryIndex(rows){
  const entries=rows.map(row=>({row,text:discoveryText([row.component,row.subtype,row.id,row.standard,row.nominalNps?'NPS '+row.nominalNps:'',row.size?'DN '+row.size:'',row.rating?'CL '+row.rating:'',row.schedule?'SCH '+row.schedule:'',row.endType,row.facing,row.branchSize,row.angle,row.materialGrade].filter(Boolean).join(' '))}));
  return ({text='',size='',subtype='',context={},compatibleOnly=false,facets={}}={})=>{

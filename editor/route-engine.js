@@ -98,13 +98,13 @@ export function createRouteEngine(options = {}) {
   }
   function executeNetworkSync(command){
     requireWritableFitting(command);authority?.beforeCompatibilityMutation();const state=getState(),capture=captureNetworkTransaction(state,command),result=prepareNetworkTransaction(capture);
-    store.applyPatch(mergeNetworkTransaction(state,capture,result),createCommand('NETWORK_TRANSACTION',command,{source:'engineering-network'}));return result;
+    const patch=mergeNetworkTransaction(state,capture,result);store.applyPatch(patch,createCommand('NETWORK_TRANSACTION',command,{source:'engineering-network'}));return {...result,applied:Boolean(patch.model)};
   }
   async function prepareAndPublishNetwork(command,{isCurrent=()=>true,directLocal=false}={}){
     const capture=captureNetworkTransaction(getState(),command),prepared=directLocal?prepareNetworkTransaction(capture):await preparation.prepare(capture);
     if(disposed||!isCurrent())return null;
     const patch=mergeNetworkTransaction(getState(),capture,prepared);
-    store.applyPatch(patch,createCommand('NETWORK_TRANSACTION',command,{source:'engineering-network',...(!patch.model?{skipHistory:true}:{})}));return prepared;
+    store.applyPatch(patch,createCommand('NETWORK_TRANSACTION',command,{source:'engineering-network',...(!patch.model?{skipHistory:true}:{})}));return {...prepared,applied:Boolean(patch.model)};
   }
   async function authoritative(operation,current,fallback){
     if(!authority)return fallback();
@@ -148,7 +148,7 @@ export function createRouteEngine(options = {}) {
       store.applyPatch(receipt.diagnosticsOnly?{diagnostics:patch.diagnostics}:patch,receipt.command,receipt.header,{published:true});authority.acknowledge(getState());
       profile('route-transaction',{captureMs:0,preparationMs:t-start,mergeMs:0,publicationMs:performance.now()-t,totalMs:performance.now()-start,authority:'worker',...receipt.timing,...lastPublicationTiming});
       if(receipt.result.kind==='route')return routeRecords(getRoutes()).get(receipt.result.routeId);
-      if(receipt.result.kind==='network')return {kind:'network',warnings:receipt.result.warnings,routes:recordsByIds(getRoutes(),receipt.result.routeIds),components:recordsByIds(getInlineComponents(),receipt.result.componentIds),connections:getState().model.connections,specifications:getState().model.specifications};
+      if(receipt.result.kind==='network')return {kind:'network',applied:!receipt.diagnosticsOnly,warnings:receipt.result.warnings,routes:recordsByIds(getRoutes(),receipt.result.routeIds),components:recordsByIds(getInlineComponents(),receipt.result.componentIds),connections:getState().model.connections,specifications:getState().model.specifications};
       return getState();
     }catch(e){authority.relinquish();throw e;}
   }
@@ -167,6 +167,65 @@ export function createRouteEngine(options = {}) {
     }
     return authoritative({kind:'network',command},current,directLocal=>prepareAndPublishNetwork(command,{isCurrent:current,directLocal}));
   },isCurrent);
+  function executeEngineeringMoveBatch(operations,{isCurrent=()=>true}={}){
+    if(!Array.isArray(operations)||!operations.length||operations.length>100)throw Error('An atomic engineering batch requires 1 to 100 operations');
+    const list=structuredClone(operations),base=getState(),revision=modelRevision;
+    const sameSource=()=>isCurrent()&&getState().model===base.model&&getState().selection===base.selection&&modelRevision===revision;
+    return mutations.run(async current=>{
+      let staged=base;
+      const outcomes=[];
+      for(const [i,op] of list.entries()){
+        if(!current())return null;
+        try{
+          if(op.name==='SET_DRY_MASS'||op.name==='ENGINEERING_DIM'){
+            let patch;
+            if(op.name==='SET_DRY_MASS'){
+              const r=routeRecords(staged.model.routes).get(op.routeId),found=(r?.engineering||[]).filter(a=>a.id===op.id);
+              if(found.length!==1||!['VALVE','FLANGE','GASKET','REDUCER','OLET','TEE','ELBOW'].includes(found[0].type))throw Error('Dry mass requires one supported fitting on the explicit route');
+              if(!Number.isFinite(op.kg)||op.kg<=0||found[0].fixed||found[0].locked)throw Error('Enter positive dry mass for an unlocked fitting');
+              const c=createCommand(CommandTypes.SET_ENGINEERING_PROPERTY,{routeId:op.routeId,id:op.id,key:'dryMassKg',value:op.kg},{source:'atomic-engineering-macro'});
+              const capture=captureRouteCommand(staged,[c]),ready=await preparation.prepare(capture);
+              if(!current())return null;
+              patch=mergePreparedRoute(staged,capture,ready);
+            }else{
+              if(!['DIM_LINEAR','DIM_ALIGNED'].includes(op.kind)||typeof op.id!=='string'||!op.id||op.id.length>120||
+                 (staged.model.guides||[]).some(g=>g.id===op.id)||(staged.model.components||[]).some(c=>c.id===op.id))
+                throw Error('Engineering dimension requires a new guide ID and a supported annotation kind');
+              const c=createCommand(CommandTypes.GUIDE_CREATE,{id:op.id,guideType:op.kind,points:op.points,options:{height:op.height}},{source:'atomic-engineering-macro'});
+              const capture=captureAuxiliaryCommand(staged,c),ready=await preparation.prepare(capture.request);
+              if(!current())return null;
+              patch=mergeAuxiliaryCommand(staged,capture,ready);
+            }
+            if(!patch.model)throw Error('Engineering field or annotation was not prepared');
+            staged={...staged,model:{...staged.model,...patch.model},diagnostics:{...staged.diagnostics,...patch.diagnostics}};
+            outcomes.push({id:op.id,routeId:op.routeId,warnings:[]});
+            continue;
+          }
+          const {routeId,nodeId,dx,dy,dz}=op;
+          if(!['MOVE','STRETCH','MOVE_BRANCH'].includes(op.name)||typeof routeId!=='string'||!routeId||typeof nodeId!=='string'||!nodeId||
+             ![dx,dy,dz].every(Number.isFinite)||!(Math.hypot(dx,dy,dz)>0))throw Error('Unsupported or empty engineering move');
+          const route=routeRecords(staged.model.routes).get(routeId),node=route?.nodes.find(n=>n.id===nodeId);
+          if(!node)throw Error('Node not found: '+nodeId);
+          if(node.fixed===true||node.locked===true)throw Error('Engineering move targets a fixed endpoint: '+nodeId);
+          const cmd=createCommand(op.name==='STRETCH'?CommandTypes.ROUTE_STRETCH:CommandTypes.ROUTE_NODE_MOVE,{routeId,nodeId,dx,dy,dz},{source:'atomic-engineering-macro'});
+          const network=op.name==='MOVE_BRANCH'?{type:'moveBranch',routeId,nodeId,segmentId:op.segmentId,dx,dy,dz}:networkEditForCommands(staged,[cmd]);
+          const capture=network?captureNetworkTransaction(staged,network):captureRouteCommand(staged,[cmd]);
+          const ready=await preparation.prepare(capture);
+          if(!current())return null;
+          const patch=network?mergeNetworkTransaction(staged,capture,ready):mergePreparedRoute(staged,capture,ready);
+          const warnings=ready.warnings||[];
+          if(!patch.model)throw Error(warnings.join('; ')||'No engineering change was applied');
+          staged={...staged,model:{...staged.model,...patch.model},diagnostics:{...staged.diagnostics,...patch.diagnostics}};
+          outcomes.push({routeId,nodeId,warnings});
+        }catch(e){const error=Error(e.message||String(e));error.code='ENGINEERING_BATCH_LINE_REFUSED';error.operationIndex=i;throw error;}
+      }
+      if(!current())return null;
+      clearTimeout(warmTimer);warmTimer=null;authority?.relinquish();
+      const command=createCommand('ENGINEERING_MACRO_BATCH',{operations:list},{source:'atomic-engineering-macro'});
+      store.applyPatch({model:staged.model,diagnostics:staged.diagnostics},command);
+      return {outcomes,modelRevision};
+    },sameSource);
+  }
   const historyAsync=action=>mutations.run(current=>{if(historyChangesSource(getState(),action)){clearTimeout(warmTimer);warmTimer=null;authority?.relinquish();return store[action]();}return authoritative({kind:action},current,()=>store[action]());});
   // Source bytes remain owned by the UI/I/O layer. Order descriptor changes
   // behind durable edits instead of revoking a pending worker receipt.
@@ -225,7 +284,7 @@ export function createRouteEngine(options = {}) {
     store,
     getModelRevision:()=>modelRevision,
     execute,
-    executePrepared,executeNetwork,executeNetworkSync,executeAsync,
+    executePrepared,executeNetwork,executeNetworkSync,executeAsync,executeEngineeringMoveBatch,
     async previewNetwork(command){
       const state=getState(),revision=modelRevision,capture=captureNetworkTransaction(state,command),prepared=await preparation.prepare(capture);
       if(getState().model!==state.model||modelRevision!==revision)throw Error('Model changed; preview current geometry again');

@@ -1,4 +1,5 @@
 import {attachExportReview} from './engineering-export-review.js';
+import {hasUnsavedEngineeringRecovery} from './engineering-recovery-dirty.js';
 import {ownWorkspaceDialog,workspaceOverlays,activeWorkspace} from './workspace-overlay-lifecycle.js';
 import {attachEquipmentWorkspace} from './equipment-3d-workspace.js';
 import {attachLafeaExport} from './engineering-lafea-export-dialog.js';
@@ -28,7 +29,7 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
  summary.addEventListener('click',()=>{if(!settings.open)claimSettings();});
  settings.addEventListener('toggle',()=>{if(!settings.open||activeWorkspace()!=='viewer'){settings.open=false;releaseSettings?.();releaseSettings=null;}else claimSettings();});
  const disposePropertySchema=attachPropertySchema(anchor,engine,status,runtimeSettings),disposeMaterials=attachMaterialRegistry(anchor,engine,status);
- let active=false,closed=false,epoch=0;
+ let active=false,closed=false,epoch=0,opened=engine.getState();
  const relink=document.createElement('button'),relinkFile=document.createElement('input');
  relink.type='button';relink.id='hifi-btn-relink-glb';relink.className='hifi-btn';relink.textContent='Relink GLB';relink.hidden=true;
  relinkFile.type='file';relinkFile.accept='.glb';relinkFile.hidden=true;relinkFile.id='hifi-input-relink-glb';
@@ -87,6 +88,7 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
   const restoring=++epoch;
   if(resume&&recovery)client.resume({project,recovery});else client.fork(project.name,recovery);
   engine.replaceProject(project,{takeUxmlSourceOwnership,takeFreshUxmlModelOwnership:takeFreshUxmlModelOwnership&&!resume});
+  opened=engine.getState();
   client.sync(engine.getState());
   syncRelink();
   const notes=[...warnings];
@@ -152,5 +154,5 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
  const disposeDiagnostics=attachDiagnosticsPanel(document.getElementById('hifi-btn-engineering-diagnostics'),engine,scheduler,getSolidSnapshot,runtimeSettings,onSelectContactSource);
  const disposeInventory=attachInventoryPanel(document.getElementById('hifi-btn-engineering-inventory'),engine,scheduler,status,runtimeSettings);
  const unsubscribe=engine.subscribe(state=>{if(state.model.routes?.length||state.model.components?.length||state.model.guides?.length||state.model.reference||state.model.projectDefaults||state.model.propertySchema||state.model.materials||active||client.latest)client.sync(state);});
- return {restoreProject:restore,encodeGlbProject:(buffer,state)=>client.embedGlb(buffer,state),readGlbProject:buffer=>client.readGlb(buffer),isPiping:()=>active&&!isCadActive(),export:exportNative,dispose(){closed=true;epoch++;unsubscribe();listeners.forEach(fn=>fn());disposeProjectDefaults();disposePropertySchema();disposeMaterials();releaseSettings?.();settings.remove();disposeSettings();disposeInventory();disposeDiagnostics();client.dispose();}};
+ return {hasUnsavedRecovery:()=>!closed&&hasUnsavedEngineeringRecovery(engine.getState(),client.saved,opened),restoreProject:restore,encodeGlbProject:(buffer,state)=>client.embedGlb(buffer,state),readGlbProject:buffer=>client.readGlb(buffer),isPiping:()=>active&&!isCadActive(),export:exportNative,dispose(){closed=true;epoch++;unsubscribe();listeners.forEach(fn=>fn());disposeProjectDefaults();disposePropertySchema();disposeMaterials();releaseSettings?.();settings.remove();disposeSettings();disposeInventory();disposeDiagnostics();client.dispose();}};
 }
