@@ -1,3 +1,4 @@
+import {certifyNativeTopology} from './native-topology-custody.js';
 import {reconcileSourceBodyEdits} from './source-bound-body-edit.js';
 import {reconcileAnchoredExchange} from './anchored-exchange-custody.js';
 import {remapEquipmentGeometry,remapEquipmentAttributes} from '../engineering/export-equipment-identity.js';
@@ -65,5 +66,7 @@ export function reconcileEditableUxml(live,source,model={}){
   if(consistent)result.topologyLinks.push(structuredClone(l));else{const owner=ownerByAnchor.get(ids[0]);if(owner){owner.derived={...owner.derived,uxmlUnresolvedSourceLinks:[...(owner.derived?.uxmlUnresolvedSourceLinks||[]),structuredClone(l)]};owner.diagnostics=[...(owner.diagnostics||[]),'UXML_SOURCE_LINK_GEOMETRY_CHANGED'];}}
  }
  if(original.lossContract)result.lossContract=Object.fromEntries(Object.entries(original.lossContract).map(([k,v])=>[k,Array.isArray(v)?v.filter(x=>!x?.componentId||assigned.has(x.componentId)):v]));
+ const topologyCustody=certifyNativeTopology(source,live);
+ if(topologyCustody)result.nativeTopologyCustody=topologyCustody;
  return remapUnchangedSourceJointIdentity(result,original);
 }

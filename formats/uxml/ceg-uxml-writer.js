@@ -1,3 +1,4 @@
+import {restoreNativeTopology} from './native-topology-custody.js';
 import {projectRouteGeometry} from './route-geometry-projection.js';
 import {publishResolvedGeometry} from './resolved-geometry-publication.js';
 // Pure CEG publication path; no import, catalogue or renderer dependencies.
@@ -59,15 +60,16 @@ export function prepareNativeUxmlAdapter(ceg,policy) {
       if(linksByOwner.has(c.id))c.derived.engineeringTopologyLinks=linksByOwner.get(c.id);
     }
   }
-  const published=writeNativeSourceMetadata(writeNativeSupportHosts(writeNativePortLinks(publishNativeFittings(adapter,ceg),ceg),ceg),ceg);
-  return publishExchangeSummary({...published,components:published.components.map(c=>{const original=ceg.components?.[c.id],sourceClass=original?.derived?.engineeringSourceClassification;return compactNativeEnvelope(sourceClass&&original?.derived?.geometryAssembly?{...c,type:sourceClass}:c);})});
+  const generated=writeNativeSourceMetadata(writeNativeSupportHosts(writeNativePortLinks(publishNativeFittings(adapter,ceg),ceg),ceg),ceg);
+  const published=restoreNativeTopology(generated,ceg.nativeTopologyCustody);
+  return publishExchangeSummary({...published,components:published.components.map(c=>{const original=ceg.components?.[c.id],sourceClass=original?.derived?.engineeringSourceClassification;return compactNativeEnvelope(sourceClass&&original?.derived?.geometryAssembly?{...c,type:sourceClass}:c);})},{preserveSegmentLengths:published!==generated});
 }
 
 
 export function cegToUxmlXml(ceg){return [...nativeXmlChunks(prepareNativeUxmlAdapter(ceg))].join('');}
 export function cegToUxmlBlob(ceg){return nativeXmlBlob(prepareNativeUxmlAdapter(ceg));}
 // One adapter pass for both the file and its export warnings.
-export function cegToUxmlXmlWithWarnings(ceg,policy){const adapter=prepareNativeUxmlAdapter(ceg,policy);return {text:[...nativeXmlChunks(adapter)].join(''),warnings:[...exchangeWarnings(adapter),...geometryWarnings(adapter)]};}
-export function cegToUxmlBlobWithWarnings(ceg,policy){const adapter=prepareNativeUxmlAdapter(ceg,policy);return {blob:nativeXmlBlob(adapter),warnings:[...exchangeWarnings(adapter),...geometryWarnings(adapter)]};}
+export function cegToUxmlXmlWithWarnings(ceg,policy){const adapter=prepareNativeUxmlAdapter(ceg,policy);return {text:[...nativeXmlChunks(adapter)].join(''),warnings:[...exchangeWarnings(adapter),...geometryWarnings(adapter,policy)]};}
+export function cegToUxmlBlobWithWarnings(ceg,policy){const adapter=prepareNativeUxmlAdapter(ceg,policy);return {blob:nativeXmlBlob(adapter),warnings:[...exchangeWarnings(adapter),...geometryWarnings(adapter,policy)]};}
 
-function geometryWarnings(adapter){return adapter.components.flatMap(c=>c.derived?.geometryExchange?.warning?[c.id+': '+c.derived.geometryExchange.warning]:[]);}
+function geometryWarnings(adapter,policy){return adapter.components.flatMap(c=>{const warnings=[];if(c.derived?.geometryExchange?.warning)warnings.push(c.id+': '+c.derived.geometryExchange.warning);if(policy?.exportUxmlResolvedGeometry!==1&&c.derived?.geometryBodyEdits)warnings.push(c.id+': physical body edits retained as edit records, but resolved geometry export is disabled');return warnings;});}

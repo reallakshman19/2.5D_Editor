@@ -21,7 +21,6 @@ function onSegment(pipe,at,tangent,tol){
 }
 export function projectRouteGeometry(graph,policy){
  const projections=new Map(),issues=new Map();
- if(policy?.exportUxmlRecoverRouteTangents!==1)return {projections,issues};
  const tol=policy.exportUxmlGeometryMatchToleranceUm/1000;
  if(!Number.isFinite(tol)||tol<=0)return {projections,issues};
  const records=Object.values(graph.components||{}).map(original=>({original,id:original.id,type:original.type,attributes:attrs(original),geometry:componentToGeometryView(original,graph).geometry}));
@@ -34,19 +33,49 @@ export function projectRouteGeometry(graph,policy){
   add(pipeByKey,key(a.ROUTE_ID,a.SEGMENT_ID),p);
  }
  const candidates=[],cuts=new Map();
+ const geometricPipes=records.filter(p=>p.type==='PIPE'&&finite(p.geometry.ep1)&&finite(p.geometry.ep2)&&!p.geometry.equipmentJoint&&!p.geometry.equipmentJoints);
+ // Raw source bends (e.g. BM1) carry explicit typed tangency and physical
+ // OD/wall but no editor route IDs. Unique CP incidence and collinear EP
+ // stations establish a geometric interface, never a new engineering link.
+ const incident=(g)=>finite(g.cp)?geometricPipes.filter(p=>endpointAt(p,g.cp,tol)): [];
+ if(policy?.exportUxmlRecoverRouteTangents!==1){
+  for(const e of records.filter(r=>['ELBOW','BEND'].includes(r.type))){
+   const pipes=incident(e.geometry);if(pipes.length<2)continue;
+   const warning='Physical tangent projection disabled; adjacent pipe walls may overlap at the bend control point';
+   issues.set(e.id,warning);for(const p of pipes)issues.set(p.id,warning+' ('+e.id+')');
+  }
+  return {projections,issues};
+ }
  for(const e of records.filter(r=>r.type==='ELBOW'||r.type==='BEND')){
-  const a=e.attributes,g=e.geometry,reason=msg=>issues.set(e.id,msg);
-  if(a.SOURCE!=='route-engine'||!a.ROUTE_ID||!a.PREV_SEGMENT_ID||!a.NEXT_SEGMENT_ID||!finite(g.cp)||!finite(g.ep1)||!finite(g.ep2)){reason('No explicit route tangent ownership');continue;}
-  const prev=pipeByKey.get(key(a.ROUTE_ID,a.PREV_SEGMENT_ID)),next=pipeByKey.get(key(a.ROUTE_ID,a.NEXT_SEGMENT_ID));
-  if(prev?.length!==1||next?.length!==1||prev[0]===next[0]){reason('Missing or ambiguous adjoining route segment');continue;}
-  const p=prev[0],q=next[0],d=dimension(p,p.geometry),d2=dimension(q,q.geometry),base1=endpointAt(p,g.cp,tol),base2=endpointAt(q,g.cp,tol);
+  const a=e.attributes,g=e.geometry,cpPipes=incident(g),reason=msg=>{
+   issues.set(e.id,msg);
+   if(cpPipes.length>=2)for(const p of cpPipes)issues.set(p.id,'Unresolved adjacent bend '+e.id+': possible physical overlap at control point; no unsupported trim applied');
+  };
+  if(!finite(g.cp)||!finite(g.ep1)||!finite(g.ep2)){reason('Missing typed elbow control or tangent points');continue;}
+  const hasRoute=!!(a.ROUTE_ID||a.PREV_SEGMENT_ID||a.NEXT_SEGMENT_ID||a.SOURCE==='route-engine');
+  let p,q,sourceBasis;
+  if(hasRoute){
+   if(a.SOURCE!=='route-engine'||!a.ROUTE_ID||!a.PREV_SEGMENT_ID||!a.NEXT_SEGMENT_ID){reason('Incomplete explicit route tangent ownership');continue;}
+   const prev=pipeByKey.get(key(a.ROUTE_ID,a.PREV_SEGMENT_ID)),next=pipeByKey.get(key(a.ROUTE_ID,a.NEXT_SEGMENT_ID));
+   if(prev?.length!==1||next?.length!==1||prev[0]===next[0]){reason('Missing or ambiguous adjoining route segment');continue;}
+   p=prev[0];q=next[0];sourceBasis='Explicit route ownership and declared tangent/radius';
+  }else{
+   const typed=e.original.derived?.sourceAnchorRolesExplicit&&['EP1','EP2','CP'].every(role=>(e.original.anchorIds||[]).filter(id=>graph.anchors[id]?.role===role).length===1);
+   const own=dimension(e,g);
+   if(!typed||!own||cpPipes.length!==2){reason('Raw bend requires explicit typed CP/EP, physical OD/wall, and exactly two unique incident pipe endpoints');continue;}
+   const m1=cpPipes.filter(p=>onSegment(p,endpointAt(p,g.cp,tol),g.ep1,tol)),m2=cpPipes.filter(p=>onSegment(p,endpointAt(p,g.cp,tol),g.ep2,tol));
+   if(m1.length!==1||m2.length!==1||m1[0]===m2[0]){reason('Raw bend tangent-to-pipe ownership ambiguous');continue;}
+   p=m1[0];q=m2[0];sourceBasis='Unique typed CP incidence and explicit source tangent stations; circular radius derived from source points';
+  }
+  const d=dimension(p,p.geometry),d2=dimension(q,q.geometry),base1=endpointAt(p,g.cp,tol),base2=endpointAt(q,g.cp,tol);
   if(!sameDim(d,d2)||!d||!matches(e,'odMm',d.odMm)||!matches(e,'wallThicknessMm',d.wallThicknessMm)){reason('Adjoining physical end dimensions missing, conflicting or explicitly unknown');continue;}
-  // Tangency is authoritative only if both route legs really extend to CP.
   if(!base1||!base2||!onSegment(p,base1,g.ep1,tol)||!onSegment(q,base2,g.ep2,tol)){reason('Tangent datums do not lie on the uniquely identified pipe legs');continue;}
   const u=vec(g.cp,g.ep1),v=vec(g.ep2,g.cp),l1=length(u),l2=length(v);
   const angle=Math.acos(Math.max(-1,Math.min(1,dot(u,v)/l1/l2))),r=l1/Math.tan(angle/2),declaredR=Number(a['BEND-RADIUS-MM']),declaredAngle=Number(a.ANGLE)*Math.PI/180;
-  if(!(r>d.odMm/2)||!(declaredR>0)||!(declaredAngle>0)||Math.abs(l1-l2)>tol||Math.abs(r-declaredR)>tol||Math.abs(angle-declaredAngle)>tol/Math.max(r,1)){reason('Circular bend radius/angle/tangent datums disagree');continue;}
-  const c={e,p,q,d,parts:[[p,base1,g.ep1],[q,base2,g.ep2]]};
+  const rDeclared=Object.hasOwn(a,'BEND-RADIUS-MM'),angleDeclared=Object.hasOwn(a,'ANGLE');
+  if(!(r>d.odMm/2)||!(angle>1e-6&&angle<Math.PI-1e-6)||Math.abs(l1-l2)>Math.min(tol,1e-6*Math.max(l1,l2))||
+   ((hasRoute||rDeclared)&&(!(declaredR>0)||Math.abs(r-declaredR)>tol))||((hasRoute||angleDeclared)&&(!(declaredAngle>0)||Math.abs(angle-declaredAngle)>tol/Math.max(r,1)))){reason('Circular bend radius/angle/tangent datums disagree');continue;}
+  const c={e,p,q,d,sourceBasis,r,angle,parts:[[p,base1,g.ep1],[q,base2,g.ep2]]};
   candidates.push(c);for(const [pipe,end] of c.parts)add(cuts,key(pipe.id,end),c);
  }
  // Detect competing ownership or two trims which would cross. Do not partially
@@ -61,9 +90,9 @@ export function projectRouteGeometry(graph,policy){
   }
  }
  for(const c of candidates){
-  if(failed.has(c)){issues.set(c.e.id,'Conflicting route tangent ownership or overlapping trims');continue;}
+  if(failed.has(c)){issues.set(c.e.id,'Conflicting route tangent ownership or overlapping trims');for(const [p] of c.parts)issues.set(p.id,'Unresolved adjacent bend '+c.e.id+': conflicting trims, possible control-point overlap');continue;}
   const source=[c.p.id,c.q.id];
-  projections.set(c.e.id,{geometry:{...c.e.geometry,...c.d},basis:'Explicit tangent/radius and equal adjoining source pipe-end dimensions; modelled wall, not manufacturing certification',source});
+  projections.set(c.e.id,{geometry:{...c.e.geometry,...c.d},basis:c.sourceBasis+'; equal adjoining source pipe-end dimensions; modelled wall, not manufacturing certification',source});
   for(const [p,end,point] of c.parts){
    const existing=projections.get(p.id)||{geometry:{...p.geometry},basis:'Physical pipe end trimmed to explicitly owned elbow tangent; source topology unchanged',source:[]};
    existing.geometry[end]={...point};existing.source.push(c.e.id);projections.set(p.id,existing);

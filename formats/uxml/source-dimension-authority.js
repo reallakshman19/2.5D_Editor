@@ -1,4 +1,6 @@
 // Native explicit OD/wall are engineering dimensions, not nominal bore.
+// A raw bend has its own physical wall authority; the circular radius is
+// derived separately from typed CP/EP tangent datums, never from nominal size.
 // This recovery is for raw-only imports, never stale editable history.
 import {nativeCoordinateScaleMm} from './native-unit-authority.js';
 const aliases={odMm:'OUTSIDE-DIAMETER',wallThicknessMm:'WALL-THICKNESS'};
@@ -11,7 +13,7 @@ function dimensionValue(value,scale){
  return factor!==null&&Number.isFinite(n)&&n>0?n*factor:null;
 }
 export function recoverNativePipeDimensions(component,sourceUnits={}){
- if(component.type!=='PIPE'||component.derived?.engineeringAttributes)return [];
+ if(!['PIPE','ELBOW','BEND'].includes(component.type)||component.derived?.engineeringAttributes)return [];
  const d=component.derived||{},g=d.engineeringGeometry||{},dims=d.dimensions||{},raw=component.rawAttributes||{},next={...g},evidence={},warnings=[];
  // Older UXML has no separate length declaration. Accept implicit numeric
  // dimensions only when both coordinate and bore declarations agree in mm.

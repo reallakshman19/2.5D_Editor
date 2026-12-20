@@ -31,7 +31,7 @@ export function publishResolvedGeometry(original,graph,policy,routeProjection=nu
   }
   const topology=meshTopology({indices:valid});
   const precisionWarning=precision&&(precision.achievedMm==null?'Analytic facet error unverified for this boundary; existing geometry retained':precision.achievedMm>precision.requestedMm?'Facet error budget not met within configured segment caps; body retained':null);
-  const warning=[historicalWarning,precisionWarning,mesh.warning,dropped?dropped+' zero-area triangles removed':null,topology.topology!=='closed'?'Indexed boundary status: '+topology.topology:null].filter(Boolean).join('; ');
+  const warning=[historicalWarning,routeProjection?.issues.get(original.id),precisionWarning,mesh.warning,dropped?dropped+' zero-area triangles removed':null,topology.topology!=='closed'?'Indexed boundary status: '+topology.topology:null].filter(Boolean).join('; ');
   const asset={kind:'mesh',frame:FRAME,parameters:{positionsMm,indices:valid,topology:topology.topology},resolution:{method:'canonical engineering physical mesh kernel',...(mesh.basis?{basis:mesh.basis}:{}),...(projection?{sourceBasis:projection.basis,sourceOccurrences:projection.source}:{}),radialSegments:meshPolicy.exportDxfPipeRadialSegments,...(precision?{facetPrecision:precision}:{}),...Object.fromEntries(Object.entries(meshPolicy).filter(([k])=>/Segments$/.test(k))) }};
   const body=makeBody({id:'physical-0',role:'physical',transform:{originMm:[origin.x,origin.y,origin.z],basis:IDENTITY_BASIS},asset,provenance:projection?projection.basis:'current 2.5D canonical engineering geometry'});
   return envelope([body],warning);

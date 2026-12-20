@@ -17,11 +17,11 @@ export function openSourceBodyEditor({engine,getRenderer,status=()=>{},settings,
  let model,rows=[],row,group,gestureClose,closed=false,release,visibility;
  const r=getRenderer?.(),canvas=r?._renderer?.domElement;if(!canvas)throw Error('Engineering canvas unavailable');
  const d=el('dialog');d.className='engineering-dialog engineering-dialog--form source-body-editor';d.setAttribute('aria-label','Source-bound geometry');d.style.cssText='width:min(520px,95vw);max-height:82vh;overflow:auto;box-sizing:border-box';
- const list=el('select'),role=el('select'),pose=el('input'),basis=el('textarea'),msg=el('p'),info=el('pre');
+ const list=el('select'),role=el('select'),pose=el('input'),basis=el('textarea'),context=el('input'),msg=el('p'),info=el('pre');
  msg.setAttribute('role','status');info.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow:auto';
  const field=(name,input)=>{const label=el('label',name);input.setAttribute('aria-label',name);input.style.cssText='display:block;width:100%;box-sizing:border-box';label.append(input);d.append(label);};
  d.append(el('h3','Source-bound body editing'),el('p','Inspect actual explicit bodies and cyan source anchor markers. Body-only placement and role edits preserve engineering anchors and connections; the body-to-port relation is not automatically re-established.'));
- field('Source occurrence / body',list);d.append(info);field('World body XYZ (mm)',pose);field('Right-handed basis (JSON)',basis);
+ field('Source occurrence / body',list);d.append(info);context.type='checkbox';const contextLabel=el('label','Keep surrounding engineering model visible ');contextLabel.append(context);d.append(contextLabel);context.onchange=()=>preview(false);field('World body XYZ (mm)',pose);field('Right-handed basis (JSON)',basis);
  for(const v of ['physical','reference','annotation']){const o=el('option',v);o.value=v;role.append(o);}field('Body role',role);
  const actions=el('div');actions.style.cssText='display:flex;gap:6px;flex-wrap:wrap';d.append(actions,msg);
  const buttons=[];
@@ -38,7 +38,7 @@ export function openSourceBodyEditor({engine,getRenderer,status=()=>{},settings,
   group=buildGenericAssemblyMesh(component,r._theme,{visualProfile:'3d'});if(!group)throw Error('Source mesh cannot be rendered');
   const T=r.getThree(),anchorPositions=row.anchors.flatMap(a=>[a.point?.x,a.point?.y,a.point?.z].every(Number.isFinite)?sceneXYZ(a.point.x-origin[0],a.point.y-origin[1],a.point.z-origin[2]):[]);
   if(anchorPositions.length){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(anchorPositions,3));const points=new T.Points(geometry,new T.PointsMaterial({color:0x00d9e7,size:8,sizeAttenuation:false,depthTest:false}));points.name='retained-source-anchors';points.raycast=()=>{};group.add(points);}
-  group.name='source-bound-body-preview';visibility=r._meshGroup.visible;r._meshGroup.visible=false;r.addOverlayGroup(group);
+  group.name='source-bound-body-preview';visibility=r._meshGroup.visible;r._meshGroup.visible=context.checked?visibility:false;r.addOverlayGroup(group);
   if(fit)fitGenericAssembly(r,row.liveId,body.id,group);r.renderNow();
  }
  function load(){
@@ -71,7 +71,7 @@ export function openSourceBodyEditor({engine,getRenderer,status=()=>{},settings,
  button('Apply body edit',()=>{
   if(!row||engine.getState().model!==model||!isCurrent())throw Error('Model changed; refresh before applying');
   const keep=key(row);engine.execute(createCommand(CommandTypes.SET_SOURCE_BOUND_BODY,{liveId:row.liveId,sourceId:row.sourceId,expected:expected(row.body),pose:staged(),role:role.value},{source:'source-bound-body-editor'}));
-  refresh(keep);msg.textContent='Applied scoped body edit; source port coordinates unchanged';status(msg.textContent,'ok');
+  refresh(keep);msg.textContent='Applied scoped body edit; source port coordinates unchanged'+(settings?.get?.()?.exportUxmlResolvedGeometry===1?'':'. Physical UXML export is off; enable resolved geometry in runtime settings to exchange this pose.');status(msg.textContent,'ok');
  });
  button('Undo',()=>{if(engine.undo()){refresh();msg.textContent='Undone';}},false);
  button('Redo',()=>{if(engine.redo()){refresh();msg.textContent='Redone';}},false);

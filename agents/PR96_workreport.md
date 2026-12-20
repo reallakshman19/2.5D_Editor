@@ -125,3 +125,13 @@ publication/conversion journeys. Original source 139 occurrences, 53 physical
 bodies and 86 unresolved; no new authority fabricated. New targeted test,
 PCD and modular checks run locally. Independent reviewer and exact-head CI
 separate. No merge, deployment or solver-default change.
+
+## 2026-12-20 — GEO-41–45 corrective continuation
+Owner approved next five tasks with actual source models and browser validation; keep draft unmerged. Exact prior tree 75fbc92b05f626096d64e9efc5cd2b39fe1b0aae (head 6e3667c73f65ae849de5968f3a38cec7aeb93815). Scope: source-derived adjacent bend ownership and trim integrity, typed anchor/port no-op custody, explicit physical export intent, source-evidence resolution and matched performance. No inferred missing dimensions or silent geometry changes. Fresh independent review cold first.
+
+### GEO-41–45 corrective implementation, 2026-12-20
+- Source-authorized native bend recovery: unique CP/EP1/EP2, incident pipes, OD/wall, equal tangent setbacks and compatible angle/radius. Ambiguity or conflicts produce an explicit warning, not fabricated body geometry. BM1 11 → 13 written bodies; original engineering anchors/connectivity are retained.
+- Native typed anchor/port/segment/support/owner custody records: unchanged editable graph certificate; restore exact source typed records and occurrence order only when valid. Actual worker path excludes mirrored attributes from signature. Any engineering geometry edit invalidates certificate; body-only edit does not. Recovery transport chunks include typed custody.
+- Scene context toggle and explicit physical export-off warning for body edits. No solver defaults changed.
+- Reproducible browser and native checks, source documentation and immutable receipts held in owner-private GEO-41–45 evidence; no proprietary models added to Git. Independent GEO-45 Stage 1 sealed before candidate inspection. Remaining geometry with insufficient source data is not represented as physical geometry.
+- Draft only; no merge/deploy.

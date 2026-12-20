@@ -50,10 +50,10 @@ export function springStiffnessDiagnostics(adapter){
  return out;
 }
 
-export function publishExchangeSummary(adapter){
+export function publishExchangeSummary(adapter,{preserveSegmentLengths=false}={}){
  const withLengths=publishSegmentLengths(adapter),withLines=publishPipelines(withLengths),springs=springStiffnessDiagnostics(withLines);
  const kept=(withLines.diagnostics||[]).filter(d=>d?.code!=='SPRING_WITHOUT_STIFFNESS');
- return {...withLines,diagnostics:[...kept,...springs]};
+ return {...withLines,...(preserveSegmentLengths?{segments:adapter.segments}:{}),diagnostics:[...kept,...springs]};
 }
 
 export const exchangeWarnings=adapter=>(adapter.diagnostics||[]).filter(d=>d?.code==='SPRING_WITHOUT_STIFFNESS').map(d=>d.message);

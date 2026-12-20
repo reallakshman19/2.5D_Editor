@@ -20,6 +20,7 @@ import {readNativeSupportHosts} from './native-support-hosts.js';
 import {readNativeSourceMetadata} from './native-source-metadata.js';
 import {canonicalizeNativeUnits,retainNativeDocumentMetadata} from './native-unit-authority.js';
 import {readNativeAxes,recordNativeAxes} from './native-axes.js';
+import {captureNativeTopology} from './native-topology-custody.js';
 import {recoverNativePipeDimensions} from './source-dimension-authority.js';
 import {hydrateStandaloneExchange} from './imported-geometry-exchange.js';
 import {nativeEditableAttributes} from './native-attribute-authority.js';
@@ -72,8 +73,10 @@ function adapterToCeg(adapterGraph,options){
   const sourceClassifications=new Map(adapterGraph.components.map(c=>[c.id,c.type]));
   const axes=readNativeAxes(adapterGraph);
   const unitAuthority=canonicalizeNativeUnits(adapterGraph);
+  const nativeTopologySource=captureNativeTopology(adapterGraph);
   omitRedundantOutletAnalysisDatums(adapterGraph);
   const cegRaw = retainNativeDocumentMetadata(adapterGraph,toCeg(adapterGraph, { name: options.name || 'UXML Import' }),unitAuthority);
+  cegRaw.nativeTopologySource=nativeTopologySource;
   recordNativeAxes(cegRaw,axes);
   cegRaw.topologyLinks=[];
   const seen=new Set();

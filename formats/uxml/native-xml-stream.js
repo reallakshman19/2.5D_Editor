@@ -76,7 +76,16 @@ function reader(options){
    if(!ended||section)throw Error('Incomplete UXML document');
    if(!sections.components.length)sections.components=legacy;
    const header=headers.header??{projectId:'',modelId:'',createdBy:'piping-adapter',createdAt:options.now||'1970-01-01T00:00:00.000Z',purpose:'cross-repo-piping-exchange',notes:''};
-   return namespaceImportedIds(createAdapterGraph({now:options.now,schemaVersion:root.schemaVersion||'uxml-topology-v1',profile:root.profile||'UXML-TOPOLOGY-FULL',header,units:headers.units,adapter:headers.adapter,...sections}),options.idNamespace||'');
+   // Keep represented native topology values before the vendor normalizes
+   // them (e.g. derives length from endpoints when source length is null).
+   // This is a typed-section snapshot, not an embedded original XML file.
+   const topology=options.idNamespace?null:structuredClone({
+    units:headers.units||{},...Object.fromEntries(['anchors','ports','segments','supports'].map(k=>[k,sections[k]||[]])),
+    components:sections.components.map(c=>Object.fromEntries(['id','bore','branchBore','boreUnit','anchorIds','portIds','segmentIds','supportIds'].filter(k=>Object.hasOwn(c,k)).map(k=>[k,c[k]]).concat(Object.hasOwn(c.derived||{},'engineeringTopologyLinks')?[['derived',{engineeringTopologyLinks:c.derived.engineeringTopologyLinks}]]:[])))
+   });
+   const graph=namespaceImportedIds(createAdapterGraph({now:options.now,schemaVersion:root.schemaVersion||'uxml-topology-v1',profile:root.profile||'UXML-TOPOLOGY-FULL',header,units:headers.units,adapter:headers.adapter,...sections}),options.idNamespace||'');
+   if(topology)Object.defineProperty(graph,'sourceTopologyAdapter',{value:topology,enumerable:false});
+   return graph;
   }
  };
 }
