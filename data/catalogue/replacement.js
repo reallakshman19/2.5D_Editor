@@ -3,7 +3,7 @@ import {physicalGeometryFields} from '../../core/engineering/physical-dimensions
 import {contextCompatibility} from './discovery.js';
 const types=new Set(['VALVE','FLANGE','TEE','REDUCER']);
 export function catalogueReplacement(row,target){
- if(row?.usage==='LAYOUT_ONLY')return null;
+ if(row?.usage==='LAYOUT_ONLY'||row?.placementHold)return null;
  if(!types.has(row?.component)||!types.has(target?.type)||!target.attributes?.ENGINEERING_ATTACHMENT_ID)return null;
  const compatibility=contextCompatibility(row,target.attributes);
  const fields={...physicalGeometryFields(row),subtype:row.subtype,size:row.size,rating:row.rating,schedule:row.schedule,smallSchedule:row.smallSchedule,catalogueFieldSources:row.fieldSources,catalogueOverrides:row.catalogueOverrides,materialGrade:row.fieldSources?.materialGrade?row.materialGrade:undefined,endType:row.endType,facing:row.facing,branchSize:row.branchSize,angle:row.angle,length:row.length,branchLength:row.branchCenterToEnd,weight:row.weight,standard:row.standard,datasetVersion:row.datasetVersion,revision:row.revision,catalogueRecordId:row.id,catalogueSource:row.source,catalogueNominalNps:row.nominalNps,catalogueNominalDn:row.size,provenance:'pipe-component-data'};
