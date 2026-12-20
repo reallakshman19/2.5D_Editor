@@ -45,3 +45,17 @@ test('native CAD and owner/model conflicts cannot publish a staged edit',async()
   assert.equal((await pending).ok,false);assert.deepEqual(e.getState().model,concurrent.model);assert.strictEqual(e.getState().history,concurrent.history);
  }finally{e.dispose();}
 });
+
+test('engineering dimensions publish as guides; a duplicate ID refuses the entire mixed engineering batch',async()=>{
+ const f=fixture(),{e,ctx,move,a}=f;
+ try{
+  const initial=e.getState();
+  const d='ENGINEERING_DIM_LINEAR 0,0,0 1000,0,0 0,-50,0 ID=length HEIGHT=25';
+  const bad=await runAtomicEngineeringScript([move(a,25),d,d].join('\n'),ctx);
+  assert.equal(bad.ok,false);assert.equal(bad.results[0].line,3);assert.strictEqual(e.getState(),initial);
+  const ok=await runAtomicEngineeringScript(d,ctx);
+  assert.equal(ok.ok,true);const m=e.getState().model;
+  assert.equal(m.guides[0].id,'length');assert.equal(m.guides[0].annotation.value,1000);assert.strictEqual(m.routes,initial.model.routes);
+  assert.ok(await e.undoAsync());assert.deepEqual(e.getState().model,initial.model);
+ }finally{e.dispose();}
+});

@@ -25,6 +25,7 @@ const HELP_LINES = [
   'Route inspect: ROUTES / ROUTE_INFO ROUTE=<id> / ROUTE_DERIVED ROUTE=<id>',
   'Route session: USE_ROUTE <id> / CURRENT_ROUTE / CLEAR_ROUTE',
   'Script runner: terminal.runScript(script, { stopOnError:true|false })',
+  'Atomic engineering: SET_DRY_MASS ROUTE=... ID=... KG=...; ENGINEERING_DIM_LINEAR p1 p2 p3 ID=... HEIGHT=... (mm).',
   'Queries: LIST [TYPE], DIST p1 p2, INSPECT id, VALIDATE',
   'Keys: ↑↓ history, Ctrl+Z undo, Ctrl+L clear, F1 help',
 ];
@@ -354,11 +355,11 @@ export function initMacroTerminal(options) {
     const summary=formatMacroScriptSummary(report);log(summary,report.ok?'#4ade80':'#ef4444');setStatus(report.ok?'idle':'error',summary);updateBadges();return report;
   });
   const atomicBtn=document.createElement('button');
-  atomicBtn.type='button';atomicBtn.id='macro-run-atomic-engineering';atomicBtn.textContent='Run engineering moves atomically';
+  atomicBtn.type='button';atomicBtn.id='macro-run-atomic-engineering';atomicBtn.textContent='Run engineering batch atomically';
   atomicBtn.style.cssText=el.runScriptBtn.style.cssText;
-  atomicBtn.title='MOVE, STRETCH, MOVE_BRANCH with explicit ROUTE only. One Undo; a failure applies nothing.';
+  atomicBtn.title='Engineering moves, fitting dry mass, and non-associative dimensions. One Undo; a failure applies nothing.';
   const runAtomic=script=>enqueueUi(async()=>{
-    const scope=getDomain();setStatus('active','Preparing atomic engineering moves.');
+    const scope=getDomain();setStatus('active','Preparing atomic engineering batch.');
     const report=await runAtomicEngineeringScript(script,ctx,{sourceName:'macro-terminal-atomic',isCurrent:()=>host.isConnected&&getDomain()===scope});
     lastScriptReport=report;lastScriptRunBlockedReport=null;
     for(const row of report.results)log('['+row.line+'] '+(row.ok?row.result.message:row.error.message),row.ok?'#4ade80':'#ef4444');
