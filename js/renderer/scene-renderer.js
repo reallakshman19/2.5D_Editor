@@ -1,4 +1,4 @@
-import {modelPoint} from '../../core/engineering/scene-axes.js';
+import {modelPoint,sceneXYZ} from '../../core/engineering/scene-axes.js';
 import {constructionPlaneForView,intersectConstructionPlane} from '../../geometry/construction-plane.js';
 import {canPresentScene} from './scene-presentation-lifecycle.js';
 import {publishNativeCadScene,prepareNativeCadScene,nativeCadSceneBounds} from './native-cad-scene-publication.js';
@@ -422,10 +422,10 @@ export class SceneRenderer {
       const box = this._sceneBoundsBox();
       // Engineering Fit must retain the user's current plan/elevation/ISO,
       // rather than resetting to an end-on front view of the piping model.
-      const preserveOrientation = !this._isCadMode && this._lastDomain?.name === 'piping' && Boolean(this._activeViewPreset);
+      const preserveOrientation = !this._isCadMode && (!this._lastDomain || this._lastDomain.name === 'piping') && Boolean(this._activeViewPreset);
       if (box) { this.fitBox(box, 0.04, {preserveOrientation}); this._liveFittings?.markFit(); return; }
     }
-    this._fitSceneSphere();
+    this._fitSceneSphere(!this._isCadMode && !this._sceneBoundsSphere() ? this._activeViewPreset : undefined); // nothing drawn yet: keep the view
     this.updateGrid();this._liveFittings?.markFit();
   }
 
@@ -437,17 +437,17 @@ export class SceneRenderer {
     const w=p=>modelPoint(p,SCENE_SCALE);
     return intersectConstructionPlane(w(raycaster.ray.origin),w(raycaster.ray.direction),plane,offset);
   }
-  pickPlane(ndcX, ndcY, planeCoord = 0) {
-    if(this._isCadMode)return pickNativeCadPlane(THREE,this._camera,ndcX,ndcY,Number(planeCoord));
+  // planeRef: elevation (mm) or model point. Side views need the point's North/East; an elevation alone gives depth 0 (WT-01).
+  pickPlane(ndcX, ndcY, planeRef = 0) {
+    const ref=planeRef&&typeof planeRef==='object'?planeRef:{x:0,y:0,z:planeRef};
+    if(this._isCadMode)return pickNativeCadPlane(THREE,this._camera,ndcX,ndcY,Number(ref.z));
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera({ x: ndcX, y: ndcY }, this._camera);
     const hit = new THREE.Vector3();
-
     const camDir = new THREE.Vector3();
     this._camera.getWorldDirection(camDir);
 
     let planeNormal = new THREE.Vector3(0, 1, 0);
-    const planeDist = -Number(planeCoord || 0) * SCENE_SCALE;
 
     if (Math.abs(camDir.z) > 0.7) {
       planeNormal.set(0, 0, 1);
@@ -462,7 +462,8 @@ export class SceneRenderer {
       planeNormal.copy(camDir).negate();
     }
 
-    const plane = new THREE.Plane(planeNormal, planeDist);
+    const through = new THREE.Vector3(...sceneXYZ(Number(ref.x)||0,Number(ref.y)||0,Number(ref.z)||0,SCENE_SCALE));
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(planeNormal, through);
     if (!raycaster.ray.intersectPlane(plane, hit)) return null;
     if (!Number.isFinite(hit.x) || !Number.isFinite(hit.y) || !Number.isFinite(hit.z)) return null;
     if (Math.abs(hit.x) > 1e8 || Math.abs(hit.y) > 1e8 || Math.abs(hit.z) > 1e8) return null;
