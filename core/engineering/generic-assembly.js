@@ -1,6 +1,6 @@
 // Source-owned, category-independent body authoring. Shared between the native
 // file workbench, editor model transactions, and actual canvas projection.
-import {makeBody,validateBody,FRAME} from '../../vendor/geometry-contract/geometry-contract.mjs';
+import {makeBody,validateBody,canonicalJson,FRAME} from '../../vendor/geometry-contract/geometry-contract.mjs';
 import {authoredAsset,validateTessellation} from './geometry-solid-kernel.js';
 import {inspectMaterialBoundary,operationSettings} from './geometry-material-operations.js';
 
@@ -10,9 +10,14 @@ export const finiteTriple=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFi
 export const xyz=a=>({x:a[0],y:a[1],z:a[2]});
 export const triple=p=>[p?.x,p?.y,p?.z];
 export function assemblyBody(input,config){
- const asset=authoredAsset(input.kind,input.parameters,config.tessellation);
- const body=makeBody({id:input.id,role:input.role,transform:input.transform,asset,provenance:'explicit owner-authored assembly dimensions'});
- if(body.role==='physical'&&asset.kind==='mesh')inspectMaterialBoundary(body,config);
+ const prior=input.sourceBody?validateBody(input.sourceBody):null;
+ const sourceParam=prior?.asset.resolution&&['extrusion','sweep'].includes(prior.asset.resolution.method)&&prior.asset.resolution.source;
+ const same=prior&&input.kind===(sourceParam?prior.asset.resolution.method:prior.asset.kind)&&canonicalJson(input.parameters)===canonicalJson(sourceParam||prior.asset.parameters);
+ // Pose/role/attribute edits must not regenerate unchanged imported geometry
+ // or silently change its provenance/hash/tessellation.
+ const asset=same?prior.asset:authoredAsset(input.kind,input.parameters,config.tessellation);
+ const body=makeBody({id:input.id,role:input.role,transform:input.transform,asset,provenance:same?prior.provenance:'explicit owner-authored assembly dimensions'});
+ if(body.role==='physical'&&asset.kind==='mesh'&&(!same||prior.role!=='physical'))inspectMaterialBoundary(body,config);
  return body;
 }
 export function validateAssembly(assembly){
@@ -39,7 +44,7 @@ export function createAssemblyRecord({id,label,originMm,bodies,attributes},confi
 export function authoredBodyInputs(assembly){
  return validateAssembly(assembly).bodies.map(b=>{
   const r=b.asset.resolution,sourceParam=r&&['extrusion','sweep'].includes(r.method)&&r.source;
-  return {id:b.id,role:b.role,transform:structuredClone(b.transform),kind:sourceParam?r.method:b.asset.kind,parameters:structuredClone(sourceParam||b.asset.parameters)};
+  return {id:b.id,role:b.role,transform:structuredClone(b.transform),kind:sourceParam?r.method:b.asset.kind,parameters:structuredClone(sourceParam||b.asset.parameters),sourceBody:structuredClone(b)};
  });
 }
 // No category fallbacks: preview only the explicit body boundary, in local model XYZ.

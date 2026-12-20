@@ -53,7 +53,7 @@ export function openGenericAssemblyEditor({engine,getSelectedId,settings,status=
  bodyList.onchange=()=>load(bodyList.selectedIndex);
  function stage(){
   if(busy)return;
-  try{const id=bodyId.value.trim();if(!id||rows.some((b,i)=>b.id===id&&i!==editing))throw Error('Unique body ID required');const input={id,kind:kind.value,parameters:advanced?JSON.parse(advanced.value):parse(kind.value,Object.fromEntries(dimensionFields.map(([n,i])=>[n,number(i)]))),role:role.value,transform:{originMm:vector(offset),basis:JSON.parse(basis.value)}};
+  try{const id=bodyId.value.trim();if(!id||rows.some((b,i)=>b.id===id&&i!==editing))throw Error('Unique body ID required');const input={id,kind:kind.value,parameters:advanced?JSON.parse(advanced.value):parse(kind.value,Object.fromEntries(dimensionFields.map(([n,i])=>[n,number(i)]))),role:role.value,transform:{originMm:vector(offset),basis:JSON.parse(basis.value)},...(editing>=0&&rows[editing].sourceBody?{sourceBody:rows[editing].sourceBody}:{})};
    if(editing<0)rows.push(input);else rows[editing]=input;editing=-1;refresh();bodyId.value='';msg.textContent='Staged '+id;
   }catch(e){msg.textContent=e.message;}
  }

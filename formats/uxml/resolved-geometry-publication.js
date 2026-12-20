@@ -1,3 +1,4 @@
+import {preserveExchange} from './imported-geometry-exchange.js';
 import {missingGeometryAuthority} from './geometry-source-diagnostics.js';
 import {resolveAssembly} from './authored-geometry-assembly.js';
 import {physicalDxfMesh} from '../dxf/engineering-mesh-export.js';
@@ -7,6 +8,7 @@ import {envelope,makeBody,FRAME,IDENTITY_BASIS,cross,meshTopology} from '../../v
 export function publishResolvedGeometry(original,graph,policy,routeProjection=null){
  if(!original)return envelope([],'No current canonical occurrence');
  const authored=resolveAssembly(original,graph);if(authored)return authored;
+ const explicit=preserveExchange(original.derived?.geometryExchange);if(explicit)return explicit;
  if(original.type==='GUIDE')return envelope([],'Construction/reference geometry not emitted as a physical body');
  try{
   const projection=routeProjection?.projections.get(original.id);

@@ -52,3 +52,25 @@ Owner authorized all five batches, static architecture and draft/unmerged PRs. R
 - GEO-23/25: exact editor candidate to be pinned by 3DM converter PR6. Actual model ledger and binary identity validation, full exact-head browser evidence to Drive and Master Index; no release, solver default change or independent review.
 
 - Exact first candidate a712ec4 focused Chromium passed 2 geometry canvas tests (8 shape types, 22 edit/undo/redo transactions, actual 2.5D and 3D canvas picks). Subsequent source-vs-downloaded-file falsifier exposed live hydration rewriting legacy ROUTE_ID/SEGMENT_ID. Preserve original native non-adapter raw attributes in explicit historical geometrySourceRecord; live source geometry and current route attributes remain authoritative. Extend actual two browser journeys to require complete original raw metadata, including catalogue properties; no provenance attached to newly authored occurrence before reimport. Re-run exact candidate.
+
+## 2026-12-20 — GEO-IR-01 corrective development (owner-authorized)
+Owner approval: corrective code and Basic Coding Hygiene; draft retained, no merge/deploy.
+Preserve the sealed independent review separately. Reproduce source-authority and
+exchange defects, correct targeted modules, replay actual originals and adversarial
+falsifiers; distinguish developer verification from independent acceptance.
+
+Corrective modules: explicit native OD/wall authority with units, explicit
+null/current-editor precedence, rejected conflicts; preserved native exchange
+valid bodies and rejected siblings; standalone shared geometry hydrated into
+the generic editor; unchanged assets retain their exact hash and provenance
+during pose edits. Original source classification is retained on native export.
+No catalogue values invented. Owner source corpus (private replay only):
+10 originals, 139 occurrences; 53 written versus 42 before, 86 unresolved;
+11 BM1 raw-authority pipes recovered without a reviewer mapping.
+Reverse exchange: 20/20 shared generic bodies and 10/10 source classifications
+preserved through the actual editable import/export pipeline.
+Targeted PCD contract suite and Chromium desktop/mobile replay: 18/18
+editor assertions passed. Source pack and benchmark artifacts remain private.
+Limits: anchored complex source assemblies lacking an explicit edit relation,
+direct industrial RVM viewer, protected 372-body scale model, full CI and
+fresh independent delta review remain open. Do not merge or deploy.

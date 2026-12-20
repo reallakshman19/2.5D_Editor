@@ -20,6 +20,8 @@ import {readNativeSupportHosts} from './native-support-hosts.js';
 import {readNativeSourceMetadata} from './native-source-metadata.js';
 import {canonicalizeNativeUnits,retainNativeDocumentMetadata} from './native-unit-authority.js';
 import {readNativeAxes,recordNativeAxes} from './native-axes.js';
+import {recoverNativePipeDimensions} from './source-dimension-authority.js';
+import {hydrateStandaloneExchange} from './imported-geometry-exchange.js';
 import {nativeEditableAttributes} from './native-attribute-authority.js';
 import {omitRedundantOutletAnalysisDatums} from './native-outlet-analysis-datums.js';
 import {normalizeProcessAttributes} from '../../core/engineering/process-properties.js';
@@ -67,6 +69,7 @@ function adapterToCeg(adapterGraph,options){
     return [c.id,prior?.schema==='geometry-source-record/1'&&prior.rawAttributes&&typeof prior.rawAttributes==='object'&&!Array.isArray(prior.rawAttributes)
       ?structuredClone(prior):{schema:'geometry-source-record/1',sourceOccurrenceId:c.id,rawAttributes:structuredClone(raw)}];
   }));
+  const sourceClassifications=new Map(adapterGraph.components.map(c=>[c.id,c.type]));
   const axes=readNativeAxes(adapterGraph);
   const unitAuthority=canonicalizeNativeUnits(adapterGraph);
   omitRedundantOutletAnalysisDatums(adapterGraph);
@@ -83,6 +86,8 @@ function adapterToCeg(adapterGraph,options){
     // Native source anchor roles are explicit even in pre-editor-extension files.
     // In particular, a tee CP must not be replaced by a derived midpoint.
     c.derived={...c.derived,sourceAnchorRolesExplicit:true,...(sourceAttributes.has(c.id)?{geometrySourceRecord:sourceAttributes.get(c.id)}:{})};
+    for(const w of recoverNativePipeDimensions(c,unitAuthority.sourceUnits))cegRaw.uxmlDocument.issues.push(c.id+': '+w);
+    hydrateStandaloneExchange(c,cegRaw,sourceClassifications.get(c.id)??c.type);
     const attrs=c.derived?.engineeringAttributes;
     c.attributes=nativeEditableAttributes(c.attributes,c.rawAttributes,attrs);
     if(c.derived?.uxmlUnresolvedBore){delete c.attributes.BORE;delete c.attributes.BRANCH_BORE;}

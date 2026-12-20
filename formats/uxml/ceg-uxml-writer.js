@@ -59,7 +59,7 @@ export function prepareNativeUxmlAdapter(ceg,policy) {
     }
   }
   const published=writeNativeSourceMetadata(writeNativeSupportHosts(writeNativePortLinks(publishNativeFittings(adapter,ceg),ceg),ceg),ceg);
-  return publishExchangeSummary({...published,components:published.components.map(compactNativeEnvelope)});
+  return publishExchangeSummary({...published,components:published.components.map(c=>{const original=ceg.components?.[c.id],sourceClass=original?.derived?.engineeringSourceClassification;return compactNativeEnvelope(sourceClass&&original?.derived?.geometryAssembly?{...c,type:sourceClass}:c);})});
 }
 
 

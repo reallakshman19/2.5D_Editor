@@ -2,19 +2,23 @@ import {toCeg} from '../../vendor/pipe-component-data/src/index.js';
 import {readNativeAxes} from './native-axes.js';
 import {canonicalizeNativeUnits} from './native-unit-authority.js';
 import {publishResolvedGeometry} from './resolved-geometry-publication.js';
+import {recoverNativePipeDimensions} from './source-dimension-authority.js';
+import {preserveExchange} from './imported-geometry-exchange.js';
 import {projectRouteGeometry} from './route-geometry-projection.js';
 // Source-native transport: no topology reconstruction or catalogue fill.
 // Publish only geometry metadata alongside the unmodified source records.
 export function publishNativeGeometryDocument(document,policy){
  const copy=structuredClone(document),axes=readNativeAxes(copy),units=canonicalizeNativeUnits(copy);
- const graph=toCeg(copy);
- for(const c of Object.values(graph.components)){c.attributes={...c.attributes,...c.derived?.engineeringAttributes};c.derived={...c.derived,sourceAnchorRolesExplicit:true};}
+ const graph=toCeg(copy),authorityWarnings=[];
+ for(const c of Object.values(graph.components)){c.attributes={...c.attributes,...c.derived?.engineeringAttributes};c.derived={...c.derived,sourceAnchorRolesExplicit:true};for(const w of recoverNativePipeDimensions(c,units.sourceUnits))authorityWarnings.push(c.id+': '+w);}
  const coordinateIssue=units.issues.find(s=>s.startsWith('Unknown native coordinate unit'));
  const projections=policy.exportUxmlResolvedGeometry===1?projectRouteGeometry(graph,policy):null;
  return {...document,components:document.components.map(c=>{
   const derived={...c.derived};
-  if(policy.exportUxmlResolvedGeometry===1)derived.geometryExchange=coordinateIssue?{schema:'uxml-geometry/1',frame:'RH_Z_UP_MM',bodies:[],warning:coordinateIssue}:publishResolvedGeometry(graph.components[c.id],graph,policy,projections);
+  const sourceExchange=preserveExchange(c.derived?.geometryExchange);
+  if(policy.exportUxmlResolvedGeometry===1)derived.geometryExchange=(!c.derived?.geometryAssembly&&sourceExchange)?sourceExchange:coordinateIssue?{schema:'uxml-geometry/1',frame:'RH_Z_UP_MM',bodies:[],warning:coordinateIssue}:publishResolvedGeometry(graph.components[c.id],graph,policy,projections);
+  else if(sourceExchange&&!c.derived?.geometryAssembly)derived.geometryExchange=sourceExchange;
   else delete derived.geometryExchange;
   return {...c,derived};
- }),geometryPublicationWarnings:[...units.issues,...(axes.warning?[axes.warning]:[])]};
+ }),geometryPublicationWarnings:[...units.issues,...authorityWarnings,...(axes.warning?[axes.warning]:[])]};
 }

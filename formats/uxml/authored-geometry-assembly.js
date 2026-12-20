@@ -15,7 +15,8 @@ export function resolveAssembly(component,graph){
   const bodies=validateAssembly(a).bodies.map(b=>{
    return makeBody({...b,transform:{...b.transform,originMm:b.transform.originMm.map((x,i)=>x+origin[i])}});
   });
-  return envelope(bodies);
+  const custody=component.derived.geometryExchangeCustody;
+  return {...envelope(bodies,custody?.warning),...(custody?.rejectedBodies?.length?{rejectedBodies:custody.rejectedBodies}:{})};
  }catch(e){return envelope([],'Authored assembly unresolved: '+e.message);}
 }
 export function addAssembly(document,{id,label,originMm,bodies,attributes},config){
