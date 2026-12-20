@@ -68,8 +68,8 @@ assert.equal(branch.components.flatMap(c=>c.derived?.geometryExchange?.bodies||[
 // Mixed CP / already trimmed source: restoring the physical trim must not
 // move source endpoints or overrun the independently documented tangent.
 const mixed=readNativeXmlText(fs.readFileSync(new URL('./fixtures/geometry-native/editor-l-elbow-sp01.uxml',import.meta.url),'utf8'));
-const pipe=mixed.components.find(c=>c.id==='route:L1:seg:s1'),end=mixed.anchors.find(a=>a.id===pipe.anchorIds[1]);end.point.x=3000;
+const mixedPipe=mixed.components.find(c=>c.id==='route:L1:seg:s1'),end=mixed.anchors.find(a=>a.id===mixedPipe.anchorIds[1]);end.point.x=3000;
 const projected=publishNativeGeometryDocument(mixed,nativePolicy);
-const physical=projected.components.find(c=>c.id===pipe.id).derived.geometryExchange.bodies[0];
+const physical=projected.components.find(c=>c.id===mixedPipe.id).derived.geometryExchange.bodies[0];
 assert.equal(Math.max(...physical.asset.parameters.positionsMm.filter((_,i)=>i%3===0).map(x=>x+physical.transform.originMm[0])),2750);
 assert.equal(projected.anchors.find(a=>a.id===end.id).point.x,3000);
