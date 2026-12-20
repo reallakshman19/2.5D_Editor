@@ -143,5 +143,17 @@ export function prepareTeeBranchRotation({command,originals,components=[],connec
   for(const k of ['squarePos','circleCoord'])if(next.metadata?.[k])next.metadata[k]=point(next.metadata[k]);
   moved.push(next);
  }
- return {kind:'network',routes,components:moved,connections,warnings:[]};
+ const movedNodes=[],fixedNodes=[],changedSpans=[],changedFittings=[];
+ const byRoute=new Map(routes.map(r=>[r.id,r]));
+ for(const r of originals){
+  const next=byRoute.get(r.id),before=new Map(r.nodes.map(n=>[n.id,n]));
+  const changed=new Set((next?.nodes||[]).filter(n=>len(diff(n,before.get(n.id)))>1e-9).map(n=>n.id));
+  for(const n of r.nodes)(changed.has(n.id)?movedNodes:fixedNodes).push([r.id,n.id]);
+  for(const s of r.segments)if(changed.has(s.from)||changed.has(s.to))changedSpans.push([r.id,s.id]);
+  const fittings=new Map((next?.engineering||[]).map(a=>[a.id,a]));
+  for(const a of r.engineering||[])if(fittings.has(a.id)&&JSON.stringify(fittings.get(a.id))!==JSON.stringify(a))changedFittings.push([r.id,a.id]);
+ }
+ const editScope={teeId:tee.id,routeId:id,branchPortId:branch,runPorts:[runIn,runOut],angle,pivot,
+  axis:{x:axis.x/l,y:axis.y/l,z:axis.z/l},movedNodes,fixedNodes,changedSpans,changedFittings,movedInline:moved.map(c=>c.id)};
+ return {kind:'network',routes,components:moved,connections,warnings:[],editScope};
 }

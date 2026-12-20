@@ -75,3 +75,14 @@ test('an unrelated provisional header endpoint does not block a known tee branch
  assert.deepEqual(patch.model.routes[0].nodes.find(n=>n.id==='e'),original.nodes.find(n=>n.id==='e'));
  near(xyz(patch.model.routes[0].nodes.find(n=>n.id==='z')),[1000,0,700]);
 });
+
+test('prepared disclosure reports only moved coordinates, identifies fixed header and uses the actual signed pivot and axis',()=>{
+ const {result}=prepare(stateOf(route()),{...command,angle:-35}),d=result.editScope;
+ assert.equal(d.routeId,'r');assert.equal(d.teeId,'tee');assert.equal(d.branchPortId,'b');assert.equal(d.angle,-35);
+ assert.deepEqual(d.pivot,{x:1000,y:0,z:0});assert.deepEqual(d.axis,{x:1,y:0,z:0});assert.deepEqual(d.runPorts,['l','r']);
+ assert.deepEqual(d.movedNodes.map(([,i])=>i),['b','a','z','o','t']);
+ assert.deepEqual(d.fixedNodes.map(([,i])=>i),['l','r','e']);
+ assert.deepEqual(d.changedSpans.map(([,i])=>i),['bb','span','outlet']);
+ assert.ok(!d.changedFittings.some(([,i])=>i==='fixedHeaderGuide'));
+ assert.equal(prepare(stateOf(route()),{...command,angle:0}).result.editScope,undefined);
+});
