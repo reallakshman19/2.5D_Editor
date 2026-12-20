@@ -22,6 +22,7 @@ import {canonicalizeNativeUnits,retainNativeDocumentMetadata} from './native-uni
 import {readNativeAxes,recordNativeAxes} from './native-axes.js';
 import {captureNativeTopology,contradictoryNativePorts} from './native-topology-custody.js';
 import {recoverNativePipeDimensions} from './source-dimension-authority.js';
+import {nativePortConnectionWarnings} from './native-port-connection-warnings.js';
 import {retainedGeometryConflicts} from './native-source-conflicts.js';
 import {hydrateStandaloneExchange} from './imported-geometry-exchange.js';
 import {nativeEditableAttributes} from './native-attribute-authority.js';
@@ -72,6 +73,7 @@ function adapterToCeg(adapterGraph,options){
       ?structuredClone(prior):{schema:'geometry-source-record/1',sourceOccurrenceId:c.id,rawAttributes:structuredClone(raw)}];
   }));
   const sourceClassifications=new Map(adapterGraph.components.map(c=>[c.id,c.type]));
+  const portConnectionWarnings=nativePortConnectionWarnings(adapterGraph.ports);
   const sourceConflicts=new Map(adapterGraph.components.map(c=>[c.id,retainedGeometryConflicts(c)]));
   const axes=readNativeAxes(adapterGraph);
   const unitAuthority=canonicalizeNativeUnits(adapterGraph);
@@ -94,6 +96,7 @@ function adapterToCeg(adapterGraph,options){
     // Native source anchor roles are explicit even in pre-editor-extension files.
     // In particular, a tee CP must not be replaced by a derived midpoint.
     c.derived={...c.derived,sourceAnchorRolesExplicit:true,...(sourceAttributes.has(c.id)?{geometrySourceRecord:sourceAttributes.get(c.id)}:{})};
+    const portEvidence=portConnectionWarnings.filter(r=>r.record.componentId===c.id);if(portEvidence.length){c.derived={...c.derived,geometrySourceTopologyWarnings:portEvidence};cegRaw.uxmlDocument.issues.push(...portEvidence.map(r=>r.message));}
     const conflicts=sourceConflicts.get(c.id)||[];if(conflicts.length){c.derived={...c.derived,geometrySourceConflicts:conflicts};cegRaw.uxmlDocument.issues.push(...conflicts.map(r=>c.id+': '+r.message));}
     for(const w of recoverNativePipeDimensions(c,unitAuthority.sourceUnits))cegRaw.uxmlDocument.issues.push(c.id+': '+w);
     hydrateStandaloneExchange(c,cegRaw,sourceClassifications.get(c.id)??c.type);

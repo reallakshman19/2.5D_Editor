@@ -1,3 +1,4 @@
+import {stampSourceGeometryAuthority} from './native-source-conflicts.js';
 import {restoreNativeTopology} from './native-topology-custody.js';
 import {projectRouteGeometry} from './route-geometry-projection.js';
 import {publishResolvedGeometry} from './resolved-geometry-publication.js';
@@ -34,6 +35,7 @@ export function prepareNativeUxmlAdapter(ceg,policy) {
     for(const key of ['geometryBodyEdits','geometryBodyEditHistorical','geometryBodyEditOriginalAssembly','geometrySourceAmendments','geometryExchangeBeforeAmendment'])if(original?.derived?.[key])c.derived={...c.derived,[key]:original.derived[key]};
     if(original?.derived?.uxmlContradictoryNativePorts)c.derived={...c.derived,uxmlContradictoryNativePorts:original.derived.uxmlContradictoryNativePorts};
     if(original?.derived?.geometrySourceConflicts)c.derived={...c.derived,geometrySourceConflicts:original.derived.geometrySourceConflicts};
+    if(original?.derived?.geometrySourceTopologyWarnings)c.derived={...c.derived,geometrySourceTopologyWarnings:original.derived.geometrySourceTopologyWarnings};
     if(original?.derived?.geometrySourceRecord)c.derived={...c.derived,geometrySourceRecord:original.derived.geometrySourceRecord};
     if(original?.derived?.geometryAssembly)c.derived={...c.derived,geometryAssembly:original.derived.geometryAssembly};
     else if(c.derived?.geometryAssembly){const {geometryAssembly,...rest}=c.derived;c.derived=rest;}
@@ -71,7 +73,7 @@ export function prepareNativeUxmlAdapter(ceg,policy) {
   }
   const generated=writeNativeSourceMetadata(writeNativeSupportHosts(writeNativePortLinks(publishNativeFittings(adapter,ceg),ceg),ceg),ceg);
   const published=restoreNativeTopology(generated,ceg.nativeTopologyCustody);
-  return publishExchangeSummary({...published,components:published.components.map(c=>{const original=ceg.components?.[c.id],sourceClass=original?.derived?.engineeringSourceClassification;return compactNativeEnvelope(sourceClass&&original?.derived?.geometryAssembly?{...c,type:sourceClass}:c);})},{preserveSegmentLengths:published!==generated});
+  return publishExchangeSummary({...published,components:published.components.map(c=>{const original=ceg.components?.[c.id],sourceClass=original?.derived?.engineeringSourceClassification;return compactNativeEnvelope(stampSourceGeometryAuthority(sourceClass&&original?.derived?.geometryAssembly?{...c,type:sourceClass}:c));})},{preserveSegmentLengths:published!==generated});
 }
 
 

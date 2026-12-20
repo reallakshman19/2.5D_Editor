@@ -1,3 +1,4 @@
+import {updateSourceGeometryPreview} from '../ui/source-geometry-preview-status.js';
 import {createViewerSourceOpen,chooseDwgSave} from './viewer-cad-source.js';
 import {engineeringDraftRevision} from '../../editor/catalogue-source-custody.js';
 import {chooseNativeDxfVersion} from '../ui/cad/native-dxf-version-editor.js';
@@ -92,8 +93,7 @@ function buildLoadMeta(reason='refresh-scene',meta={}){
 function refreshScene(reason = 'refresh-scene', meta = {}) {
   const domain = getDomain();
   if (!_sceneRenderer || !domain) return;
-  const components=getSceneComponents();
-  _sceneRenderer.loadComponents(components, domain, _autoFitEnabled);
+  const components=getSceneComponents(); _sceneRenderer.loadComponents(components, domain, _autoFitEnabled); updateSourceGeometryPreview(_sceneRenderer._isCadMode?[]:components);
   updateHeatmapLegend(_sceneRenderer._isCadMode?'none':_sceneRenderer._activeHeatmapField,components);
   _routeRenderSnapshot.reset(_routeEngine?.getState().model);
   _lastLoadMeta = buildLoadMeta(reason, meta);
@@ -518,7 +518,7 @@ export function initViewerTab() {
     if (diff.changed) {_sharedEdit?.refresh();
       const result = _sceneRenderer.reconcileComponents?.(diff, domain, { componentSnapshot:snapshot.read, autoFit: _autoFitEnabled });
       if(_viewerActive&&!_cad.hasDocument())reconcileEngineeringSelection(diff,_selectedComponent,{update:next=>{_selectedComponent=next;openComponentPanel(next);},remove:()=>selectComponent(null,null,'engineering-record-removed')});
-      if(!_cad.hasDocument()&&_sceneRenderer._activeHeatmapField!=='none')updateHeatmapLegend(_sceneRenderer._activeHeatmapField,snapshot.read());
+      if(!_cad.hasDocument()&&_sceneRenderer._activeHeatmapField!=='none')updateHeatmapLegend(_sceneRenderer._activeHeatmapField,snapshot.read());if(state.model.uxmlSource&&!_cad.hasDocument())updateSourceGeometryPreview(snapshot.read());
       if (!result) { _routeSpatial?.sync(state.model.routes||[]);refreshScene('route-engine-reconcile-fallback', { sourceName: 'route-engine', sourceType: 'route' }); return; }
       emit('debug:trace', { scope: 'viewer', event: 'ROUTE_RENDER_RECONCILE', ok: true, timestamp: Date.now(), details: { diff: summarizeRouteRenderDiff(diff), result } });
     }

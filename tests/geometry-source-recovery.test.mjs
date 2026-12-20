@@ -25,3 +25,12 @@ const control=structuredClone(p);control.rawAttributes.odMm=String(g.odMm/1000)+
 const bad=structuredClone(sp);bad.components.find(x=>x.id===p.id).rawAttributes.odMm='1 mm';
 const conflict=publishNativeGeometryDocument(bad,policy).components.find(x=>x.id===p.id).derived.geometrySourceConflicts.find(x=>x.field==='odMm');assert.equal(conflict.rawValue,'1 mm');assert.equal(conflict.typedValue,g.odMm);
 console.log('Actual tracked route Z source section, seven invalid authoring falsifiers, retained topology and SP01 duplicate authority passed.');
+// Independent IR falsifiers: source dimensions aliases and connectivity are
+// clearly unverified but usable typed geometry and original native data remain.
+for(const [field,value] of [['odMm',300],['wallMm',6]]){
+ const d=structuredClone(sp),c=d.components.find(x=>x.id===p.id);c.derived.dimensions[field]=value;const result=publishNativeGeometryDocument(d,policy),edited=result.components.find(x=>x.id===p.id);
+ assert.equal(edited.derived.geometryExchange.sourceAuthority,'contradictory-source-typed-geometry-unverified');
+ assert.ok(edited.derived.geometrySourceConflicts.some(r=>r.rawField==='derived.dimensions.'+field));assert.equal(edited.derived.geometryExchange.bodies.length,1);
+}
+const badPort=structuredClone(sp);badPort.ports[0].connectsTo='unknown';const retained=publishNativeGeometryDocument(badPort,policy);
+assert.deepEqual(retained.ports,badPort.ports);assert.ok(retained.geometryPublicationWarnings.some(x=>x.includes('missing or ambiguous connected port target')));

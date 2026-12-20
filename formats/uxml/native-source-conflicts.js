@@ -1,7 +1,7 @@
 // Portable UXML duplicate-field audit, mirrored in the standalone converter.
 // Historical geometrySourceRecord is not a second live authority. Compare the
 // actual native raw and typed duplicates, preserving both typed values.
-const geometryKeys=['odMm','wallThicknessMm','wallMm','branchOdMm','branchWallThicknessMm','reducerSmallOdMm','reducerSmallWallThicknessMm','flangeOdMm','flangeThicknessMm','flangeBoreMm','flangeHubBaseOdMm','flangeHubEndOdMm','flangeHubLengthMm','flangeBoltCircleMm','flangeBoltHoleMm','flangeBoltCount','flangeMatingFace','flangeBoltClockDeg','faceToFaceMm','valveOverallHeightMm','valveHandwheelDiaMm','oletOdMm','oletHoleMm','oletHeightMm'];
+const geometryKeys=['odMm','wallThicknessMm','wallMm','branchOdMm','branchWallThicknessMm','reducerSmallOdMm','reducerSmallWallThicknessMm','flangeOdMm','flangeThicknessMm','flangeBoreMm','flangeHubBaseOdMm','flangeHubEndOdMm','flangeHubLengthMm','flangeBoltCircleMm','flangeBoltHoleMm','flangeBoltCount','flangeMatingFace','flangeBoltClockDeg','faceToFaceMm','valveOverallHeightMm','valveHandwheelDiaMm','oletOdMm','oletHoleMm','oletHeightMm','oletBoreMm','oletSocketDepthMm','oletSocketBoreMm','gasketOdMm','gasketBoreMm','gasketThicknessMm','lineBlankOdMm','lineBlankBoreMm','lineBlankThicknessMm','lineBlankCentreMm','lineBlankWebWidthMm','lineBlankWebThicknessMm','lineBlankClockDeg','valveBodyOdMm','valveBoreMm','valveEndOdMm','valveBodyLengthMm','valveEndLengthMm','valveBodyWidthMm','valveSectionClockDeg','supportPlateLengthMm','supportPlateWidthMm','supportPlateThicknessMm','supportPlateOffsetMm','supportPlateAzimuthDeg'];
 const identifierKeys=['SOURCE','ROUTE_ID','SEGMENT_ID','PREV_SEGMENT_ID','NEXT_SEGMENT_ID','BRANCH_ROUTE_ID','ENGINEERING-HOST-SEGMENT','ENGINEERING_ATTACHMENT_ID','ROUTE','SEGMENT'];
 const numericKeys=['BEND-RADIUS-MM','ANGLE','ENGINEERING-HOST-STATION-FRACTION','LENGTH','BRANCH_LENGTH'];
 const jsonKeys=['ENGINEERING-ATTACHMENT','ENGINEERING-PORTS'];
@@ -26,23 +26,53 @@ function equivalent(a,b,kind){
  return JSON.stringify(x)===JSON.stringify(y);
 }
 export function nativeGeometryConflicts(c){
- const raw=c.rawAttributes||{},d=c.derived||{},attrs=d.engineeringAttributes||{},geometry=d.engineeringGeometry||{},found=[];
- const compare=(r,t,typed,kind,owner)=>{
-  if(!Object.hasOwn(raw,r)||!Object.hasOwn(typed,t)||equivalent(raw[r],typed[t],kind))return;
-  found.push({schema:'native-geometry-conflict/1',field:t,rawField:r,rawValue:raw[r],typedValue:typed[t],authority:owner,disposition:'typed geometry/attributes retained; conflicting raw value is source evidence, not inferred geometry',message:`Conflicting duplicate source field ${r} vs ${owner}.${t}; typed value retained; review source evidence`});
+ const raw=c.rawAttributes||{},d=c.derived||{},attrs=d.engineeringAttributes||{},geometry=d.engineeringGeometry||{},dimensions=d.dimensions||{},found=[];
+ const kindFor=k=>k.endsWith('Mm')?'mm':k.endsWith('Deg')?'deg':k==='flangeMatingFace'?'id':'number';
+ const authored=(field,value,kind)=>Array.isArray(d.geometrySourceAmendments)&&d.geometrySourceAmendments.some(a=>a?.changes?.some(r=>r.field===field&&equivalent(r.entered,value,kind)));
+ const compare=(rawRecord,r,t,typed,kind,owner,prefix='')=>{
+  if(!Object.hasOwn(rawRecord,r)||!Object.hasOwn(typed,t)||equivalent(rawRecord[r],typed[t],kind))return;
+  const field=t,rawField=prefix+r,isAmendment=owner==='engineeringGeometry'&&authored(field,typed[t],kind);
+  found.push({schema:'native-geometry-conflict/1',field,rawField,rawValue:rawRecord[r],typedValue:typed[t],authority:owner,authorityStatus:isAmendment?'explicit-amendment-vs-prior-evidence':'contradictory-source-typed-geometry-unverified',disposition:isAmendment?'explicit entered geometry retained; prior value retained as evidence':'typed geometry/attributes retained as usable but not independently source-qualified; conflicting source value retained',message:`Conflicting duplicate source field ${rawField} vs ${owner}.${t}; ${isAmendment?'explicit amendment retained; original source value preserved':'typed value retained with contradictory source authority; review source evidence'}`});
  };
- for(const k of identifierKeys)compare(k,k,attrs,'id','engineeringAttributes');
- for(const [r,t] of [['routeId','ROUTE_ID'],['segmentId','SEGMENT_ID']])compare(r,t,attrs,'id','engineeringAttributes');
- for(const k of numericKeys)compare(k,k,attrs,k==='BEND-RADIUS-MM'?'mm':k==='ANGLE'?'deg':'number','engineeringAttributes');
- for(const k of jsonKeys)compare(k,k,attrs,'json','engineeringAttributes');
- for(const k of geometryKeys)compare(k,k,geometry,k.endsWith('Mm')?'mm':k.endsWith('Deg')?'deg':k==='flangeMatingFace'?'id':'number','engineeringGeometry');
- // Only explicit mm-key aliases are compared with raw physical dimensions.
- // Bare legacy OUTSIDE-DIAMETER/WALL-THICKNESS use the document unit and are
- // handled by the native unit authority, not silently equated here.
+ for(const k of identifierKeys)compare(raw,k,k,attrs,'id','engineeringAttributes');
+ for(const [r,t] of [['routeId','ROUTE_ID'],['segmentId','SEGMENT_ID']])compare(raw,r,t,attrs,'id','engineeringAttributes');
+ for(const k of numericKeys)compare(raw,k,k,attrs,k==='BEND-RADIUS-MM'?'mm':k==='ANGLE'?'deg':'number','engineeringAttributes');
+ for(const k of jsonKeys)compare(raw,k,k,attrs,'json','engineeringAttributes');
+ for(const k of geometryKeys){
+  compare(raw,k,k,geometry,kindFor(k),'engineeringGeometry');
+  compare(dimensions,k,k,geometry,kindFor(k),'engineeringGeometry','derived.dimensions.');
+ }
+ compare(dimensions,'wallMm','wallThicknessMm',geometry,'mm','engineeringGeometry','derived.dimensions.');
+ compare(raw,'wallMm','wallThicknessMm',geometry,'mm','engineeringGeometry');
+ const object=v=>{try{const x=typeof v==='string'?(v.trim()?JSON.parse(v):{}):v;return x&&typeof x==='object'&&!Array.isArray(x)?x:{};}catch{return {};}};
+ const dict=object(raw.catalogueOverrides),json=object(raw['CATALOGUE-OVERRIDES']),typedOverrides=object(attrs['CATALOGUE-OVERRIDES']);
+ // Compare installed overrides, not nominal catalogue field sources (e.g.
+ // actual 3.2 mm gasket vs independently documented nominal 3.3 mm).
+ for(const k of geometryKeys){
+  compare(dict,k,k,json,kindFor(k),'rawAttributes.CATALOGUE-OVERRIDES','rawAttributes.catalogueOverrides.');
+  compare(dict,k,k,geometry,kindFor(k),'engineeringGeometry','rawAttributes.catalogueOverrides.');
+  compare(json,k,k,geometry,kindFor(k),'engineeringGeometry','rawAttributes.CATALOGUE-OVERRIDES.');
+  compare(json,k,k,typedOverrides,kindFor(k),'engineeringAttributes.CATALOGUE-OVERRIDES','rawAttributes.CATALOGUE-OVERRIDES.');
+ }
+ // Bare legacy OUTSIDE-DIAMETER/WALL-THICKNESS remain document-unit authority,
+ // resolved by the native unit audit, not equated here without known units.
  return found;
 }
 export function retainedGeometryConflicts(c){
  const previous=Array.isArray(c.derived?.geometrySourceConflicts)?c.derived.geometrySourceConflicts.filter(x=>x?.schema==='native-geometry-conflict/1'&&typeof x.message==='string'):[];
  const rows=[...previous,...nativeGeometryConflicts(c)],seen=new Set();
  return rows.filter(r=>{const key=JSON.stringify([r.field,r.rawField,r.rawValue,r.typedValue,r.authority]);if(seen.has(key))return false;seen.add(key);return true;});
+}
+
+// Body existence and native numerical readability do not prove source authority.
+export function sourceGeometryAuthority(c,conflicts=retainedGeometryConflicts(c)){
+ const amendments=c.derived?.geometrySourceAmendments||[],authored=Boolean(c.derived?.geometryAssembly)||amendments.some(a=>a.kind==='authored');
+ if(conflicts.some(r=>r.authorityStatus!=='explicit-amendment-vs-prior-evidence'))return 'contradictory-source-typed-geometry-unverified';
+ if(authored)return 'explicitly-authored-not-original-source';
+ if(amendments.length)return 'entered-documentary-evidence-not-independently-verified';
+ return 'source-record-boundary-not-independently-certified';
+}
+export function stampSourceGeometryAuthority(c){
+ const conflicts=retainedGeometryConflicts(c),classification=sourceGeometryAuthority(c,conflicts),d=c.derived||{},exchange=d.geometryExchange;
+ return {...c,derived:{...d,...(conflicts.length?{geometrySourceConflicts:conflicts}:{}),geometrySourceAuthority:classification,...(exchange?{geometryExchange:{...exchange,sourceAuthority:classification}}:{})}};
 }
