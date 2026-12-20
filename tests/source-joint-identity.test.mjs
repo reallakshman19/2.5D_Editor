@@ -18,5 +18,5 @@ deny('live anchor moved',(o,g)=>{const a=g.anchors[g.components[uid].anchorIds[0
 deny('conflicting current route',(o,g)=>{g.components[uid].attributes.ROUTE_ID='other';});
 deny('contradictory station',(o,g)=>{g.components[uid].attributes['ENGINEERING-HOST-STATION-FRACTION']=.4;});
 deny('inconsistent peer dimensions',(o,g)=>{g.components[host].derived.engineeringGeometry.equipmentJoint.neckOuterRadiusMm+=1;});
-deny('missing source alias',(o,g)=>{delete o.components[uid].attributes.ENGINEERING_ATTACHMENT_ID;delete o.components[uid].derived.engineeringAttributes.ENGINEERING_ATTACHMENT_ID;});
+deny('missing source alias',(o,g)=>{const c=o.components[uid],omit=a=>Object.fromEntries(Object.entries(a).filter(([k])=>k!=='ENGINEERING_ATTACHMENT_ID'));o.components={...o.components,[uid]:{...c,attributes:omit(c.attributes),derived:{...c.derived,engineeringAttributes:omit(c.derived.engineeringAttributes)}}};});
 console.log(JSON.stringify({result:'PASS',originalBrowserBodies:1,restoredOriginalBodies:3,authoredBodies:4,controls,general:3}));
