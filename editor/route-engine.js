@@ -167,6 +167,41 @@ export function createRouteEngine(options = {}) {
     }
     return authoritative({kind:'network',command},current,directLocal=>prepareAndPublishNetwork(command,{isCurrent:current,directLocal}));
   },isCurrent);
+  function executeEngineeringMoveBatch(operations,{isCurrent=()=>true}={}){
+    if(!Array.isArray(operations)||!operations.length||operations.length>100)throw Error('An atomic engineering batch requires 1 to 100 moves');
+    const list=structuredClone(operations),base=getState(),revision=modelRevision;
+    const sameSource=()=>isCurrent()&&getState().model===base.model&&getState().selection===base.selection&&modelRevision===revision;
+    return mutations.run(async current=>{
+      let staged=base;
+      const outcomes=[];
+      for(const [i,op] of list.entries()){
+        if(!current())return null;
+        try{
+          const {routeId,nodeId,dx,dy,dz}=op;
+          if(!['MOVE','STRETCH','MOVE_BRANCH'].includes(op.name)||typeof routeId!=='string'||!routeId||typeof nodeId!=='string'||!nodeId||
+             ![dx,dy,dz].every(Number.isFinite)||!(Math.hypot(dx,dy,dz)>0))throw Error('Unsupported or empty engineering move');
+          const route=routeRecords(staged.model.routes).get(routeId),node=route?.nodes.find(n=>n.id===nodeId);
+          if(!node)throw Error('Node not found: '+nodeId);
+          if(node.fixed===true||node.locked===true)throw Error('Engineering move targets a fixed endpoint: '+nodeId);
+          const cmd=createCommand(op.name==='STRETCH'?CommandTypes.ROUTE_STRETCH:CommandTypes.ROUTE_NODE_MOVE,{routeId,nodeId,dx,dy,dz},{source:'atomic-engineering-macro'});
+          const network=op.name==='MOVE_BRANCH'?{type:'moveBranch',routeId,nodeId,segmentId:op.segmentId,dx,dy,dz}:networkEditForCommands(staged,[cmd]);
+          const capture=network?captureNetworkTransaction(staged,network):captureRouteCommand(staged,[cmd]);
+          const ready=await preparation.prepare(capture);
+          if(!current())return null;
+          const patch=network?mergeNetworkTransaction(staged,capture,ready):mergePreparedRoute(staged,capture,ready);
+          const warnings=ready.warnings||[];
+          if(!patch.model)throw Error(warnings.join('; ')||'No engineering change was applied');
+          staged={...staged,model:{...staged.model,...patch.model},diagnostics:{...staged.diagnostics,...patch.diagnostics}};
+          outcomes.push({routeId,nodeId,warnings});
+        }catch(e){const error=Error(e.message||String(e));error.code='ENGINEERING_BATCH_LINE_REFUSED';error.operationIndex=i;throw error;}
+      }
+      if(!current())return null;
+      clearTimeout(warmTimer);warmTimer=null;authority?.relinquish();
+      const command=createCommand('ENGINEERING_MACRO_BATCH',{operations:list},{source:'atomic-engineering-macro'});
+      store.applyPatch({model:staged.model,diagnostics:staged.diagnostics},command);
+      return {outcomes,modelRevision};
+    },sameSource);
+  }
   const historyAsync=action=>mutations.run(current=>{if(historyChangesSource(getState(),action)){clearTimeout(warmTimer);warmTimer=null;authority?.relinquish();return store[action]();}return authoritative({kind:action},current,()=>store[action]());});
   // Source bytes remain owned by the UI/I/O layer. Order descriptor changes
   // behind durable edits instead of revoking a pending worker receipt.
@@ -225,7 +260,7 @@ export function createRouteEngine(options = {}) {
     store,
     getModelRevision:()=>modelRevision,
     execute,
-    executePrepared,executeNetwork,executeNetworkSync,executeAsync,
+    executePrepared,executeNetwork,executeNetworkSync,executeAsync,executeEngineeringMoveBatch,
     async previewNetwork(command){
       const state=getState(),revision=modelRevision,capture=captureNetworkTransaction(state,command),prepared=await preparation.prepare(capture);
       if(getState().model!==state.model||modelRevision!==revision)throw Error('Model changed; preview current geometry again');

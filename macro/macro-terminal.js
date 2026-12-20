@@ -1,3 +1,4 @@
+import {runAtomicEngineeringScript} from './macro-atomic-engineering.js';
 import { executeMacro, executeMacroScriptReport, executeMacroAsync, executeMacroScriptReportAsync, lintMacroScript } from './macro-engine.js';
 import { formatMacroScriptSummary } from './macro-script-report.js';
 import { formatMacroScriptLintSummary } from './macro-script-lint.js';
@@ -352,6 +353,20 @@ export function initMacroTerminal(options) {
     lastScriptReport=report;lastScriptRunBlockedReport=null;
     const summary=formatMacroScriptSummary(report);log(summary,report.ok?'#4ade80':'#ef4444');setStatus(report.ok?'idle':'error',summary);updateBadges();return report;
   });
+  const atomicBtn=document.createElement('button');
+  atomicBtn.type='button';atomicBtn.id='macro-run-atomic-engineering';atomicBtn.textContent='Run engineering moves atomically';
+  atomicBtn.style.cssText=el.runScriptBtn.style.cssText;
+  atomicBtn.title='MOVE, STRETCH, MOVE_BRANCH with explicit ROUTE only. One Undo; a failure applies nothing.';
+  const runAtomic=script=>enqueueUi(async()=>{
+    const scope=getDomain();setStatus('active','Preparing atomic engineering moves.');
+    const report=await runAtomicEngineeringScript(script,ctx,{sourceName:'macro-terminal-atomic',isCurrent:()=>host.isConnected&&getDomain()===scope});
+    lastScriptReport=report;lastScriptRunBlockedReport=null;
+    for(const row of report.results)log('['+row.line+'] '+(row.ok?row.result.message:row.error.message),row.ok?'#4ade80':'#ef4444');
+    const summary=report.ok?'Engineering batch applied in one Undo step':'Engineering batch not applied; no changes';
+    log(summary,report.ok?'#4ade80':'#ef4444');setStatus(report.ok?'idle':'error',summary);updateBadges();return report;
+  });
+  el.scriptLint.after(atomicBtn);
+  atomicBtn.addEventListener('click',()=>runAtomic(getScript()));
   el.runScriptBtn.addEventListener('click',()=>runScriptAsync(getScript(),{stopOnError:Boolean(el.scriptStopOnError.checked),lintBeforeRun:Boolean(el.scriptLintBeforeRun.checked),sourceName:'macro-terminal-panel'}));
   el.scriptExample.addEventListener('click', () => { setScript(buildMacroScriptExample()); toggleScriptPanel(true); });
   el.scriptLint.addEventListener('click', () => lintScript(getScript(), { sourceName: 'macro-terminal-panel-lint' }));
@@ -444,7 +459,7 @@ export function initMacroTerminal(options) {
   };
 
   return {
-    host, ctx, executeInputLine, executeInputLineAsync, updateBadges, recordCadMacro, appendScriptLine, runScript, runScriptAsync, lintScript, setScript, getScript, toggleScriptPanel, exportLastReport, exportMacroReport,
+    host, ctx, executeInputLine, executeInputLineAsync, updateBadges, recordCadMacro, appendScriptLine, runScript, runScriptAsync, runAtomic, lintScript, setScript, getScript, toggleScriptPanel, exportLastReport, exportMacroReport,
     exportLastLintReport, exportLastRunBlockedReport, getLastScriptReport: () => lastScriptReport, getLastScriptLintReport: () => lastScriptLintReport,
     getLastScriptRunBlockedReport: () => lastScriptRunBlockedReport, getScriptLibrary, saveCurrentScriptToLibrary, loadScriptFromLibrary,
     deleteScriptFromLibrary, updateScriptLibraryEntryMetadata, exportScriptLibrary, importScriptLibraryFromJson, importScriptLibraryFromFile,
