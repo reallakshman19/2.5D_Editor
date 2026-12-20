@@ -38,6 +38,7 @@ export function splitMacroScript(script = '') {
 export function normalizeMacroScriptError(err) {
   return {
     name: err?.name || 'Error',
+    ...(typeof err?.code==='string'?{code:err.code}:{}),
     message: String(err?.message || err),
   };
 }

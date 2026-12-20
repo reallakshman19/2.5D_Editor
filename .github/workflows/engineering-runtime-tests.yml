@@ -40,7 +40,7 @@ jobs:
         run: npm ci --no-audit --no-fund
       - run: npm run prepare:runtime -- --source .pcd-upstream
       - name: Gate local reducer centre fit and protected attachment stations
-        run: node --test tests/engineering-reducer-local-centre.test.mjs
+        run: node --test tests/engineering-reducer-local-centre.test.mjs tests/engineering-macro-refusal.test.mjs
       - run: node --test vendor/uxml-axes/uxml-axes.test.mjs tests/graphic-mapping-protocol.test.mjs tests/uxml-graphic-adoption.test.mjs
       - run: node --test tests/walkout-w01-w02.test.mjs tests/walkout-w03.test.mjs tests/walkout-w05.test.mjs tests/workspace-command-lifecycle.test.mjs tests/workspace-overlay-lifecycle.test.mjs
       - run: node --test tests/editor-branding.test.mjs tests/engineering-cm-a1.test.mjs tests/engineering-cm-a2.test.mjs tests/engineering-uxml-editable.test.mjs tests/engineering-uxml-stream.test.mjs tests/engineering-uxml-restraint-pairs.test.mjs tests/engineering-uxml-recovery-delta.test.mjs tests/engineering-uxml-sparse-history.test.mjs tests/engineering-authority-transport.smoke.mjs tests/engineering-rejected-edit-history.test.mjs tests/engineering-lafea-export.test.mjs tests/engineering-shell-nozzle-placement.test.mjs tests/engineering-cm-a11.test.mjs tests/wt01-uxml-export-contract.test.mjs tests/p8-native-physical-publication.test.mjs tests/p8-native-topology.test.mjs tests/native-uxml-olet-analysis-datums.test.mjs tests/pr45-batch-c-independent.test.mjs tests/pr45-equipment-capability-contract.test.mjs
