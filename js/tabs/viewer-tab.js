@@ -216,7 +216,7 @@ function buildViewerUiBindingsConfig() {
     onNewDxf: () => {beginSourceIntent();return _cad.newBlankDocument('drawing-2d.dxf');},
     onUndo: () => _cad.hasDocument()?_cad.undo():_routeEngine?.undoAsync().catch(e=>setViewerStatus(e.message,'error')),
     onRedo: () => _cad.hasDocument()?_cad.redo():_routeEngine?.redoAsync().catch(e=>setViewerStatus(e.message,'error')),
-    isDirty: () => Boolean(_cad.session?.isDirty?.()),
+    isDirty: () => Boolean(_cad.session?.isDirty?.() || _engineeringWorkspace?.hasUnsavedRecovery?.()),
     onPointerMoveCanvas: (ndcX, ndcY) => {
       const snapPt = _cad.isAnyToolActive()?_cad.getSnapController?.()?.lastCandidate?.point:null;
       const pt = snapPt || (_viewerUiStore?.getState()?.activeMode===VIEWER_UI_MODES.mode3d?_sceneRenderer?.pickViewPlane?.(ndcX,ndcY,null):_sceneRenderer?.pickPlane?.(ndcX,ndcY,0));
