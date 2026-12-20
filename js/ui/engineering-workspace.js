@@ -1,3 +1,4 @@
+import {attachExportReview} from './engineering-export-review.js';
 import {hasUnsavedEngineeringRecovery} from './engineering-recovery-dirty.js';
 import {ownWorkspaceDialog,workspaceOverlays,activeWorkspace} from './workspace-overlay-lifecycle.js';
 import {attachEquipmentWorkspace} from './equipment-3d-workspace.js';
@@ -39,7 +40,7 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
   label.title=[s.recoveryWarning,s.referenceOmitted,s.message].filter(Boolean).join(' ')||'Local recovery contains authored engineering routes, fittings and supports';
   syncRelink();
  }});
- const listeners=[];
+ const listeners=[attachExportReview(save,{engine,isCadActive})];
  function syncRelink(){
   const missing=client.referenceRelink;
   relink.hidden=!(relinkReference&&active&&!isCadActive()&&missing&&!engine.getState().model.reference);

@@ -39,6 +39,8 @@ jobs:
       - name: Clean root dependency install and shared asset preparation
         run: npm ci --no-audit --no-fund
       - run: npm run prepare:runtime -- --source .pcd-upstream
+      - name: Verify advisory export review
+        run: node --test tests/engineering-export-review.test.mjs
       - name: Gate local reducer centre fit and protected attachment stations
         run: node --test tests/engineering-reducer-local-centre.test.mjs tests/engineering-macro-refusal.test.mjs tests/engineering-macro-atomic.test.mjs
       - run: node --test vendor/uxml-axes/uxml-axes.test.mjs tests/graphic-mapping-protocol.test.mjs tests/uxml-graphic-adoption.test.mjs

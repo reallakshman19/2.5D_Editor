@@ -24,7 +24,7 @@ export class EngineeringDiagnostics{
  removeRoute(id){this.routes.delete(id);}
  updateInline(c){this.inline=c;}
  updateConnections(c){this.connections=c;}
- async result({maxComparisons=2000000,maxRows=2000,yieldControl=async()=>{}}={}){
+ async result({maxComparisons=2000000,maxRows=2000,topologyOnly=false,yieldControl=async()=>{}}={}){
   const nodes=new Map(),degree=new Map(),parent=new Map(),pipes=[],rows=[],counts={},links=new Set();
   let comparisons=0,missingOD=0,partial=false,processed=0;const envelopeCounts={},envelopeRows=[],direct=new Map(),junctions=new Map();let capsuleCandidates=0;
   const note=(code,routeId,entityId,detail)=>{counts[code]=(counts[code]||0)+1;if(rows.length<maxRows)rows.push({code,routeId,entityId,detail});};
@@ -41,6 +41,7 @@ export class EngineeringDiagnostics{
     if(Math.hypot(...sub(a,b))<1e-7){note('ZERO_LENGTH',route.id,s.id,'Zero length segment');continue;}
     if(s.kind&&s.kind!=='PIPE')continue;
     const radius=radiusOf(route,s);if(radius===null)missingOD++;
+    if(topologyOnly)continue;
     const rad=radius??0,bounds=axes.map(k=>[Math.min(a[k],b[k])-rad,Math.max(a[k],b[k])+rad]);
     pipes.push({routeId:route.id,id:s.id,a,b,ka,kb,radius,bounds});
    }
@@ -82,6 +83,7 @@ export class EngineeringDiagnostics{
   }
   const networks=new Set();
   for(const [k,d] of degree){if(nonphysical.has(k))continue;const [rid,nid]=JSON.parse(k);if(d===0)note('ISOLATED_NODE',rid,nid,'No connected segment or fitting');else{networks.add(root(k));if(d===1)note('OPEN_END',rid,nid,'Open end — may be intentional');}}
+  if(topologyOnly)return {rows,counts,networkCount:networks.size,missingOD,omittedRows:Object.values(counts).reduce((a,b)=>a+b,0)-rows.length};
   // Sweep-and-prune in the widest coordinate axis. Budget counts candidate
   // comparisons, including rejected broadphase candidates. Partial reports
   // are explicitly marked; never infer that untested geometry is clear.
