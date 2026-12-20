@@ -1,0 +1,8 @@
+# Tee branch-only rotation (GLB-R03)
+
+- Scope: choose a named authored tee and its declared branch port in 3D Edit, enter a signed angle, preview, then apply. The axis is from the stored run-in face to run-out face. Leave Rotate connected network unchanged. No new persistence format or model nodes.
+- MCDA: whole-network reuse rejected for movement of unrelated midspan outlets; coordinate-nearest traversal rejected for false joins. Use explicit physical incidence, virtual host junctions in the scope graph only, and the revision-bound network transaction.
+- Before fix: the real 8-inch benchmark moved all four endpoints of two unrelated olets even though both header run ports stayed fixed. Merely checking the run faces cannot catch that.
+- Local Windows Chrome 159.0.8154.108, real private 8-inch benchmark: 4 intended nodes matched independently specified +90-degree XYZ within 0.01 mm, 14 other nodes and 10 unrelated attachment records exact. Preview made no model changes; changing angle invalidated it; zero-angle refusal made no history change; one accepted edit had exact Undo/Redo. Original private engineering model and preview screenshots are not in the repository.
+- Source-level controls: open downstream olet with explicit host fraction, protected-header return, true downstream loop, fixed endpoint, unknown host station, wrong tee port, stale revision, zero/360-degree refusal, and support station/restraint frame/gap preservation. Unbound or fixed geometry is refused rather than extrapolated.
+- This is a geometry edit, not a clash check or a mechanical qualification. No Pages rollout in this draft. Open gates: hosted checks; additional independent real models, export/reopen and downstream format round trips in the sequenced validation.
