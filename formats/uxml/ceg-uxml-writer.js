@@ -1,3 +1,4 @@
+import {projectRouteGeometry} from './route-geometry-projection.js';
 import {publishResolvedGeometry} from './resolved-geometry-publication.js';
 // Pure CEG publication path; no import, catalogue or renderer dependencies.
 import {indexedNativeAdapter} from './indexed-native-adapter.js';
@@ -25,9 +26,10 @@ export function prepareNativeUxmlAdapter(ceg,policy) {
     if(!linksByOwner.has(owner))linksByOwner.set(owner,[]);
     linksByOwner.get(owner).push({...link,anchorIds});
   }
+  const routeProjection=policy?.exportUxmlResolvedGeometry===1?projectRouteGeometry(ceg,policy):null;
   for(const c of adapter.components){
     const original=ceg.components?.[c.id];
-    if(policy?.exportUxmlResolvedGeometry===1)c.derived={...c.derived,geometryExchange:publishResolvedGeometry(original,ceg,policy)};
+    if(policy?.exportUxmlResolvedGeometry===1)c.derived={...c.derived,geometryExchange:publishResolvedGeometry(original,ceg,policy,routeProjection)};
     else if(c.derived?.geometryExchange){const {geometryExchange,...rest}=c.derived;c.derived=rest;}
     // Preserve current explicit attributes independently of the vendor's normalized subset.
     if(original?.attributes||original?.derived?.engineeringAttributes){const attrs={...original.derived?.engineeringAttributes,...original.attributes};c.derived={...c.derived,engineeringAttributes:attrs};c.rawAttributes=liveNativeProcessAttributes(c.rawAttributes,attrs);}

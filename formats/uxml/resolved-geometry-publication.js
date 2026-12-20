@@ -2,12 +2,14 @@ import {physicalDxfMesh} from '../dxf/engineering-mesh-export.js';
 import {envelope,makeBody,FRAME,IDENTITY_BASIS,cross,meshTopology} from '../../vendor/geometry-contract/geometry-contract.mjs';
 // Publish only current resolved physical kernel output, never historical geometry
 // or a screenshot mesh. Existing engineering dimensions and roles stay intact.
-export function publishResolvedGeometry(original,graph,policy){
+export function publishResolvedGeometry(original,graph,policy,routeProjection=null){
  if(!original)return envelope([],'No current canonical occurrence');
  if(original.type==='GUIDE')return envelope([],'Construction/reference geometry not emitted as a physical body');
  try{
-  const mesh=physicalDxfMesh(original,graph,policy);
-  if(!mesh?.vertices?.length||!mesh.indices?.length)return envelope([],'No resolved physical mesh for this occurrence');
+  const projection=routeProjection?.projections.get(original.id);
+  const current={...original,attributes:{...original.derived?.engineeringAttributes,...original.attributes}};
+  const mesh=physicalDxfMesh(current,graph,policy,projection?.geometry);
+  if(!mesh?.vertices?.length||!mesh.indices?.length)return envelope([],routeProjection?.issues.get(original.id)||'No resolved physical mesh for this occurrence');
   const origin=mesh.vertices[0],positionsMm=mesh.vertices.flatMap(v=>[v.x-origin.x,v.y-origin.y,v.z-origin.z]);
   const indices=Array.from(mesh.indices);
   // Remove zero-area triangles only, explicitly recording the count. Their area
@@ -21,8 +23,8 @@ export function publishResolvedGeometry(original,graph,policy){
   }
   const topology=meshTopology({indices:valid});
   const warning=[mesh.warning,dropped?dropped+' zero-area triangles removed':null,topology.topology!=='closed'?'Indexed boundary status: '+topology.topology:null].filter(Boolean).join('; ');
-  const asset={kind:'mesh',frame:FRAME,parameters:{positionsMm,indices:valid,topology:topology.topology},resolution:{method:'canonical engineering physical mesh kernel',...(mesh.basis?{basis:mesh.basis}:{}),radialSegments:policy.exportDxfPipeRadialSegments,...Object.fromEntries(Object.entries(policy).filter(([k])=>/Segments$/.test(k))) }};
-  const body=makeBody({id:'physical-0',role:'physical',transform:{originMm:[origin.x,origin.y,origin.z],basis:IDENTITY_BASIS},asset,provenance:'current 2.5D canonical engineering geometry'});
+  const asset={kind:'mesh',frame:FRAME,parameters:{positionsMm,indices:valid,topology:topology.topology},resolution:{method:'canonical engineering physical mesh kernel',...(mesh.basis?{basis:mesh.basis}:{}),...(projection?{sourceBasis:projection.basis,sourceOccurrences:projection.source}:{}),radialSegments:policy.exportDxfPipeRadialSegments,...Object.fromEntries(Object.entries(policy).filter(([k])=>/Segments$/.test(k))) }};
+  const body=makeBody({id:'physical-0',role:'physical',transform:{originMm:[origin.x,origin.y,origin.z],basis:IDENTITY_BASIS},asset,provenance:projection?projection.basis:'current 2.5D canonical engineering geometry'});
   return envelope([body],warning);
  }catch(e){return envelope([],'Resolved geometry unavailable: '+e.message);}
 }

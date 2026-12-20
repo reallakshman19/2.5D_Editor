@@ -14,7 +14,7 @@ const defineConfig = pw.defineConfig || ((cfg) => cfg);
 
 export default defineConfig({
   testDir: '.',
-  testMatch: ['audit-remediation-browser.test.js'],
+  testMatch: ['audit-remediation-browser.test.js','geometry-uxml-export-browser.test.js'],
   timeout: 180000,
   use: {
     headless: true,

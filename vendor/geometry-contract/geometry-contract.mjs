@@ -90,13 +90,17 @@ export function makeBody({id,role,transform,asset,provenance}) {
  nonempty(provenance,'provenance');
  return {id,role,transform:validateTransform(transform),asset,geometryRef:assetHash(asset),provenance};
 }
-export function validateBody(body) {
- const checked=makeBody(body);
+function validateBodyWithCache(body,cache){
+ nonempty(body.id,'body id');if(!['physical','reference','annotation'].includes(body.role))fail('body role required');
+ nonempty(body.provenance,'provenance');const transform=validateTransform(body.transform),asset=body.asset;
+ let geometryRef=cache?.get(asset);if(!geometryRef){geometryRef=assetHash(asset);if(cache)cache.set(asset,geometryRef);}
+ const checked={id:body.id,role:body.role,transform,asset,geometryRef,provenance:body.provenance};
  if(checked.geometryRef!==body.geometryRef)fail('geometry hash mismatch');
  return checked;
 }
+export function validateBody(body){return validateBodyWithCache(body,null);}
 export function collectGeometry(doc){
- const bodies=[],issues=[],owners=new Set();
+ const bodies=[],issues=[],owners=new Set(),assetCache=new WeakMap();
  for(const c of doc?.components||[]){
   const uid=String(c.id??''),v=c.derived?.geometryExchange;
   if(!uid||owners.has(uid)){issues.push({uid,status:'invalid-owner',message:'missing or duplicate component identity'});continue;}
@@ -105,7 +109,7 @@ export function collectGeometry(doc){
   if(v.schema!==SCHEMA||v.frame!==FRAME||!Array.isArray(v.bodies)){issues.push({uid,status:'invalid-contract'});continue;}
   const ids=new Set();
   for(const body of v.bodies){try{
-   const b=validateBody(body);if(ids.has(b.id))fail('duplicate body id');ids.add(b.id);
+   const b=validateBodyWithCache(body,assetCache);if(ids.has(b.id))fail('duplicate body id');ids.add(b.id);
    bodies.push({uid,body:b,classification:c.type,attributes:c.derived?.engineeringAttributes||c.rawAttributes||{}});
   }catch(e){issues.push({uid,bodyId:body?.id,status:'invalid-body',message:e.message});}}
   if(!v.bodies.length)issues.push({uid,status:'no-body',message:String(v.warning||'No resolved body')});
