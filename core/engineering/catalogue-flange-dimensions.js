@@ -5,6 +5,7 @@ const positive=v=>typeof v==='number'&&Number.isFinite(v)&&v>0;
 // replace a known catalogue value or acquire catalogue provenance.
 export function authorMissingFlangeDimensions(row,values={}){
  if(!isPinnedCatalogueRow(row,'FLANGE'))throw Error('Select a pinned flange record');
+ if(row.placementHold)return {row,warnings:['Catalogue placement held: weld-neck length conflicts with source stud-bolt column']};
  const next={...row,fieldSources:{...row.fieldSources},catalogueOverrides:{...row.catalogueOverrides}},warnings=[];
  for(const [k,v] of Object.entries(values||{})){
   if(!FLANGE_MISSING_FIELDS.includes(k)||v===null||v===undefined||v==='')continue;

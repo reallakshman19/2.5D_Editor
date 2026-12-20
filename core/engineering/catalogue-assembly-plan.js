@@ -13,12 +13,13 @@ export function planFlangedValveAssembly(valve,flange,gasket,installedGasketMm){
  if(validValve&&validFlange&&!matingCatalogueRows(valve,[flange],'FLANGE').length)warnings.push('Valve/flange size, class or facing mismatch or unknown');
  if(validValve&&validGasket&&!matingCatalogueRows(valve,[gasket],'GASKET').length)warnings.push('Valve/gasket size, class or facing mismatch or unknown');
  if(validFlange&&clean(flange.subtype)!=='WN')warnings.push('Select a weld-neck mating flange for this butt-weld pipe assembly');
+ if(flange?.placementHold)warnings.push('Flange placement held: weld-neck length conflicts with source stud-bolt column');
  const lengths=[flange?.length,installedGasketMm,valve?.faceToFaceMm,installedGasketMm,flange?.length];
  if(!lengths.every(positive))warnings.push('Physical flange length, valve face-to-face or explicitly installed gasket thickness missing');
- if(validValve&&validFlange&&validGasket&&lengths.every(positive)){
+ if(validValve&&validFlange&&validGasket&&!flange.placementHold&&lengths.every(positive)){
   for(const [i,row] of [flange,gasket,valve,gasket,flange].entries())parts.push({role:['inlet flange','inlet gasket','valve','outlet gasket','outlet flange'][i],recordId:row.id,source:row.source,revision:row.revision,lengthMm:lengths[i]});
  }
- const totalLengthMm=lengths.every(positive)?lengths.reduce((sum,v)=>sum+v,0):null;
+ const totalLengthMm=!flange?.placementHold&&lengths.every(positive)?lengths.reduce((sum,v)=>sum+v,0):null;
  const proposedBoltPositions=Number.isSafeInteger(flange?.flangeBoltCount)&&flange.flangeBoltCount>0?2*flange.flangeBoltCount:null;
  return {parts,totalLengthMm,proposedBoltPositions,warnings,compatibleSelection:validValve&&validFlange&&validGasket&&!warnings.length,advisory:'Verify valve flange pattern, gasket seating and installed compression, pipe end OD/wall and bolting details before physical assembly placement.'};
 }
@@ -30,6 +31,7 @@ export function planCatalogueJoint({kind,flange,gasket,lineBlank,valve,blind,ins
  if(!['FLANGE_PAIR','OPEN_LINE_BLANK','CLOSED_LINE_BLANK','WAFER_VALVE','TERMINAL_BLIND'].includes(kind))warnings.push('Unknown joint kind');
  if(!check(flange,'FLANGE')||clean(flange?.subtype)!=='WN')warnings.push('Choose exact weld-neck flange');
  if(!check(gasket,'GASKET')||!flange||!matingCatalogueRows(flange,[gasket],'GASKET').length)warnings.push('Gasket size, class or facing differs or unresolved');
+ if(flange?.placementHold||blind?.placementHold)warnings.push('Flange placement held: weld-neck length conflicts with source stud-bolt column');
  if(!positive(flange?.length)||!positive(installedGasketMm))warnings.push('Explicit flange length and installed gasket thickness required');
  if(['OPEN_LINE_BLANK','CLOSED_LINE_BLANK'].includes(kind)){
   if(!check(lineBlank,'LINE_BLANK')||clean(lineBlank?.subtype)!=='FIGURE_8_BLANK'||!flange||!matingCatalogueRows(flange,[lineBlank],'LINE_BLANK').length)warnings.push('Exact matching figure-eight blank required');

@@ -9,7 +9,14 @@ export function recoverFlangeColumns(row,csv){
  const values=cells(lines[sourceRow-1]),col=(label)=>{const matches=header.map((x,i)=>x===label?i:-1).filter(i=>i>=0);return matches.length===1?matches[0]:-1;};
  if(values[0]!==String(row.nps)||Number(values[1])!==Number(row.dn))return row;
  const value=label=>numeric(values[col(label)]),od=value('od'),plate=value('thickness'),length=value('wn thk');
- if(!od||!plate||!length||od!==read(row,'flangeOdMm')||plate!==read(row,'flangeThicknessMm')||length!==read(row,'wnLengthMm'))return row;
+ if(!od||!plate||!length||od!==read(row,'flangeOdMm')||plate!==read(row,'flangeThicknessMm'))return row;
+ const supplied=read(row,'wnLengthMm');
+ if(length!==supplied){
+  const matches=supplied===null?[]:['rf sb length','rtj sb len'].filter(k=>value(k)===supplied);
+  if(!matches.length)return row;
+  return {...row,placementHold:{code:'WN_LENGTH_STUD_COLUMN_CONFLICT',source,sourceRow,suppliedMm:supplied,
+   weldNeckColumn:'wn thk',weldNeckColumnMm:length,matchingStudColumns:matches}};
+ }
  const bore=value('WN & long neck id'),base=value('hub-x'),end=value('hub-a'),hole=value('hole size for calc'),pcd=value('pcd');
  if(!(od>base&&base>=end&&end>bore&&bore>0&&length>plate&&pcd&&hole&&pcd-hole>base&&pcd+hole<od))return row;
  const dimensions={...row.dimensions};

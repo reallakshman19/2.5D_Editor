@@ -83,6 +83,9 @@ export function projectCatalogueRow(row,family,nominals,revision){
   if(r[field]==null&&value!==null)r[field]=value;
   fields[field]=candidates;
  }
+ if(component==='FLANGE'&&row.placementHold?.code==='WN_LENGTH_STUD_COLUMN_CONFLICT'){
+  r.length=null;r.flangeHubLengthMm=null;r.placementHold=row.placementHold;
+ }
  r.fieldSources={};
  if(r.materialGrade)r.fieldSources.materialGrade={recordId:r.id,revision:r.revision,source:r.source,sourceRow:r.sourceRow,sourceColumn:rawGrade?.sourceColumn??(row.materialGrade!=null?'materialGrade':'grade'),sourceValue:r.materialGrade,basis:'SOURCE_MATERIAL_GRADE'};
  for(const [field,keys] of Object.entries(fields)){

@@ -7,6 +7,7 @@ export function isPinnedCatalogueRow(row,component){
 }
 // The selected source is an occurrence definition, not its occurrence ID.
 export function catalogueOccurrencePayload(row){
+ if(row?.placementHold)throw Error('Catalogue placement held: weld-neck length conflicts with source stud-bolt column');
  if(row?.usage==='LAYOUT_ONLY')throw Error('Layout references cannot be inserted as model components');
  if(!isPinnedCatalogueRow(row,row?.component))throw Error('Select an actual pinned catalogue record');
  const {id,source,fieldSources,...values}=row;
