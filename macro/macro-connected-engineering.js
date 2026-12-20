@@ -13,7 +13,7 @@ function routeCommand(ctx,engine,type,payload,inline=false){
 }
 function networkCommand(ctx,engine,command){
  const result=ctx[ASYNC_ROUTE_CONTEXT]?engine.executeNetwork(command):engine.executeNetworkSync(command);
- return afterRouteOperation(result,v=>{if(!v)throw Error('Network command not committed');const warnings=v.warnings||[];return {message:command.type+' applied'+(warnings.length?' · '+warnings.join('; '):''),routeId:command.routeId,warnings};});
+ return afterRouteOperation(result,v=>{if(!v)throw Error('Network command not committed');const warnings=v.warnings||[];if(v.applied===false){const error=Error(warnings.join('; ')||'No engineering change was applied');error.code='ENGINEERING_EDIT_REFUSED';throw error;}return {message:command.type+' applied'+(warnings.length?' · '+warnings.join('; '):''),routeId:command.routeId,warnings};});
 }
 const optionName=k=>k.replace(/([a-z])([A-Z])/g,'$1_$2').toUpperCase();
 export function registerConnectedEngineeringMacros(register){

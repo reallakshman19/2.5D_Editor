@@ -98,13 +98,13 @@ export function createRouteEngine(options = {}) {
   }
   function executeNetworkSync(command){
     requireWritableFitting(command);authority?.beforeCompatibilityMutation();const state=getState(),capture=captureNetworkTransaction(state,command),result=prepareNetworkTransaction(capture);
-    store.applyPatch(mergeNetworkTransaction(state,capture,result),createCommand('NETWORK_TRANSACTION',command,{source:'engineering-network'}));return result;
+    const patch=mergeNetworkTransaction(state,capture,result);store.applyPatch(patch,createCommand('NETWORK_TRANSACTION',command,{source:'engineering-network'}));return {...result,applied:Boolean(patch.model)};
   }
   async function prepareAndPublishNetwork(command,{isCurrent=()=>true,directLocal=false}={}){
     const capture=captureNetworkTransaction(getState(),command),prepared=directLocal?prepareNetworkTransaction(capture):await preparation.prepare(capture);
     if(disposed||!isCurrent())return null;
     const patch=mergeNetworkTransaction(getState(),capture,prepared);
-    store.applyPatch(patch,createCommand('NETWORK_TRANSACTION',command,{source:'engineering-network',...(!patch.model?{skipHistory:true}:{})}));return prepared;
+    store.applyPatch(patch,createCommand('NETWORK_TRANSACTION',command,{source:'engineering-network',...(!patch.model?{skipHistory:true}:{})}));return {...prepared,applied:Boolean(patch.model)};
   }
   async function authoritative(operation,current,fallback){
     if(!authority)return fallback();
@@ -148,7 +148,7 @@ export function createRouteEngine(options = {}) {
       store.applyPatch(receipt.diagnosticsOnly?{diagnostics:patch.diagnostics}:patch,receipt.command,receipt.header,{published:true});authority.acknowledge(getState());
       profile('route-transaction',{captureMs:0,preparationMs:t-start,mergeMs:0,publicationMs:performance.now()-t,totalMs:performance.now()-start,authority:'worker',...receipt.timing,...lastPublicationTiming});
       if(receipt.result.kind==='route')return routeRecords(getRoutes()).get(receipt.result.routeId);
-      if(receipt.result.kind==='network')return {kind:'network',warnings:receipt.result.warnings,routes:recordsByIds(getRoutes(),receipt.result.routeIds),components:recordsByIds(getInlineComponents(),receipt.result.componentIds),connections:getState().model.connections,specifications:getState().model.specifications};
+      if(receipt.result.kind==='network')return {kind:'network',applied:!receipt.diagnosticsOnly,warnings:receipt.result.warnings,routes:recordsByIds(getRoutes(),receipt.result.routeIds),components:recordsByIds(getInlineComponents(),receipt.result.componentIds),connections:getState().model.connections,specifications:getState().model.specifications};
       return getState();
     }catch(e){authority.relinquish();throw e;}
   }
