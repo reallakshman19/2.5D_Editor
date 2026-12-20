@@ -148,6 +148,7 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
   const current=beginSourceIntent(),engine=_routeEngine,model=engine?.getState().model,modelRevision=engine?.getModelRevision?.();
   const domain = getDomain();
   if (!domain) throw new Error('No active domain registered');
+  sourceOpen.trackOpen(current);
   setViewerStatus(`Loading ${sourceName}...`, 'active');
   appLogger.info('VIEWER_TAB_OPEN_TEXT_START', { sourceName });
   try {
@@ -163,7 +164,7 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
     if(!current())return [];
     if(isUxml){
       const result=await uxmlToCegWithCatalogue(text,{name:sourceName},_masterDbResolver),hydrated=hydrateEditableUxml(result,sourceName,{takeOwnership:true});
-      if(!current()||!await _engineeringWorkspace.restoreProject({...hydrated,takeFreshUxmlModelOwnership:true,restoreMeta:{sourceName,sourceType:'uxml'},sourceCurrent:current})||!current())return [];
+      if(!await sourceOpen.restoreCurrentProject(current,()=>_engineeringWorkspace.restoreProject({...hydrated,takeFreshUxmlModelOwnership:true,restoreMeta:{sourceName,sourceType:'uxml'},sourceCurrent:current})))return [];
       setViewerStatus(hydrated.warnings.length?hydrated.warnings.join('; '):result.components.length+' UXML components loaded into editable model',hydrated.warnings.length?'active':'ok');
       appLogger.info('VIEWER_TAB_UXML_IMPORT',{sourceName,...result.enrichment,routes:hydrated.project.model.routes.length});return getSceneComponents();
     }
@@ -186,7 +187,7 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
     setViewerStatus(`Load failed: ${sourceName} · ${message}`, 'error');
     appLogger.error('VIEWER_TAB_OPEN_TEXT_FAIL', { sourceName, message });
     throw err;
-  }
+  } finally {sourceOpen.finishOpen(current);}
 }
 const glbImport=createViewerGlbImport();
 function openGLBFile(file,metresPerUnit,relinkName=null){

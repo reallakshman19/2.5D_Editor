@@ -31,8 +31,9 @@ export function prepareNativeUxmlAdapter(ceg,policy) {
   const routeProjection=policy?.exportUxmlResolvedGeometry===1?projectRouteGeometry(geometryGraph,policy):null;
   for(const c of adapter.components){
     const original=ceg.components?.[c.id];
-    for(const key of ['geometryBodyEdits','geometryBodyEditHistorical','geometryBodyEditOriginalAssembly'])if(original?.derived?.[key])c.derived={...c.derived,[key]:original.derived[key]};
+    for(const key of ['geometryBodyEdits','geometryBodyEditHistorical','geometryBodyEditOriginalAssembly','geometrySourceAmendments','geometryExchangeBeforeAmendment'])if(original?.derived?.[key])c.derived={...c.derived,[key]:original.derived[key]};
     if(original?.derived?.uxmlContradictoryNativePorts)c.derived={...c.derived,uxmlContradictoryNativePorts:original.derived.uxmlContradictoryNativePorts};
+    if(original?.derived?.geometrySourceConflicts)c.derived={...c.derived,geometrySourceConflicts:original.derived.geometrySourceConflicts};
     if(original?.derived?.geometrySourceRecord)c.derived={...c.derived,geometrySourceRecord:original.derived.geometrySourceRecord};
     if(original?.derived?.geometryAssembly)c.derived={...c.derived,geometryAssembly:original.derived.geometryAssembly};
     else if(c.derived?.geometryAssembly){const {geometryAssembly,...rest}=c.derived;c.derived=rest;}
@@ -80,4 +81,4 @@ export function cegToUxmlBlob(ceg){return nativeXmlBlob(prepareNativeUxmlAdapter
 export function cegToUxmlXmlWithWarnings(ceg,policy){const adapter=prepareNativeUxmlAdapter(ceg,policy);return {text:[...nativeXmlChunks(adapter)].join(''),warnings:[...exchangeWarnings(adapter),...geometryWarnings(adapter,policy)]};}
 export function cegToUxmlBlobWithWarnings(ceg,policy){const adapter=prepareNativeUxmlAdapter(ceg,policy);return {blob:nativeXmlBlob(adapter),warnings:[...exchangeWarnings(adapter),...geometryWarnings(adapter,policy)]};}
 
-function geometryWarnings(adapter,policy){return adapter.components.flatMap(c=>{const warnings=(c.derived?.uxmlContradictoryNativePorts||[]).map(r=>r.message+'; original contradiction retained as evidence');if(c.derived?.geometryExchange?.warning)warnings.push(c.id+': '+c.derived.geometryExchange.warning);if(policy?.exportUxmlResolvedGeometry!==1&&c.derived?.geometryBodyEdits)warnings.push(c.id+': physical body edits retained as edit records, but resolved geometry export is disabled');return warnings;});}
+function geometryWarnings(adapter,policy){return adapter.components.flatMap(c=>{const warnings=(c.derived?.uxmlContradictoryNativePorts||[]).map(r=>r.message+'; original contradiction retained as evidence');for(const r of c.derived?.geometrySourceConflicts||[])warnings.push(c.id+': '+r.message);if(c.derived?.geometryExchange?.warning)warnings.push(c.id+': '+c.derived.geometryExchange.warning);if(policy?.exportUxmlResolvedGeometry!==1&&c.derived?.geometryBodyEdits)warnings.push(c.id+': physical body edits retained as edit records, but resolved geometry export is disabled');return warnings;});}

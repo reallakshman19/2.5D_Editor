@@ -23,13 +23,23 @@ export function createViewerSourceOpen(retireOtherSources, status) {
   };
   return {
     begin,
+    trackOpen: setPending,
+    async restoreCurrentProject(current,restore){
+      if(!current())return false;
+      const restored=await restore();
+      if(!current())return false;
+      if(!restored)status('Open cancelled — previous model retained','idle');
+      return Boolean(restored);
+    },
+    finishOpen(current){if(pendingCadOpen===current)setPending(null);},
     async openCadSource(options) {
       const { current, sourceName } = options;
-      if (/\.(dwg|dxf)$/i.test(sourceName)) setPending(current);
+      const nativeCad=/\.(dwg|dxf)$/i.test(sourceName);
+      if(nativeCad)setPending(current);
       try {
         return await openViewerCadSource(options);
       } finally {
-        if (pendingCadOpen === current) setPending(null);
+        if (nativeCad&&pendingCadOpen === current) setPending(null);
       }
     },
     cancelCadOpen() {

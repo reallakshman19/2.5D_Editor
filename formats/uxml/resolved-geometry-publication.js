@@ -1,6 +1,7 @@
 import {publicationFacetPolicy} from './publication-facet-policy.js';
 import {preserveExchange} from './imported-geometry-exchange.js';
 import {missingGeometryAuthority} from './geometry-source-diagnostics.js';
+import {sourceRecoveryRecord} from './source-recovery-record.js';
 import {resolveAssembly} from './authored-geometry-assembly.js';
 import {physicalDxfMesh} from '../dxf/engineering-mesh-export.js';
 import {envelope,makeBody,FRAME,IDENTITY_BASIS,cross,meshTopology} from '../../vendor/geometry-contract/geometry-contract.mjs';
@@ -16,8 +17,10 @@ export function publishResolvedGeometry(original,graph,policy,routeProjection=nu
   const projection=routeProjection?.projections.get(original.id);
   const current={...original,attributes:{...original.derived?.engineeringAttributes,...original.attributes}};
   const {policy:meshPolicy,precision}=publicationFacetPolicy(current,graph,policy,projection?.geometry);
-  const mesh=physicalDxfMesh(current,graph,meshPolicy,projection?.geometry);
-  if(!mesh?.vertices?.length||!mesh.indices?.length)return envelope([],[historicalWarning,missingGeometryAuthority(current,routeProjection?.issues.get(original.id))].filter(Boolean).join('; '));
+  const g=current.derived?.engineeringGeometry||{};
+  const needsFlangeReference=current.type==='FLANGE'&&['flangeBoltCount','flangeBoltCircleMm','flangeBoltHoleMm','flangeBoltClockDeg'].some(k=>g[k]!=null)&&!g.fittingRadialReference;
+  const mesh=needsFlangeReference?null:physicalDxfMesh(current,graph,meshPolicy,projection?.geometry);
+  if(!mesh?.vertices?.length||!mesh.indices?.length){const warning=[historicalWarning,missingGeometryAuthority(current,routeProjection?.issues.get(original.id))].filter(Boolean).join('; ');return {...envelope([],warning),recovery:sourceRecoveryRecord(current,warning)};}
   const origin=mesh.vertices[0],positionsMm=mesh.vertices.flatMap(v=>[v.x-origin.x,v.y-origin.y,v.z-origin.z]);
   const indices=Array.from(mesh.indices);
   // Remove zero-area triangles only, explicitly recording the count. Their area
@@ -35,5 +38,5 @@ export function publishResolvedGeometry(original,graph,policy,routeProjection=nu
   const asset={kind:'mesh',frame:FRAME,parameters:{positionsMm,indices:valid,topology:topology.topology},resolution:{method:'canonical engineering physical mesh kernel',...(mesh.basis?{basis:mesh.basis}:{}),...(projection?{sourceBasis:projection.basis,sourceOccurrences:projection.source}:{}),radialSegments:meshPolicy.exportDxfPipeRadialSegments,...(precision?{facetPrecision:precision}:{}),...Object.fromEntries(Object.entries(meshPolicy).filter(([k])=>/Segments$/.test(k))) }};
   const body=makeBody({id:'physical-0',role:'physical',transform:{originMm:[origin.x,origin.y,origin.z],basis:IDENTITY_BASIS},asset,provenance:projection?projection.basis:'current 2.5D canonical engineering geometry'});
   return envelope([body],warning);
- }catch(e){return envelope([],'Resolved geometry unavailable: '+e.message);}
+ }catch(e){const warning='Resolved geometry unavailable: '+e.message;return {...envelope([],warning),recovery:sourceRecoveryRecord(original,warning)};}
 }

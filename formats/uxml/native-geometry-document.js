@@ -4,6 +4,7 @@ import {readNativeAxes} from './native-axes.js';
 import {canonicalizeNativeUnits} from './native-unit-authority.js';
 import {publishResolvedGeometry} from './resolved-geometry-publication.js';
 import {recoverNativePipeDimensions} from './source-dimension-authority.js';
+import {retainedGeometryConflicts} from './native-source-conflicts.js';
 import {preserveExchange} from './imported-geometry-exchange.js';
 import {projectRouteGeometry} from './route-geometry-projection.js';
 // Source-native transport: no topology reconstruction or catalogue fill.
@@ -16,7 +17,7 @@ export function publishNativeGeometryDocument(document,policy){
  const coordinateIssue=units.issues.find(s=>s.startsWith('Unknown native coordinate unit'));
  const projections=policy.exportUxmlResolvedGeometry===1?projectRouteGeometry(graph,policy):null;
  return {...document,components:document.components.map(c=>{
-  const derived={...c.derived};const evidence=contradictions.filter(r=>r.record.componentId===c.id);if(evidence.length)derived.uxmlContradictoryNativePorts=evidence;
+  const derived={...c.derived};const conflicts=retainedGeometryConflicts(c);if(conflicts.length){derived.geometrySourceConflicts=conflicts;authorityWarnings.push(...conflicts.map(r=>c.id+': '+r.message));}const evidence=contradictions.filter(r=>r.record.componentId===c.id);if(evidence.length)derived.uxmlContradictoryNativePorts=evidence;
   const sourceExchange=preserveExchange(c.derived?.geometryExchange);
   if(policy.exportUxmlResolvedGeometry===1)derived.geometryExchange=(!c.derived?.geometryAssembly&&sourceExchange)?sourceExchange:coordinateIssue?{schema:'uxml-geometry/1',frame:'RH_Z_UP_MM',bodies:[],warning:coordinateIssue}:publishResolvedGeometry(graph.components[c.id],graph,policy,projections);
   else if(sourceExchange&&!c.derived?.geometryAssembly)derived.geometryExchange=sourceExchange;
