@@ -3,6 +3,7 @@ import {createAttachmentLookup,resolvePipeAttachment} from './pipe-attachments.j
 import {rotatePipeRestraints} from './support-restraints.js';
 import {finiteVector,rotateAttachmentProperties,transformPhysicalFields} from './physical-frame-transform.js';
 import {rotationTransform} from './network-rigid-transform.js';
+import {elevationUnresolved} from '../../editor/route-elevation.js';
 import {classifySegmentOrientation} from '../../editor/route-metrics.js';
 
 const key=(...parts)=>JSON.stringify(parts);
@@ -23,6 +24,7 @@ export function prepareTeeBranchRotation({command,originals,components=[],connec
  const nodes=new Map(originals.flatMap(r=>r.nodes.map(n=>[node(r.id,n.id),n])));
  const first=nodes.get(node(id,runIn)),last=nodes.get(node(id,runOut)),face=nodes.get(node(id,branch));
  if(![first,last,face].every(finiteVector))return reject('Tee ports do not have finite coordinates');
+ if([first,last,face].some(elevationUnresolved))return reject('A tee port has unresolved engineering elevation');
  const axis=diff(last,first),l=len(axis),angle=command.angle;
  if(!(l>tolerance)||typeof angle!=='number'||!Number.isFinite(angle)||angle%360===0)
   return reject('A nonzero rotation and distinct run-port coordinates are required');
@@ -103,6 +105,7 @@ export function prepareTeeBranchRotation({command,originals,components=[],connec
  for(const r of originals){
   const moving=new Set(r.nodes.filter(n=>seen.has(node(r.id,n.id))).map(n=>n.id));
   if(!moving.size)continue;
+  if(r.nodes.some(n=>moving.has(n.id)&&elevationUnresolved(n)))return reject('A moving branch node has unresolved engineering elevation');
   if(r.nodes.some(n=>moving.has(n.id)&&(!finiteVector(n)||fixed(n))))return reject('A moving branch node is unresolved, fixed or locked');
   if(r.segments.some(s=>(moving.has(s.from)||moving.has(s.to))&&fixed(s)))return reject('The branch reaches a fixed pipe span');
   if(r.engineering?.some(a=>a!==tee&&!a.anchor?.segmentId&&!Object.values(a.ports??{}).length))

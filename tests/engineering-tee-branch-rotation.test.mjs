@@ -60,3 +60,18 @@ test('hosted restraint station and gap survive; only pipe-frame reference rotate
  assert.deepEqual(moved.restraints[0],support.restraints[0]);
  near(xyz(moved.restraints[1].reference),[0,-1,0]);assert.equal(moved.restraints[1].gapMm,3);
 });
+
+for(const [id,label] of [['l','run-in'],['r','run-out'],['b','branch face'],['z','downstream node']])
+ test('unresolved display elevation cannot drive rotation: '+label,()=>{
+  const original=route(),n=original.nodes.find(n=>n.id===id);
+  assert.equal(n.z,0);n.elevationBasis='UNRESOLVED';
+  const state=stateOf(original),before=structuredClone(state),{result,patch}=prepare(state);
+  assert.deepEqual(state,before);assert.match(result.warnings[0],/unresolved engineering elevation.*original geometry retained/i);
+  assert.deepEqual(result.routes,[]);assert.equal('model' in patch,false);
+ });
+test('an unrelated provisional header endpoint does not block a known tee branch',()=>{
+ const original=route();original.nodes.find(n=>n.id==='e').elevationBasis='UNRESOLVED';
+ const {result,patch}=prepare(stateOf(original));assert.deepEqual(result.warnings,[]);
+ assert.deepEqual(patch.model.routes[0].nodes.find(n=>n.id==='e'),original.nodes.find(n=>n.id==='e'));
+ near(xyz(patch.model.routes[0].nodes.find(n=>n.id==='z')),[1000,0,700]);
+});
