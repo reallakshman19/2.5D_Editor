@@ -16,7 +16,7 @@ const controls=[];
 function denied(name,change){const d=structuredClone(source);change(d);const v=publish(d);assert.equal(n(v,owner),0,name);assert.equal(n(v,host),0,name);controls.push(name);}
 const outlet=d=>d.components.find(c=>c.id===owner), attrs=c=>c.derived.engineeringAttributes;
 denied('missing attachment alias',d=>{delete attrs(outlet(d)).ENGINEERING_ATTACHMENT_ID;delete outlet(d).rawAttributes.ENGINEERING_ATTACHMENT_ID;});
-denied('duplicate alias',d=>{const c=structuredClone(outlet(d));c.id='other';d.components.push(c);});
+denied('duplicate alias',d=>{const c=structuredClone(outlet(d));c.id='other';d.components=[...d.components,c];});
 denied('host station contradiction',d=>{attrs(outlet(d))['ENGINEERING-HOST-STATION-FRACTION']=.4;});
 denied('stale physical anchor',d=>{const a=d.anchors.find(a=>a.componentId===owner&&a.role==='EP2');a.point.x+=7;});
 denied('mismatching physical peer radius',d=>{outlet(d).derived.engineeringGeometry.equipmentJoint.neckOuterRadiusMm-=1;});
