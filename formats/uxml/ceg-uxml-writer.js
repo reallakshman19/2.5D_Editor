@@ -51,7 +51,7 @@ export function prepareNativeUxmlAdapter(ceg,policy) {
       for(const key of ['guideConic','guidePlanar','guidePath','guideAnnotation','guideCoordinateUnit','guideBasisVersion'])if(original.derived?.[key]!=null)c.derived[key]=structuredClone(original.derived[key]);
       // Preserve unit/basis declarations from authored authority or retained source.
     }
-    if(original?.type==='DERIVED-SOLID')c.derived={...c.derived,engineeringOriginalType:original.type};
+    if(['DERIVED-SOLID','GENERIC-ASSEMBLY'].includes(original?.type))c.derived={...c.derived,engineeringOriginalType:original.type};
     if(c.derived?.engineeringTopologyLinks||linksByOwner.has(c.id)){
       c.derived={...c.derived};delete c.derived.engineeringTopologyLinks;
       if(linksByOwner.has(c.id))c.derived.engineeringTopologyLinks=linksByOwner.get(c.id);

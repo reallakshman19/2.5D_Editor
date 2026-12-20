@@ -3,7 +3,7 @@ import {RUNTIME_SETTINGS} from '../../core/engineering/runtime-settings.js';
 // Modeless application settings; changes apply to future work without restarting an active transaction.
 export function attachRuntimeSettings(anchor,settings,status){
  const button=document.createElement('button');button.className='hifi-btn';button.type='button';button.textContent='Runtime settings';button.title='Configure engineering worker execution';anchor.insertAdjacentElement('afterend',button);
- const geometry=document.createElement('a');geometry.className='hifi-btn';geometry.href='./geometry-assembly.html';geometry.target='_blank';geometry.rel='noopener';geometry.textContent='Geometry assembly';button.insertAdjacentElement('afterend',geometry);
+ const geometry=document.createElement('a');geometry.className='hifi-btn';geometry.href='./geometry-assembly.html';geometry.target='_blank';geometry.rel='noopener';geometry.textContent='Native geometry exchange';button.insertAdjacentElement('afterend',geometry);
  let dialog=null;
  button.onclick=()=>{
   if(dialog?.open){dialog.focus();return;}
