@@ -43,3 +43,22 @@ for(const value of [2,.5,.05]){
  for(const c of p.components)for(const b of c.derived.geometryExchange.bodies){const f=b.asset.resolution.facetPrecision;if(f?.achievedMm>value)assert.match(c.derived.geometryExchange.warning,/budget not met/);}
 }
 console.log(JSON.stringify({result:'PASS',sourceBodies:source.length,critical:5,general:2,actualToleranceLevels:3}));
+
+// Source-body-only edit is an occurrence-specific command, not a port move.
+const {sourceBoundBodies,updateSourceBoundBody}=await import('../formats/uxml/source-bound-body-edit.js');
+const {uxmlSource,...editable}=model,live=buildEngineeringExportGraph({model:editable});
+const bound=sourceBoundBodies(uxmlSource,live).find(r=>r.liveId===liveId);
+assert.ok(bound.anchors.length>=2);
+const b=bound.body,expected={id:b.id,geometryRef:b.geometryRef,role:b.role,transform:b.transform},pose={...b.transform,originMm:b.transform.originMm.map((v,i)=>v+[10,-3,4][i])};
+const edit={liveId,sourceId:id,expected,pose,role:'reference'};
+const edited=updateSourceBoundBody(uxmlSource,live,edit),pre=exportGraph(model),post=exportGraph({...model,uxmlSource:edited});
+assert.deepEqual(post.anchors,pre.anchors);assert.deepEqual(post.topologyLinks,pre.topologyLinks);
+assert.deepEqual(edited.graph,uxmlSource.graph);
+const ob=post.components[id].derived.geometryExchange.bodies[0];assert.equal(ob.geometryRef,b.geometryRef);assert.deepEqual(ob.transform,pose);assert.equal(ob.role,'reference');
+for(const k of Object.keys(pre.components).filter(k=>k!==id))assert.deepEqual(post.components[k],pre.components[k]);
+const written=readNativeXmlText(cegToUxmlXmlWithWarnings(post,settings).text).components.find(c=>c.id===id);assert.deepEqual(written.derived.geometryExchange.bodies[0],ob);assert.ok(written.derived.geometryBodyEdits);
+assert.throws(()=>updateSourceBoundBody(edited,live,edit),/changed/);
+assert.equal(updateSourceBoundBody(uxmlSource,live,{...edit,pose:b.transform,role:b.role}),uxmlSource);
+assert.deepEqual(restoreUxmlSource(uxmlSourceChanges(null,edited)),edited);
+const changed=mutate(r=>r.nodes[0].x+=50);changed.uxmlSource=edited;const stale=exportGraph(changed).components[id];assert.ok(stale.derived.geometryBodyEditHistorical);assert.equal(stale.derived.geometryExchange,undefined);
+console.log('Source-bound body edit: preserved anchors, links, bystanders, identity, prior asset and exact written pose; stale edit retained historically.');

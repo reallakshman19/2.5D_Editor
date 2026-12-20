@@ -1,3 +1,4 @@
+import {reconcileSourceBodyEdits} from './source-bound-body-edit.js';
 import {reconcileAnchoredExchange} from './anchored-exchange-custody.js';
 import {remapEquipmentGeometry,remapEquipmentAttributes} from '../engineering/export-equipment-identity.js';
 // Source graph is provenance only: current live occurrences own geometry.
@@ -49,6 +50,7 @@ export function reconcileEditableUxml(live,source,model={}){
   const record=mergeRecord(old,current),unresolved=reconcileUnprojectedAnchors({old,live:c,original,matched:split.splitSources.has(target)?[]:matched,used:usedAnchors,keep:a=>{usedAnchors.add(a.id);ids.push(a.id);anchors.push([a.id,a]);}});
   if(unresolved.length){record.derived={...record.derived,uxmlUnresolvedAnchors:[...(record.derived?.uxmlUnresolvedAnchors||[]).filter(a=>!unresolved.some(u=>u.id===a.id)),...unresolved]};record.diagnostics=[...(record.diagnostics||[]),'UXML_SOURCE_ANCHORS_UNRESOLVED'];}
   reconcileAnchoredExchange({old,record,live:c,graph:live,baseline:exchangeBaselines.get(id)});
+  reconcileSourceBodyEdits({source,live,liveId:id,record});
   components.push([target,{...record,id:target,anchorIds:ids}]);
  }
  const result={...original,...live,components:Object.fromEntries(components),anchors:Object.fromEntries(anchors),topologyLinks:[]};

@@ -12,8 +12,8 @@ export function canvasModelPoint(renderer,canvas,event,anchorMm=null){
  const p=renderer.pickViewPlane?.((event.clientX-b.left)/b.width*2-1,1-(event.clientY-b.top)/b.height*2,a,{exactViewPlane:true});
  return p&&finite(triple(p))?triple(modelPoint(p)):null;
 }
-export function startBodyGesture({renderer,canvas,uid,bodyId,occurrenceMm,pose,mode,complete,cancel}){
- const meshGroup=renderer._meshGroup,camera=renderer._camera,meshes=[];
+export function startBodyGesture({renderer,canvas,uid,bodyId,occurrenceMm,pose,mode,complete,cancel,meshGroup=renderer._meshGroup}){
+ const camera=renderer._camera,meshes=[];
  meshGroup?.traverseVisible(m=>{if(m.isMesh&&m.userData.geometryOccurrenceId===uid&&m.userData.geometryBodyId===bodyId)meshes.push({m,p:m.position.clone(),q:m.quaternion.clone()});});
  if(!camera||!meshes.length)throw Error('Selected body is not currently rendered');
  const world=pose.originMm.map((v,i)=>v+occurrenceMm[i]),pivot=vector(scenePoint(xyz(pose.originMm))),worldPivot=vector(scenePoint(xyz(world)));
@@ -25,7 +25,7 @@ export function startBodyGesture({renderer,canvas,uid,bodyId,occurrenceMm,pose,m
   canvas.style.touchAction=oldTouch;restore();}
  function consume(e){e.preventDefault();e.stopImmediatePropagation();}
  function down(e){if(e.button!==0||active)return;consume(e);const b=canvas.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*2-1,y=1-(e.clientY-b.top)/b.height*2;
-  if(pickGenericAssemblyBody(renderer,uid,x,y)!==bodyId){cancel('Start the gesture on the selected visible body');return;}
+  if(pickGenericAssemblyBody(renderer,uid,x,y,meshGroup)!==bodyId){cancel('Start the gesture on the selected visible body');return;}
   const point=canvasModelPoint(renderer,canvas,e,world),c=worldPivot.clone().project(camera),center=[b.left+(c.x+1)*b.width/2,b.top+(1-c.y)*b.height/2],angle=Math.atan2(center[1]-e.clientY,e.clientX-center[0]);
   if(!point){cancel('No view-plane intersection');return;}
   active={id:e.pointerId,point,center,angle,axis:camera.getWorldDirection(new THREE.Vector3()).negate().normalize()};canvas.setPointerCapture?.(e.pointerId);

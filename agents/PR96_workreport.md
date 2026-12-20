@@ -104,3 +104,24 @@ drag/rotation, 20 rollback cycles and 2 cancellations passed (desktop/mobile
 touch); 18 existing editor and 12 reverse checks passed. Three facet budgets
 on all 10 originals, 30/30 retained eligible inventory. Targeted PCD suite
 and new regression test passed. This developer replay is not a fresh IR.
+
+## 2026-12-20 — GEO-36–40 corrective continuation
+Owner approved next five tasks, actual source and browser validation, both drafts
+unmerged. Baseline exact tree cd0a9813cc29df1859d90f334d1a71ddf8683fe2.
+Source-bound body pose/role editing is separate from typed engineering anchors
+and source graph. No new engineering dimensions or solver defaults. A fresh
+reviewer receives independent original inputs before seeing the candidate.
+
+GEO-36: added source-bound body editor (isolated real mesh on the existing
+canvas) with numeric and direct drag/rotation, role, cancel and undo/redo.
+Actual source anchors, engineering topology and original immutable source stay
+unchanged; edited pose is explicit, attachment validity is unverified.
+53/53 selectable real bodies, 15/15 multi-anchor edits, 30/30 undo/redo and
+65/65 rejection/recovery controls passed; 60/60 final Chromium checks across
+three actual source models and two viewports. Two preliminary gesture runs
+(58/60 and 57/60) retained: canvas scrolling changed projected hit location;
+final replay measured hit points after dialog closure. 20/20 original model
+publication/conversion journeys. Original source 139 occurrences, 53 physical
+bodies and 86 unresolved; no new authority fabricated. New targeted test,
+PCD and modular checks run locally. Independent reviewer and exact-head CI
+separate. No merge, deployment or solver-default change.

@@ -29,6 +29,7 @@ export function prepareNativeUxmlAdapter(ceg,policy) {
   const routeProjection=policy?.exportUxmlResolvedGeometry===1?projectRouteGeometry(ceg,policy):null;
   for(const c of adapter.components){
     const original=ceg.components?.[c.id];
+    for(const key of ['geometryBodyEdits','geometryBodyEditHistorical','geometryBodyEditOriginalAssembly'])if(original?.derived?.[key])c.derived={...c.derived,[key]:original.derived[key]};
     if(original?.derived?.geometrySourceRecord)c.derived={...c.derived,geometrySourceRecord:original.derived.geometrySourceRecord};
     if(original?.derived?.geometryAssembly)c.derived={...c.derived,geometryAssembly:original.derived.geometryAssembly};
     else if(c.derived?.geometryAssembly){const {geometryAssembly,...rest}=c.derived;c.derived=rest;}
