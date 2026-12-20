@@ -65,13 +65,20 @@ export function createDesignerCatalogueResolver(store,library){
  return {library,async prepare(component){const family=familyForComponent(component);return family?library.loadFamily(family):[];},
  resolveComponent(query={}, {publish=true}={}){
   const family=familyForComponent(query.component),rows=family&&library.rows(family);
-  const held=rows?.find(r=>r.id===query.recordId&&r.placementHold);
+  const flangeSourceId=family==='FLANGE'&&typeof query.recordId==='string'&&query.recordId.startsWith('FLANGE|');
+  // A project row cannot stand in for an unverified shared flange identity.
+  if(flangeSourceId&&!rows){
+   const result=createResolverResult({warnings:['CATALOGUE_NOT_LOADED','FLANGE_SOURCE_VERIFICATION_REQUIRED']});
+   if(publish)store.setLastResolution(result);return result;
+  }
+  const sourceFlange=flangeSourceId?rows.find(r=>r.id===query.recordId):null;
+  const held=sourceFlange?.placementHold?sourceFlange:null;
   if(held){
    const result=createResolverResult({alternatives:[held],warnings:['CATALOGUE_PLACEMENT_HELD',held.placementHold.code]});
    if(publish)store.setLastResolution(result);return result;
   }
   // Explicit project record selection is retained, never automatic seed fallback.
-  if(query.recordId&&store.getRows().some(r=>r.id===query.recordId))return legacy.resolveComponent(query);
+  if(!sourceFlange&&query.recordId&&store.getRows().some(r=>r.id===query.recordId))return legacy.resolveComponent(query);
   if(!rows){const result=createResolverResult({warnings:[family?'CATALOGUE_NOT_LOADED':'NO_CATALOGUE_FAMILY']});if(publish)store.setLastResolution(result);return result;}
   if(!resolvers.has(family))resolvers.set(family,createMasterDbResolver({getRows:()=>library.rows(family),setLastResolution:()=>{}}));
   const normalized=nominalQuery(query,rows);

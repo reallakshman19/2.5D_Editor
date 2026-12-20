@@ -42,6 +42,28 @@ for(const [n,bad,wn,line] of cases)test('NPS '+n+' holds RTJ authority and prese
  assert.ok(resolver.resolveComponent({...q(rf),recordId:rf.id}).ok);
  assert.equal(catalogueOccurrencePayload(rf).length,wn);
 });
+test('cold project aliases cannot supply a pinned flange before source verification',async()=>{
+ const rtj=rows.find(r=>r.id==='FLANGE|WN|NPS8|CL600|RTJ'),rf=rows.find(r=>r.id==='FLANGE|WN|NPS8|CL600|METRIC');
+ const independentlyNamed={...q(rf),id:'PROJECT-WN-1',length:121};
+ const store=createMasterDbStore();store.replaceRows([{...q(rtj),id:rtj.id,length:190},{...q(rf),id:rf.id,length:190},independentlyNamed],{persist:false});
+ let failFlange=true;
+ const cold=createCatalogueLibrary({read:async name=>{
+  if(name==='flange.json'&&failFlange)throw Error('Pinned source unavailable');
+  return JSON.parse(await readFile(new URL('../data/catalogue/snapshot/'+name,import.meta.url),'utf8'));
+ }});
+ const r=createDesignerCatalogueResolver(store,cold);
+ const ask=row=>r.resolveComponent({...q(row),recordId:row.id});
+ for(const alias of [rtj,rf]){
+  assert.equal(ask(alias).ok,false);assert.deepEqual(ask(alias).warnings,['CATALOGUE_NOT_LOADED','FLANGE_SOURCE_VERIFICATION_REQUIRED']);
+ }
+ assert.equal(ask(independentlyNamed).resolved?.length,121);
+ await assert.rejects(r.prepare('FLANGE'),/Pinned source unavailable/);
+ assert.equal(ask(rtj).ok,false);assert.ok(ask(rtj).warnings.includes('FLANGE_SOURCE_VERIFICATION_REQUIRED'));
+ failFlange=false;await r.prepare('FLANGE');
+ assert.equal(ask(rtj).ok,false);assert.ok(ask(rtj).warnings.includes('CATALOGUE_PLACEMENT_HELD'));
+ assert.equal(ask(rf).source,'pipe-component-data');assert.equal(ask(rf).resolved?.length,133);
+ assert.equal(ask(independentlyNamed).resolved?.length,121);
+});
 test('source conflict requires matching row identity and an unambiguous named stud column',()=>{
  const wrap=(header,row)=>'0\n'+header+'\n'+row;
  const header='nb,nb,od,thickness,wn thk,rf sb length,rf sb length,rtj sb len';
