@@ -54,6 +54,6 @@ export function wantsPhysicalDxfMesh(c,policy){
 export function appendDxfMesh(lines,mesh,layer){
  const {vertices,indices}=mesh,faces=[],edges=new Map();
  for(let i=0;i<indices.length;i+=3){const face=Array.from(indices.slice(i,i+3));faces.push(face);for(let k=0;k<3;k++){const a=face[k],b=face[(k+1)%3],key=Math.min(a,b)+':'+Math.max(a,b);if(!edges.has(key))edges.set(key,[Math.min(a,b),Math.max(a,b)]);}}
- lines.push('0','MESH','100','AcDbEntity','8',layer,'100','AcDbSubDMesh');
+ lines.push('0','MESH','8',layer);
  writeMeshTags({vertices,faces,edges:[...edges.values()],creases:[]},{},(code,value)=>lines.push(String(code),String(value)));
 }

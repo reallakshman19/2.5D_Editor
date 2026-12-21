@@ -11,7 +11,9 @@ const extra=[
  {id:'ARC-YZ',type:'ARC',attributes:{LAYER:'ARC-YZ'},geometry:{cp:p(10,20,30),ep1:p(10,120,30),ep2:p(10,20,130),extrusion:p(1,0,0)}},
  {id:'CIRCLE-XY',type:'ARC',attributes:{LAYER:'CIRCLE-XY'},geometry:{cp:p(50,60,70),ep1:p(75,60,70),ep2:p(75,60,70),closed:true,extrusion:p(0,0,1)}},
  {id:'GUIDE',type:'GUIDE',attributes:{LAYER:'GUIDE',guideType:'POLYLINE'},geometry:{points:[p(1,2,3),p(4,5,6),p(7,8,10)]}},
- {id:'BLOCK',type:'BLOCK_COMPONENT',attributes:{LAYER:'BLOCK',blockName:'UNDEFINED'},geometry:{origin:p(11,22,33)}}
+ {id:'BLOCK',type:'BLOCK_COMPONENT',attributes:{LAYER:'BLOCK',blockName:'UNDEFINED'},geometry:{origin:p(11,22,33)}},
+ {id:'LABEL',type:'ANNOTATION',attributes:{LAYER:'PIPE-4"-REF',text:'4" pipe',height:2.5},geometry:{origin:p(1,2,3)}},
+ {id:'COLLISION',type:'ANNOTATION',attributes:{LAYER:'PIPE-4_-REF',text:'Other layer',height:2.5},geometry:{origin:p(4,5,6)}}
 ];
 source.push(...extra);
 const result=serializeEngineeringExport('dxf',{model:{routes:[],components:source,guides:[]},policy:{exportDxfPipeMeshes:1,exportDxfFittingMeshes:1,exportDxfPipeRadialSegments:96}});
