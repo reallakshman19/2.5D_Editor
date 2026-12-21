@@ -119,3 +119,25 @@ test('U05 fresh import provenance transfer avoids duplicate graph but public def
 test('U05 cached inverse attribute registry respects canonical process precedence and unknown fields',async()=>{const {engineeringPropertiesFromAttributes}=await import('../core/engineering/engineering-properties.js');const p=engineeringPropertiesFromAttributes({'PRESSURE-1':0,'LFEA-P1-KPA':999,'PRESSURE-1-BASIS':'GAUGE','OWNER-TRACE':'x'});assert.equal(p.values.pressure1KPa,0);assert.equal(p.values.pressure1Basis,'GAUGE');assert.deepEqual(p.custom,{'OWNER-TRACE':'x'});assert.equal(engineeringPropertiesFromAttributes({'LFEA-P1-KPA':999}).values.pressure1KPa,999);});
 
 import './engineering-uxml-fresh-ownership.test.mjs';
+
+test('U02 fixed, locked, missing and ambiguous hosted support edits do not mutate model or history',async()=>{
+ const {project}=load(),e=createRouteEngine();try{
+ e.replaceProject(project);const routeId=e.getRoutes()[0].id,apply=payload=>e.executeAsync(createCommand(CommandTypes.EDIT_INLINE_COMPONENT,{id:'S1',routeId,...payload}));
+ await apply({operation:'attachSupport',segmentId:'source',stationMm:500,placement:'MOVE_TO_STATION'});
+ const base=structuredClone(e.getState().model),move={operation:'moveHostedSupport',targetRouteId:routeId,segmentId:'source',stationMm:750,placement:'MOVE_TO_STATION'};
+ for(const flag of ['fixed','locked','payloadFixed','payloadLocked']){
+  const model=structuredClone(base),support=model.routes[0].engineering.find(s=>s.id==='S1');
+  if(flag.startsWith('payload'))support.payload[flag==='payloadFixed'?'fixed':'locked']=true;else support[flag]=true;
+  e.replaceProject({model});const before=e.getState();
+  await assert.rejects(apply(move),/fixed or locked/);await assert.rejects(apply({operation:'detachSupport'}),/fixed or locked/);
+  assert.strictEqual(e.getState().model,before.model);assert.strictEqual(e.getState().history,before.history);
+ }
+ e.replaceProject({model:base});const before=e.getState();
+ await assert.rejects(apply({...move,segmentId:'missing'}),/existing pipe span/);
+ assert.strictEqual(e.getState().model,before.model);assert.strictEqual(e.getState().history,before.history);
+ const duplicate=structuredClone(base);duplicate.routes[0].segments.push(structuredClone(duplicate.routes[0].segments.find(s=>s.id==='source')));
+ e.replaceProject({model:duplicate});const uncertain=e.getState();
+ await assert.rejects(apply(move),/Ambiguous pipe span/);
+ assert.strictEqual(e.getState().model,uncertain.model);assert.strictEqual(e.getState().history,uncertain.history);
+ }finally{e.dispose();}
+});

@@ -2,6 +2,13 @@ import {SUPPORT_HOST_STATUS} from './support-host-state.js';
 import {segmentFrame} from './pipe-attachments.js';
 import {engineeringPropertiesFromAttributes} from './engineering-properties.js';
 import {physicalGeometryFields} from './physical-dimensions.js';
+const one=(records,id,label)=>{
+ const rows=records.filter(r=>r.id===id);
+ if(rows.length>1)throw Error('Ambiguous '+label+' identity; original support retained');
+ return rows[0];
+};
+const supportProtected=r=>r?.fixed===true||r?.locked===true||r?.payload?.fixed===true||r?.payload?.locked===true;
+const hostFrame=(route,id)=>{if(!route||!one(route.segments,id,'pipe span'))return null;return segmentFrame(route,id);};
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const internal=new Set([SUPPORT_HOST_STATUS,'ENGINEERING-WARNING','SOURCE','ROUTE_ID','SEGMENT_ID','ENGINEERING_ATTACHMENT_ID','ENGINEERING-ATTACHMENT','ENGINEERING-PORTS','ENGINEERING-PORT-REFS','ENGINEERING-RESTRAINTS','ENGINEERING-PLACEMENT-STATUS','SUPPORT-KIND','SUPPORT_KIND','SUPPORT-NAME','TYPE']);
 export function explicitSupportStation(frame,point,stationMm,placement,offsetMm){
@@ -20,10 +27,10 @@ export function explicitSupportStation(frame,point,stationMm,placement,offsetMm)
 // Existing inline occurrence becomes the existing route attachment record.
 // Source occurrence ID and restraint rows remain the same; no new support.
 export function rehostInlineSupport(model,{id,routeId,segmentId,stationMm,placement,offsetMm}){
- const component=(model.components||[]).find(c=>c.id===id),route=(model.routes||[]).find(r=>r.id===routeId);
+ const component=one(model.components||[],id,'support'),route=one(model.routes||[],routeId,'host route');
  if(component?.type!=='SUPPORT'||component.fixed||component.locked)throw Error('Select an editable standalone support');
  if(Object.keys(component.metadata?.portRefs||{}).length)throw Error('Support has existing explicit port bindings; retain original');
- const f=route&&segmentFrame(route,segmentId);
+ const f=hostFrame(route,segmentId);
  if(!f||!['PIPE','LINE'].includes(f.segment.kind||'PIPE'))throw Error('Select an existing pipe span');
  if((route.engineering||[]).some(e=>e.id===id))throw Error('Support identity already exists on target route');
  const a=component.attributes||{},g=component.geometry||{},kind=a['SUPPORT-KIND']??a.SUPPORT_KIND??a.SUBTYPE;
@@ -37,7 +44,8 @@ export function rehostInlineSupport(model,{id,routeId,segmentId,stationMm,placem
 // own restraint definitions; host incidence is changed only by this command.
 export function editHostedSupport(model,edit,projected){
  const {id,routeId,operation,targetRouteId,segmentId,stationMm,placement,offsetMm}=edit;
- const from=(model.routes||[]).find(r=>r.id===routeId),record=from?.engineering?.find(e=>e.id===id);
+ const from=one(model.routes||[],routeId,'source route'),record=one(from?.engineering||[],id,'support');
+ if(supportProtected(record))throw Error('Support is fixed or locked; original station and restraints retained');
  if(record?.type!=='SUPPORT'||record.ports||record.payload?.assemblyId||!finite(projected?.geometry?.origin))throw Error('Select an independent hosted support');
  const without=r=>r.engineering.filter(e=>e!==record);
  if(operation==='detachSupport'){
@@ -50,7 +58,7 @@ export function editHostedSupport(model,edit,projected){
   return {routes:model.routes.map(r=>r===from?{...r,engineering:without(r)}:r),components:[...(model.components||[]),component]};
  }
  if(operation!=='moveHostedSupport')throw Error('Unknown support host edit');
- const to=model.routes.find(r=>r.id===targetRouteId),f=to&&segmentFrame(to,segmentId);
+ const to=one(model.routes,targetRouteId,'target route'),f=hostFrame(to,segmentId);
  if(!f||!['PIPE','LINE'].includes(f.segment.kind||'PIPE'))throw Error('Select an existing pipe span');
  if(to!==from&&(to.engineering||[]).some(e=>e.id===id))throw Error('Support identity already exists on target route');
  const result=explicitSupportStation(f,projected.geometry.origin,stationMm,placement,offsetMm);

@@ -1,4 +1,5 @@
 import {REDUCER_LOCAL_CENTRE} from './reducer-fit-mode.js';
+import {isTeeCatalogueReplacement,TEE_REFERENCE} from './tee-catalogue-fit.js';
 import {PHYSICAL_DIMENSION_FIELDS} from './physical-dimensions.js';
 import {routeDependencies,routeNode} from './route-dependencies.js';
 import {replaceFixedRecords} from '../../editor/fixed-collection-change.js';
@@ -15,10 +16,17 @@ const validPoint=p=>p&&['x','y','z'].every(k=>Number.isFinite(p[k]));
 // A replacement is a new authored fitting definition at existing physical
 // ports, not a second insertion into already-cut pipe. Preserve occurrences,
 // neighboring pipe and links, even when the new catalog size is incompatible.
-export function replacePipeFitting(route,{id,component,fields={},retainDimensions=false,branchPoint,placementMode,protectedPorts,hasUnboundRouteComponents}){
+export function replacePipeFitting(route,{id,component,fields={},retainDimensions=false,branchPoint,placementMode,protectedPorts,hasUnboundRouteComponents,catalogueTeeAction}){
  if(placementMode===REDUCER_LOCAL_CENTRE)throw Error('Local reducer centre fit requires a dedicated replacement transaction');
  const index=routeDependencies(route),i=index.attachments.get(id),old=route.engineering?.[i];
  if(!old||!types.has(old.type)||!types.has(component))throw Error('Choose an existing valve, flange, tee or reducer and replacement type');
+ if(catalogueTeeAction===TEE_REFERENCE){
+  if(old.type!=='TEE'||!isTeeCatalogueReplacement({component,fields})||placementMode!=='keep')throw Error('Reference-only tee requires the existing geometry');
+  const reference={recordId:fields.catalogueRecordId,source:fields.catalogueSource??null,datasetVersion:fields.datasetVersion??null,revision:fields.revision??null,status:'REFERENCE_ONLY'};
+  if(JSON.stringify(reference)===JSON.stringify(old.teeCatalogueReference))return {route,warnings:[]};
+  const record={...old,teeCatalogueReference:reference};
+  return {route:{...route,engineering:replaceFixedRecords(route.engineering,[[i,record]])},warnings:['Reference only; existing geometry and MTO retained. Weld fit not verified.']};
+ }
  const retain=retainDimensions===true&&old.type===component;
  const prior=retain?old.payload:cleaned(old.payload),properties=retain?old.properties:cleaned(old.properties);
  // Explicit replacement fields take precedence over any prior overrides.
@@ -26,7 +34,7 @@ export function replacePipeFitting(route,{id,component,fields={},retainDimension
  const props={...properties,custom:{...properties?.custom}};
  for(const k of Object.keys(fields)){delete props[k];delete props.custom[k];}
  for(const k of Object.keys(fields.custom||{}))delete props.custom[k];
- const next={...old,type:component,payload,properties:props},warnings=[];
+ const next={...old,type:component,payload,properties:props},warnings=[];delete next.teeCatalogueReference;
  if(payload.catalogueRecordId&&old.payload?.size&&payload.size&&String(old.payload.size)!==String(payload.size))warnings.push('Replacement nominal size differs from previous fitting; existing physical ports retained');delete next.warning;
  delete next.geometryStatus;delete next.placement;delete next.closure;
  if(placementMode==='close-inlet'&&component==='FLANGE'&&String(payload.subtype||'').toUpperCase()==='BLIND'){

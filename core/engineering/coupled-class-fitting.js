@@ -6,6 +6,7 @@ import {radialFittingDirection} from './fitting-direction.js';
 import {effectivePipeSpecification} from './connected-pipe-specification.js';
 import {routeDependencies,routeNode} from './route-dependencies.js';
 import {replaceFixedRecords} from '../../editor/fixed-collection-change.js';
+import {teeCatalogueFit,teeFitMessage} from './tee-catalogue-fit.js';
 const key=(r,n)=>JSON.stringify([r,n]),eps=1e-6;
 const sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z}),add=(a,b)=>({x:a.x+b.x,y:a.y+b.y,z:a.z+b.z}),scale=(a,f)=>({x:a.x*f,y:a.y*f,z:a.z*f}),mag=a=>Math.hypot(a.x,a.y,a.z),dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
 // One affine displacement system for all selected straight-run and tee
@@ -31,6 +32,8 @@ export function prepareCoupledClassFittings(capture,edits){
   }
   relative.push({a:key(r.id,a.id),b:key(r.id,b.id),delta:sub(desired,run)});
   if(e.type==='TEE'){
+   const fit=teeCatalogueFit(originals,localConnections,{routeId:r.id,id:e.id,fields:row});
+   if(!fit.ok)return fail('Tee weld-end dimensions not verified; '+teeFitMessage(fit));
    const c=routeNode(r,e.ports?.branch),radial=c&&sub(c,scale(add(a,b),.5)),m=radial&&mag(radial);
    if(!(m>eps)||Math.abs(dot(radial,u))>eps||!(row.branchCenterToEnd>eps))return fail('Unresolved tee branch axis or takeout');
    relative.push({a:key(r.id,a.id),b:key(r.id,c.id),delta:sub(add(scale(desired,.5),scale(radial,row.branchCenterToEnd/m)),sub(c,a))});

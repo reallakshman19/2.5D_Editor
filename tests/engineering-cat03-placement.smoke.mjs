@@ -32,6 +32,12 @@ for(const type of ['VALVE','FLANGE','TEE','REDUCER','SUPPORT']){
    const size=i===4&&type!=='SUPPORT'?'9999':row.size||'100';
    const id=e.createPolyline([pt(0),pt(6000)],{size}),route=e.getRoutes().find(r=>r.id===id);
    const station=i===3?0:1000+i*500,cmd=command(row,route,station),before=e.getState().model;
+   if(type==='TEE'){
+    const history=e.getState().history;
+    await assert.rejects(e.previewFitting(cmd),/not inserted.*Branch/);
+    await assert.rejects(e.executePrepared([cmd]),/not inserted.*Branch/);
+    assert.deepEqual(e.getState().model,before);assert.deepEqual(e.getState().history,history);return;
+   }
    const preview=await e.previewFitting(cmd);
    assert.equal(e.getState().model,before,'Preview must not mutate model');
    assert.equal(preview.recordId,row.id);
@@ -54,10 +60,40 @@ for(const [i,type] of ['VALVE','FLANGE','TEE','REDUCER','VALVE'].entries())test(
   const before=e.getState().model,old=e.getRoutes().find(r=>r.id===id),target=e.getDerivedComponents().find(c=>c.id==='catalogue-fitting');
   const repl=catalogueReplacement(row,target),cmd=createCommand(CommandTypes.REPLACE_PIPE_FITTING,repl.payload);
   const preview=await e.previewFitting(cmd);assert.equal(e.getState().model,before);
+  if(type==='TEE'){
+   // This source tee has no branch pipe/wall authority and the host is a
+   // two-port valve. Do not treat nominal replacement as a verified tee.
+   const history=e.getState().history;
+   assert.equal(preview.geometryStatus,'UNRESOLVED');
+   await assert.rejects(e.executePrepared([cmd]),/weld-end dimensions not verified/);
+   assert.deepEqual(e.getState().model,before);assert.deepEqual(e.getState().history,history);
+   assert.equal(e.getRoutes().find(r=>r.id===id).engineering[0].type,'VALVE');
+   const invalidReference=createCommand(CommandTypes.REPLACE_PIPE_FITTING,{...repl.payload,placementMode:'keep',catalogueTeeAction:'reference-only'});
+   await assert.rejects(e.executePrepared([invalidReference]),/Reference-only tee requires the existing geometry/);
+   assert.deepEqual(e.getState().model,before);assert.deepEqual(e.getState().history,history);return;
+  }
   await e.executePrepared([cmd]);const current=e.getRoutes().find(r=>r.id===id),next=current.engineering[0];
   assert.deepEqual(current.nodes,old.nodes);assert.deepEqual(current.segments,old.segments);assert.deepEqual(next.ports,old.engineering[0].ports);
   assert.equal(next.payload.catalogueRecordId,row.id);assert.notEqual(next.payload.weight,999);assert.equal(next.payload.valveBodyOdMm,undefined);
   assert.deepEqual(preview.geometry,e.getDerivedComponents().find(c=>c.id===target.id).geometry);
+  assert.equal(await e.undoAsync(),true);assert.deepEqual(e.getState().model,before);
+ }finally{e.dispose();}
+});
+test('actual catalogue tee reference cannot replace weld or mass authority in the hosted editor worker',async()=>{
+ const e=makeEngine(),row=source('TEE');
+ try{
+  const id=e.createPolyline([pt(0),pt(6000)],{size:row.size}),r=e.getRoutes().find(r=>r.id===id);
+  const authored=createCommand(CommandTypes.INSERT_PIPE_ATTACHMENT,{routeId:id,segmentId:r.segments[0].id,
+   id:'catalogue-fitting',component:'TEE',size:row.size,length:row.length,branchLength:row.branchCenterToEnd,facing:'Y+',weight:999});
+  await e.executePrepared([authored]);
+  const before=e.getState().model,history=e.getState().history,target=e.getDerivedComponents().find(c=>c.id==='catalogue-fitting'),old=before.routes.find(r=>r.id===id).engineering[0];
+  const p=catalogueReplacement(row,target).payload;
+  await assert.rejects(e.executePrepared([createCommand(CommandTypes.REPLACE_PIPE_FITTING,p)]),/weld-end dimensions not verified/);
+  assert.deepEqual(e.getState().model,before);assert.deepEqual(e.getState().history,history);
+  await e.executePrepared([createCommand(CommandTypes.REPLACE_PIPE_FITTING,{...p,placementMode:'keep',catalogueTeeAction:'reference-only'})]);
+  const after=e.getState().model.routes.find(r=>r.id===id),a=after.engineering[0];
+  assert.equal(a.teeCatalogueReference.recordId,row.id);assert.equal(a.teeCatalogueReference.status,'REFERENCE_ONLY');
+  assert.deepEqual(a.payload,old.payload);assert.deepEqual(after.nodes,before.routes[0].nodes);assert.deepEqual(after.segments,before.routes[0].segments);
   assert.equal(await e.undoAsync(),true);assert.deepEqual(e.getState().model,before);
  }finally{e.dispose();}
 });
