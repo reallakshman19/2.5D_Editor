@@ -1,4 +1,5 @@
 import {EngineeringDiagnostics} from './network-diagnostics.js';
+import {createTeeWeldFitReview} from './tee-catalogue-fit.js';
 const record=(a={})=>a.catalogueRecordId??a['CATALOGUE-RECORD-ID'];
 const isReviewable=t=>['PIPE','TEE','OLET','ELBOW','BEND','REDUCER','VALVE','FLANGE','GASKET','SUPPORT','NOZZLE','COUPLING','UNION','STRAINER','FILTER'].includes(t);
 const caveats={
@@ -18,7 +19,8 @@ export async function reviewEngineeringExport({model,format,native=false,yieldCo
  for(const [k,label] of Object.entries(names))if(t.counts[k])counts[label]=t.counts[k];
  if(t.missingOD)counts['Pipe spans without outside diameter']=t.missingOD;
  findings.push(...t.rows.filter(x=>names[x.code]).map(x=>({id:[x.routeId,x.entityId].filter(Boolean).join(' / '),text:x.detail})));
- const flag=(label,id)=>{counts[label]=(counts[label]||0)+1;if(findings.length<60)findings.push({id,text:label});};
+ const flag=(label,id,detail=label,priority=false)=>{counts[label]=(counts[label]||0)+1;if(priority){findings.unshift({id,text:detail});if(findings.length>60)findings.pop();}else if(findings.length<60)findings.push({id,text:detail});};
+ const reviewTee=createTeeWeldFitReview(model);
  const source=model.uxmlSource;
  const projection=new Map(source?.projectionIds||[]);
  const visualCorners=[];
@@ -33,7 +35,11 @@ export async function reviewEngineeringExport({model,format,native=false,yieldCo
  };
  for(const [i,r] of (model.routes||[]).entries()){
   for(const s of r.segments||[])if(!s.kind||s.kind==='PIPE')inspect('PIPE',r.id+' / '+s.id,{...r.spec,...s.properties});
-  for(const e of r.engineering||[])inspect(e.type,r.id+' / '+e.id,{...e.payload,...e.properties,...(e.geometryStatus!=null?{geometryStatus:e.geometryStatus}:{})});
+  for(const e of r.engineering||[]){
+   const id=r.id+' / '+e.id,tee=reviewTee(r.id,e);
+   if(tee&&tee.status!=='MATCH')flag('Tee weld fit needs review',id,tee.message,true);
+   inspect(e.type,id,{...e.payload,...e.properties,...(e.geometryStatus!=null?{geometryStatus:e.geometryStatus}:{})});
+  }
   if(i%32===31)await yieldControl();
  }
  for(const c of model.components||[]){

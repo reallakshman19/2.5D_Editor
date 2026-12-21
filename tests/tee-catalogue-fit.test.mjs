@@ -92,3 +92,33 @@ test('a stale pipe catalogue identity never labels an edited weld dimension as s
  p.wallThicknessMm=7;
  const a=teeCatalogueFit([r],[],base).rows[0];assert.equal(a.pipe.odSource,'MODEL');assert.equal(a.pipe.adoptedRevision,null);assert.equal(a.status,'CONFLICT');
 });
+
+import {changedPipeTeeWarnings,createTeeWeldFitReview} from '../core/engineering/tee-catalogue-fit.js';
+import {reviewEngineeringExport} from '../core/engineering/export-preflight-review.js';
+test('current tee weld fit is distinct from stored placement and historical quantities',async()=>{
+ const r=run(fixture(),base).route, original={routes:[r],components:[],connections:[]};
+ const changed={...original,routes:[{...r,segments:r.segments.map(s=>s.id==='p1'?{...s,properties:{...s.properties,wallThicknessMm:6.35}}:s)}]};
+ const before=structuredClone(changed);
+ const part=r.engineering[0];
+ assert.equal(createTeeWeldFitReview(original)(r.id,part).status,'MATCH');
+ assert.equal(createTeeWeldFitReview(changed)(r.id,part).status,'CONFLICT');
+ assert.strictEqual(changed.routes[0].engineering,r.engineering);
+ assert.equal(part.geometryStatus,'SPAN_MATCHED');assert.equal(part.payload.catalogueRecordId,'tee:ref');assert.equal(part.payload.weight,28);
+ assert.equal(changedPipeTeeWarnings(changed,r.id,new Set(['p2'])).length,0);
+ assert.match(changedPipeTeeWarnings(changed,r.id,new Set(['p1']))[0],/Tee weld fit needs review.*6\.35 mm/);
+ for(const format of ['PROJECT','UXML']){
+  const control=await reviewEngineeringExport({model:original,format}), reviewed=await reviewEngineeringExport({model:changed,format});
+  assert.equal(control.counts['Tee weld fit needs review'],undefined);
+  assert.equal(reviewed.counts['Tee weld fit needs review'],1);
+  assert.match(reviewed.findings.find(f=>f.id===r.id+' / '+part.id)?.text,/current pipe dimensions conflict/);
+ }
+ assert.deepEqual(changed,before);
+});
+test('current tee review follows explicit cross-route pipe ends and keeps reference-only separate',()=>{
+ const r=run(fixture(),base).route;const b={id:'linked',nodes:[n('k',0,156),n('v',0,1000)],segments:[pipe('q','k','v',114.3,7)],engineering:[]};
+ const routes=[{...r,segments:r.segments.filter(s=>s.id!=='p3')},b];
+ const m={routes,connections:[{a:{routeId:'r',nodeId:'b'},b:{routeId:'linked',nodeId:'k'}}]};
+ assert.match(changedPipeTeeWarnings(m,'linked',new Set(['q']))[0],/Branch.*7\.00 mm.*CONFLICT/);
+ assert.equal(createTeeWeldFitReview({...m,connections:[]})('r',r.engineering[0]).status,'UNKNOWN');
+ assert.equal(createTeeWeldFitReview(m)('r',{...r.engineering[0],payload:{},teeCatalogueReference:{recordId:'ref',status:'REFERENCE_ONLY'}}),null);
+});

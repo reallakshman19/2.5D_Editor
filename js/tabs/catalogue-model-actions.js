@@ -1,4 +1,5 @@
 import {resolveClassBranchPipe} from '../../core/engineering/class-branch-pipe.js';
+import {changedPipeTeeWarnings} from '../../core/engineering/tee-catalogue-fit.js';
 import {catalogueRouteCommands} from '../../core/engineering/catalogue-route-plan.js';
 import {cataloguePipeRoutePayload} from '../../core/engineering/catalogue-authoring.js';
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
@@ -21,7 +22,10 @@ export function catalogueModelActions({getEngine,getSelected,getSelectionIds,isC
   },
   async onApplyPipe(row,target,options={}){
    const c=context(target),result=await c.engine.executeNetwork({type:'applyCataloguePipe',routeId:c.routeId,segmentId:c.segmentId,row,...(options.scope==='LINE'?{scope:'LINE'}:{})},{isCurrent:c.current});
-   if(result)status(result.warnings?.join('; ')||'Exact catalogue pipe applied; review connected fitting dimensions','active');
+   if(result){
+    const fitWarnings=changedPipeTeeWarnings(c.engine.getState().model,c.routeId,options.scope==='LINE'?null:new Set([c.segmentId]));
+    status([...fitWarnings,...(result.warnings||[])].join('; ')||'Exact catalogue pipe applied; review connected fitting dimensions','active');
+   }
    return Boolean(result);
   },
   async onPreviewBranchPipe(row,target){

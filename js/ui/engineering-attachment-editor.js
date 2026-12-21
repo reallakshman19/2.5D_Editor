@@ -1,4 +1,5 @@
 import {appendOwnerDetails} from './engineering-owner-details.js';
+import {createTeeWeldFitReview} from '../../core/engineering/tee-catalogue-fit.js';
 import {hostSpanLabel} from './engineering-readable-labels.js';
 import {readSupportPlacement} from './support-placement-intent.js';
 import {prepareSupportPlacementPreview} from './support-placement-preview.js';
@@ -26,6 +27,8 @@ export function appendEngineeringAttachmentEditor(container,component,engine,{on
   }catch(e){publish('error',e.message);}finally{running=false;}
  }
  if(record.type==='TEE'&&record.ports?.branch){
+  const fit=createTeeWeldFitReview(openedModel)(routeId,record);
+  if(fit){const note=el('p',fit.message);note.setAttribute('aria-label','Current tee weld fit');root.append(note);}
   root.append(el('div','Extend tee branch (relative XYZ mm)'));
   const v=['X','Y','Z'].map(k=>input(k,'number',0));v.forEach((f,i)=>{if(initialIntent?.branch)f.control.value=initialIntent.branch[i];root.append(f.wrap);});captureBranch=()=>v.map(f=>f.control.value);
   root.append(button('Connect branch pipe',()=>run(CommandTypes.EXTEND_TEE_BRANCH,{dx:v[0].control.value,dy:v[1].control.value,dz:v[2].control.value})));
