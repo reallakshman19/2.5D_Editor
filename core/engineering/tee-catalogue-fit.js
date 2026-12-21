@@ -36,10 +36,10 @@ export function requireTeeCatalogueInsertionFit(route,segment,p){
 }
 // A length match cannot establish weld-end compatibility. Use only explicit
 // pipe incidence and distinguish modeled weld dimensions from table advice.
-export function teeCatalogueFit(routes,connections,p){
- const byId=new Map(routes.map(r=>[r.id,r])),root=byId.get(p.routeId),d=root&&routeDependencies(root);
+export function teeCatalogueFit(routes,connections,p,context=null){
+ const byId=context?.byId??new Map(routes.map(r=>[r.id,r])),root=byId.get(p.routeId),d=root&&routeDependencies(root);
  const tee=root?.engineering?.[d.attachments.get(p.id)],f=p.fields||{};
- const linkIndex=createEndpointLinkIndex(connections||[]),closures=[];
+ const linkIndex=context?.linkIndex??createEndpointLinkIndex(connections||[]),closures=[];
  const rows=[['Run 1','runIn',f.odMm,f.wallThicknessMm],['Run 2','runOut',f.odMm,f.wallThicknessMm],['Branch','branch',f.branchOdMm,f.branchWallThicknessMm]].map(([face,role,od,wall])=>{
   const nodeId=tee?.type==='TEE'?tee.ports?.[role]:null,node=nodeId&&routeNode(root,nodeId,d),ends=[];
   const closure=node?endpointLinkClosure(linkIndex,JSON.stringify([root.id,nodeId])):new Set();closures.push(closure);
@@ -61,6 +61,30 @@ export function teeCatalogueFit(routes,connections,p){
  const a=tee?.ports?.runIn&&routeNode(root,tee.ports.runIn,d),b=tee?.ports?.runOut&&routeNode(root,tee.ports.runOut,d);
  const placement=a&&b?{installedLengthMm:Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z),nominalLengthMm:numeric(f.length),mode:p.placementMode||'keep'}:null;
  return {rows,placement,ok:rows.every(x=>x.status==='MATCH')};
+}
+// SPAN_MATCHED records placement geometry, not current weld fit. Recompute from
+// the current snapshot so Undo, reload and linked-end edits need no stored flag.
+export function createTeeWeldFitReview(model){
+ const routes=model.routes||[],connections=model.connections||[];let context;
+ return (routeId,record)=>{
+  const fields=record?.payload;
+  if(record?.type!=='TEE'||record.geometryStatus!=='SPAN_MATCHED'||!isTeeCatalogueReplacement({component:record.type,fields}))return null;
+  context??={byId:new Map(routes.map(r=>[r.id,r])),linkIndex:createEndpointLinkIndex(connections)};
+  const fit=teeCatalogueFit(routes,connections,{routeId,id:record.id,fields},context);
+  const status=fit.ok?'MATCH':fit.rows.some(row=>row.status==='CONFLICT')?'CONFLICT':'UNKNOWN';
+  const headline=status==='MATCH'?'Current modeled tee weld-end dimensions match':status==='CONFLICT'?'Tee weld fit needs review: current pipe dimensions conflict':'Tee weld fit needs review: current dimensions are not verified';
+  return {status,fit,message:headline+' | '+teeFitMessage(fit)};
+ };
+}
+export function changedPipeTeeWarnings(model,routeId,segmentIds=null){
+ const review=createTeeWeldFitReview(model),warnings=[];
+ for(const route of model.routes||[])for(const tee of route.engineering||[]){
+  const result=review(route.id,tee);
+  if(result&&result.status!=='MATCH'&&result.fit.rows.some(({pipe,status})=>status!=='MATCH'&&pipe?.routeId===routeId&&(!segmentIds||segmentIds.has(pipe.segmentId)))){
+   warnings.push(route.id+' / '+tee.id+': '+result.message);
+  }
+ }
+ return warnings;
 }
 export function teeFitMessage(fit){
  const fmt=x=>numeric(x)?x.toFixed(2)+' mm':'unknown';
