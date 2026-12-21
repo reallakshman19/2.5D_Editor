@@ -18,7 +18,7 @@ export function eligibleOccurrences(snapshot){
 }
 export function appendOccurrenceBlock(lines,start,blocks,name,layer){
  const body=lines.splice(start);if(!body.length)return false;
- blocks.push('0','BLOCK','8','0','2',name,'70','0','10','0','20','0','30','0','3',name,...body,'0','ENDBLK','8','0');
+ blocks.push({name,entities:body});
  lines.push('0','INSERT','8',layer,'2',name,'10','0','20','0','30','0');return true;
 }
 export function applyOccurrenceTranslations(project,doc,mapping){

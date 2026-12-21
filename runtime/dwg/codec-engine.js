@@ -1,6 +1,6 @@
 import {requireDwg,sha256} from '../../formats/dwg/probe.js';
 import {diffProjection} from '../../formats/dwg/diff.js';
-import {repairLegacyMtextProjection} from '../../formats/dwg/projection-repair.js';
+import {repairLegacyTextProjection} from '../../formats/dwg/projection-repair.js';
 import {simpleGeometryInput,verifySimpleGeometry} from '../../formats/dwg/simple-creation.js';
 import {compareProjectedRecords} from '../../formats/dwg/projection-audit.js';
 import {compareNativeGraph,nativePatchVerification} from '../../formats/dwg/native-graph-audit.js';
@@ -35,8 +35,9 @@ function project(m,issues,opening=false){
   if(error instanceof RangeError)throw Error('DWG projection exceeded available memory',{cause:error});
   throw error;
  }finally{sink?.dispose();}
- const {bytes,repairs}=repairLegacyMtextProjection(result);
- if(repairs)issues.push({code:'MTEXT_PROJECTION_CONTINUATION',stage:'projection',outcome:'unknown',message:repairs+' MTEXT missing-group continuations restored; original binary retained'});
+ const {bytes,textContinuations,mtextContinuations}=repairLegacyTextProjection(result);
+ if(textContinuations)issues.push({code:'TEXT_PROJECTION_CONTINUATION',stage:'projection',outcome:'unknown',message:textContinuations+' split TEXT values rejoined; original binary retained'});
+ if(mtextContinuations)issues.push({code:'MTEXT_PROJECTION_CONTINUATION',stage:'projection',outcome:'unknown',message:mtextContinuations+' MTEXT missing-group continuations restored; original binary retained'});
  if(!bytes.length)throw Error('Empty projection');
  return bytes;
 }

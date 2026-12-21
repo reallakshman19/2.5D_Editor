@@ -19,20 +19,16 @@ import {appendOccurrenceBlock} from './engineering-occurrence-blocks.js';
 import {physicalDxfMesh,wantsPhysicalDxfMesh,appendDxfMesh} from './engineering-mesh-export.js';
 import {appendNativeArc,appendNativeGuide,appendNativeLine,finitePoint} from './ceg-native-entities.js';
 import {TextWriter} from './writer/entity-writers/text-writer.js';
+import {writeEngineeringDrawing} from './writer/engineering-drawing-writer.js';
 import {normalizeRuntimeSettings} from '../../core/engineering/runtime-settings.js';
 export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=null,occurrenceBlocks=new Map(),writtenOccurrences=[],connectedNetworkBlock=false}={}) {
   policy=normalizeRuntimeSettings(policy);
   const lines = [],blocks=[];
-  lines.push('0','SECTION','2','HEADER','9','$ACADVER','1','AC1027','9','$INSUNITS','70','4','0','ENDSEC');
-  const hasDashed=Object.values(graph.components).some(c=>c.type==='GUIDE'&&c.attributes?.guideLineType==='R03_DASHED');
-  if(hasDashed)lines.push('0','SECTION','2','TABLES','0','TABLE','2','LTYPE','70','2','0','LTYPE','2','CONTINUOUS','70','0','3','Solid line','72','65','73','0','40','0','0','LTYPE','2','R03_DASHED','70','0','3','Guide dash 100 gap 50 mm','72','65','73','2','40','150','49','100','74','0','49','-50','74','0','0','ENDTAB','0','ENDSEC');
-  lines.push('0', 'SECTION', '2', 'ENTITIES');
-  const entityStart=lines.length;
 
   for (const compId of Object.keys(graph.components)) {
     const comp    = graph.components[compId];
     const anchors = graph.anchors;
-    const layer   = String(comp.layerId || '0').replace(/[\r\n]/g,' ');
+    const layer   = String(comp.layerId || '0');
     const warn=message=>warnings.push(comp.id+': '+message);
 
     const start=lines.length,block=occurrenceBlocks.get(compId);
@@ -137,11 +133,8 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
     }
     }finally{if(block&&appendOccurrenceBlock(lines,start,blocks,block,layer))writtenOccurrences.push([compId,block]);}
   }
-  if(connectedNetworkBlock&&appendOccurrenceBlock(lines,entityStart,blocks,networkMapping[1],'0'))writtenOccurrences.push([...networkMapping]);
-  if(blocks.length)lines.splice(14,0,'0','SECTION','2','BLOCKS',...blocks,'0','ENDSEC');
-
-  lines.push('0','ENDSEC','0','EOF','');
-  return lines.join('\n');
+  if(connectedNetworkBlock&&appendOccurrenceBlock(lines,0,blocks,networkMapping[1],'0'))writtenOccurrences.push([...networkMapping]);
+  return writeEngineeringDrawing(lines,blocks,warnings);
 }
 
 function fmt(num) { return String(num); }

@@ -1,11 +1,25 @@
 """Independent DXF consumer regression; no production Python dependency."""
 import sys, math, json
 import ezdxf
+from ezdxf.lldxf.tagger import ascii_tags_loader
+from ezdxf.lldxf.tags import group_tags
 from ezdxf.math import Vec3
 
 doc = ezdxf.readfile(sys.argv[1])
 assert doc.units == 4
 msp = doc.modelspace()
+# Inspect the physical tags since tolerant DXF readers can add missing resources.
+with open(sys.argv[1], encoding="utf-8") as source:
+    records = list(group_tags(ascii_tags_loader(source)))
+raw_line, = (tags for tags in records if tags[0].value == "LINE")
+assert [tag.value for tag in raw_line if tag.code == 100] == ["AcDbEntity", "AcDbLine"]
+assert raw_line[1].code == 5 and raw_line[2].code == 330
+assert raw_line[2].value == msp.block_record.dxf.handle
+raw_layers = {tags.get_first_value(2) for tags in records if tags[0].value == "LAYER"}
+assert {"UNRESOLVED", "PIPE-4_-REF", "PIPE-4_-REF_2"} <= raw_layers
+labels = {e.dxf.text: e.dxf.layer for e in msp.query("TEXT")}
+assert labels['4" pipe'] == "PIPE-4_-REF_2"
+assert labels["Other layer"] == "PIPE-4_-REF"
 meshes = {e.dxf.layer: e for e in msp.query("MESH")}
 assert set(meshes) == {"SUPPORTS", "DERIVED", "PIPES"}
 assert len(msp.query("LINE")) == 1
