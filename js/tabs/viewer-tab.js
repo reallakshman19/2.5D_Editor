@@ -1,3 +1,4 @@
+import {pickCursorModelPoint} from '../renderer/cad-camera-fit.js';
 import {createViewerSourceOpen,chooseDwgSave} from './viewer-cad-source.js';
 import {engineeringDraftRevision} from '../../editor/catalogue-source-custody.js';
 import {chooseNativeDxfVersion} from '../ui/cad/native-dxf-version-editor.js';
@@ -219,13 +220,12 @@ function buildViewerUiBindingsConfig() {
     isDirty: () => Boolean(_cad.session?.isDirty?.() || _engineeringWorkspace?.hasUnsavedRecovery?.()),
     onPointerMoveCanvas: (ndcX, ndcY) => {
       const snapPt = _cad.isAnyToolActive()?_cad.getSnapController?.()?.lastCandidate?.point:null;
-      const pt = snapPt || (_viewerUiStore?.getState()?.activeMode===VIEWER_UI_MODES.mode3d?_sceneRenderer?.pickViewPlane?.(ndcX,ndcY,null):_sceneRenderer?.pickPlane?.(ndcX,ndcY,0));
+      const pt = snapPt || pickCursorModelPoint(_sceneRenderer,ndcX,ndcY,_viewerUiStore?.getState()?.activeMode===VIEWER_UI_MODES.mode3d);
       if (pt) _viewerUiBindings?.setCursorPoint?.(pt);
     },
     onOpenTextModel: openTextModel,
     onOpenGlbFile: openGLBFile,
     onModeChange: (mode) => setViewerMode(mode),
-    onToggleLineDiagram: (enabled) => setViewerMode(enabled ? VIEWER_UI_MODES.stick : VIEWER_UI_MODES.draft2d),
     onCameraAction: (action, payload) => {
       if (action === 'fit-all') {
         _sceneRenderer?.fitAll?.({ preserveOrientation: true });
