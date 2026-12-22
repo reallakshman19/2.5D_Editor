@@ -26,7 +26,7 @@ export async function commitPreparedLine(state,shellApi,isCurrent){
       bend=catalogueBendFromResolution(query,result);
     }
   }
-  commands.push(createCommand(CommandTypes.ROUTE_SEGMENT_ADD,{routeId,to:parsed.toPoint,...(bend?{bend}:{})},{...meta,mode:parsed.mode,commandText:parsed.commandText}));
+  commands.push(createCommand(CommandTypes.ROUTE_SEGMENT_ADD,{routeId,to:parsed.toPoint,mergeCollinear:true,...(bend?{bend}:{})},{...meta,mode:parsed.mode,commandText:parsed.commandText}));
   const route=await engine.executePrepared(commands,{isCurrent});
   if(!route)return null;
   const nextAnchor=route.nodes.at(-1);

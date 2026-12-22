@@ -1,0 +1,50 @@
+name: Pipe routing and elbow qualification
+on:
+  pull_request:
+    paths:
+      - 'editor/**'
+      - 'hud/**'
+      - 'core/engineering/**'
+      - 'formats/**'
+      - 'domains/piping/**'
+      - 'js/renderer/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/audit-pr2-routing-qualification.yml'
+  workflow_dispatch:
+jobs:
+  qualify-routing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Pipe, bend, transaction, history and native export qualification
+        run: |
+          node --test tests/audit-pr2-routing-qualification.test.mjs tests/engineering-wt01-{elbow-topology,end-fittings,free-end-move,typed-line-points,line-pipe-record,reducer-resize,tee-branch,local-size}.test.mjs tests/engineering-rejected-edit-history.test.mjs tests/engineering-export-review.test.mjs tests/engineering-ir31-physical-authority.test.mjs tests/engineering-pipe-batches.test.mjs
+      - name: Install Chromium
+        run: npx playwright install chromium --with-deps
+      - name: Actual HUD, 2D, stick, 3D and PCF qualification
+        run: node tests/audit-pr2-routing-browser.mjs
+  qualify-pinned-catalogue:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.PCD_REPOSITORY || format('{0}/PipeComponentData', github.repository_owner) }}
+          ref: 85e2c1ae0c49703ebbe3e23ae42942852d24ba7d
+          path: .pcd-upstream
+          persist-credentials: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run prepare:runtime -- --source .pcd-upstream
+      - name: Pinned source elbow OD authority and connected native valve round trip
+        run: node --test tests/compact20-elbow-source.test.mjs tests/engineering-uxml-editable.test.mjs

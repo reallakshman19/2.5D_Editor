@@ -1,3 +1,4 @@
+import {extendCollinearLine} from './collinear-line-continuation.js';
 import {inheritElevation} from './route-elevation.js';
 import {appendTee} from './route-append-tee.js';
 import {appendRouteCollections} from '../core/engineering/route-append-change.js';
@@ -31,7 +32,7 @@ export function appendRouteRecord(route,command,lookup=null){
  const incident=index.incident.get(a.id)||[],incoming=incident.map(id=>get('segments',id)).filter(s=>s.to===a.id),prior=incoming.length===1?incoming[0]:null;
  const props=segmentProperties(route,prior,p.properties);if(props)segment.properties=props;
  const warnings=[];
- if(!p.bend&&!p.tee)return {route:appendRouteCollections(route,[b],[segment]),warnings};
+ if(!p.bend&&!p.tee)return {route:extendCollinearLine(route,{payload:p,a,b,prior,index,get,incident})||appendRouteCollections(route,[b],[segment]),warnings};
  const next={...route,nodes:[...route.nodes,b],segments:[...route.segments,segment]};
  if(p.tee)return appendTee(route,next,p,{a,b,prior,props,index,get,incident});
  // Retain the requested fitting and actual corner when a physical trim is

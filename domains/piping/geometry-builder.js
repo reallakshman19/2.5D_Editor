@@ -1,3 +1,4 @@
+import {isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js';
 import {buildGuidePresentation} from './guide-renderer.js';
 import {supportLabelText,supportLabelPoint,supportPipeOdMm} from '../../geometry/support-label-placement.js';
 import {createDxfTextLabel} from '../../geometry/labels.js';
@@ -327,6 +328,9 @@ function buildAuthoredTube(comp,theme){
 }
 
 export function buildMesh(comp, theme, options = {}) {
+  // The two untrimmed centreline spans already represent a sharp corner.
+  // Do not draw a fictitious elbow solid (or an additional schematic arc).
+  if(isVisualRouteCorner(comp))return null;
   if(comp.type==='DERIVED-SOLID')return buildDerivedSolid(comp,theme);
   const visualProfile = resolveVisualProfile({
     visualProfile: options.visualProfile,
