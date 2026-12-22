@@ -4,6 +4,9 @@
  * Renders standard CAD glyphs (Square, Triangle, Circle, Cross, Right-angle) with depthTest: false.
  */
 
+import {sceneXYZ} from '../../core/engineering/scene-axes.js';
+import {worldPerCssPixel} from './engineering-screen-pick-policy.js';
+
 const SNAP_COLOR = 0x22c55e; // Emerald green (AutoCAD standard snap marker)
 
 function createSquareGeom(s, THREE) {
@@ -154,24 +157,16 @@ export class CadSnapOverlay {
       this._currentMode = mode;
     }
 
-    // Scale to maintain constant screen size (~14px)
-    let markerScale = 14;
-    if (camera && camera.isOrthographicCamera) {
-      const frustumHeight = (camera.top - camera.bottom) / (camera.zoom || 1);
-      markerScale = (frustumHeight / Math.max(viewportHeight, 1)) * 14;
-    } else if (camera && camera.isPerspectiveCamera) {
-      markerScale = 0.05;
-    }
-
-    this._markerMesh.scale.set(markerScale, markerScale, markerScale);
-
     const pt = candidate.point;
-    if (isCadMode) {
-      this._markerMesh.position.set(pt.x, pt.y, (pt.z || 0) + 0.5);
-    } else {
-      const s = 0.001;
-      this._markerMesh.position.set(pt.y * s, (pt.z || 0) * s, pt.x * s);
+    this._markerMesh.position.set(...(isCadMode?[pt.x,pt.y,(pt.z||0)+0.5]:sceneXYZ(pt.x,pt.y,pt.z||0)));
+    // Screen-facing, depth-scaled glyph; native CAD remains in its own WCS.
+    if(camera?.quaternion)this._markerMesh.quaternion?.copy(camera.quaternion);
+    let depth;
+    if(camera?.isPerspectiveCamera&&camera.position?.clone&&camera.getWorldDirection){
+      depth=this._markerMesh.position.clone().sub(camera.position).dot(camera.getWorldDirection(camera.position.clone()));
     }
+    const markerScale=(worldPerCssPixel(camera||{},Math.max(viewportHeight,1),depth)??(isCadMode?1:0.003))*7;
+    this._markerMesh.scale.set(markerScale,markerScale,markerScale);
     this._markerMesh.visible = true;
   }
 

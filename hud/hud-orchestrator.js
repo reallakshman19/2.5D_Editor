@@ -71,9 +71,10 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   const guidePlaneFields=()=>({guidePlane:shellApi.renderer?.constructionPlaneForView?.()||'XY',guidePlaneOffset:'0'});
   const pickForState=(ev,state,z)=>{if(!isPlanarMode(state))return pickPlane(ev,z);const ndc=cadPointerNdc(ev,shellApi.renderer,container),offset=String(state.guidePlaneOffset??'').trim();return ndc&&offset?shellApi.renderer?.pickConstructionPlane?.(ndc.x,ndc.y,state.guidePlane,Number(offset)):null;};
   const snappedForState=(raw,snap,state)=>isPlanarMode(state)?(pointOnConstructionPlane(snap?.point,state.guidePlane,Number(state.guidePlaneOffset))?snap.point:raw):(snap?.point||raw);
+  const snapOptions=(ev,state)=>({ndc:cadPointerNdc(ev,shellApi.renderer,container),bore:state.draft?.size??state.insertContext?.size,acceptPoint:isPlanarMode(state)?p=>pointOnConstructionPlane(p,state.guidePlane,Number(state.guidePlaneOffset)):undefined});
   const pickHit = (ev) => {
     const ndc=cadPointerNdc(ev,shellApi.renderer,container);
-    return ndc?shellApi.renderer?.pick?.(ndc.x,ndc.y):null;
+    return ndc?shellApi.renderer?.pick?.(ndc.x,ndc.y,{pixelTolerance:snapController.tolerancePx,includeGlbReference:false}):null;
   };
   const selectLater = (inserted, reason) => inserted && setTimeout(() => { try { shellApi.selectComponent?.(inserted, null, reason); } catch (_) {} }, 0);
   let guideCommit=null;
@@ -362,7 +363,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     if (!state.visible || state.mode === 'cad-tool' || _isCadActive?.()) return;
     const basePt = state.draft?.anchorPoint || (state.draftPoints?.length ? state.draftPoints[state.draftPoints.length - 1] : null);
     const rawPt = pickForState(ev,state,pickReference(basePt,state));
-    const snapResult = snapController.resolveSnap(rawPt, basePt);
+    const snapResult = snapController.resolveSnap(rawPt, basePt,snapOptions(ev,state));
     const worldPt = snappedForState(rawPt,snapResult,state);
     if(isPlanarMode(state)&&!worldPt){store.patch({errors:['No intersection with selected construction plane; choose another plane/view or use exact XYZ guide creation.']});return;}
     shellApi.renderer?.clearSnapGlyph?.();
@@ -457,7 +458,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     if (!state.visible || state.mode === 'cad-tool' || _isCadActive?.()) return;
     const basePt = state.draft?.anchorPoint || (state.draftPoints?.length ? state.draftPoints[state.draftPoints.length - 1] : null);
     const rawHit = pickForState(ev,state,pickReference(basePt,state));
-    const snapResult = snapController.resolveSnap(rawHit, basePt);
+    const snapResult = snapController.resolveSnap(rawHit, basePt,snapOptions(ev,state));
     const hit = snappedForState(rawHit,snapResult,state);
     if (snapResult?.isObjectSnap) shellApi.renderer?.setSnapGlyph?.(snapResult);
     else shellApi.renderer?.clearSnapGlyph?.();

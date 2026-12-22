@@ -1,3 +1,4 @@
+import {modelPoint} from '../../core/engineering/scene-axes.js';
 import {cadPointerNdc} from './cad-entity-pick.js';
 import {overlapInsets,insetFit,stageOverlayRects} from './fit-insets.js';
 /**
@@ -220,4 +221,12 @@ export function pickEventWorldPoint(renderer,container,ev,anchor,mode='plane') {
  const point=typeof anchor==='object'&&anchor?anchor:{x:0,y:0,z:Number(anchor)};
  if(![point.x,point.y,point.z].every(Number.isFinite))return null;
  return mode==='view'&&renderer?.pickViewPlane?renderer.pickViewPlane(ndc.x,ndc.y,point,{exactViewPlane:true}):renderer?.pickPlane?.(ndc.x,ndc.y,point.z)??null;
+}
+
+
+// Pointer telemetry always reports source coordinates: native DXF WCS or PCF mm.
+export function pickCursorModelPoint(renderer,ndcX,ndcY,solid){
+  if(!solid)return renderer?.pickPlane?.(ndcX,ndcY,0)??null;
+  const p=renderer?.pickViewPlane?.(ndcX,ndcY,null,{exactViewPlane:true});
+  return p&&!renderer._isCadMode?modelPoint(p):p??null;
 }

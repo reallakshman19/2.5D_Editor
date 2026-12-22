@@ -1,0 +1,33 @@
+name: Coordinate and snap qualification
+on:
+  pull_request:
+    paths:
+      - 'js/renderer/**'
+      - 'js/tabs/viewer-tab.js'
+      - 'js/ui/viewer-ui-bindings.js'
+      - 'core/engineering/scene-axes.js'
+      - 'core/geometry/**'
+      - 'geometry/construction-plane.js'
+      - 'hud/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/audit-pr1-qualification.yml'
+  workflow_dispatch:
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Coordinate, camera, snapping, native CAD and 3D Edit regression
+        run: |
+          node --test tests/engineering-hud-snap-qualification.test.mjs tests/cad-snap-controller.smoke.mjs tests/camera-presets-fit.smoke.mjs tests/viewer-ui-visual-profile.smoke.mjs tests/viewer-ui-shell-state.smoke.mjs tests/shared-source-feature-snap.test.mjs tests/engineering-wt01-view-leftovers.test.mjs tests/engineering-wt01-plan-fit.test.mjs tests/engineering-wt01-scene-axes.test.mjs tests/three-edit-command-plane.test.mjs tests/three-edit-gizmo-screen-pick.test.mjs tests/cad/A07/grips-snaps-regressions.test.mjs tests/cad/A07/native-grips-snaps.test.mjs tests/dxf/dxf-grips-snaps.test.mjs tests/dxf/c06-spline-snap-writer.test.mjs tests/shared-palette-intents.test.mjs tests/engineering-wt01-{25d,typed-line-points,free-end-move,line-pipe-record,elbow-topology,line-labels,end-fittings}.test.mjs tests/hud-{line-professional,polyline-professional,polyline-integration-contract,spline-professional,spline-integration-contract}.smoke.mjs tests/engineering-line-batches.test.mjs
+      - name: Install Chromium
+        run: npx playwright install chromium --with-deps
+      - name: Live HUD pointer and plane-lock qualification
+        run: node tests/engineering-hud-snap-browser.mjs

@@ -253,19 +253,19 @@ export class SceneRenderer {
 
   applyVisualProfile(profileName) {
     const next = profileName === '3d' ? '3d' : (profileName === 'stick' ? 'stick' : 'draft2d');
-    if(next==='3d'&&this._visualProfile!=='3d')this._activeViewPreset=null;
+    const preset=this._isCadMode?null:this._activeViewPreset; if(!preset&&next==='3d'&&this._visualProfile!=='3d')this._activeViewPreset=null;
     this._visualProfile = next;
     this._lineDiagram = next === 'stick';
     this._applyCameraForProfile(next);
     this._applyControlsForProfile(next);
     if (this._lastComponents && this._lastDomain) {
-      this.loadComponents(this._lastComponents, this._lastDomain);
-      if (next !== '3d') this.setView(this._isCadMode || !this._sceneBoundsSphere() ? 'plan' : 'front');
+      this.loadComponents(this._lastComponents, this._lastDomain,!preset);
+      if(preset||next!=='3d')this.setView(preset||(this._isCadMode||!this._sceneBoundsSphere()?'plan':'front'));
       return;
     }
     if(!this._pipeBatches.size){this._pipeBatches.clear();this._pipeBatches=next==='3d'?new EngineeringPipeBatches(this._meshGroup,pipeBatchOptions(this._theme,this._engineeringSettings)):new EngineeringLineBatches(this._meshGroup,next,pipeLineOptions(this._theme,this._engineeringSettings));}
-    this.fitAll();
-    if (next !== '3d') this.setView(this._isCadMode || !this._sceneBoundsSphere() ? 'plan' : 'front');
+    if(preset)this.setView(preset);else this.fitAll();
+    if(!preset&&next!=='3d')this.setView(this._isCadMode||!this._sceneBoundsSphere()?'plan':'front');
   }
 
   async loadGLB(url) {
@@ -547,7 +547,7 @@ export class SceneRenderer {
     this._grid?.destroy?.(); this._snapOverlay?.destroy?.(); this.clear();
   }
 
-  setSnapGlyph(candidate) { this._renderDirty=true;this._snapOverlay.setSnapGlyph(candidate, this._camera, this._container.clientHeight, this._isCadMode); }
+  setSnapGlyph(candidate) { this._renderDirty=true;this._snapOverlay.setSnapGlyph(candidate, this._camera, this._renderer.domElement.getBoundingClientRect().height||this._container.clientHeight, this._isCadMode); }
   clearSnapGlyph() { this._renderDirty=true;this._snapOverlay.clear(); }
   updateGrid() { this._renderDirty=true;this._pipeBatches.flushBounds();const box = this._sceneBoundsBox(); if (box) this._grid.update(box, this._theme, this._isCadMode); }
   setGridVisible(visible) { this._renderDirty=true;this._grid.setVisible(visible); }

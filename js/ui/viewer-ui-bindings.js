@@ -332,8 +332,7 @@ export function initViewerUiBindings(config) {
   bindClick(VIEWER_UI_IDS.toggleStick, () => {
     store.dispatch({ type: VIEWER_UI_ACTIONS.toggleStick });
     const state = store.getState();
-    onToggleLineDiagram?.(Boolean(state.lineDiagramEnabled));
-    onModeChange?.(state.activeMode);
+    if(onModeChange)onModeChange(state.activeMode);else onToggleLineDiagram?.(Boolean(state.lineDiagramEnabled));
   }, unsubs);
 
   bindChange(VIEWER_UI_IDS.heatmap, (event) => onHeatmapChange?.(event.target?.value || 'none'), unsubs);

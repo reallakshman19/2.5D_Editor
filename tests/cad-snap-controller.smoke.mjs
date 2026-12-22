@@ -75,7 +75,8 @@ test('CadSnapController - Snaps to active piping route segments', () => {
   };
 
   const mockRenderer = {
-    _camera: { isOrthographicCamera: true, top: 1000, bottom: -1000, zoom: 1 },
+    _isCadMode: false,
+    _camera: { isOrthographicCamera: true, top: 1, bottom: -1, zoom: 1 },
     _container: { clientHeight: 1000 },
   };
 

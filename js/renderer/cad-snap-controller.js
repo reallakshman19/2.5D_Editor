@@ -7,6 +7,7 @@
 
 import { CadSnapService, CadSnapMode } from '../../core/geometry/cad-snaps.js';
 import { applyDraftingConstraints, constrainPointOrtho } from '../../core/geometry/cad-constraints.js';
+import {modelSnapTolerance,resolveEngineeringSnap} from './engineering-hud-snap.js';
 
 export class CadSnapController {
   constructor({ shellApi = null, renderer = null, tolerancePx = 14 } = {}) {
@@ -114,13 +115,8 @@ export class CadSnapController {
     }
   }
 
-  calculateWorldTolerance(camera, viewportHeight = 800) {
-    if (!camera) return 50;
-    if (camera.isOrthographicCamera) {
-      const frustumHeight = (camera.top - camera.bottom) / (camera.zoom || 1);
-      return (this.tolerancePx / Math.max(viewportHeight, 1)) * frustumHeight;
-    }
-    return 50;
+  calculateWorldTolerance(camera, viewportHeight = 800, rawPoint = null) {
+    return modelSnapTolerance(this.renderer,camera,viewportHeight,this.tolerancePx,rawPoint);
   }
 
   collectEntities(rawHit = null, tolerance = 100) {
@@ -268,26 +264,6 @@ export class CadSnapController {
       }
     }
 
-    // 2. Synthesize entities from active piping routes
-    const routeEngine = this.shellApi?.getRouteEngine?.();
-    const routes = routeEngine?.getRoutes?.() || [];
-    for (const route of routes) {
-      const nodes = route.nodes || [];
-      for (let i = 0; i < nodes.length - 1; i++) {
-        const start = nodes[i];
-        const end = nodes[i + 1];
-        entities.push({
-          id: `route-${route.id}-seg-${i}`,
-          type: 'LINE',
-          handle: `R_${route.id}_${i}`,
-          geometry: {
-            start: { x: start.x, y: start.y, z: start.z || 0 },
-            end: { x: end.x, y: end.y, z: end.z || 0 },
-          },
-        });
-      }
-    }
-
     return entities;
   }
 
@@ -308,14 +284,14 @@ export class CadSnapController {
     let objSnap = null;
     if (this.snapEnabled && activeModes.length) {
       const camera = this.renderer?._camera;
-      const viewportHeight = this.renderer?._container?.clientHeight || 800;
-      const tolerance = options.tolerance ?? this.calculateWorldTolerance(camera, viewportHeight);
+      const viewportHeight = options.ndc?.rect?.height || this.renderer?._container?.clientHeight || 800;
+      const tolerance = options.tolerance ?? this.calculateWorldTolerance(camera, viewportHeight, rawHit);
 
-      const entities = this.collectEntities(rawHit, tolerance);
-      const candidate = this.snapService.snap({
+      const engineering=this.renderer?._isCadMode===false;
+      const candidate = engineering?resolveEngineeringSnap({engine:this.shellApi?.getRouteEngine?.(),renderer:this.renderer,rawPoint:rawHit,basePoint,modes:activeModes,tolerance,pixels:this.tolerancePx,ndc:options.ndc,acceptPoint:options.acceptPoint,bore:options.bore}):this.snapService.snap({
         cursorPoint: { x: rawHit.x, y: rawHit.y, z: rawHit.z || 0 },
         basePoint: basePoint ? { x: basePoint.x, y: basePoint.y, z: basePoint.z || 0 } : null,
-        entities,
+        entities:this.collectEntities(rawHit,tolerance),
         activeModes,
         tolerance,
       });
@@ -326,6 +302,7 @@ export class CadSnapController {
           mode: candidate.mode,
           entityId: candidate.entityId || null,
           distance: candidate.distance,
+          ...(candidate.warning?{warning:candidate.warning}:{}),
           isObjectSnap: true,
         };
       }
@@ -334,7 +311,7 @@ export class CadSnapController {
     if (basePoint && effectiveOrtho) {
       const sourcePt = objSnap ? objSnap.point : rawHit;
       const ortho = constrainPointOrtho(sourcePt, basePoint);
-      const alreadyAligned = objSnap && Math.hypot(ortho.point.x - objSnap.point.x, ortho.point.y - objSnap.point.y) < 1e-6;
+      const alreadyAligned = objSnap && Math.hypot(ortho.point.x - objSnap.point.x, ortho.point.y - objSnap.point.y, ortho.point.z - objSnap.point.z) < 1e-6;
       this.lastCandidate = alreadyAligned ? objSnap : {
         point: ortho.point,
         mode: 'ORTHO',
@@ -421,7 +398,7 @@ export class CadSnapController {
     }
 
     if (targetEl) {
-      targetEl.textContent = candidate?.isObjectSnap || candidate?.isConstrained ? candidate.mode : '';
+      targetEl.textContent = candidate?.isObjectSnap || candidate?.isConstrained ? [candidate.mode,candidate.warning].filter(Boolean).join(' · ') : '';
     }
 
     if (orthoModeEl) {
