@@ -1,3 +1,4 @@
+import {isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js';
 /**
  * formats/pcf/pcf-to-ceg.js
  * Convert PCF-derived GenericComponent[] into a Canonical Edit Graph.
@@ -90,6 +91,7 @@ export function pcfComponentsToCeg(components, options) {
         outletBore: component.geometry?.outletBore ?? component.geometry?.ep2?.bore ?? null,
         branchBore: component.geometry?.branchBore ?? component.geometry?.bp?.bore ?? null,
         sourceAnchorRolesExplicit: true,
+        ...(isVisualRouteCorner(component)?{engineeringGeometryStatus:'VISUAL_CORNER_ONLY'}:{}),
         ...(['ARC','GUIDE'].includes(component.type)?Object.fromEntries(['radius','closed','clockwise','startAngle','endAngle','extrusion'].filter(k=>component.geometry?.[k]!=null).map(k=>[k,component.geometry[k]])):{}),
         ...(component.type==='GUIDE'&&component.geometry?.conic?{guideConic:structuredClone(component.geometry.conic)}:{}),
         ...(component.type==='GUIDE'&&component.geometry?.planar?{guidePlanar:structuredClone(component.geometry.planar)}:{}),

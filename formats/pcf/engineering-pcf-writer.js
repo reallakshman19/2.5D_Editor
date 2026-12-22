@@ -1,3 +1,4 @@
+import {isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js';
 import {portablePortLinks,PCF_TYPE_ALIASES} from './engineering-port-links.js';
 import {PCF_BLOCK_TYPES} from '../../js/vendor/splitPcfBlocks.js';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
@@ -11,9 +12,15 @@ const roleSlot={EP1:'a',RUN_IN:'a',EP2:'b',RUN_OUT:'b',BRANCH_OUT:'branch',CP:'c
 function bore(v){const n=Number(v);return Number.isFinite(n)&&n>0?n:null;}
 export function* engineeringPcfBlocks(graph,warnings=[]){
  yield 'ISOGEN-FILES\nUNITS-BORE MM\nUNITS-CO-ORDS MM\nUNITS-WEIGHT KGS\n';
- const portLinks=portablePortLinks(graph,warnings);
+ const skippedAnchors=new Set(Object.values(graph.components||{}).filter(isVisualRouteCorner).flatMap(c=>c.anchorIds||[]));
+ const links=skippedAnchors.size?(graph.topologyLinks||[]).filter(l=>{
+  if(!(l.anchorIds||[]).some(id=>skippedAnchors.has(id)))return true;
+  warnings.push('Physical PCF omitted a topology link to a visual-only route corner: '+JSON.stringify(l.metadata||{}));return false;
+ }):graph.topologyLinks;
+ const portLinks=portablePortLinks(skippedAnchors.size?{...graph,topologyLinks:links}:graph,warnings);
  for(const c of Object.values(graph.components||{})){
   const attrs=c.attributes||{},originalType=String(c.type||'').toUpperCase(),type=attrs['ENGINEERING-CLOSURE']==='BLIND_INLET'?'BLIND-FLANGE':PCF_TYPE_ALIASES[originalType]||originalType;
+  if(isVisualRouteCorner(c)){warnings.push(c.id+': sharp or unresolved route corner; no physical elbow exported. Select a catalogue elbow or specify a valid bend radius.');continue;}
   if(!PCF_BLOCK_TYPES.has(type)){warnings.push(c.id+': unsupported PCF component '+type);continue;}
   // First finite anchor in authored order wins, including role aliases.
   const points=Object.create(null);for(const id of c.anchorIds||[]){const anchor=graph.anchors[id],slot=anchor&&Object.hasOwn(roleSlot,anchor.role)?roleSlot[anchor.role]:null;if(slot&&!points[slot]&&finite(anchor.point))points[slot]=anchor.point;}

@@ -237,14 +237,14 @@ export function routeSegmentToComponent(route, segment, nodeIndex,immutable=null
 // Physical export only when radius is explicitly authored and every trim is
 // compatible with current spans. The renderer's 250 mm preview is not data.
 function elbowTangentTrims(route,nodeIndex,protectedNodes=new Set()){
-  const start=new Map(),end=new Map(),bends=new Map(),segs=route.segments||[],converted=new Set(route.convertedBendNodes||[]),occupied=new Set(),degree=new Map();
+  const start=new Map(),end=new Map(),bends=new Map(),segs=route.segments||[],converted=new Set([...(route.convertedBendNodes||[]),...(route.convertedTeeNodes||[])]),occupied=new Set(),degree=new Map();
   for(const s of segs)for(const n of [s.from,s.to])degree.set(n,(degree.get(n)||0)+1);
   for(const e of route.engineering||[]){if(e.anchor?.segmentId)occupied.add(e.anchor.segmentId);for(const n of Object.values(e.ports||{}))protectedNodes.add(n);}
   const radius=Number(route.spec?.bendRadiusMm);if(!(radius>0&&Number.isFinite(radius)))return {start,end,bends};
   const candidates=[];
   for(let i=1;i<segs.length;i++){
     const prev=segs[i-1],next=segs[i],node=prev.to;
-    if(prev.kind!=='PIPE'||next.kind!=='PIPE'||node!==next.from||converted.has(node)||degree.get(node)!==2||protectedNodes.has(node)||occupied.has(prev.id)||occupied.has(next.id)||!isTurnBetween(nodeIndex,prev,next))continue;
+    if(prev.kind!=='PIPE'||next.kind!=='PIPE'||node!==next.from||converted.has(node)||degree.get(node)!==2||protectedNodes.has(node)||nodeIndex[node]?.fixed||nodeIndex[node]?.locked||occupied.has(prev.id)||occupied.has(next.id)||!isTurnBetween(nodeIndex,prev,next))continue;
     const [a,b]=[prev,next].map(s=>segmentSpecificationProjection(route.spec,s.properties)),x=a.physical,y=b.physical;
     if(a.bore!==b.bore||!(x.odMm>0&&x.wallThicknessMm>0&&x.odMm>2*x.wallThicknessMm)||x.odMm!==y.odMm||x.wallThicknessMm!==y.wallThicknessMm)continue;
     const points=[nodeIndex[prev.from],nodeIndex[node],nodeIndex[next.to]];
@@ -268,12 +268,12 @@ export function routeCornerToElbow(route, prevSeg, nextSeg, nodeIndex, {withSect
   // only for the export, where the pipes stop at the tangent points: in the live model the
   // pipes run to the corner and a schematic corner must carry no physical diameter, or
   // quantities would count the bend steel twice.
-  const angleDeg=calculateBendAngle(prevNode,cornerNode,nextNode),half=Math.tan(angleDeg*Math.PI/360),trim=Math.hypot(elbow.ep1.x-cornerNode.x,elbow.ep1.y-cornerNode.y,elbow.ep1.z-cornerNode.z);
+  const angleDeg=authoredBend?.angle??calculateBendAngle(prevNode,cornerNode,nextNode),half=Math.tan(angleDeg*Math.PI/360),trim=Math.hypot(elbow.ep1.x-cornerNode.x,elbow.ep1.y-cornerNode.y,elbow.ep1.z-cornerNode.z);
   // WT-01 SP-04: the elbow takes the size of the spans around it (the smaller if they differ),
   // not the route size, which after a reducer is the large end.
   const spans=[segmentSpecificationProjection(route.spec,prevSeg.properties),segmentSpecificationProjection(route.spec,nextSeg.properties)],local=spans[1].bore<spans[0].bore?spans[1]:spans[0],sizeWarnings=spans[0].bore!==spans[1].bore?['Elbow between different sizes ('+spans[0].bore+' / '+spans[1].bore+')']:[];
-  const {physical,attributes:spanAttributes}=local,bendRadiusMm=half>0&&angleDeg<180?Math.round(trim/half*1000)/1000:null;
-  return { id: `route:${route.id}:elbow:${prevSeg.id}:${nextSeg.id}`, type: 'ELBOW', label: `ELBOW ${route.id}`, geometry: { origin: clonePoint(cornerNode), ep1: elbow.ep1, ep2: elbow.ep2, cp: elbow.cp, bp: null, bore: local.bore, ...(withSection&&physical.odMm>0?{odMm:physical.odMm}:{}), ...(withSection&&physical.wallThicknessMm>0?{wallThicknessMm:physical.wallThicknessMm}:{}), ...(bendRadiusMm?{bendRadiusMm}:{}), size: null }, attributes: { ...engineeringAttributes(route.spec), ...(spanAttributes?.SIZE?{SIZE:spanAttributes.SIZE}:{}), ...(angleDeg>0?{ANGLE:String(Math.round(angleDeg*1000)/1000)}:{}), ...(bendRadiusMm?{'BEND-RADIUS-MM':String(bendRadiusMm)}:{}),...(withSection?{'ENGINEERING-BEND-BASIS':'EXPLICIT_ROUTE_RADIUS'}:{}), ...([nodeIndex[prevSeg.from],nodeIndex[prevSeg.to],nodeIndex[nextSeg.to]].some(elevationUnresolved)?{'ENGINEERING-ELEVATION-STATUS':'UNRESOLVED'}:{}), SOURCE: 'route-engine', ROUTE_ID: route.id, PREV_SEGMENT_ID: prevSeg.id, NEXT_SEGMENT_ID: nextSeg.id, 'PIPELINE-REFERENCE': route.spec?.pipeline || route.spec?.pipelineRef || 'ROUTE-AUTHORED' }, metadata: { source: { routeId: route.id, nodeId: prevSeg.to }, ...(withSection?{ports:{runIn:prevSeg.to,runOut:nextSeg.from},cornerOf:{routeId:route.id,nodeId:prevSeg.to,prev:prevSeg.id,next:nextSeg.id}}:{}), squareText: null, squarePos: null, circleText: null, circleCoord: null, warnings: sizeWarnings } };
+  const {physical,attributes:spanAttributes}=local,bendRadiusMm=authoredBend?.radiusMm??(half>0&&angleDeg<180?Math.round(trim/half*1000)/1000:null);
+  return { id: `route:${route.id}:elbow:${prevSeg.id}:${nextSeg.id}`, type: 'ELBOW', label: `ELBOW ${route.id}`, geometry: { origin: clonePoint(cornerNode), ep1: elbow.ep1, ep2: elbow.ep2, cp: elbow.cp, bp: null, bore: local.bore, ...(withSection&&physical.odMm>0?{odMm:physical.odMm}:{}), ...(withSection&&physical.wallThicknessMm>0?{wallThicknessMm:physical.wallThicknessMm}:{}), ...(bendRadiusMm?{bendRadiusMm}:{}), size: null }, attributes: { ...engineeringAttributes(route.spec), ...(spanAttributes?.SIZE?{SIZE:spanAttributes.SIZE}:{}), ...(angleDeg>0?{ANGLE:String(Math.round(angleDeg*1000)/1000)}:{}), ...(bendRadiusMm?{'BEND-RADIUS-MM':String(bendRadiusMm)}:{}),'ENGINEERING-BEND-BASIS':withSection?'EXPLICIT_ROUTE_RADIUS':'VISUAL_CORNER_ONLY', ...([nodeIndex[prevSeg.from],nodeIndex[prevSeg.to],nodeIndex[nextSeg.to]].some(elevationUnresolved)?{'ENGINEERING-ELEVATION-STATUS':'UNRESOLVED'}:{}), SOURCE: 'route-engine', ROUTE_ID: route.id, PREV_SEGMENT_ID: prevSeg.id, NEXT_SEGMENT_ID: nextSeg.id, 'PIPELINE-REFERENCE': route.spec?.pipeline || route.spec?.pipelineRef || 'ROUTE-AUTHORED' }, metadata: { source: { routeId: route.id, nodeId: prevSeg.to }, ...(withSection?{ports:{runIn:prevSeg.to,runOut:nextSeg.from},cornerOf:{routeId:route.id,nodeId:prevSeg.to,prev:prevSeg.id,next:nextSeg.id}}:{}), squareText: null, squarePos: null, circleText: null, circleCoord: null, warnings: sizeWarnings } };
 }
 function teeRunSpec(route,record){
   if(!/TEE/.test(record?.type)||record.payload?.size||record.properties?.size)return null;
@@ -335,7 +335,7 @@ export function routeModelToComponents(routes = [], inlineComponents = [], guide
     const converted=new Set(route.convertedBendNodes||[]);
     for (let i = 1; i < (route.segments || []).length; i++) {
       const prevSeg = route.segments[i - 1], nextSeg = route.segments[i];
-      if (prevSeg.to === nextSeg.from && !converted.has(prevSeg.to) && isTurnBetween(nodeIndex, prevSeg, nextSeg)) components.push(memo?memo.corner(prevSeg,nextSeg,()=>routeCornerToElbow(route,prevSeg,nextSeg,nodeIndex)):routeCornerToElbow(route,prevSeg,nextSeg,nodeIndex,{withSection:!!trims?.bends.has(prevSeg.to),authoredBend:trims?.bends.get(prevSeg.to)}));
+      if (prevSeg.to === nextSeg.from && !converted.has(prevSeg.to) && isTurnBetween(nodeIndex, prevSeg, nextSeg)) components.push(memo&&!trims?memo.corner(prevSeg,nextSeg,()=>routeCornerToElbow(route,prevSeg,nextSeg,nodeIndex)):routeCornerToElbow(route,prevSeg,nextSeg,nodeIndex,{withSection:!!trims?.bends.has(prevSeg.to),authoredBend:trims?.bends.get(prevSeg.to)}));
     }
   }
   for (const g of guides || []) components.push({ id: g.id, type: 'GUIDE', label: `${g.type || 'LINE'} GUIDE`, geometry: { points: g.conic?sampleConicGuide(g.conic):g.planar?sampleClosedPlanarGuide(g.planar):g.path?samplePathGuide(g.path):g.points, origin: g.conic?.center||g.points?.[0]||{x:0,y:0,z:0}, ...(g.conic?{conic:structuredClone(g.conic),closed:g.conic.kind!=='ARC'}:{}),...(g.planar?{planar:structuredClone(g.planar),closed:true}:{}),...(g.path?{path:structuredClone(g.path),closed:g.path.closed}:{}),...(g.annotation?{annotation:structuredClone(g.annotation)}:{}) }, attributes: {...g.attributes,guideType:g.type}, metadata: { source: { guideId: g.id }, squareText: null, squarePos: null, circleText: null, circleCoord: null, warnings: [] } });

@@ -1,3 +1,4 @@
+import {isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js';
 // Engineering points are PCF WCS millimetres, never native DXF planar vertices.
 import {SCENE_PER_MM, sceneXYZ} from '../../core/engineering/scene-axes.js';
 import {nominalSizeToDn} from '../../core/engineering/nominal-size.js';
@@ -77,6 +78,7 @@ export function resolveEngineeringSnap({engine,renderer,rawPoint,basePoint,modes
       ...(mismatch?{warning:`Bore mismatch: ${nominal(bore)} → ${nominal(portBore)} mm`}:{})});
   };
   for(const c of engineeringComponents(engine)){
+    if(isVisualRouteCorner(c))continue;
     const g=c.geometry||c,id=c.id;
     if(!id)continue;
     const a=g.ep1,b=g.ep2,bp=g.bp;
