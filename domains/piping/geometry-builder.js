@@ -1,4 +1,5 @@
 import {isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js';
+import {buildSteelMember,buildSteelLabel} from '../../geometry/steel-member-mesh.js';
 import {buildGuidePresentation} from './guide-renderer.js';
 import {supportLabelText,supportLabelPoint,supportPipeOdMm} from '../../geometry/support-label-placement.js';
 import {createDxfTextLabel} from '../../geometry/labels.js';
@@ -341,6 +342,7 @@ export function buildMesh(comp, theme, options = {}) {
     solid3d: options.solid3d,
   });
 
+  if(comp.type==='STEEL-MEMBER')return buildSteelMember(comp,theme,isLineDiagramProfile(visualProfile)?'line':isDraft2dProfile(visualProfile)?'draft':'solid');
   if(comp.type==='GUIDE')return isDraft2dProfile(visualProfile)?buildProfessionalDraft2dMesh(comp,theme):buildGuideMesh(comp,theme);
   if (isLineDiagramProfile(visualProfile)) {
     if (comp.type === 'SUPPORT') return buildGraphicPresentation(comp, {lineDiagram: true}) || buildSchematicLineDiagramMesh(comp, theme);
@@ -394,6 +396,8 @@ export function buildLabel(comp, {visualProfile} = {}) {
       const at = lineLabelPoint(comp), text = at && lineLabelText(comp);
       return text ? createLineLabel(text, at) : null;
     }
+    case 'STEEL-MEMBER':
+      return buildSteelLabel(comp);
     default:
       return null;
   }

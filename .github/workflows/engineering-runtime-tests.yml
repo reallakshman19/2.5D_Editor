@@ -9,6 +9,9 @@ on:
       - 'data/masterdb-*.js'
       - 'data/catalogue/**'
       - 'tools/sync-pcd-catalogue.mjs'
+      - 'tools/sync-steel-catalogue.mjs'
+      - 'geometry/steel-*'
+      - 'tests/steel-*'
       - 'tools/pcd-gate-layout-source.mjs'
       - 'js/ui/designer-*'
       - 'js/tabs/viewer-tab.js'
@@ -39,6 +42,8 @@ jobs:
       - name: Clean root dependency install and shared asset preparation
         run: npm ci --no-audit --no-fund
       - run: npm run prepare:runtime -- --source .pcd-upstream
+      - name: Verify pinned steel catalogue and steel members
+        run: npm run test:steel
       - name: Verify tee scope, flange hold and native UXML return
         run: node --test tests/engineering-tee-branch-rotation.test.mjs tests/engineering-flange-length-hold.test.mjs tests/uxml-host-and-visual-return.test.mjs
       - name: Verify fail-closed tee catalogue replacement and reference safety
