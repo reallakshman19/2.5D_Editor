@@ -5,6 +5,8 @@ import {reportedPhysicalInventoryGroup,nominalFromPhysical} from './inventory-gr
 import {supportScheduleRecord} from './support-schedule.js';
 import {componentQuantities,QUANTITY_FIELDS} from './engineering-quantities.js';
 import {streamRouteComponents} from './inventory-projection.js';
+import {isSteelComponent,steelSchedule} from './steel-schedule.js';
+import {STEEL_MEMBER} from './steel-member.js';
 import {routeAppendChange} from './route-append-change.js';
 import {localRouteChange} from './route-dependencies.js';
 import {applyRouteRecordDelta} from './route-record-delta.js';
@@ -54,6 +56,7 @@ export class EngineeringInventory{
  setRouteOrder(ids){if(ids.length!==this.routes.size||new Set(ids).size!==ids.length||ids.some(id=>!this.routes.has(id)))throw Error('Inventory route order mismatch');this.routes=new Map(ids.map(id=>[id,this.routes.get(id)]));}
  *occurrenceSources(){for(const route of this.routes.values()){const key='route:'+route.id;yield {key,identity:route,rows:()=>inventoryOccurrenceRows(streamRouteComponents(route),key)};}const components=this.inlineComponents;yield {key:'inline',identity:components,rows:()=>inventoryOccurrenceRows(components,'inline')};}
  *occurrences(){for(const source of this.occurrenceSources())yield* source.rows();}
+ *steelComponents(){for(const r of this.routes.values())if(r.segments.some(s=>s.kind===STEEL_MEMBER))for(const c of streamRouteComponents(r))if(isSteelComponent(c))yield c;yield* this.inlineComponents.filter(isSteelComponent);}
  result({includeOccurrences=false}={}){
   // Preserve the existing nominal summary contract while exposing a second,
   // non-overlapping physical breakdown for engineering MTO and CSV.
@@ -67,6 +70,7 @@ export class EngineeringInventory{
   const quantities=Object.fromEntries(QUANTITY_FIELDS.map(k=>{const known=rows.reduce((n,r)=>n+r.known[k],0);return [k,{known,value:known?rows.reduce((n,r)=>n+(r[k]??0),0):null}];}));
   const supports=[...this.supportGroups.values()].flatMap(group=>[...group.values()]);
   const occurrenceRows=includeOccurrences?[...this.occurrences()]:undefined;
-  return {rows,physicalRows,quantities,supports,...(includeOccurrences?{occurrenceRows}:{}),work:{...this.work},componentCount:rows.reduce((n,r)=>n+r.count,0),pipeLengthMm:rows.reduce((n,r)=>n+r.lengthMm,0),unresolved:rows.reduce((n,r)=>n+r.unresolved,0)};
+  const steel=steelSchedule(this.steelComponents());
+  return {rows,physicalRows,quantities,supports,...(steel?{steel}:{}),...(includeOccurrences?{occurrenceRows}:{}),work:{...this.work},componentCount:rows.reduce((n,r)=>n+r.count,0),pipeLengthMm:rows.reduce((n,r)=>n+r.lengthMm,0),unresolved:rows.reduce((n,r)=>n+r.unresolved,0)};
  }
 }

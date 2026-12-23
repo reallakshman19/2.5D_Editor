@@ -1,3 +1,5 @@
+import {STEEL_PROPERTY_ROWS} from '../../core/engineering/steel-member.js';
+import {appendSteelEditor} from './designer-steel-editor.js';
 import {effectivePipeSpecification} from '../../core/engineering/connected-pipe-specification.js';
 import {appendInlineEditor} from './designer-inline-editor.js';
 import {nominalSizeLabel} from '../../core/engineering/nominal-size.js';
@@ -19,13 +21,14 @@ function targetFor(component,engine){
  const route=engine?.getRoutes()?.find(r=>r.id===routeId),record=route?(id?route.engineering?.[routeDependencies(route).attachments.get(id)]:routeSegment(route,segmentId)):null;
  return record?{routeId,...(id?{id}:{segmentId}),route,record}:null;
 }
-export function renderDesignerProperties(container,component,engine,{isCurrent,onChange,onCatalogue,prepareCatalogue,resolveComponent,onStatus,onViewPreset,onSelectScene,includeEquipmentControls=true}){
+export function renderDesignerProperties(container,component,engine,{isCurrent,onChange,onCatalogue,prepareCatalogue,resolveComponent,onStatus,onViewPreset,onSelectScene,getSelectionIds,includeEquipmentControls=true}){
  container.replaceChildren();container.classList.remove('empty');
  const a=component.attributes||{},g=component.geometry||{},t=targetFor(component,engine),root=el('section');
  root.className='designer-properties';root.dataset.componentId=component.id;
  root.append(el('h3',component.type||'Component'),el('small',component.label||component.id));
  const general=el('dl');general.className='designer-property-summary';
- const summary=[['Line',a['PIPELINE-REFERENCE']],['Nominal size',(v=>v==null||v===''?v:nominalSizeLabel(v))(a.SIZE??t?.route.spec?.size)],['Schedule',a.SCHEDULE??t?.route.spec?.schedule],['Rating',a.RATING],['Actual OD (mm)',g.odMm??a.odMm??a['OUTSIDE-DIAMETER']],['Elevation authority',a['ENGINEERING-ELEVATION-STATUS']==='UNRESOLVED'?'Unresolved datum (provisional XYZ)':null],['Source',a['CATALOGUE-SOURCE']??t?.record.payload?.catalogueSource]];
+ const steel=component.type==='STEEL-MEMBER'?[...STEEL_PROPERTY_ROWS.map(([label,key])=>[label,a[key]]),['Warning',a['ENGINEERING-WARNING']]]:[];
+ const summary=[['Line',a['PIPELINE-REFERENCE']],...steel,['Nominal size',(v=>v==null||v===''?v:nominalSizeLabel(v))(a.SIZE??t?.route.spec?.size)],['Schedule',a.SCHEDULE??t?.route.spec?.schedule],['Rating',a.RATING],['Actual OD (mm)',g.odMm??a.odMm??a['OUTSIDE-DIAMETER']],['Elevation authority',a['ENGINEERING-ELEVATION-STATUS']==='UNRESOLVED'?'Unresolved datum (provisional XYZ)':null],['Source',a['CATALOGUE-SOURCE']??t?.record.payload?.catalogueSource]];
  if(t?.record.kind==='PIPE'&&t.record.from&&t.record.to){
   const p=routeNode(t.route,t.record.from),q=routeNode(t.route,t.record.to);
   if(p&&q&&[p.x,p.y,p.z,q.x,q.y,q.z].every(Number.isFinite)){
@@ -37,6 +40,7 @@ export function renderDesignerProperties(container,component,engine,{isCurrent,o
  }
  for(const [label,value] of summary)if(value!==null&&value!==undefined&&value!==''){general.append(el('dt',label),el('dd',String(value)));}
  root.append(general);
+ appendSteelEditor(root,component,engine,{isCurrent,onChange,onStatus,getSelectionIds});
  appendSceneOverview(root,component,engine,{onSelectScene,onViewPreset,isCurrent,onChange,onStatus});
  if(engine?.executeAsync){if(includeEquipmentControls)appendEquipmentEditor(root,component,engine,{isCurrent,onChange,onStatus});appendElbowEditor(root,component,engine,{isCurrent,onChange,onStatus});appendNativeCopyPorts(root,component,engine,{isCurrent,onChange,onStatus});appendInlineEditor(root,component,engine,{isCurrent,onChange,onStatus});}
  if(t?.record.kind==='PIPE'&&engine?.executeNetwork)appendSpanDesigner(root,t,engine,{isCurrent,onChange,onStatus,onViewPreset});

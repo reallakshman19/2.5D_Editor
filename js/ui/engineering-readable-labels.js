@@ -9,9 +9,10 @@ const shortId=id=>{const tail=String(id??'').split(':').pop();return /^[0-9a-f]{
 const readableName=v=>shortId(v);
 
 export function componentTreeLabel(c){
- const a=c?.attributes||{},g=c?.geometry||{},name=a.NAME||a['SUPPORT-NAME']||a['SOURCE-ID']||a.TAG;
- const size=a.SIZE??a.size,parts=[c?.type||'PART',name?readableName(name):shortId(c?.id)];
+ const a=c?.attributes||{},g=c?.geometry||{},name=a.NAME||a['SUPPORT-NAME']||a['STEEL-MARK']||a['SOURCE-ID']||a.TAG;
+ const size=a.SIZE??a.size,parts=[c?.type||'PART',...(name?[readableName(name)]:a['STEEL-SECTION']?[]:[shortId(c?.id)])];
  if(size!=null&&size!=='')parts.push(nominalSizeLabel(size));
+ if(a['STEEL-SECTION'])parts.push(a['STEEL-SECTION']);
  if(finite(g.ep1)&&finite(g.ep2)){const l=length(g.ep1,g.ep2);if(l>0)parts.push(l+' mm');parts.push(xyz(g.ep1)+'→'+xyz(g.ep2));}
  else if(finite(g.origin)&&c?.type!=='PIPE')parts.push('at '+xyz(g.origin));
  return parts.join(' · ');

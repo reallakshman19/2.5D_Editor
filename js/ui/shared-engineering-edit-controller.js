@@ -24,6 +24,7 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
   const e=getEngine(),base=e.getState().model,modelWide=operation==='topofix',basis=captureGeometrySource(getSourceContext),epoch=sessionEpoch,isCurrent=()=>epoch===sessionEpoch&&active()&&getEngine()===e&&(modelWide||basis?.isCurrent()&&getSelected()?.id===component?.id&&e.getState().model===base);
   current=isCurrent;const result=r=>status(r.message,r.kind),changed=()=>{close();onChange?.();};
   endpoint??=createIndependentEngineeringEditor({host:formHost,stage,renderer,getEngine,getSelected,getSourceContext,active,status,onChange:changed,onClose:close,getReferenceRoot,getVisibleComponents});
+  if(component?.type==='STEEL-MEMBER'&&!operation.startsWith('annotation-')&&!operation.startsWith('guide-')&&operation!=='topofix'){dispose=endpoint.open(component,operation,initialIntent);return;}
   if(operation==='move')operation=component.type==='SUPPORT'?'attachment':'connected';
   if(['endpoint','connected','branch','rotate','reroute'].includes(operation)){dispose=endpoint.open(component,operation,initialIntent);return;}
   box=document.createElement('div');box.className='designer-context-menu shared-engineering-edit-panel';box.dataset.geometryControls='true';box.setAttribute('aria-label','Shared geometry edit');if(!dock)Object.assign(box.style,{top:'12px',left:'12px',maxHeight:'calc(100% - 24px)',overflow:'auto'});formHost.append(box);
@@ -47,7 +48,7 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
 }
 export function appendSharedGeometryActions(host,component,open){
  const bar=document.createElement('div');bar.className='shared-geometry-actions';bar.setAttribute('aria-label','Common geometry commands');
- const actions=component.type==='GUIDE'?[['Move','guide-move'],['Rotate','guide-rotate'],['Copy','guide-copy'],['Scale','guide-scale'],['Mirror','guide-mirror'],['Array','guide-array'],['Style','guide-style'],['Delete','delete']]:component.type==='PIPE'?[['Move','move'],['Rotate','rotate'],['Copy','copy'],['Delete','delete'],['Edit endpoint','endpoint'],['Reroute','reroute'],['Edit attachment','attachment'],['Edit profile','profile']]:[['Delete','delete'],['Edit attachment','attachment'],...(component.type==='SUPPORT'?[['Move','move']]:[]),['Edit profile','profile']];
+ const actions=component.type==='GUIDE'?[['Move','guide-move'],['Rotate','guide-rotate'],['Copy','guide-copy'],['Scale','guide-scale'],['Mirror','guide-mirror'],['Array','guide-array'],['Style','guide-style'],['Delete','delete']]:component.type==='STEEL-MEMBER'?[['Move','move'],['Stretch','stretch'],['Length','length'],['Rotate','rotate'],['Copy','copy'],['Delete','delete']]:component.type==='PIPE'?[['Move','move'],['Rotate','rotate'],['Copy','copy'],['Delete','delete'],['Edit endpoint','endpoint'],['Reroute','reroute'],['Edit attachment','attachment'],['Edit profile','profile']]:[['Delete','delete'],['Edit attachment','attachment'],...(component.type==='SUPPORT'?[['Move','move']]:[]),['Edit profile','profile']];
  for(const [label,operation] of actions){const b=document.createElement('button');b.type='button';b.className='hifi-btn';b.textContent=label;b.onclick=()=>open(component,operation);bar.append(b);}
  host.prepend(bar);return bar;
 }

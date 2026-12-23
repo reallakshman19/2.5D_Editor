@@ -97,6 +97,7 @@ dialog.engineering-dialog--compact { width: min(520px, calc(100vw - 32px)); }
 .engineering-contact-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .engineering-contact-clearance { width: 7em; }
 .engineering-inspector-field { display: grid; gap: 4px; margin: 6px 0; min-width: 0; }
+.engineering-inspector-field[hidden] { display: none; }
 .engineering-inspector-field > :is(input,select,textarea) { min-width: 0; width: 100%; box-sizing: border-box; }
 @media (max-width: 600px) {
   dialog.engineering-dialog { width: calc(100vw - 16px); max-width: calc(100vw - 16px); max-height: calc(100dvh - 24px); padding: 12px; }
@@ -152,6 +153,9 @@ dialog.engineering-dialog--diagnostics[open] {
 .engineering-table-viewport td { white-space: nowrap; min-width: 70px; font-variant-numeric: tabular-nums; }
 .engineering-table-viewport tbody tr:nth-child(even) td { background: var(--bg-2); }
 .engineering-table-viewport tbody tr:hover td { background: var(--bg-3); }
+.engineering-table-viewport tfoot td { position: sticky; bottom: 0; background: var(--bg-2); border-top: 1px solid var(--steel); font-weight: 600; }
+.engineering-steel-schedule h4 { margin: 8px 0 4px; }
+.engineering-steel-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .engineering-table-pagination { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 0; }
 .engineering-table-pagination .engineering-page-jump { width: 5em; }
 .engineering-contact-results { max-width: 100%; overflow: auto; }
@@ -216,3 +220,25 @@ dialog.equipment-3d-dialog[open] {
 
 .equipment-3d-body [hidden] { display:none !important; }
 .equipment-3d-body button:disabled { opacity:.65; cursor:wait; }
+#hifi-viewer-inspector .steel-conversion p { margin:6px 0; color:var(--text-secondary); font-size:12px; overflow-wrap:anywhere; }
+#hifi-viewer-inspector .steel-conversion h4 { margin:14px 0 4px; font-size:12px; }
+#hifi-viewer-inspector .steel-conversion small { display:block; color:var(--text-secondary); }
+#hifi-viewer-inspector .steel-conversion :is(input,select) { background:var(--bg-0); border:1px solid var(--steel); color:var(--text-primary); padding:5px 6px; border-radius:4px; font:inherit; }
+#hifi-viewer-inspector .steel-conversion-form .cad-inspector-btn { width:100%; margin-top:8px; padding:6px 12px; }
+.steel-frame-editor .engineering-inspector-field { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); align-items:center; gap:8px; margin:4px 0; }
+.steel-frame-editor .engineering-inspector-field[hidden], .steel-frame-editor [hidden] { display:none; }
+.steel-frame-editor .engineering-inspector-field :is(input:not([type=checkbox]),select) { width:100%; }
+.steel-frame-editor input[type=checkbox] { justify-self:start; }
+.steel-frame-editor > small { display:block; margin:2px 0 6px; color:var(--text-secondary); }
+.steel-frame-actions { position:sticky; bottom:-8px; display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; padding:6px 0; background:inherit; }
+.steel-frame-editor .steel-frame-actions button { width:100%; margin:0; text-align:center; border:1px solid var(--steel); background:var(--bg-2); }
+.steel-frame-editor .steel-frame-actions button[type=submit] { border-color:var(--amber); color:var(--amber); }
+#hifi-stage-top-left > .viewport-endpoint-editor.steel-frame-editor { box-sizing:border-box; width:300px; max-width:100%; padding:10px; }
+.steel-frame-actions p { grid-column:1/-1; margin:0; font-size:12px; overflow-wrap:anywhere; }
+.steel-frame-editor p[data-kind=warning] { color:var(--amber,#f59e0b); }
+.steel-frame-editor p[data-kind=error] { color:var(--red-err,#ef4444); }
+.steel-export-dialog .engineering-inspector-field { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); align-items:center; gap:8px; margin:6px 0; }
+.steel-export-dialog .engineering-inspector-field[hidden] { display:none; }
+.steel-export-dialog ul { margin:6px 0 10px; padding-left:18px; }
+.steel-export-dialog li { margin:4px 0; }
+.steel-export-dialog li[data-kind=warning] { color:var(--amber,#f59e0b); }

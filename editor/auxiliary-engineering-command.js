@@ -1,6 +1,8 @@
 import {advisoryOnly} from '../core/engineering/advisory-support-association.js';
 import {boundElbowRouteScope} from '../core/engineering/bound-elbow-edit.js';
 import {equipmentEditScope} from '../core/engineering/equipment-edit.js';
+import {isSteelRoute} from '../core/engineering/steel-member-edit.js';
+import {STEEL_EDITS} from '../core/engineering/steel-frame-edit.js';
 import {CommandTypes} from './command-types.js';
 import {registerDefaultRouteHandlers} from './route-engine-handlers.js';
 import {getCommandHandler} from './command-handlers.js';
@@ -11,7 +13,7 @@ const guides=new Set([CommandTypes.GUIDE_CREATE,CommandTypes.GUIDE_MOVE,CommandT
 const inline=new Set([CommandTypes.SET_INLINE_SUPPORT_RESTRAINT,CommandTypes.ATTACH_NODE_SUPPORT,CommandTypes.INSERT_COMPONENT,CommandTypes.DELETE_COMPONENT,CommandTypes.ADD_AUTHORED_COMPONENTS,CommandTypes.ADD_NATIVE_PIPING,CommandTypes.EDIT_AUTHORED_EQUIPMENT,CommandTypes.EDIT_INLINE_COMPONENT,CommandTypes.TRANSFORM_DERIVED_SOLID]);
 const fittings=new Set([CommandTypes.AUTO_BEND,CommandTypes.AUTO_TEE]);
 const kinds=['routes','components','guides'];
-export function isAuxiliaryCommand(type){return guides.has(type)||inline.has(type)||fittings.has(type)||type===CommandTypes.ROUTE_DELETE||type===CommandTypes.RECOVER_LEGACY_FITTINGS;}
+export function isAuxiliaryCommand(type){return guides.has(type)||inline.has(type)||fittings.has(type)||type===CommandTypes.EDIT_STEEL_MEMBERS||type===CommandTypes.ROUTE_DELETE||type===CommandTypes.RECOVER_LEGACY_FITTINGS;}
 export function captureAuxiliaryCommand(state,command){
  if(!isAuxiliaryCommand(command.type))throw Error('Unsupported auxiliary engineering command');
  const {model,selection}=state,id=command.payload.routeId||selection?.activeRouteId,route=routeRecords(model.routes).get(id);
@@ -35,6 +37,12 @@ export function captureAuxiliaryCommand(state,command){
  else if(command.type===CommandTypes.ADD_NATIVE_PIPING){const {route,component}=command.payload;if(route){const prior=routeRecords(model.routes).get(route.id);if(prior){scoped.routes=[prior];if(command.payload.refresh){scoped.connections=(model.connections||[]).filter(l=>[l.a,l.b].some(r=>r?.routeId===prior.id));scoped.components=(model.components||[]).filter(c=>c.attributes?.ROUTE_ID===prior.id||c.metadata?.source?.routeId===prior.id||Object.values(c.metadata?.portRefs||{}).some(r=>r?.routeId===prior.id));}}}if(component)scoped.components=recordsByIds(model.components||[],[component.id]);}
  else if(command.type===CommandTypes.ADD_AUTHORED_COMPONENTS){const ids=new Set((command.payload.components||[]).map(c=>c.id));scoped.components=recordsByIds(model.components||[],ids);}
  else if(command.type===CommandTypes.ROUTE_DELETE){if(route){scoped.routes=[route];scoped.components=(componentRecords(model.components).scoped.get(route.id)||[]).filter(advisoryOnly);}}
+ else if(command.type===CommandTypes.EDIT_STEEL_MEMBERS){
+  // Joined members follow an edit, so moving, copying and deleting read every steel member.
+  const {add,routeIds,operation}=command.payload,byId=routeRecords(model.routes);
+  if(STEEL_EDITS.includes(operation)){scoped.routes=(model.routes||[]).filter(r=>isSteelRoute(r)||routeIds?.includes(r.id));const ids=new Set(scoped.routes.map(r=>r.id));scoped.connections=(model.connections||[]).filter(l=>[l.a,l.b].some(r=>ids.has(r?.routeId)));}
+  else scoped.routes=[...new Set([...(routeIds||[]),...(add||[]).map(r=>r?.id)])].map(id=>byId.get(id)).filter(Boolean);
+ }
  else if(command.type===CommandTypes.RECOVER_LEGACY_FITTINGS){scoped.routes=model.routes||[];scoped.components=model.components||[];full.push('routes','components');}
  else if(fittings.has(command.type)){
   const editedElbow=command.type===CommandTypes.AUTO_BEND&&command.payload.editBoundElbow===true?(model.components||[]).find(c=>c.id===command.payload.id):null;
@@ -78,6 +86,6 @@ export function mergeAuxiliaryCommand(state,capture,result){
   const order=d.order||[...old.filter(v=>index.has(v.id)).map(v=>v.id),...d.upserts.filter(e=>!existingIds.has(e.id)).map(e=>e.id)];
   model[k]=order.map(id=>index.get(id));
  }
- const diagnostics={...state.diagnostics,...((fittings.has(capture.request.command.type)||[CommandTypes.EDIT_AUTHORED_EQUIPMENT,CommandTypes.ROUTE_DELETE,CommandTypes.EDIT_INLINE_COMPONENT].includes(capture.request.command.type))?{networkWarnings:result.diagnostics?.networkWarnings||[]}:{}),...(capture.request.command.type===CommandTypes.RECOVER_LEGACY_FITTINGS?{legacyFittingRecovery:result.diagnostics?.legacyFittingRecovery??0,networkWarnings:result.diagnostics?.networkWarnings||[]}:{}),metrics:{...state.diagnostics?.metrics,lastRouteId:result.diagnostics?.metrics?.lastRouteId??state.selection?.activeRouteId,lastCommandType:capture.request.command.type}};
+ const diagnostics={...state.diagnostics,...((fittings.has(capture.request.command.type)||[CommandTypes.EDIT_AUTHORED_EQUIPMENT,CommandTypes.ROUTE_DELETE,CommandTypes.EDIT_INLINE_COMPONENT,CommandTypes.EDIT_STEEL_MEMBERS].includes(capture.request.command.type))?{networkWarnings:result.diagnostics?.networkWarnings||[]}:{}),...(capture.request.command.type===CommandTypes.RECOVER_LEGACY_FITTINGS?{legacyFittingRecovery:result.diagnostics?.legacyFittingRecovery??0,networkWarnings:result.diagnostics?.networkWarnings||[]}:{}),metrics:{...state.diagnostics?.metrics,lastRouteId:result.diagnostics?.metrics?.lastRouteId??state.selection?.activeRouteId,lastCommandType:capture.request.command.type}};
  return {model,selection:result.selection||state.selection,diagnostics};
 }

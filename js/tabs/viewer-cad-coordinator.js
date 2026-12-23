@@ -124,7 +124,7 @@ export class ViewerCadCoordinator {
       container: sidePanel, renderer, cadSession: this.session,
       gripController: this.gripController, emit,
     });
-    this.inspectorController.onConvertNative=ctx.onConvertNative;
+    this.inspectorController.onConvertNative=ctx.onConvertNative;this.inspectorController.steelHost=ctx.steelHost;
     this.hoverController = new CadHoverController({
       container, renderer, cadSession: this.session,
       gripController: this.gripController,
