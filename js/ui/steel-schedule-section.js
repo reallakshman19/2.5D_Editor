@@ -7,7 +7,7 @@ const decimals=label=>/\(m\)/.test(label)?3:/\((kg|mm)\)/.test(label)?1:null;
 const show=(label,v)=>v===null?'Unknown':typeof v==='number'&&decimals(label)!==null?v.toFixed(decimals(label)):String(v);
 export function steelSummaryText({totals:t}){
  const part=(v,known,unit)=>v===null?'':' · '+v.toFixed(1)+' '+unit+(known<t.count?' ('+known+' of '+t.count+' members)':'');
- return t.count+' steel member'+(t.count===1?'':'s')+part(t.lengthMm===null?null:t.lengthMm/1000,t.lengthKnown,'m steel')+part(t.massKg,t.massKnown,'kg steel')+(t.warnings?' · '+t.warnings+' steel warning'+(t.warnings===1?'':'s'):'');
+ return t.count+' steel member'+(t.count===1?'':'s')+part(t.cutLengthMm===null?null:t.cutLengthMm/1000,t.cutLengthKnown,'m steel')+part(t.massKg,t.massKnown,'kg steel')+(t.warnings?' · '+t.warnings+' steel warning'+(t.warnings===1?'':'s'):'');
 }
 function pagedTable(columns,rows,{label,title,pageSize,last}){
  const table=el('table'),thead=el('thead'),head=el('tr'),line=r=>{const tr=el('tr');steelCells(columns,r).forEach((v,i)=>tr.append(el('td',r===last&&v===null?'':show(columns[i][0],v))));return tr;};

@@ -237,3 +237,8 @@ dialog.equipment-3d-dialog[open] {
 .steel-frame-actions p { grid-column:1/-1; margin:0; font-size:12px; overflow-wrap:anywhere; }
 .steel-frame-editor p[data-kind=warning] { color:var(--amber,#f59e0b); }
 .steel-frame-editor p[data-kind=error] { color:var(--red-err,#ef4444); }
+.steel-export-dialog .engineering-inspector-field { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); align-items:center; gap:8px; margin:6px 0; }
+.steel-export-dialog .engineering-inspector-field[hidden] { display:none; }
+.steel-export-dialog ul { margin:6px 0 10px; padding-left:18px; }
+.steel-export-dialog li { margin:4px 0; }
+.steel-export-dialog li[data-kind=warning] { color:var(--amber,#f59e0b); }

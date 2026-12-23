@@ -1,4 +1,4 @@
-// 2.5D inspector: assign catalogue section, grade, roll, insertion point and mark.
+// 2.5D inspector: assign catalogue section, grade, roll, insertion point, end cut-backs and mark.
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
 import {readSteelMember,STEEL_MEMBER} from '../../core/engineering/steel-member.js';
 import {isSteelRoute} from '../../core/engineering/steel-member-edit.js';
@@ -12,7 +12,7 @@ export function appendSteelEditor(root,component,engine,{isCurrent=()=>true,onCh
  const plain=v=>String(v??'').trim().replace(/\s+/g,' ').toUpperCase(),alike=now.sectionId?members.filter(r=>plain(r.spec?.custom?.['STEEL-SECTION'])===plain(now.sectionId)).map(r=>r.id):[];
  const scopes={ONE:[routeId],SELECTED:selected,ALIKE:alike},choices=[['ONE','This member'],...(selected.length>1&&selected.includes(routeId)?[['SELECTED','The '+selected.length+' selected members']]:[]),...(alike.length>1&&alike.includes(routeId)?[['ALIKE','All '+alike.length+' members with '+now.sectionId]]:[])];
  const scope=choices.length>1?select(form,'Apply to',choices,choices[1][0]==='SELECTED'?'SELECTED':'ONE'):null;
- const picker=sectionPicker(form,'Section',now.sectionId),grade=text(form,'Steel grade',now.grade),point=select(form,'Point of the section on the line',INSERTION_CHOICES,now.insertionPoint),roll=number(form,'Roll (degrees, clockwise)',now.rollDeg??0),mark=text(form,'Mark',now.mark);
+ const picker=sectionPicker(form,'Section',now.sectionId),grade=text(form,'Steel grade',now.grade),point=select(form,'Point of the section on the line',INSERTION_CHOICES,now.insertionPoint),roll=number(form,'Roll (degrees, clockwise)',now.rollDeg??0),cutStart=number(form,'Cut-back at start (mm)',now.cutStartMm),cutEnd=number(form,'Cut-back at end (mm)',now.cutEndMm),mark=text(form,'Mark',now.mark);cutStart.min=cutEnd.min='0';
  const apply=el('button','Apply steel section'),status=el('p');apply.type='submit';status.setAttribute('aria-live','polite');form.append(apply,status);
  const single=()=>!scope||scope.value==='ONE';if(scope)scope.onchange=()=>{mark.parentNode.hidden=!single();};if(scope)scope.onchange();
  form.onsubmit=async event=>{
@@ -24,6 +24,7 @@ export function appendSteelEditor(root,component,engine,{isCurrent=()=>true,onCh
    if(grade.value.trim()!==(now.grade??''))values.grade=grade.value.trim();
    if(point.value!==now.insertionPoint)values.insertionPoint=point.value;
    if(rollDeg!==now.rollDeg)values.rollDeg=rollDeg;
+   for(const [key,field] of [['cutStartMm',cutStart],['cutEndMm',cutEnd]]){const v=readNumber(field);if(v!==now[key])values[key]=v;}
    if(single()&&mark.value.trim()!==(now.mark??''))values.mark=mark.value.trim();
    if(!Object.keys(values).length){status.textContent='No changes';return;}
    const routeIds=scopes[scope?.value??'ONE'],done=await engine.executeAsync(createCommand(CommandTypes.EDIT_STEEL_MEMBERS,{operation:'assign',routeIds,values},{source:'designer-steel-editor'}),{isCurrent});

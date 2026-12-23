@@ -34,7 +34,14 @@ test('a section that is not in the catalogue has unknown weight, not zero',()=>{
  assert.deepEqual([row.count,row.lengthMm,row.massKg,row.massKnown,row.warnings],[1,1000,null,0,1]);
  near(steel.totals.massKg,62.2);assert.deepEqual([steel.totals.count,steel.totals.massKnown],[2,1]);
  assert.match(steel.members.find(m=>m.mark==='X1').warningText,/HEB 200 is not in the catalogue/);
- assert.match(steelCsv(STEEL_COLUMNS,[row]),/"HEB 200","","S355","1","1","1","","","0","1"/);
+ assert.match(steelCsv(STEEL_COLUMNS,[row]),/"HEB 200","","S355","1","1","1","1","","","0","1"/);
+});
+test('weight follows the cut length, and a member cut away to nothing has none',()=>{
+ const cut=(r,a,b)=>({...r,spec:{...r.spec,custom:{...r.spec.custom,'STEEL-CUT-START-MM':a,'STEEL-CUT-END-MM':b}}});
+ const {steel}=inventory([cut(member('B1',UB,P(0,0,0),P(6000,0,0)),100,3.6),cut(member('B2',UB,P(0,900,0),P(200,900,0)),150,50)]).result(),[b1,b2]=steel.members;
+ assert.equal(b1.lengthMm,6000);near(b1.cutLengthMm,5896.4);near(b1.massKg,31.1*5.8964);
+ assert.deepEqual([b2.lengthMm,b2.cutLengthMm,b2.massKg],[200,null,null]);assert.match(b2.warningText,/cut-backs leave no steel/);
+ assert.deepEqual([steel.totals.lengthMm,steel.totals.cutLengthKnown,steel.totals.massKnown],[6200,1,1]);near(steel.totals.cutLengthMm,5896.4);
 });
 test('follows edits, deletes and undo of the model',()=>{
  const e=createRouteEngine({}),i=new EngineeringInventory(),seen=new Set();
@@ -54,8 +61,8 @@ test('steel kept outside a route is counted too; members without ends have unkno
 test('CSV and Excel carry the same rows, a total and the weight basis',()=>{
  const result=inventory(frame()).result(),[byI,members]=steelSheets(result.steel),csv=steelCsv(STEEL_COLUMNS,[...result.steel.rows,steelTotalRow(result.steel)]);
  assert.equal(byI.rows.length,4);assert.equal(byI.rows.at(-1)[0],'Total');assert.equal(members.rows.length,4);assert.equal(csv.trim().split('\n').length,5);
- assert.ok(members.columns.length===members.rows[0].length);assert.deepEqual(members.rows[0].slice(8,14),[0,0,0,3000,4000,0]);
- assert.equal(steelCsv(STEEL_MEMBER_COLUMNS,result.steel.members).split('\n')[1].startsWith('"B2","UB 254x146x31","S275","5","31.1"'),true);
- const text=new TextDecoder().decode(inventoryXlsx(result));assert.match(text,/Steel members/);assert.match(text,/End cut-backs, plates/);
+ assert.ok(members.columns.length===members.rows[0].length);assert.deepEqual(members.rows[0].slice(11,17),[0,0,0,3000,4000,0]);
+ assert.equal(steelCsv(STEEL_MEMBER_COLUMNS,result.steel.members).split('\n')[1].startsWith('"B2","UB 254x146x31","S275","5","0","0","5","31.1"'),true);
+ const text=new TextDecoder().decode(inventoryXlsx(result));assert.match(text,/Steel members/);assert.match(text,/less the end cut-backs\. Plates, bolts/);
  assert.doesNotMatch(new TextDecoder().decode(inventoryXlsx(inventory([pipe]).result())),/[Ss]teel/);
 });

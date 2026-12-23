@@ -1,14 +1,15 @@
-// Move, stretch, set length, rotate, copy and delete for steel. The preview and the applied
+// Move, stretch, set length, rotate, copy, cut back ends and delete for steel. The preview and the applied
 // command both use this plan, so what is shown is what is stored.
 //  - Members that meet at a joint move together; their far ends stay where they are.
 //  - A plumb column gives its height, never its base level: raising a beam lengthens the column.
 //    Sideways it moves in one piece and stays plumb, unless COLUMNS is LEAN (then its base holds).
 //  - An end carried on the line of another member follows it, and never bends or moves it.
 import {STEEL_FIELDS,readSteelMember,steelFrame} from './steel-member.js';
-import {assignSteel,isSteelRoute} from './steel-member-edit.js';
+import {assignSteel,checkSteelLength,isSteelRoute} from './steel-member-edit.js';
+import {fitMembers} from './steel-end-cuts.js';
 import {JOINT_TOLERANCE_MM,createPointIndex,steelJoints,stationOn,isPlumb,isLevel,sub,length} from './steel-joints.js';
 import {rotationTransform} from './network-rigid-transform.js';
-export const STEEL_EDITS=Object.freeze(['move','stretch','length','rotate','copy','delete']);
+export const STEEL_EDITS=Object.freeze(['move','stretch','length','rotate','copy','fit','delete']);
 export const MAX_STEEL_COPIES=5000;
 const EPS=1e-6,finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite),plus=(p,d)=>({...p,x:p.x+d.x,y:p.y+d.y,z:p.z+d.z}),same=(a,b)=>length(sub(a,b))<=EPS;
 export const steelName=route=>route.spec?.custom?.[STEEL_FIELDS.mark]||(route.spec?.custom?.[STEEL_FIELDS.section]||'member')+' '+String(route.id).replace(/^steel:/,'').slice(0,8);
@@ -92,6 +93,7 @@ function moveMembers(joints,command,connections){
   const a1=plus(a,da),b1=plus(b,db);if(length(sub(a1,b1))<1)throw Error(name+' would become shorter than 1 mm');
   let next={...route,nodes:route.nodes.map(n=>n===a?a1:n===b?b1:n)};
   const roll=facingRoll(route,[a,b],[a1,b1],turned?turn:null),old=readSteelMember({...route.spec?.custom,...route.segments[0].properties?.custom}).rollDeg??0;
+  checkSteelLength(next,name);
   if(Math.abs(roll-old)>1e-9){next=assignSteel(next,{rollDeg:roll});rolled.push(name);}
   if(!explicit.has(i)){if(isLevel(a,b)&&!isLevel(a1,b1))sloping.push(name);if(isPlumb(a,b)&&!isPlumb(a1,b1))leaning.push(name);}
   if(!turn&&dot(sub(b,a),sub(b1,a1))<0)reversed.push(name);
@@ -143,7 +145,7 @@ export function planSteelEdit(model,command){
  if(!STEEL_EDITS.includes(command?.operation))throw Error('Unknown steel operation: '+command?.operation);
  const routeIds=[...new Set(command.routeIds||[])];if(!routeIds.length)throw Error('No steel members selected');
  const joints=steelJoints(model.routes);for(const id of routeIds)if(!joints.position.has(id))throw Error((model.routes||[]).some(r=>r.id===id&&!isSteelRoute(r))?'Not a single steel member: '+id:'A selected steel member no longer exists');
- const next={...command,routeIds};return command.operation==='copy'?copyMembers(joints,next):command.operation==='delete'?deleteMembers(joints,next):moveMembers(joints,next,model.connections);
+ const next={...command,routeIds};return command.operation==='copy'?copyMembers(joints,next):command.operation==='delete'?deleteMembers(joints,next):command.operation==='fit'?fitMembers(joints,next,steelName):moveMembers(joints,next,model.connections);
 }
 /** The route list after a plan. Untouched routes keep their identity and order. */
 export function applySteelPlan(routes,plan){

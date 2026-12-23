@@ -3,6 +3,7 @@ import {hasUnsavedEngineeringRecovery} from './engineering-recovery-dirty.js';
 import {ownWorkspaceDialog,workspaceOverlays,activeWorkspace} from './workspace-overlay-lifecycle.js';
 import {attachEquipmentWorkspace} from './equipment-3d-workspace.js';
 import {attachLafeaExport} from './engineering-lafea-export-dialog.js';
+import {addSteelExport} from './steel-export-dialog.js';
 import {attachMaterialRegistry} from './engineering-material-registry.js';
 import {attachPropertySchema} from './engineering-property-schema.js';
 import {attachProjectDefaults} from './engineering-project-defaults.js';
@@ -149,6 +150,7 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
  (pcf||save).insertAdjacentElement('afterend',lafea);
  const disposeLafea=attachLafeaExport(lafea,{getModel:()=>engine.getState().model,getSelectedId,download,status});
  listeners.push(()=>{disposeLafea();lafea.remove();});
+ listeners.push(addSteelExport(lafea,{getModel:()=>engine.getState().model,getSelectedId,download,status}));
  const disposeEquipment=attachEquipmentWorkspace(document.getElementById('hifi-btn-equipment-3d'),engine,{activate:()=>{if(!switchPiping())return false;onEquipmentView?.();return true;},isCurrent:()=>!closed&&!isCadActive(),getSelectedId,select:onEquipmentSelect,fit:onEquipmentFit,exportLafea:id=>disposeLafea.openForSelection(id),status});
  listeners.push(disposeEquipment);
  const disposeDiagnostics=attachDiagnosticsPanel(document.getElementById('hifi-btn-engineering-diagnostics'),engine,scheduler,getSolidSnapshot,runtimeSettings,onSelectContactSource);

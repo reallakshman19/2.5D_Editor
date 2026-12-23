@@ -66,3 +66,8 @@ test('an imported project saves and opens as a normal project',()=>{
  const e=engineOf(read(write(model())).project);
  const opened=parseProject(serializeProject(createProject(e.getState(),'x')));assert.deepEqual(facts(opened.project.model),facts(model()));
 });
+test('end cut-backs come back as numbers and still shorten the take-off',()=>{
+ const e=engineOf({format:undefined,model:model()});e.execute({type:'EDIT_STEEL_MEMBERS',payload:{operation:'fit',routeIds:['S1','B1']}});
+ const live=e.getState().model,back=read(write(live)).project.model,s1=facts(back).find(r=>r['STEEL-MARK']==='S1');
+ assert.equal(typeof s1['STEEL-CUT-START-MM'],'number');assert.ok(s1['STEEL-CUT-START-MM']>0);assert.deepEqual(facts(back),facts(live));assert.deepEqual(steel(back),steel(live));
+});

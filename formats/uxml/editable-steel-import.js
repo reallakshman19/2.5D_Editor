@@ -11,8 +11,7 @@ const derived=new Set(['COMPONENT','TYPE','NAME','ORIENTATION','BORE','BRANCH_BO
 export function steelRouteFromUxml({id,routeId,attributes,start,end,layerId,internal=new Set()}){
  const {values,custom}=engineeringPropertiesFromAttributes(attributes),{dryMassKg,...spec}=values,record={},other={};
  for(const [k,v] of Object.entries(custom))if(recordFields.has(k))record[k]=v;else if(!derived.has(k)&&!internal.has(k)&&k!=='PIPELINE-REFERENCE')other[k]=v;
- const roll=record[STEEL_FIELDS.rollDeg];
- if(typeof roll==='string'&&roll.trim()!==''&&Number.isFinite(Number(roll)))record[STEEL_FIELDS.rollDeg]=Number(roll);
+ for(const key of ['rollDeg','cutStartMm','cutEndMm']){const k=STEEL_FIELDS[key],v=record[k];if(typeof v==='string'&&v.trim()!==''&&Number.isFinite(Number(v)))record[k]=Number(v);}
  const pipeline=attributes['PIPELINE-REFERENCE']??(layerId&&layerId!=='default'?layerId:'STEEL');
  const route=createEmptyRoute(routeId,{...spec,pipeline,custom:record}),properties={...(dryMassKg===undefined?{}:{dryMassKg}),...(Object.keys(other).length?{custom:other}:{})};
  route.nodes=[createRouteNode('start',start.x,start.y,start.z),createRouteNode('end',end.x,end.y,end.z)];

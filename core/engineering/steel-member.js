@@ -4,9 +4,10 @@ import {createEmptyRoute,createRouteNode} from '../../editor/route-contract.js';
 import {steelSection,STEEL_CATALOGUE_VERSION} from '../../data/catalogue/steel-catalogue.js';
 import {STEEL_INSERTION_POINTS} from './steel-section-outline.js';
 export const STEEL_MEMBER='STEEL-MEMBER';
-export const STEEL_FIELDS=Object.freeze({section:'STEEL-SECTION',catalogue:'STEEL-CATALOGUE',rollDeg:'STEEL-ROLL-DEG',insertionPoint:'STEEL-INSERTION-POINT',mark:'STEEL-MARK'});
+export const STEEL_FIELDS=Object.freeze({section:'STEEL-SECTION',catalogue:'STEEL-CATALOGUE',rollDeg:'STEEL-ROLL-DEG',insertionPoint:'STEEL-INSERTION-POINT',mark:'STEEL-MARK',cutStartMm:'STEEL-CUT-START-MM',cutEndMm:'STEEL-CUT-END-MM'});
 export const DEFAULT_INSERTION_POINT='CENTROID';
-export const STEEL_PROPERTY_ROWS=Object.freeze([['Steel mark','mark'],['Steel section','section'],['Roll (degrees)','rollDeg'],['Insertion point','insertionPoint'],['Steel catalogue','catalogue']].map(([label,key])=>[label,STEEL_FIELDS[key]]));
+export const MIN_STEEL_MM=1;
+export const STEEL_PROPERTY_ROWS=Object.freeze([['Steel mark','mark'],['Steel section','section'],['Roll (degrees)','rollDeg'],['Insertion point','insertionPoint'],['Cut-back at start (mm)','cutStartMm'],['Cut-back at end (mm)','cutEndMm'],['Steel catalogue','catalogue']].map(([label,key])=>[label,STEEL_FIELDS[key]]));
 const blank=v=>v===undefined||v===null||String(v).trim()==='';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 
@@ -19,10 +20,18 @@ export function readSteelMember(attributes={}){
  if(!Number.isFinite(roll))problems.push('Steel roll angle is not a number: '+a[F.rollDeg]);
  const insertionPoint=blank(a[F.insertionPoint])?DEFAULT_INSERTION_POINT:String(a[F.insertionPoint]).trim().toUpperCase();
  if(!STEEL_INSERTION_POINTS.includes(insertionPoint))problems.push('Unknown steel insertion point: '+a[F.insertionPoint]);
+ const cut=key=>{const v=blank(a[F[key]])?0:Number(a[F[key]]);if(Number.isFinite(v)&&v>=0)return v;problems.push('Steel cut-back is not a length of 0 mm or more: '+a[F[key]]);return 0;},cutStartMm=cut('cutStartMm'),cutEndMm=cut('cutEndMm');
  const catalogue=blank(a[F.catalogue])?null:String(a[F.catalogue]).trim();
  if(section&&catalogue!==STEEL_CATALOGUE_VERSION)warnings.push((catalogue?'Steel section was assigned from '+catalogue:'Steel section has no catalogue version')+'; drawn from '+STEEL_CATALOGUE_VERSION);
  const grade=[a['MATERIAL-GRADE'],a.MATERIAL].find(v=>!blank(v));
- return {sectionId,section,catalogue,rollDeg:Number.isFinite(roll)?roll:null,insertionPoint,grade:grade===undefined?null:String(grade),mark:blank(a[F.mark])?null:String(a[F.mark]),problems,warnings};
+ return {sectionId,section,catalogue,rollDeg:Number.isFinite(roll)?roll:null,insertionPoint,cutStartMm,cutEndMm,grade:grade===undefined?null:String(grade),mark:blank(a[F.mark])?null:String(a[F.mark]),problems,warnings};
+}
+
+/** Where the steel itself starts and ends: the member line less the two cut-backs. Null when nothing is left. */
+export function steelBody(start,end,{cutStartMm=0,cutEndMm=0}={}){
+ const d={x:end.x-start.x,y:end.y-start.y,z:end.z-start.z},length=Math.hypot(d.x,d.y,d.z),lengthMm=length-cutStartMm-cutEndMm;if(!(length>1e-6)||lengthMm<MIN_STEEL_MM)return null;
+ const at=s=>({x:start.x+d.x*s/length,y:start.y+d.y*s/length,z:start.z+d.z*s/length});
+ return {start:cutStartMm?at(cutStartMm):start,end:cutEndMm?at(length-cutEndMm):end,lengthMm:cutStartMm||cutEndMm?lengthMm:length};
 }
 
 /** What a steel segment adds to the shared segment-to-component projection. */

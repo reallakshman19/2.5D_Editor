@@ -12,6 +12,7 @@ on:
       - 'tools/sync-steel-catalogue.mjs'
       - 'geometry/steel-*'
       - 'formats/dxf/semantic/steel-*'
+      - 'formats/ifc/**'
       - 'tests/steel-*'
       - 'tools/pcd-gate-layout-source.mjs'
       - 'js/ui/designer-*'

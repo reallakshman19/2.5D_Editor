@@ -1,13 +1,13 @@
 // Add any number of steel members, or assign catalogue data to any number of existing ones.
 // Moving, copying and deleting are in steel-frame-edit.js; all go through EDIT_STEEL_MEMBERS. Everything is checked first, so it applies completely or not at all.
-import {STEEL_MEMBER,STEEL_FIELDS,readSteelMember} from './steel-member.js';
+import {STEEL_MEMBER,STEEL_FIELDS,MIN_STEEL_MM,readSteelMember,steelBody} from './steel-member.js';
 import {STEEL_CATALOGUE_VERSION,steelSection} from '../../data/catalogue/steel-catalogue.js';
 import {setRouteSpecificationProperty} from './specification-registry.js';
 import {copyRouteForProperty} from '../../editor/route-copy-on-write.js';
-const F=STEEL_FIELDS,assignable=['section','grade','rollDeg','insertionPoint','mark'],blank=v=>v===undefined||v===null||String(v).trim()==='';
+const F=STEEL_FIELDS,assignable=['section','grade','rollDeg','insertionPoint','mark','cutStartMm','cutEndMm'],blank=v=>v===undefined||v===null||String(v).trim()==='';
 const finite=n=>n&&[n.x,n.y,n.z].every(Number.isFinite);
 export const isSteelRoute=route=>route?.segments?.length===1&&route.segments[0].kind===STEEL_MEMBER;
-const recordOf=route=>{const p=route.segments[0].properties||{};return readSteelMember({...route.spec?.custom,MATERIAL:p.material??route.spec?.material,...p.custom});};
+export const recordOf=route=>{const p=route.segments[0].properties||{};return readSteelMember({...route.spec?.custom,MATERIAL:p.material??route.spec?.material,...p.custom});};
 
 export function assignSteel(route,values){
  let next=copyRouteForProperty(route),segment=next.segments[0];
@@ -25,7 +25,13 @@ export function assignSteel(route,values){
  if(Object.hasOwn(values,'rollDeg'))set(F.rollDeg,values.rollDeg);
  if(Object.hasOwn(values,'insertionPoint'))set(F.insertionPoint,values.insertionPoint);
  if(Object.hasOwn(values,'mark'))set(F.mark,blank(values.mark)?null:String(values.mark).trim());
+ for(const key of ['cutStartMm','cutEndMm'])if(Object.hasOwn(values,key))set(F[key],values[key]||null);
  return next;
+}
+/** Refuses a member whose cut-backs leave no steel. */
+export function checkSteelLength(route,name=route.id){
+ const s=route.segments[0],[a,b]=[s.from,s.to].map(id=>route.nodes.find(n=>n.id===id));
+ if(!steelBody(a,b,recordOf(route)))throw Error(name+' would be shorter than '+MIN_STEEL_MM+' mm after its cut-backs');
 }
 
 export function editSteelMembers(routes,{operation,add,routeIds,values}){
@@ -45,8 +51,9 @@ export function editSteelMembers(routes,{operation,add,routeIds,values}){
  if(!ids.size)throw Error('No steel members selected');
  if(keys.includes('grade')&&blank(values.grade))throw Error('A steel member needs a grade');
  if(keys.includes('rollDeg')&&typeof values.rollDeg!=='number')throw Error('Steel roll angle must be a number');
+ for(const k of ['cutStartMm','cutEndMm'])if(keys.includes(k)&&!(Number.isFinite(values[k])&&values[k]>=0))throw Error('A cut-back must be a length of 0 mm or more');
  let found=0;
- const next=rows.map(r=>{if(!ids.has(r.id))return r;found++;if(!isSteelRoute(r))throw Error('Not a steel member: '+r.id);const e=assignSteel(r,values),{problems}=recordOf(e);if(problems.length)throw Error(problems.join('; '));return e;});
+ const next=rows.map(r=>{if(!ids.has(r.id))return r;found++;if(!isSteelRoute(r))throw Error('Not a steel member: '+r.id);const e=assignSteel(r,values),{problems,mark}=recordOf(e);if(problems.length)throw Error(problems.join('; '));if(keys.includes('cutStartMm')||keys.includes('cutEndMm'))checkSteelLength(e,mark||e.id);return e;});
  if(found!==ids.size)throw Error('A selected steel member no longer exists');
  return next;
 }
