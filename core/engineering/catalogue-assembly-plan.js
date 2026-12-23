@@ -1,5 +1,11 @@
+import {plannedBoltSets} from './assembly-bolt-sets.js';
 // Exact source selections only; nominal gasket thickness is not installed compression.
 const clean=v=>String(v??'').trim().toUpperCase().replace(/^CL\s*/,'').replace(/#$/,'');
+// Pipe-attached flanges that can carry a gasket joint. A blind or lap-joint flange cannot take this place.
+const MATING_FLANGES=new Set(['WN','SO','SW']);
+export const isMatingFlange=row=>MATING_FLANGES.has(clean(row?.subtype));
+// The source lists no axial length for slip-on and socket-weld flanges; it is never inferred.
+const axialLengthWarning=flange=>['SO','SW'].includes(clean(flange?.subtype))&&!positive(flange.length)?['Enter the '+(clean(flange.subtype)==='SO'?'slip-on':'socket-weld')+' flange installed length (pipe end to gasket face): it is not in the catalogue source']:[];
 const positive=v=>typeof v==='number'&&Number.isFinite(v)&&v>0;
 export function flangedValveEnd(row){return ['FLANGED','FLANGE','FL'].includes(String(row?.endType??'').trim().toUpperCase());}
 export function matingCatalogueRows(valve,rows,component){
@@ -12,7 +18,8 @@ export function planFlangedValveAssembly(valve,flange,gasket,installedGasketMm){
  const validValve=check(valve,'VALVE'),validFlange=check(flange,'FLANGE'),validGasket=check(gasket,'GASKET');
  if(validValve&&validFlange&&!matingCatalogueRows(valve,[flange],'FLANGE').length)warnings.push('Valve/flange size, class or facing mismatch or unknown');
  if(validValve&&validGasket&&!matingCatalogueRows(valve,[gasket],'GASKET').length)warnings.push('Valve/gasket size, class or facing mismatch or unknown');
- if(validFlange&&clean(flange.subtype)!=='WN')warnings.push('Select a weld-neck mating flange for this butt-weld pipe assembly');
+ if(validFlange&&!isMatingFlange(flange))warnings.push('Select a weld-neck, slip-on or socket-weld mating flange');
+ warnings.push(...axialLengthWarning(flange));
  if(flange?.placementHold)warnings.push('Flange placement held: weld-neck length conflicts with source stud-bolt column');
  const lengths=[flange?.length,installedGasketMm,valve?.faceToFaceMm,installedGasketMm,flange?.length];
  if(!lengths.every(positive))warnings.push('Physical flange length, valve face-to-face or explicitly installed gasket thickness missing');
@@ -21,7 +28,7 @@ export function planFlangedValveAssembly(valve,flange,gasket,installedGasketMm){
  }
  const totalLengthMm=!flange?.placementHold&&lengths.every(positive)?lengths.reduce((sum,v)=>sum+v,0):null;
  const proposedBoltPositions=Number.isSafeInteger(flange?.flangeBoltCount)&&flange.flangeBoltCount>0?2*flange.flangeBoltCount:null;
- return {parts,totalLengthMm,proposedBoltPositions,warnings,compatibleSelection:validValve&&validFlange&&validGasket&&!warnings.length,advisory:'Verify valve flange pattern, gasket seating and installed compression, pipe end OD/wall and bolting details before physical assembly placement.'};
+ return {parts,boltSets:parts.length?plannedBoltSets('FLANGED_VALVE',flange,valve):[],totalLengthMm,proposedBoltPositions,warnings,compatibleSelection:validValve&&validFlange&&validGasket&&!warnings.length,advisory:'Verify valve flange pattern, gasket seating and installed compression, pipe end OD/wall and bolting details before physical assembly placement.'};
 }
 
 // Explicit joint type and source-backed axial definitions. Seating and bolt
@@ -29,7 +36,8 @@ export function planFlangedValveAssembly(valve,flange,gasket,installedGasketMm){
 export function planCatalogueJoint({kind,flange,gasket,lineBlank,valve,blind,installedGasketMm,lineBlankClockDeg,boltClockDeg}){
  const warnings=[],check=(r,t)=>!!r&&r.component===t&&!!r.id&&!!r.source&&!!r.revision;
  if(!['FLANGE_PAIR','OPEN_LINE_BLANK','CLOSED_LINE_BLANK','WAFER_VALVE','TERMINAL_BLIND'].includes(kind))warnings.push('Unknown joint kind');
- if(!check(flange,'FLANGE')||clean(flange?.subtype)!=='WN')warnings.push('Choose exact weld-neck flange');
+ if(!check(flange,'FLANGE')||!isMatingFlange(flange))warnings.push('Choose exact weld-neck, slip-on or socket-weld flange');
+ warnings.push(...axialLengthWarning(flange));
  if(!check(gasket,'GASKET')||!flange||!matingCatalogueRows(flange,[gasket],'GASKET').length)warnings.push('Gasket size, class or facing differs or unresolved');
  if(flange?.placementHold||blind?.placementHold)warnings.push('Flange placement held: weld-neck length conflicts with source stud-bolt column');
  if(!positive(flange?.length)||!positive(installedGasketMm))warnings.push('Explicit flange length and installed gasket thickness required');
@@ -52,5 +60,5 @@ export function planCatalogueJoint({kind,flange,gasket,lineBlank,valve,blind,ins
   [{row:flange,role:'INLET_FLANGE',length:flange.length},{row:gasket,role:'GASKET',length:installedGasketMm},{row:blind,role:'TERMINAL_BLIND',length:blind.flangeThicknessMm}]:kind==='FLANGE_PAIR'?
   [{row:flange,role:'INLET_FLANGE',length:flange.length},{row:gasket,role:'GASKET',length:installedGasketMm},{row:flange,role:'OUTLET_FLANGE',length:flange.length}]:
   [{row:flange,role:'INLET_FLANGE',length:flange.length},{row:gasket,role:'INLET_GASKET',length:installedGasketMm},{row:kind==='WAFER_VALVE'?valve:lineBlank,role:kind==='WAFER_VALVE'?'WAFER_VALVE':kind,length:kind==='WAFER_VALVE'?valve.faceToFaceMm:lineBlank.lineBlankThicknessMm},{row:gasket,role:'OUTLET_GASKET',length:installedGasketMm},{row:flange,role:'OUTLET_FLANGE',length:flange.length}];
- return {parts,warnings,compatibleSelection:!warnings.length,totalLengthMm:parts.length?parts.reduce((s,p)=>s+p.length,0):null,advisory:'Verify actual flange pattern, facing seating and bolting separately. Wafer gasket applicability and disc clearance require designer confirmation; no hardware or pressure adequacy inferred.'};
+ return {parts,boltSets:parts.length?plannedBoltSets(kind,flange,valve):[],warnings,compatibleSelection:!warnings.length,totalLengthMm:parts.length?parts.reduce((s,p)=>s+p.length,0):null,advisory:'Verify actual flange pattern, facing seating and bolting separately. Wafer gasket applicability and disc clearance require designer confirmation; no hardware or pressure adequacy inferred.'};
 }

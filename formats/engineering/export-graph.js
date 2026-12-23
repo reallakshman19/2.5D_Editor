@@ -2,17 +2,19 @@ import {remapEquipmentGeometry,remapEquipmentAttributes} from './export-equipmen
 import {ADVISORY_SUPPORT_HOST,advisorySupportDeclaration} from '../uxml/advisory-support-exchange.js';
 import {routeRecords} from '../../core/engineering/network-record-index.js';
 import {pcfComponentsToCeg} from '../pcf/pcf-to-ceg.js';
-import {routeModelToComponents} from '../../editor/route-engine-utils.js';
+import {deriveAssemblyBoltSets} from '../../core/engineering/assembly-bolt-sets.js';
+import {routeAttachmentToComponent,routeModelToComponents} from '../../editor/route-engine-utils.js';
 import {appendAuthoredTopology} from './export-topology.js';
 import {reconcileEditableUxml} from '../uxml/editable-uxml-export.js';
 
 // Preserve original graph envelopes and topology; add authored records without
 // mutating the source graph or replacing it with a lossy generic projection.
-export function buildEngineeringExportGraph({sourceGraph=null,sourceComponents=[],model={},mirrorEngineeringAttributes=true}={}){
- if(model.uxmlSource){const {uxmlSource,...editable}=model;return reconcileEditableUxml(buildEngineeringExportGraph({model:editable,mirrorEngineeringAttributes}),uxmlSource,editable);}
+export function buildEngineeringExportGraph({sourceGraph=null,sourceComponents=[],model={},mirrorEngineeringAttributes=true,boltSets=false}={}){
+ if(model.uxmlSource){const {uxmlSource,...editable}=model;return reconcileEditableUxml(buildEngineeringExportGraph({model:editable,mirrorEngineeringAttributes,boltSets}),uxmlSource,editable);}
  const protectedNodes=new Map();for(const l of model.connections||[])for(const end of [l.a,l.b]){if(!end?.routeId)continue;if(!protectedNodes.has(end.routeId))protectedNodes.set(end.routeId,new Set());protectedNodes.get(end.routeId).add(end.nodeId);}
  for(const c of model.components||[])for(const end of Object.values(c.metadata?.portRefs||{})){if(!end?.routeId)continue;if(!protectedNodes.has(end.routeId))protectedNodes.set(end.routeId,new Set());protectedNodes.get(end.routeId).add(end.nodeId);}
  const authored=routeModelToComponents(model.routes||[],model.components||[],model.guides||[],null,{trimAtElbows:true,protectedNodes});
+ if(boltSets)for(const route of model.routes||[])authored.push(...deriveAssemblyBoltSets(route,e=>routeAttachmentToComponent(route,e)));
  const extras=sourceComponents.filter(c=>!sourceGraph?.components?.[c.id]);
  const graph=sourceGraph?structuredClone(sourceGraph):null;
  const used=new Set(Object.keys(graph?.components||{}));

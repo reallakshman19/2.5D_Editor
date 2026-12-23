@@ -12,6 +12,8 @@ function read(row,key,group='dimensions'){
  return numeric(value);
 }
 const first=(row,keys,group)=>keys.map(k=>read(row,k,group)).find(v=>v!==null)??null;
+// Source inch sizes read 'whole+fraction': 0+5/8 -> 5/8, 1+1/8 -> 1-1/8.
+function uncBoltSize(value){const m=str(value).trim().match(/^(\d+)(?:\+(\d+\/\d+))?$/);return m?[m[1]==='0'?null:m[1],m[2]].filter(Boolean).join('-')||null:null;}
 export function createNominalMap(pipeRows){
  const map=new Map(),ambiguous=new Set();
  for(const row of pipeRows){
@@ -48,9 +50,15 @@ export function projectCatalogueRow(row,family,nominals,revision){
  if(component==='ELBOW'){const ce=read(row,'centerToEndMm');Object.assign(r,{centerToEnd:ce,length:ce,odMm:read(row,'odMm'),wallThicknessMm:read(row,'wallMm')});}
  if(component==='TEE'){const run=read(row,'centerToEndMm');Object.assign(r,{length:run===null?null:2*run,runCenterToEnd:run,branchCenterToEnd:read(row,'branchCenterToEndMm'),odMm:read(row,'odMm'),branchOdMm:read(row,'branchOdMm')});}
  if(family==='FITTING'&&sub==='CAP')Object.assign(r,{length:read(row,'overCapMm'),odMm:read(row,'odMm'),wallThicknessMm:read(row,'wallMm')});
+ if(family==='FITTING'&&sub==='CAP'&&r.length===null)Object.assign(r,{endFittingLengthMm:read(row,'centerToEndMm'),endFittingLengthBasis:r.endType==='THREADED'?'OVERALL':'PIPE_END'});
+ if(family==='FITTING'&&/_PLUG$/.test(sub)){
+  // Only the head stands outside the mating end; a round-head plug gives overall and thread length.
+  const overall=read(row,'overallLengthMm'),thread=read(row,'threadLengthMm');
+  Object.assign(r,{endFittingLengthMm:first(row,['headLengthMm','headDepthMm'])??(overall!==null&&thread!==null&&overall>thread?Number((overall-thread).toFixed(6)):null),endFittingLengthBasis:'HEAD'});
+ }
  if(component==='PIPE')Object.assign(r,{odMm:read(row,'odMm'),wallThicknessMm:read(row,'wallMm'),weightKgPerM:read(row,'weightKgPerM','weights')});
  if(component==='REDUCER')Object.assign(r,{length:read(row,'overallLengthMm'),odMm:read(row,'largeEndOdMm'),reducerSmallOdMm:read(row,'smallEndOdMm'),wallThicknessMm:first(row,['largeEndWallMm','largeEndWallThicknessMm','wallMm']),reducerSmallWallThicknessMm:first(row,['smallEndWallMm','smallEndWallThicknessMm'])});
- if(component==='FLANGE')Object.assign(r,{length:subtype==='BLIND'?first(row,['blindThicknessMm','flangeThicknessMm']):read(row,'wnLengthMm'),flangeOdMm:read(row,'flangeOdMm'),flangeThicknessMm:read(row,'flangeThicknessMm'),flangeBoltCircleMm:read(row,'pcdMm'),flangeBoltCount:read(row,'boltCount'),flangeBoreMm:read(row,'boreMm'),flangeBoltHoleMm:read(row,'boltHoleMm')});
+ if(component==='FLANGE')Object.assign(r,{length:subtype==='BLIND'?first(row,['blindThicknessMm','flangeThicknessMm']):read(row,'wnLengthMm'),flangeOdMm:read(row,'flangeOdMm'),flangeThicknessMm:read(row,'flangeThicknessMm'),flangeBoltCircleMm:read(row,'pcdMm'),flangeBoltCount:read(row,'boltCount'),flangeBoreMm:first(row,['boreMm','soBoreMm']),flangeBoltHoleMm:read(row,'boltHoleMm'),flangeBoltDiaMm:read(row,'isoBoltSizeMm'),flangeBoltSizeUnc:uncBoltSize(row.boltSizeUnc)});
  if(component==='LINE_BLANK')Object.assign(r,{length:read(row,'thicknessMm'),lineBlankOdMm:read(row,'outerDiaMm'),lineBlankBoreMm:read(row,'innerDiaMm'),lineBlankThicknessMm:read(row,'thicknessMm'),lineBlankCentreMm:read(row,'centerToCenterMm'),lineBlankWebWidthMm:read(row,'webWidthMm'),lineBlankWebThicknessMm:read(row,'webThicknessMm')});
  if(component==='OLET')Object.assign(r,{oletHeightMm:read(row,'heightAMm'),oletOdMm:read(row,'odMm'),oletHoleMm:read(row,'holeMm'),oletBoreMm:read(row,'innerBoreMm'),oletSocketDepthMm:read(row,'socketDepthMm'),oletSocketBoreMm:read(row,'socketBoreMm'),oletScheduleOrRating:str(row.scheduleOrRating)});
  if(component==='GASKET')Object.assign(r,{gasketOdMm:read(row,'outerDiaMm'),gasketBoreMm:read(row,'innerDiaMm'),gasketThicknessMm:read(row,'thicknessMm')});
@@ -62,7 +70,7 @@ export function projectCatalogueRow(row,family,nominals,revision){
  }
  r.weight=component==='VALVE'?first(row,r.endType==='BW'?['buttWeldKg','weightKg']:['weightKg','rfRtjKg','waferKg'],'weights'):read(row,'weightKg','weights');
  // Record the actual source field selected, not a guessed column or grade.
- const fields={odMm:['odMm'],wallThicknessMm:['wallMm'],weightKgPerM:['weightKgPerM'],centerToEnd:['centerToEndMm'],runCenterToEnd:['centerToEndMm'],branchCenterToEnd:['branchCenterToEndMm'],branchOdMm:['branchOdMm'],flangeOdMm:['flangeOdMm'],flangeThicknessMm:['flangeThicknessMm'],flangeBoltCircleMm:['pcdMm'],flangeBoltCount:['boltCount'],flangeBoreMm:['boreMm'],flangeBoltHoleMm:['boltHoleMm'],valveBoreMm:['boreMm'],gasketOdMm:['outerDiaMm'],gasketBoreMm:['innerDiaMm'],gasketThicknessMm:['thicknessMm'],weight:component==='VALVE'?(r.endType==='BW'?['buttWeldKg','weightKg']:['weightKg','rfRtjKg','waferKg']):['weightKg']};
+ const fields={odMm:['odMm'],wallThicknessMm:['wallMm'],weightKgPerM:['weightKgPerM'],centerToEnd:['centerToEndMm'],runCenterToEnd:['centerToEndMm'],branchCenterToEnd:['branchCenterToEndMm'],branchOdMm:['branchOdMm'],flangeOdMm:['flangeOdMm'],flangeThicknessMm:['flangeThicknessMm'],flangeBoltCircleMm:['pcdMm'],flangeBoltCount:['boltCount'],flangeBoreMm:['boreMm','soBoreMm'],flangeBoltHoleMm:['boltHoleMm'],flangeBoltDiaMm:['isoBoltSizeMm'],valveBoreMm:['boreMm'],gasketOdMm:['outerDiaMm'],gasketBoreMm:['innerDiaMm'],gasketThicknessMm:['thicknessMm'],weight:component==='VALVE'?(r.endType==='BW'?['buttWeldKg','weightKg']:['weightKg','rfRtjKg','waferKg']):['weightKg']};
  if(component==='VALVE'&&r.endType==='WAFER')Object.assign(fields,{valveBoreMm:['boreMm','innerDiaMm'],waferOuterDiaMm:['outerDiaMm'],waferMinFlangeBoreMm:['matingFlangeBoreMm'],waferBoltCount:['boltCount'],waferBoltLengthMm:['boltLengthMm'],waferBoltDiaMm:['boltDiaMm']});
  if(component==='LINE_BLANK')Object.assign(fields,{length:['thicknessMm'],lineBlankOdMm:['outerDiaMm'],lineBlankBoreMm:['innerDiaMm'],lineBlankThicknessMm:['thicknessMm'],lineBlankCentreMm:['centerToCenterMm'],lineBlankWebWidthMm:['webWidthMm'],lineBlankWebThicknessMm:['webThicknessMm']});
  if(component==='OLET')Object.assign(fields,{oletHeightMm:['heightAMm'],oletOdMm:['odMm'],oletHoleMm:['holeMm'],oletBoreMm:['innerBoreMm'],oletSocketDepthMm:['socketDepthMm'],oletSocketBoreMm:['socketBoreMm']});

@@ -13,6 +13,7 @@ export function physicalInventoryGroup(c){
 export const FUNCTION_ONLY_SUPPORT='Function only · hardware unspecified';
 export function reportedPhysicalInventoryGroup(c,q){
  const row=physicalInventoryGroup(c);
+ if(c.type==='BOLT')return {...row,boltsPerSet:num(c.attributes?.['BOLT-QUANTITY']),boltDiaMm:num(c.attributes?.['BOLT-DIA']),boltSizeUnc:c.attributes?.['BOLT-SIZE-UNC']??'',boltLengthMm:num(c.attributes?.['BOLT-LENGTH'])};
  if(c.type!=='SUPPORT')return row;
  const host=c.metadata?.inventoryHostPipe;
  const supportHardwareStatus=q.metalVolumeM3>0?'Hardware geometry modelled'

@@ -1,5 +1,6 @@
 // WT-01 SP-09 (E-22, E-10): a fitting placed flush at an open route end.
 //   CAP    closes the end: the pipe is cut back by the cap length, the cap owns one port.
+//   PLUG   closes a threaded female end the same way; the length is the plug head only.
 //   BLIND  a blind flange closes the end the same way (closure BLIND_INLET, thickness = length).
 //   FLANGE a weld-neck or slip-on flange at the end (for example at a nozzle): the pipe is cut
 //          back by the flange length and the route end node stays where it is, so a nozzle
@@ -12,12 +13,12 @@ import {inheritElevation} from '../../editor/route-elevation.js';
 import {uid} from '../../editor/route-engine-utils.js';
 
 const EPS=1e-6;
-export const END_FITTING_KINDS=Object.freeze(['CAP','BLIND','FLANGE']);
+export const END_FITTING_KINDS=Object.freeze(['CAP','PLUG','BLIND','FLANGE']);
 const fail=warning=>({records:[],warnings:[warning+'; route unchanged']});
 
 export function insertEndFitting(route,payload,access=null){
  const kind=String(payload.endFitting||'').toUpperCase();
- if(!END_FITTING_KINDS.includes(kind))return fail('End fitting must be CAP, BLIND or FLANGE');
+ if(!END_FITTING_KINDS.includes(kind))return fail('End fitting must be CAP, PLUG, BLIND or FLANGE');
  const idx=access?.index??routeDependencies(route),endpoint=payload.nodeId;
  const node=route.nodes.find(n=>n.id===endpoint);
  if(!node)return fail('Route end '+endpoint+' not found');
@@ -45,10 +46,10 @@ export function insertEndFitting(route,payload,access=null){
  if(closes){
   // The cut-off end node is no longer part of the pipe; the fitting's back face is not a port.
   route.nodes=route.nodes.filter(n=>n.id!==endpoint);
-  const type=kind==='CAP'?'CAP':'FLANGE';
-  record={id,type,payload:{...payload,...common,component:type,...(kind==='BLIND'?{subtype:'BLIND',flangeThicknessMm:length}:{subtype:payload.subtype||'CAP',flangeThicknessMm:length})},
+  const type=kind==='BLIND'?'FLANGE':'CAP';
+  record={id,type,payload:{...payload,...common,component:type,...(kind==='BLIND'?{subtype:'BLIND',flangeThicknessMm:length}:{subtype:payload.subtype||kind,flangeThicknessMm:length})},
    anchor:null,ports:{runIn:face.id},lastPoint:{x:face.x,y:face.y,z:face.z},sourceSegmentId:segment.id,geometryStatus:'CLOSED_END',
-   closure:{kind:kind==='CAP'?'END_CAP':'BLIND_INLET',thicknessMm:length},placement:{mode:'end-fitting',nominalLengthMm:length,installedLengthMm:length}};
+   closure:{kind:kind==='BLIND'?'BLIND_INLET':'END_CAP',thicknessMm:length},placement:{mode:'end-fitting',nominalLengthMm:length,installedLengthMm:length}};
  }else{
   // Keep the route end (and any nozzle link on it) as the last node for LINE continuation.
   const end=route.nodes.find(n=>n.id===endpoint);route.nodes=route.nodes.filter(n=>n.id!==endpoint).concat(end);
@@ -61,5 +62,5 @@ export function insertEndFitting(route,payload,access=null){
  for(const s of endSupports){const i=route.engineering.findIndex(e=>e.id===s.id);route.engineering[i]={...s,anchor:null,ports:{runIn:endpoint},supportAxis:axis,lastPoint:{x:node.x,y:node.y,z:node.z}};delete route.engineering[i].warning;}
  delete record.payload.protectedPorts;delete record.payload.hasUnboundRouteComponents;
  route.engineering=(route.engineering||[]).concat(record);
- return {records:[record],warnings:closes?[(kind==='CAP'?'Cap':'Blind')+' closes route end '+endpoint+'; pipe cut back '+length.toFixed(1)+' mm']:[]};
+ return {records:[record],warnings:closes?[({CAP:'Cap',PLUG:'Plug',BLIND:'Blind'})[kind]+' closes route end '+endpoint+'; pipe cut back '+length.toFixed(1)+' mm']:[]};
 }
