@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { buildLineDiagramMesh } from '../domains/piping/line-diagram-symbols.js';
+import { LINE_DIAGRAM_SYMBOL_OD_MM } from '../core/view/visual-profile.js';
 
 function comp(type, geometry = {}) {
   return {
@@ -87,7 +88,10 @@ const verticalOlet=buildLineDiagramMesh(comp('OLET',{bp:{x:500,y:0,z:300}}),'Dra
 const ring=verticalOlet.children.find(child=>child.geometry.getAttribute('position').count===25);
 assert.ok(ring);
 const ringBox=new THREE.Box3().setFromObject(ring);
-assert.ok(ringBox.max.x-ringBox.min.x>.06&&ringBox.max.z-ringBox.min.z>.06);
+// The ring lies in plan around the vertical branch, at the compact line-diagram diameter.
+const ringMm=LINE_DIAGRAM_SYMBOL_OD_MM/1000;
+for(const axis of ['x','z'])assert.ok(Math.abs(ringBox.max[axis]-ringBox.min[axis]-ringMm)<1e-6,'olet ring diameter along '+axis);
+assert.ok(ringBox.max.y-ringBox.min.y<1e-9);
 
 assertStickOnly(buildLineDiagramMesh(comp('TEE', {
   bp: { x: 500, y: 500, z: 0 },

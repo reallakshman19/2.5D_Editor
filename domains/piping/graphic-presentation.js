@@ -19,6 +19,9 @@ export function buildGraphicPresentation(comp, {draft = false, lineDiagram = fal
     setUserData(node, comp);
     Object.assign(node.userData, {graphicMapping: protocol, engineeringPresentationOnly: true});
   });
+  // Same view tag as the roots built by draft2d-renderer and line-diagram-symbols.
+  if (lineDiagram) root.userData.visualProfile = 'lineDiagram';
+  else if (draft) Object.assign(root.userData, {visualProfile: 'draft2d', draft2d: true});
   root.userData.graphicMapping = {schema: 'GraphicMappingProtocol.v1', items: isSupport ? ir : [ir]};
   return root;
 }

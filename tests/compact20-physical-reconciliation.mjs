@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 const counts={Components:20,Anchors:42,Ports:39,Segments:20,Supports:2};
 const near=(actual,expected,label,tol=1e-6)=>assert.ok(Number.isFinite(actual)&&Math.abs(actual-expected)<=tol,`${label}: ${actual} != ${expected}`);
 const sort=rows=>[...rows].sort((a,b)=>a.id.localeCompare(b.id));
+// Segment lengths are published since WT-01 E-53. The benchmark predates them and holds null, so each
+// one is checked against the pinned anchors below instead of against the pinned record.
+const withoutLength=({length,...segment})=>segment;
+const comparable={Components:c=>withoutDimensions(c),Segments:withoutLength};
 const withoutDimensions=c=>{const {dimensions,...derived}=c.derived||{};return {...c,derived};};
 // Independent oracle for the immutable R22 benchmark, not a call back to the
 // publisher. All source/identity/topology fields remain strictly compared.
@@ -10,7 +14,12 @@ export function reconcileCompactPhysical(actual,pinned,receipt){
  for(const [k,n] of Object.entries(counts)){
   assert.equal(actual[k].length,n,k);assert.equal(pinned[k].length,n,k);
   assert.equal(new Set(actual[k].map(x=>x.id)).size,n,k+' unique IDs');
-  assert.deepEqual(sort(actual[k]).map(x=>k==='Components'?withoutDimensions(x):x),sort(pinned[k]).map(x=>k==='Components'?withoutDimensions(x):x),k+' source and incidence');
+  const project=comparable[k]||(x=>x);assert.deepEqual(sort(actual[k]).map(project),sort(pinned[k]).map(project),k+' source and incidence');
+ }
+ for(const s of actual.Segments){
+  assert.equal(pinned.Segments.find(x=>x.id===s.id).length,null,'Historical baseline must not silently change');
+  if(s.type==='SUPPORT_ASSOCIATION'){assert.equal(s.length,null,s.id+' has no length');continue;}
+  const p=anchors.get(s.startAnchorId).point,q=anchors.get(s.endAnchorId).point;near(s.length,Math.hypot(q.x-p.x,q.y-p.y,q.z-p.z),s.id+' published length',1e-3);
  }
  let pipeMassKg=0,fittingMassKg=0,dimensionChecks=0;
  for(const source of pinned.Components){
