@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
+import {gunzipSync} from 'node:zlib';
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 import {auditDesktopNavigation} from './compact20-desktop-navigation.mjs';
 import {auditDesktopCommands} from './compact20-desktop-commands.mjs';
@@ -16,8 +17,7 @@ const expected={
 };
 export async function runDesktopToolAudit(context,address,{width=1440,height=900}={}){
  const output='artifacts/three-edit/desktop-audit/'+width+'x'+height;
- const dir=process.env.PR41_BENCHMARK;if(!dir)throw Error('Pinned benchmark directory unavailable');
- const files={},hashes={};for(const [name,hash] of Object.entries(expected)){files[name]=await readFile(join(dir,name));hashes[name]={bytes:files[name].length,sha256:createHash('sha256').update(files[name]).digest('hex')};assert.equal(hashes[name].sha256,hash,'Pinned benchmark '+name);}
+ const files={},hashes={};for(const [name,hash] of Object.entries(expected)){files[name]=gunzipSync(await readFile(new URL('./fixtures/pr41-benchmark/'+name+'.gz',import.meta.url)));hashes[name]={bytes:files[name].length,sha256:createHash('sha256').update(files[name]).digest('hex')};assert.equal(hashes[name].sha256,hash,'Pinned benchmark '+name);}
  const reference=JSON.parse(files['R22-staged20-receipt.json']);assert.equal(reference.status,'PASS');assert.equal(reference.native.items,20);assert.equal(reference.native.anchors,42);
  await mkdir(output,{recursive:true});
  const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'desktop-audit-'+width+'x'+height),rows=[],errors=[],inventory=[];

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {WCS_SCENE_DIRECTION} from './wcs-scene-directions.mjs';
 import {runRotationRingGestures} from './three-edit-ring-browser-journey.mjs';
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 export async function runConnectedThreeEditBrowser(context,address){
@@ -31,12 +32,12 @@ export async function runConnectedThreeEditBrowser(context,address){
     await panel.getByLabel('Precision HUD placement').selectOption('docked');await panel.getByRole('button',{name:'Edit endpoint',exact:true}).click();
     const form=panel.getByRole('form',{name:'Viewport XYZ endpoint editor'});await form.getByLabel('Viewport edit operation').selectOption('connected');await form.getByLabel('Drag snap increment mm').fill('25');
     await page.waitForFunction(()=>!!window.__threeEdit.renderer._scene.getObjectByName('AA3-style CAD translation gizmo'));
-    const drag=await page.evaluate(({axis,expected})=>{
+    const drag=await page.evaluate(({axis,expected,direction})=>{
      const r=window.__threeEdit.renderer,T=r.getThree(),group=r._scene.getObjectByName('AA3-style CAD translation gizmo'),canvas=r._renderer.domElement,box=canvas.getBoundingClientRect();r._camera.updateMatrixWorld(true);group.updateMatrixWorld(true);
-     const h=group.children.find(o=>o.userData.threeEditHandle===axis.toUpperCase()&&o.cone),tip=h.cone.getWorldPosition(new T.Vector3()),origin=group.getWorldPosition(new T.Vector3()),d=new T.Vector3();d[({x:'z',y:'x',z:'y'})[axis]]=1;
+     const h=group.children.find(o=>o.userData.threeEditHandle===axis.toUpperCase()&&o.cone),tip=h.cone.getWorldPosition(new T.Vector3()),origin=group.getWorldPosition(new T.Vector3()),d=new T.Vector3(...direction);
      const alignment=tip.clone().sub(origin).normalize().dot(d),screen=p=>{const q=p.clone().project(r._camera);return {x:box.left+(q.x+1)*box.width/2,y:box.top+(1-q.y)*box.height/2};};
      const a=screen(tip),b=screen(tip.clone().addScaledVector(d,expected/1000));return {a,b,alignment,visible:document.elementFromPoint(a.x,a.y)===canvas&&document.elementFromPoint(b.x,b.y)===canvas};
-    },{axis,expected});assert.ok(drag.alignment>1-1e-9,'Incorrect WCS handle direction: '+drag.alignment);assert.ok(drag.visible,'Handle or destination occluded');
+    },{axis,expected,direction:WCS_SCENE_DIRECTION[axis.toUpperCase()]});assert.ok(drag.alignment>1-1e-9,'Incorrect WCS handle direction: '+drag.alignment);assert.ok(drag.visible,'Handle or destination occluded');
     await page.mouse.move(drag.a.x,drag.a.y);await page.mouse.down();const active=await page.evaluate(()=>window.__threeEdit.renderer._scene.getObjectByName('AA3-style CAD translation gizmo').userData.activeHandle);
     if(active!==axis.toUpperCase()){await page.mouse.up();throw Error('Picked '+active+' instead of '+axis.toUpperCase());}
     await page.mouse.move(drag.b.x,drag.b.y,{steps:12});await page.mouse.up();

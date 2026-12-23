@@ -10,10 +10,12 @@ on:
       - 'tests/three-edit-ring-browser-journey.mjs'
       - 'tests/audit-remediation-browser.test.js'
       - 'js/ui/three-edit-engineering-editor.js'
+      - 'tests/wcs-scene-directions.mjs'
+      - 'js/ui/cad/three-edit-gizmo.js'
+      - 'core/engineering/scene-axes.js'
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
 jobs:
   real-views:
     runs-on: windows-latest
@@ -59,25 +61,9 @@ jobs:
           node --test tests/compact20-witness.test.mjs tests/compact20-elbow-source.test.mjs
           $env:STAGED20_COMPACT = '1'
           node tests/engineering-browser-r09.mjs --staged20
-      - name: Retrieve pinned validated desktop benchmark
-        uses: actions/download-artifact@v4
-        with:
-          name: compact20-real-browser
-          run-id: 49130723963
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/pr41-desktop-benchmark
       - name: Reconcile pinned physical source and native consumer (advisory)
         continue-on-error: true
-        shell: pwsh
-        run: |
-          $env:PR41_BENCHMARK = Join-Path $env:RUNNER_TEMP 'pr41-desktop-benchmark'
-          node --test tests/compact20-physical-reconciliation.test.mjs tests/p8-native-physical-publication.test.mjs tests/p8-native-topology.test.mjs tests/engineering-wt01-line-pipe-record.test.mjs
-      - name: Desktop actual benchmark toolbar and navigation audit
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $env:PR41_BENCHMARK = Join-Path $env:RUNNER_TEMP 'pr41-desktop-benchmark'
-          node tests/engineering-browser-r09.mjs --desktop-tool-audit
+        run: node --test tests/compact20-physical-reconciliation.test.mjs tests/p8-native-physical-publication.test.mjs tests/p8-native-topology.test.mjs tests/engineering-wt01-line-pipe-record.test.mjs
       - name: Replay existing connected graphical editing observations
         continue-on-error: true
         shell: pwsh
@@ -100,5 +86,48 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: compact20-real-browser
+          path: artifacts/three-edit/
+          if-no-files-found: warn
+
+  # The audit takes most of the time, so each viewport has its own runner and
+  # cannot use up the time of the checks above.
+  desktop-audit:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        viewport: [1440x900, 1920x1080, 1100x800]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/checkout@v4
+        with:
+          repository: reallakshman19/PipeComponentData
+          ref: 85e2c1ae0c49703ebbe3e23ae42942852d24ba7d
+          path: .pcd-upstream
+          persist-credentials: false
+      - run: node tools/sync-pcd-catalogue.mjs .pcd-upstream
+      - name: Install real browser dependencies
+        shell: pwsh
+        run: |
+          $deps = Join-Path $env:RUNNER_TEMP "engineering-browser-deps"
+          npm install --prefix $deps --no-save --ignore-scripts --no-audit --no-fund three@0.160.0 playwright@1.59.1 gltf-validator@2.0.0-dev.3.10
+          "ENGINEERING_TEST_DEPS=$deps" >> $env:GITHUB_ENV
+          $browserPath = Join-Path $env:RUNNER_TEMP "engineering-chromium"
+          $env:PLAYWRIGHT_BROWSERS_PATH = $browserPath
+          "PLAYWRIGHT_BROWSERS_PATH=$browserPath" >> $env:GITHUB_ENV
+          node (Join-Path $deps "node_modules/playwright/cli.js") install chromium
+      - run: npm run build:uxml-worker
+      - name: Desktop actual benchmark toolbar and navigation audit
+        continue-on-error: true
+        run: node tests/engineering-browser-r09.mjs --desktop-tool-audit --viewport=${{ matrix.viewport }}
+      - name: Retain audit screenshots and receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compact20-desktop-audit-${{ matrix.viewport }}
           path: artifacts/three-edit/
           if-no-files-found: warn
