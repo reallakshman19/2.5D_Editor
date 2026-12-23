@@ -11,9 +11,6 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { createCadDocumentSession } from '../js/ui/cad/cad-document-session.js';
 import { AddEntityCommand, MoveEntitiesCommand, CreateLayerCommand } from '../core/commands/cad/index.js';
@@ -23,9 +20,10 @@ import { createViewerUiStore } from '../js/ui/viewer-ui-state.js';
 import { initViewerUiBindings } from '../js/ui/viewer-ui-bindings.js';
 import { VIEWER_UI_IDS } from '../js/ui/viewer-ui-contract.js';
 import { buildCadPlanarText } from '../js/renderer/cad-text-builder.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { File } from 'node:buffer';
+import * as THREE from 'three';
+import { pickSceneComponent } from '../js/renderer/engineering-scene-picking.js';
+import { openViewerCadSource } from '../js/tabs/viewer-cad-source.js';
 
 test('Alpha Phase 1: CadDocumentSession dirty lifecycle & IncrementalUpdater reconciliation', () => {
   const session = createCadDocumentSession();
@@ -179,15 +177,23 @@ test('Alpha Phase 1: Exact-byte DXF file input, drag-drop, dirty guard, and live
       type: 'change',
       target: {
         value: 'C:\\fakepath\\legacy.dxf',
-        files: [{
-          name: 'legacy.dxf',
-          async arrayBuffer() { return latin1Bytes.buffer; },
-        }],
+        files: [new File([latin1Bytes], 'legacy.dxf')],
       },
     });
     assert.equal(opened.length, 1);
-    assert.ok(opened[0].payload instanceof Uint8Array, 'DXF upload should preserve raw Uint8Array bytes');
-    const parsed = DxfDocumentParser.parse(opened[0].payload, { fileName: opened[0].name });
+    // The bindings hand over the File itself; the viewer's own CAD opener reads its bytes.
+    const readByViewer = async ({ payload, name }) => {
+      let source = null;
+      assert.equal(await openViewerCadSource({
+        input: payload, sourceName: name, current: () => true, active: () => true, status() {},
+        cad: { async openDxfAsync(bytes) { source = bytes; return null; } },
+      }), true);
+      return source;
+    };
+    const uploaded = await readByViewer(opened[0]);
+    assert.ok(uploaded instanceof Uint8Array, 'DXF upload should reach the parser as raw bytes');
+    assert.deepEqual(uploaded, latin1Bytes);
+    const parsed = DxfDocumentParser.parse(uploaded, { fileName: opened[0].name });
     assert.equal(parsed.source.byteFidelity, 'exact-input-bytes');
     assert.equal(parsed.source.encoding, 'windows-1252');
     assert.equal(parsed.entities[0].attributes.text, 'Café');
@@ -207,21 +213,18 @@ test('Alpha Phase 1: Exact-byte DXF file input, drag-drop, dirty guard, and live
     await elements.get(VIEWER_UI_IDS.newDxf).dispatchEvent({ type: 'click' });
     assert.equal(newCalled, 1);
 
-    // 4. Canvas drag-and-drop opens dropped .dxf as Uint8Array
+    // 4. Canvas drag-and-drop opens the dropped .dxf with its exact bytes
     dirtyFlag = false;
     await canvasEl.dispatchEvent({
       type: 'drop',
       preventDefault() {},
       dataTransfer: {
-        files: [{
-          name: 'dropped.dxf',
-          async arrayBuffer() { return latin1Bytes.buffer; },
-        }],
+        files: [new File([latin1Bytes], 'dropped.dxf')],
       },
     });
     assert.equal(opened.length, 2);
     assert.equal(opened[1].name, 'dropped.dxf');
-    assert.ok(opened[1].payload instanceof Uint8Array);
+    assert.deepEqual(await readByViewer(opened[1]), latin1Bytes);
 
     bindings.destroy();
   } finally {
@@ -299,7 +302,30 @@ test('Alpha Phase 1: Multiline buildCadPlanarText renders multiple lines cleanly
 });
 
 test('Alpha Phase 1: SceneRenderer.pick scales orthographic threshold by camera zoom', () => {
-  const src = fs.readFileSync(path.resolve(__dirname, '../js/renderer/scene-renderer.js'), 'utf8');
-  assert.match(src, /this\._camera\?\.zoom\s*\|\|\s*1/);
-  assert.match(src, /raycaster\.params\.Points\.threshold/);
+  // 60 scene units over 600 px: the 8 px tolerance is 0.8 units at zoom 1 and 0.08 at zoom 10.
+  const camera = new THREE.OrthographicCamera(-30, 30, 30, -30, 0.1, 100);
+  camera.position.set(0, 0, 10);
+  const objects = [
+    ['LINE', new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-5, 0.5, 0), new THREE.Vector3(5, 0.5, 0)]))],
+    ['POINT', new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.5, 0)]))],
+  ];
+  for (const [id, object] of objects) {
+    const comp = { id }, meshGroup = new THREE.Group();
+    object.userData.compId = id;
+    meshGroup.add(object);
+    const renderer = {
+      _camera: camera, _container: { clientHeight: 600 }, _isCadMode: false, _visualProfile: 'draft2d',
+      _renderer: { domElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 600, height: 600 }) } },
+      _controls: { target: new THREE.Vector3() }, _meshGroup: meshGroup, _symbolGroup: new THREE.Group(),
+      _pipeBatches: { flushBounds() {}, byMesh: new Map(), hit: () => null },
+      _meshIndex: new Map([[object.uuid, comp]]), _compIndex: new Map([[id, comp]]),
+    };
+    const pickAt = (zoom) => {
+      camera.zoom = zoom;
+      camera.updateProjectionMatrix();
+      return pickSceneComponent(renderer, 0, 0)?.comp ?? null;
+    };
+    assert.equal(pickAt(1), comp, id + ' 5 px away is picked');
+    assert.equal(pickAt(10), null, id + ' 50 px away is not picked');
+  }
 });

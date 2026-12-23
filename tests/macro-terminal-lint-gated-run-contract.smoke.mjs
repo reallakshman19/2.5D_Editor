@@ -26,7 +26,7 @@ function mustContain(source, text, label = text) {
   'shouldRunMacroScriptAfterLint',
   'createMacroScriptRunBlockedReport',
   'SCRIPT_RUN_BLOCKED',
-  'lintBeforeRun: Boolean(el.scriptLintBeforeRun.checked)',
+  'lintBeforeRun:Boolean(el.scriptLintBeforeRun.checked)',
   'getLastScriptRunBlockedReport: () => lastScriptRunBlockedReport',
 ].forEach((text) => mustContain(terminalCombined, text, `terminal ${text}`));
 

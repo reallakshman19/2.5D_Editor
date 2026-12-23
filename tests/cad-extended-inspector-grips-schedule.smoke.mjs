@@ -48,8 +48,9 @@ function createFakeDomEnv() {
     const el = {
       tagName: String(tag).toUpperCase(),
       style: {},
+      dataset: {},
       className: '',
-      classList: { remove() {}, add() {}, contains: () => false },
+      classList: { remove() {}, add() {}, toggle() {}, contains: () => false },
       children: [],
       textContent: '',
       value: '',

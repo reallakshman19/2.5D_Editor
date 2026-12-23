@@ -14,6 +14,9 @@ const IGNORED_DIRS = new Set([
   '.playwright',
   'playwright-report',
   'test-results',
+  // Pinned source checkouts used by prepare:runtime and the fixture tests; git-ignored, never shipped.
+  '.pcd-upstream',
+  '.aa3-upstream',
 ]);
 const ALLOWED_PREFIXES = [
   'vendor/pipe-component-data/',

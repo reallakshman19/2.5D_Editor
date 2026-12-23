@@ -85,11 +85,13 @@ test('Mini-Phase 10: index.html and VIEWER_UI_IDS include New 2D, Undo/Redo, and
 test('Mini-Phase 10: initViewerUiBindings wires New 2D, Undo/Redo, Modify & Annotate buttons cleanly', () => {
   const elements = new Map();
   const makeEl = (id, toolAttr = null) => {
-    const listeners = {};
+    const listeners = {}, attrs = {};
     return {
       id,
+      attrs,
       classList: { toggle() {}, add() {}, remove() {} },
       getAttribute(k) { return k === 'data-hifi-tool' ? toolAttr : null; },
+      setAttribute(k, v) { attrs[k] = v; },
       addEventListener(ev, fn) { (listeners[ev] ||= []).push(fn); },
       removeEventListener(ev, fn) { listeners[ev] = (listeners[ev] || []).filter((f) => f !== fn); },
       click() { (listeners.click || []).forEach((fn) => fn({ target: this })); },
@@ -132,6 +134,8 @@ test('Mini-Phase 10: initViewerUiBindings wires New 2D, Undo/Redo, Modify & Anno
     onActivateModifyTool: (t) => calls.push(`MOD:${t}`),
     onActivateAnnotateTool: (t) => calls.push(`ANN:${t}`),
   });
+
+  assert.ok(toolEls.every((el) => el.attrs['aria-pressed'] === 'false'), 'idle tools are announced as not pressed');
 
   elements.get(VIEWER_UI_IDS.newDxf).click();
   elements.get(VIEWER_UI_IDS.undo).click();
