@@ -60,6 +60,7 @@ function createMockEnv(dxfText = SAMPLE_DXF, snapController = null) {
     _isCadMode: true,
     lastSnapCandidate: null,
     pickPlane(ndcX, ndcY, planeZ) { return { x: ndcX * 1000, y: ndcY * 1000, z: planeZ || 0 }; },
+    projectWorldToNdc(x, y, z) { return { x: x / 1000, y: y / 1000, z: 0 }; },
     setSnapGlyph(cand) { this.lastSnapCandidate = cand; },
     clearSnapGlyph() { this.lastSnapCandidate = null; },
     renderCadModel() { modelRenders++; },
@@ -171,7 +172,7 @@ test('CadGripOverlay - Manages grip mesh pool, states, and screen scale', () => 
   assert.equal(overlay._meshPool.length, 0);
 });
 
-test('CadGripController - Extracts grips for DXF entities and executes stretch command', () => {
+test('CadGripController - Extracts grips for DXF entities and executes stretch command', async () => {
   const { session, cadDoc, controller, mockRenderer, mockContainer, traceLogs, getModelRenders } = createMockEnv();
   const lineEntity = cadDoc.entities[0];
   assert.equal(lineEntity.type, 'LINE');
@@ -194,7 +195,7 @@ test('CadGripController - Extracts grips for DXF entities and executes stretch c
   assert.equal(Math.round(controller.hotGrip.point.y), 400);
 
   // Commit stretch
-  controller.handlePointerUp({ clientX: 880, clientY: 180, pointerId: 1, target: mockContainer });
+  await controller.handlePointerUp({ clientX: 880, clientY: 180, pointerId: 1, target: mockContainer });
   assert.equal(controller.isDragging, false);
   assert.equal(mockRenderer._controls.enabled, true);
   assert.ok(getModelRenders() > 0);
@@ -207,19 +208,19 @@ test('CadGripController - Extracts grips for DXF entities and executes stretch c
   assert.ok(commitTrace);
 
   // Undo via Ctrl+Z
-  controller.handleKeyDown({ key: 'z', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, target: mockContainer, preventDefault() {}, stopPropagation() {} });
+  await controller.handleKeyDown({ key: 'z', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, target: mockContainer, preventDefault() {}, stopPropagation() {} });
   const undoneLine = session.getEntity(lineEntity.id);
   assert.equal(Math.round(undoneLine.geometry.end.x), 1000);
   assert.equal(Math.round(undoneLine.geometry.end.y), 0);
 
   // Redo via Ctrl+Y
-  controller.handleKeyDown({ key: 'y', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, target: mockContainer, preventDefault() {}, stopPropagation() {} });
+  await controller.handleKeyDown({ key: 'y', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, target: mockContainer, preventDefault() {}, stopPropagation() {} });
   const redoneLine = session.getEntity(lineEntity.id);
   assert.equal(Math.round(redoneLine.geometry.end.x), 1200);
   assert.equal(Math.round(redoneLine.geometry.end.y), 400);
 });
 
-test('CadGripController - Escape aborts in-flight stretch and restores original position', () => {
+test('CadGripController - Escape aborts in-flight stretch and restores original position', async () => {
   const { session, cadDoc, controller, mockRenderer, mockContainer } = createMockEnv();
   const lineEntity = cadDoc.entities[0];
 
@@ -228,7 +229,7 @@ test('CadGripController - Escape aborts in-flight stretch and restores original 
   assert.equal(controller.isDragging, true);
 
   controller.handlePointerMove({ clientX: 1000, clientY: 100, pointerId: 1, target: mockContainer });
-  controller.handleKeyDown({ key: 'Escape', target: mockContainer, preventDefault() {}, stopPropagation() {} });
+  await controller.handleKeyDown({ key: 'Escape', target: mockContainer, preventDefault() {}, stopPropagation() {} });
 
   assert.equal(controller.isDragging, false);
   assert.equal(mockRenderer._controls.enabled, true);
@@ -237,12 +238,12 @@ test('CadGripController - Escape aborts in-flight stretch and restores original 
 
   let deselected = false;
   controller.onDeselect = () => { deselected = true; };
-  controller.handleKeyDown({ key: 'Escape', target: mockContainer, preventDefault() {}, stopPropagation() {} });
+  await controller.handleKeyDown({ key: 'Escape', target: mockContainer, preventDefault() {}, stopPropagation() {} });
   assert.equal(controller.getActiveGrips().length, 0);
   assert.equal(deselected, true);
 });
 
-test('CadGripController - Integrates with CadSnapController for O-Snap alignment during drag', () => {
+test('CadGripController - Integrates with CadSnapController for O-Snap alignment during drag', async () => {
   const mockSnapController = {
     enabled: true,
     isSnapEnabled() { return this.enabled; },
@@ -265,7 +266,7 @@ test('CadGripController - Integrates with CadSnapController for O-Snap alignment
   assert.equal(controller.hotGrip.point.x, 1050);
   assert.equal(controller.hotGrip.point.y, 20);
 
-  controller.handlePointerUp({ clientX: 816, clientY: 295.5, pointerId: 1, target: mockContainer });
+  await controller.handlePointerUp({ clientX: 816, clientY: 295.5, pointerId: 1, target: mockContainer });
   const updatedLine = session.getEntity(lineEntity.id);
   assert.equal(updatedLine.geometry.end.x, 1050);
   assert.equal(updatedLine.geometry.end.y, 20);
@@ -288,7 +289,7 @@ test('CadGripController - Hover hit-testing sets WARM state and pointer cursor',
   assert.equal(mockContainer.style.cursor, '');
 });
 
-test('CadGripController - Manipulates LWPOLYLINE vertex grip losslessly', () => {
+test('CadGripController - Manipulates LWPOLYLINE vertex grip losslessly', async () => {
   const { session, cadDoc, controller, mockContainer } = createMockEnv();
   const polyEntity = cadDoc.entities.find((e) => e.type === 'LWPOLYLINE');
   assert.ok(polyEntity);
@@ -300,7 +301,7 @@ test('CadGripController - Manipulates LWPOLYLINE vertex grip losslessly', () => 
   assert.equal(controller.isDragging, true);
 
   controller.handlePointerMove({ clientX: 640, clientY: 90, pointerId: 1, target: mockContainer });
-  controller.handlePointerUp({ clientX: 640, clientY: 90, pointerId: 1, target: mockContainer });
+  await controller.handlePointerUp({ clientX: 640, clientY: 90, pointerId: 1, target: mockContainer });
 
   const updatedPoly = session.getEntity(polyEntity.id);
   assert.equal(Math.round(updatedPoly.geometry.vertices[1].x), 600);

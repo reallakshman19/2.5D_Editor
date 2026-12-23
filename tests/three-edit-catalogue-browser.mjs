@@ -20,7 +20,7 @@ export async function runThreeEditCatalogueBrowser(context,address){
      await form.getByText(/Catalogue tee not inserted: weld-end dimensions not verified/).waitFor();
      assert.equal(await form.getByRole('button',{name:'Apply insertion',exact:true}).isDisabled(),true);
      const protectedRoute=await page.evaluate(id=>window.__viewerShell.getRouteEngine().getRoutes().find(r=>r.id===id),host.id);
-     assert.equal(protectedRoute.segments.length,1);assert.equal(protectedRoute.engineering.length,0);
+     assert.equal(protectedRoute.segments.length,1);assert.equal((protectedRoute.engineering??[]).length,0);await form.getByTestId('catalogue-tee-insertion-guidance').waitFor();
      await evidence.capture('tee-open-branch-refused-'+axis);await form.getByRole('button',{name:'Cancel',exact:true}).click();
      return {record:row.id,refused:true,openBranch:true,unchangedHost:true};
     }
