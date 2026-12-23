@@ -18,6 +18,12 @@ function normalizePoint(value) {
   return { x:Number(value.x), y:Number(value.y), z:Number(value.z) };
 }
 
+function pcfSourceOf(component) {
+  if (!component.metadata?.pcf) return {};
+  const { document, ...pcfSource } = component.metadata.pcf;
+  return { pcfSource };
+}
+
 function geometryRoleForType(type) {
   const t = String(type || '').toUpperCase();
   if (['PIPE','LINE','NOZZLE','EQUIPMENT-SHELL'].includes(t)) return 'LINEAR';
@@ -33,6 +39,12 @@ function originRoleForType(type) {
   return AnchorRoles.ORIGIN;
 }
 
+// The renderer view repeats a lone placement point in `points`; it is still the component origin.
+function originOnly(geometry) {
+  const [p, more] = geometry.points, o = geometry.origin;
+  return Boolean(p && !more && o && p.x === o.x && p.y === o.y && p.z === o.z);
+}
+
 function buildComponentAnchors(component) {
   const geometry = component?.geometry || {};
   const points = [];
@@ -41,7 +53,7 @@ function buildComponentAnchors(component) {
   if (geometry.ep2) points.push({ role: AnchorRoles.EP2, point: normalizePoint(geometry.ep2) });
   if (geometry.bp) points.push({ role: AnchorRoles.BRANCH_OUT, point: normalizePoint(geometry.bp) });
   if(Array.isArray(geometry.uxmlExtraAnchors)){for(const a of geometry.uxmlExtraAnchors)points.push({role:a.role,point:normalizePoint(a.point)});}
-  else if(Array.isArray(geometry.points))for(const p of geometry.points)points.push({role:AnchorRoles.CONTROL_POINT,point:normalizePoint(p)});
+  else if(Array.isArray(geometry.points)&&!originOnly(geometry))for(const p of geometry.points)points.push({role:AnchorRoles.CONTROL_POINT,point:normalizePoint(p)});
   if (!points.length && geometry.origin) {
     points.push({ role: originRoleForType(component.type), point: normalizePoint(geometry.origin) });
   }
@@ -58,6 +70,10 @@ export function pcfComponentsToCeg(components, options) {
     sourceFormat: 'PCF',
     name: opts.name || 'PCF Import',
   });
+
+  // The imported header, continuation records and materials list travel with the graph.
+  const pcfDocument=list.find(c=>c?.metadata?.pcf?.document)?.metadata.pcf.document;
+  if(pcfDocument)graph.document.pcf=pcfDocument;
 
   let anchorCounter = 0;
   for (const sourceComponent of list) {
@@ -91,6 +107,7 @@ export function pcfComponentsToCeg(components, options) {
         outletBore: component.geometry?.outletBore ?? component.geometry?.ep2?.bore ?? null,
         branchBore: component.geometry?.branchBore ?? component.geometry?.bp?.bore ?? null,
         sourceAnchorRolesExplicit: true,
+        ...(pcfSourceOf(component)),
         ...(isVisualRouteCorner(component)?{engineeringGeometryStatus:'VISUAL_CORNER_ONLY'}:{}),
         ...(['ARC','GUIDE'].includes(component.type)?Object.fromEntries(['radius','closed','clockwise','startAngle','endAngle','extrusion'].filter(k=>component.geometry?.[k]!=null).map(k=>[k,component.geometry[k]])):{}),
         ...(component.type==='GUIDE'&&component.geometry?.conic?{guideConic:structuredClone(component.geometry.conic)}:{}),

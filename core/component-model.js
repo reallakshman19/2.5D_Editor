@@ -81,6 +81,7 @@ export function toGenericComponent(comp) {
       circleText:  comp.circleText  || null,
       circleCoord: comp.circleCoord || null,
       warnings,engineeringPortLinks,
+      ...(comp.pcf?{pcf:comp.pcf}:{}),
     },
   };
 }
