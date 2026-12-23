@@ -1,10 +1,10 @@
 import {normalizeRuntimeSettings} from '../../core/engineering/runtime-settings.js';
 import {writeEngineeringPcf,writeEngineeringPcfBytes,writeEngineeringPcfChunks} from '../pcf/engineering-pcf-writer.js';
 import {makeEditablePcfProject} from '../pcf/editable-pcf-project.js';
-import {buildEngineeringExportGraph} from './export-graph.js';
+import {buildPcfExportGraph} from './export-graph.js';
 function prepare(snapshot){
  const warnings=[],editable=makeEditablePcfProject(snapshot,warnings);
- return {graph:buildEngineeringExportGraph({...snapshot,mirrorEngineeringAttributes:false}),editable,warnings};
+ return {graph:buildPcfExportGraph(snapshot),editable,warnings};
 }
 function resultFor(result,extraWarnings){
  const warnings=[...result.warnings,...extraWarnings];

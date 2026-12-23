@@ -1,5 +1,13 @@
 import { createMasterDbRecord } from './masterdb-contract.js';
 
+// Node 18 has no global `crypto` without a flag, and browsers withhold
+// randomUUID on insecure origins. The ID only has to be unique in this database.
+let fallbackSequence = 0;
+export function newMasterRowId() {
+  return globalThis.crypto?.randomUUID?.()
+    ?? `row-${Date.now().toString(36)}-${(++fallbackSequence).toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function toFiniteNumber(value) {
   if (value == null || value === '') return null;
   const num = Number(String(value).replace(/,/g, '').trim());
@@ -13,7 +21,7 @@ function cleanString(value) {
 
 export function normalizeMasterRow(row = {}) {
   return createMasterDbRecord({
-    id: row.id || crypto.randomUUID(),
+    id: row.id || newMasterRowId(),
     component: cleanString(row.Component || row.component).toUpperCase(),
     subtype: cleanString(row.Subtype || row.subtype).toUpperCase() || null,
     size: cleanString(row.Size || row.size),

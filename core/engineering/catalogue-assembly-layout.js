@@ -41,6 +41,8 @@ export function flangedAssemblyLayout({kind='FLANGED_VALVE',valve,flange,gasket,
   parts.push({payload,ep1:point(cursor),ep2:point(cursor+length)});cursor+=length;
  }
  warnings.push(...dimensionWarnings);
- warnings.push('Mating bolt patterns, gasket seating, installed compression and bolting hardware remain unresolved unless separately authored');
- return {parts,totalLengthMm:plan.totalLengthMm,warnings,left,right};
+ warnings.push('Verify mating bolt patterns, gasket seating and installed compression');
+ const boltSets=plan.boltSets.map(set=>({...set,id:assemblyId+':'+set.gasketRole+':BOLTS'})),boltWarnings=[...new Set(boltSets.flatMap(s=>s.warnings))];
+ warnings.push(...boltWarnings);
+ return {parts,boltSets,totalLengthMm:plan.totalLengthMm,warnings,left,right};
 }

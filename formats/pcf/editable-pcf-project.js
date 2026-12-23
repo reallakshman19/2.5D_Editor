@@ -1,7 +1,7 @@
 import {PCF_EDITABLE_PROJECT} from './pcf-attribute-contract.js';
 import {PCF_BLOCK_TYPES} from '../../js/vendor/splitPcfBlocks.js';
-import {buildEngineeringExportGraph} from '../engineering/export-graph.js';
-import {writeEngineeringPcf} from './engineering-pcf-writer.js';
+import {buildPcfExportGraph} from '../engineering/export-graph.js';
+import {writeEngineeringPcf,isShortPipe} from './engineering-pcf-writer.js';
 import {graphToGenericComponents} from '../../core/geometry/geometry-view.js';
 import {PROJECT_FORMAT,PROJECT_VERSION,validateProject} from '../../core/engineering/project-format.js';
 
@@ -28,8 +28,13 @@ export function makeEditablePcfProject(snapshot,warnings=[]){
  if(!(model.routes?.length||model.components?.length||model.guides?.length))return null;
  if(model.uxmlSource){warnings.push('Editable UXML source custody is not a PCF project; save the native engineering project for original editable ownership.');return null;}
  try{
-  const sourceIds=[...new Set([...Object.keys(snapshot.sourceGraph?.components||{}),...(snapshot.sourceComponents||[]).map(c=>String(c.id))])];
+  // A zero-length source pipe is not written, so it cannot be claimed as part of the saved reference.
+  const graph=snapshot.sourceGraph,omitted=new Set(Object.values(graph?.components||{}).filter(c=>isShortPipe(c,graph)).map(c=>c.id));
+  const sourceIds=[...new Set([...Object.keys(graph?.components||{}),...(snapshot.sourceComponents||[]).map(c=>String(c.id))])].filter(id=>!omitted.has(id));
   const envelope={version:VERSION,model:ownedModel(model),sourceIds};
+  // The written header and materials list also hold entries for authored parts. The imported ones
+  // are kept apart so that deleting an authored part later removes its entries again.
+  const imported=graph?.document?.pcf;if(imported)envelope.sourceDocument={headerLines:imported.headerLines||[],materials:imported.materials||[]};
   const json=JSON.stringify(envelope);
   if(json.length>MAX_EXTENSION_CHARS)throw Error('Editable PCF extension exceeds supported size');
   // Round-trip JSON validation prevents silently writing an unrestorable project.
@@ -37,12 +42,18 @@ export function makeEditablePcfProject(snapshot,warnings=[]){
   return decoded;
  }catch(error){warnings.push(error.message+'; physical PCF exported without editable project ownership. Save native engineering project.');return null;}
 }
-function sourceSubset(graph,ids){
+const lineList=v=>Array.isArray(v)&&v.every(l=>typeof l==='string'&&!/[\r\n]/.test(l));
+function sourceSubset(graph,ids,sourceDocument){
  const set=new Set(ids);
  if(ids.length!==set.size||ids.some(id=>typeof id!=='string'||!Object.hasOwn(graph?.components||{},id)))throw Error('Editable PCF source identity unresolved');
  if(!ids.length)return null;
  const components=Object.fromEntries(ids.map(id=>[id,graph.components[id]])),anchorIds=new Set(Object.values(components).flatMap(c=>c.anchorIds||[]));
- return {...graph,components,anchors:Object.fromEntries([...anchorIds].map(id=>[id,graph.anchors[id]])),topologyLinks:(graph.topologyLinks||[]).filter(l=>(l.anchorIds||[]).every(id=>anchorIds.has(id)))};
+ let document=graph.document;
+ if(sourceDocument&&document?.pcf){
+  const {headerLines,materials}=sourceDocument;if(!lineList(headerLines)||!lineList(materials))throw Error('Invalid editable PCF source document');
+  document={...document,pcf:{...document.pcf,headerLines,materials}};
+ }
+ return {...graph,document,components,anchors:Object.fromEntries([...anchorIds].map(id=>[id,graph.anchors[id]])),topologyLinks:(graph.topologyLinks||[]).filter(l=>(l.anchorIds||[]).every(id=>anchorIds.has(id)))};
 }
 // Only a single matching versioned envelope before the first native component
 // authorizes editing. A stale/modified/malformed file remains a reference; no
@@ -60,12 +71,12 @@ export function readEditablePcfProject(text,graph,sourceName='PCF Import'){
   const payload=JSON.parse(json);safeJson(payload);
   if(payload.version!==VERSION||!Array.isArray(payload.sourceIds)||!payload.model||Array.isArray(payload.model)||Object.keys(payload.model).some(key=>!MODEL_KEYS.includes(key)))throw Error('Unsupported editable PCF project');
   const model={routes:[],components:[],guides:[],...payload.model};
-  const sourceGraph=sourceSubset(graph,payload.sourceIds),sourceComponents=sourceGraph?graphToGenericComponents(sourceGraph):[];
+  const sourceGraph=sourceSubset(graph,payload.sourceIds,payload.sourceDocument),sourceComponents=sourceGraph?graphToGenericComponents(sourceGraph):[];
   const project={format:PROJECT_FORMAT,version:PROJECT_VERSION,name:sourceName,model,selection:{ids:[]}};
   const {warnings}=validateProject(project);
   // Check the physical projection before adopting ownership; byte comparison
   // intentionally rejects external changes rather than guessing reconciliation.
-  const expected=writeEngineeringPcf(buildEngineeringExportGraph({model,sourceGraph,sourceComponents,mirrorEngineeringAttributes:false})).text;
+  const expected=writeEngineeringPcf(buildPcfExportGraph({model,sourceGraph,sourceComponents})).text;
   const native=lines.filter((_,index)=>index!==i).join('\n');
   if(expected!==native)throw Error('Editable PCF physical records do not match saved project');
   if(sourceGraph)model.reference={kind:'pcf',name:sourceName,graph:sourceGraph,components:sourceComponents};

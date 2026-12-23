@@ -1,4 +1,5 @@
 import {routeSegmentToComponent,routeCornerToElbow,routeAttachmentToComponent,segmentSpecificationProjection,isTurnBetween} from '../../editor/route-engine-utils.js';
+import {deriveAssemblyBoltSets} from './assembly-bolt-sets.js';
 import {routeDependencies,routeNode} from './route-dependencies.js';
 // Stream components without retaining a second full projected plant model.
 // For fixed-topology edits the same dependency index selects the affected
@@ -24,6 +25,9 @@ export function* streamRouteComponents(route,change=null){
   }
   yield c;
  }
+ // A changed member may alter its assembly's bolting, so count the whole assembly on both sides.
+ const assemblies=new Set(attachments.map(e=>e?.payload?.assemblyId).filter(Boolean));
+ if(assemblies.size)yield* deriveAssemblyBoltSets(route,e=>routeAttachmentToComponent(route,e,lookup),assemblies);
  const converted=new Set(route.convertedBendNodes||[]);
  function* allCorners(){for(let i=1;i<route.segments.length;i++)yield i;}
  for(const i of change?change.corners:allCorners()){

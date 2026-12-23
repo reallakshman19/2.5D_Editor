@@ -24,13 +24,25 @@ for(const axis of ['x','y','z'])test('3D Edit real linked route and source fitti
    const linked=await e.executeNetwork(cmd);
    assert.equal(linked.connections.length,1,JSON.stringify(linked.warnings));const host=e.getRoutes().find(x=>x.id===id),before=e.getState().model;
    const hit=resolver.resolveComponent({...identity(row),recordId:row.id});assert.equal(hit.ok,true,row.id);
-   const ctx=applyResolverResult({component:type,size:pipe.size,manualFields:{},routeId:id,segmentId:host.segments[0].id,stationMm:2500,point:point(2500),facing:type==='TEE'?(axis==='y'?'X+':'Y+'):row.facing},hit);
+   const ctx=applyResolverResult({component:type,size:pipe.size,manualFields:{},routeId:id,segmentId:host.segments[0].id,stationMm:2500,point:point(2500),facing:row.facing},hit);
    const insertion=createCommand(CommandTypes.INSERT_PIPE_ATTACHMENT,{...buildInsertPayload(ctx,{}),id:'r03-'+type});
+   if(type==='TEE'){
+    // R14: an inline catalogue tee would leave its branch open, so both paths refuse it.
+    const refused=/Catalogue tee not inserted: weld-end dimensions not verified/;
+    await assert.rejects(async()=>e.previewFitting(insertion),refused);await assert.rejects(async()=>e.executePrepared([insertion]),refused);
+    assert.equal(e.getState().model,before);
+    // The supported inline route is a manual geometry tee without catalogue identity.
+    const manual=createCommand(CommandTypes.INSERT_PIPE_ATTACHMENT,{component:'TEE',id:'r03-TEE',routeId:id,segmentId:host.segments[0].id,stationMm:2500,point:point(2500),length:row.length,branchLength:row.branchCenterToEnd,facing:axis==='y'?'X+':'Y+'},{source:'r03-manual'});
+    await e.executePrepared([manual]);const tee=e.getRoutes().find(x=>x.id===id).engineering.find(x=>x.id==='r03-TEE');
+    assert.ok(tee,JSON.stringify(e.getState().diagnostics));assert.equal(Object.keys(tee.ports).length,3);assert.equal(tee.payload.catalogueRecordId,undefined);
+    const body=e.getDerivedComponents().find(x=>x.id==='r03-TEE');near(dist(body.geometry.ep1,body.geometry.ep2),row.length);
+    assert.equal(await e.undoAsync(),true);assert.deepEqual(e.getState().model,before);continue;
+   }
    const preview=await e.previewFitting(insertion);assert.equal(e.getState().model,before);assert.equal(preview.recordId,row.id);
    await e.executePrepared([insertion]);const model=e.getState().model,actual=e.getRoutes().find(x=>x.id===id),c=e.getDerivedComponents().find(x=>x.id==='r03-'+type);
    assert.ok(c);assert.deepEqual(model.connections,before.connections);assert.deepEqual(e.getRoutes().find(x=>x.id===other),before.routes.find(x=>x.id===other));
    assert.deepEqual(preview.geometry,c.geometry);assert.equal(actual.engineering.find(x=>x.id===c.id).payload.catalogueRecordId,row.id);assert.equal(c.attributes['CATALOGUE-RECORD-ID'],row.id);
-   if(type==='SUPPORT')near(c.geometry.origin[axis],2500);else{near(dist(c.geometry.ep1,c.geometry.ep2),row.length);assert.equal(preview.portCount,type==='TEE'?3:2);}
+   if(type==='SUPPORT')near(c.geometry.origin[axis],2500);else{near(dist(c.geometry.ep1,c.geometry.ep2),row.length);assert.equal(preview.portCount,2);}
    if(type==='SUPPORT'){const target=e.getRoutes().find(x=>x.id===other);await e.executeAsync(createCommand(CommandTypes.EDIT_INLINE_COMPONENT,{operation:'moveHostedSupport',id:c.id,routeId:id,targetRouteId:other,segmentId:target.segments[0].id,stationMm:750,placement:'MOVE_TO_STATION'}));const moved=e.getDerivedComponents().find(x=>x.id===c.id);near(moved.geometry.origin[axis],6750);assert.equal(e.getRoutes().find(x=>x.id===other).engineering.find(x=>x.id===c.id).payload.catalogueRecordId,row.id);assert.equal(await e.undoAsync(),true);assert.deepEqual(e.getState().model,model);}assert.equal(await e.undoAsync(),true);assert.deepEqual(e.getState().model,before);
   }finally{e.dispose();}
  }

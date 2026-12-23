@@ -88,10 +88,11 @@ test('CadDraftController - Magnetic O-Snap vertex welding ensures zero-gap conne
   const targetVertex = targetLine.geometry.start;
 
   const snapController = new CadSnapController({
+    renderer: { _lastCadModel: session.renderModel },
     shellApi: {
       getRouteEngine: () => null,
       getSelectedComponent: () => null,
-      getCadSession: () => session,
+      getDomain: () => ({ document: session.document }),
     },
   });
 

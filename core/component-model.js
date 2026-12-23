@@ -82,6 +82,7 @@ export function toGenericComponent(comp) {
       circleText:  comp.type==='MESSAGE-CIRCLE' ? (attributes.TEXT ?? comp.circleText ?? null) : null,
       circleCoord: comp.circleCoord || null,
       warnings,engineeringPortLinks,
+      ...(comp.pcf?{pcf:comp.pcf}:{}),
     },
   };
 }

@@ -1,6 +1,7 @@
 import {ownWorkspaceDialog} from './workspace-overlay-lifecycle.js';
 import {engineeringTableViewport,engineeringDisclosure} from './engineering-ui-layout.js';
 import {MTO_COLUMNS,OCCURRENCE_COLUMNS,inventoryCsv} from '../../formats/engineering/export-mto-csv.js';
+import {inventoryXlsx,XLSX_MIME} from '../../formats/engineering/export-mto-xlsx.js';
 import {engineeringTablePages} from './engineering-table-pages.js';
 import {RUNTIME_SETTINGS} from '../../core/engineering/runtime-settings.js';
 import {SUPPORT_COLUMNS,supportCell} from '../../core/engineering/support-schedule.js';
@@ -47,6 +48,7 @@ export function attachInventoryPanel(button,engine,scheduler,status,settings){
     const text=inventoryCsv(result,result.physicalRows?MTO_COLUMNS:columns);
     const url=URL.createObjectURL(new Blob([text],{type:'text/csv'})),a=el('a');a.href=url;a.download='piping-inventory.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
    };actions.insertBefore(csv,close);
+   const xlsx=el('button','Download Excel (.xlsx)');xlsx.onclick=()=>{try{const url=URL.createObjectURL(new Blob([inventoryXlsx(result)],{type:XLSX_MIME})),a=el('a');a.href=url;a.download='piping-inventory.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){status?.(e.message,'active');}};actions.insertBefore(xlsx,close);
    const occurrenceCsv=el('button','Download occurrence MTO CSV'),cancelExport=el('button','Cancel occurrence export'),exportMessage=el('span');exportMessage.setAttribute('aria-live','polite');cancelExport.hidden=true;cancelExport.onclick=()=>exportController?.abort();occurrenceCsv.onclick=async()=>{const controller=new AbortController();exportController?.abort();exportController=controller;try{cancelExport.hidden=false;exportMessage.textContent='Preparing occurrence CSV…';const details=await client.report(snapshot,{occurrenceCsv:true,signal:controller.signal});if(closed||id!==epoch||controller.signal.aborted||exportController!==controller)return;const url=URL.createObjectURL(new Blob(details.csvChunks,{type:'text/csv'})),a=el('a');a.href=url;a.download='engineering-mto-occurrences.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);exportMessage.textContent=details.occurrenceCount+' occurrences exported';}catch(e){if(!closed&&id===epoch&&exportController===controller){if(e.name==='AbortError')exportMessage.textContent='Export cancelled';else{exportMessage.textContent=e.message;status(e.message,'active');}}}finally{if(exportController===controller){cancelExport.hidden=true;exportController=null;}}};actions.insertBefore(occurrenceCsv,close);actions.insertBefore(cancelExport,close);actions.insertBefore(exportMessage,close);
   }catch(e){if(!closed&&id===epoch&&e.name!=='AbortError'){message.textContent=e.message;status?.(e.message,'active');}}finally{if(reportController===controller)reportController=null;}
  };

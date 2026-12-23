@@ -4,22 +4,24 @@
  * Each component has: id, type, ep1, ep2, coOrds, cp, bp, bore, attributes{}, raw{}.
  */
 
+import {boreToMm,coordToMm} from '../../formats/pcf/pcf-units.js';
+
 const GEOMETRY_KEYS = new Set(['END-POINT', 'CO-ORDS', 'CENTRE-POINT', 'BRANCH1-POINT']);
 
-function parsePoint(str, includeBore) {
+function parsePoint(str, includeBore, units) {
   const parts = String(str || '').trim().split(/\s+/).map(Number);
   if (parts.length < 3 || !parts.slice(0, 3).every(Number.isFinite)) return null;
-  const pt = { x: parts[0], y: parts[1], z: parts[2] };
-  if (includeBore) pt.bore = Number.isFinite(parts[3]) ? parts[3] : 0;
+  const pt = { x: coordToMm(parts[0], units), y: coordToMm(parts[1], units), z: coordToMm(parts[2], units) };
+  if (includeBore) pt.bore = Number.isFinite(parts[3]) ? boreToMm(parts[3], units) : 0;
   return pt;
 }
 
-function normalizeBlock(block, log, idx) {
+function normalizeBlock(block, log, idx, units) {
   const comp = {
     id: `comp_${idx}`,
     type: block.type,
     raw: block.rawAttrs,     // raw key-value pairs from splitPcfBlocks
-    attributes: { ...(block.headerAttrs || {}) }, // inherit only component-level header attributes
+    attributes: { ...(block.inherited || {}) }, // inherit only component-level header attributes
     ep1: null,
     ep2: null,
     coOrds: null,            // support placement coordinate — separate from pipe endpoints
@@ -33,6 +35,13 @@ function normalizeBlock(block, log, idx) {
   GEOMETRY_KEYS.forEach(k => delete comp.attributes[k]);
 
   const endPoints = [];
+  // Source lines the two-port component model cannot hold; the exporter writes them back.
+  const extraLines = [], lineOf = new Map();
+  const setAttribute = (key, value, line) => {
+    if (lineOf.has(key)) extraLines.push(lineOf.get(key));
+    lineOf.set(key, line);
+    comp.attributes[key] = value;
+  };
   let squareText = null;
   const hasExplicitSquareText=block.type==='MESSAGE-SQUARE'&&block.lines.slice(1).some(line=>/^\s*TEXT(?:\s|$)/.test(line));
 
@@ -54,37 +63,42 @@ function normalizeBlock(block, log, idx) {
         const val = match[1];
         if (val.includes(' TO ')) {
           const parts = val.split(' TO ');
-          const pt1 = parsePoint(parts[0], true);
-          const pt2 = parsePoint(parts[1], true);
+          const pt1 = parsePoint(parts[0], true, units);
+          const pt2 = parsePoint(parts[1], true, units);
           if (pt1) endPoints.push(pt1);
           if (pt2) endPoints.push(pt2);
         } else {
-          const pt = parsePoint(val, true);
+          const pt = parsePoint(val, true, units);
           if (pt) endPoints.push(pt);
+          if (!pt || endPoints.length > 2) extraLines.push(trimmed);
         }
       }
 
     } else if (trimmed.startsWith('CO-ORDS')) {
       // Support placement — NOT a pipe endpoint
-      const pt = parsePoint(trimmed.replace(/^CO-ORDS\s*/, ''), true);
-      if (pt) comp.coOrds = pt;
+      const pt = parsePoint(trimmed.replace(/^CO-ORDS\s*/, ''), true, units);
+      if (pt) {
+        comp.coOrds = pt;
+        if (trimmed.split(/\s+/).length > 4) comp.coordBore = pt.bore;
+      }
 
     } else if (trimmed.startsWith('CENTRE-POINT')) {
-      const pt = parsePoint(trimmed.replace(/^CENTRE-POINT\s*/, ''), false);
+      const pt = parsePoint(trimmed.replace(/^CENTRE-POINT\s*/, ''), false, units);
       if (pt) comp.cp = { x: pt.x, y: pt.y, z: pt.z };
 
     } else if (trimmed.startsWith('BRANCH1-POINT')) {
-      const pt = parsePoint(trimmed.replace(/^BRANCH1-POINT\s*/, ''), true);
+      const pt = parsePoint(trimmed.replace(/^BRANCH1-POINT\s*/, ''), true, units);
       if (pt) comp.bp = { x: pt.x, y: pt.y, z: pt.z, bore: pt.bore || 0 };
 
     } else {
       // Attribute line — support both plain keys and angle-bracket keys like <SUPPORT_NAME>
       const kv = trimmed.match(/^(<[^>]+>|[A-Z][A-Z0-9_\-]*)\s+(.*)/);
       if (kv) {
-        comp.attributes[kv[1]] = kv[2].trim();
+        setAttribute(kv[1], kv[2].trim(), trimmed);
       } else {
         const single = trimmed.match(/^(<[^>]+>|[A-Z][A-Z0-9_\-]*)$/);
-        if (single) comp.attributes[single[1]] = '';
+        if (single) setAttribute(single[1], '', trimmed);
+        else extraLines.push(trimmed);
       }
     }
   }
@@ -99,12 +113,13 @@ function normalizeBlock(block, log, idx) {
     }catch{comp.warnings.push('Invalid ENGINEERING-ENDPOINT-ROLES; native endpoint ordering retained');comp.ep1=endPoints[0]||null;comp.ep2=endPoints[1]||null;}
   }else{comp.ep1=endPoints[0]||null;comp.ep2=endPoints[1]||null;}
   if(comp.attributes['ENGINEERING-CLOSURE']==='BLIND_INLET'&&endPoints.length===1){
-    const back=parsePoint(comp.attributes['ENGINEERING-BLIND-BACK-FACE'],false);if(back)comp.ep2=back;else comp.warnings.push('Blind physical back face unavailable');
+    const back=parsePoint(comp.attributes['ENGINEERING-BLIND-BACK-FACE'],false,units);if(back)comp.ep2=back;else comp.warnings.push('Blind physical back face unavailable');
   }
   if(endPoints.length>2)comp.warnings.push('Additional PCF endpoints retained in original source; two-port projection is incomplete');
 
   if (comp.attributes['BORE'] && Number.isFinite(parseFloat(comp.attributes['BORE']))) {
-    comp.bore = parseFloat(comp.attributes['BORE']);
+    comp.bore = boreToMm(parseFloat(comp.attributes['BORE']), units);
+    if (units && units.bore !== 'MM') comp.attributes['BORE'] = String(comp.bore);
   } else {
     comp.bore = (comp.ep1 && Number.isFinite(comp.ep1.bore)) ? comp.ep1.bore : 0;
   }
@@ -121,6 +136,9 @@ function normalizeBlock(block, log, idx) {
     comp.squareText = comp.attributes.TEXT ?? squareText;
   }
 
+  // Endpoints define the component; a separate placement coordinate is still part of the source.
+  if (comp.coOrds && (comp.ep1 || comp.ep2)) extraLines.push(...block.lines.slice(1).map(l => l.trim()).filter(l => /^CO-ORDS\s/.test(l)));
+  comp.extraLines = extraLines;
   return comp;
 }
 
@@ -129,8 +147,10 @@ export function normalizePcfModel(parsed, log) {
 
   const usedIds=new Set();
   parsed.blocks.forEach((block, idx) => {
-    const comp = normalizeBlock(block, log, idx);
+    const comp = normalizeBlock(block, log, idx, parsed.document?.units);
     if (!comp)return;
+    // Source order and header-inherited keys let the exporter rebuild the original document.
+    if(parsed.document)comp.pcf={index:idx,inherited:block.inherited||{},...(comp.extraLines.length?{extraLines:comp.extraLines}:{}),...(comp.coordBore!==undefined?{coordBore:comp.coordBore}:{}),...(comp.type==='MESSAGE-SQUARE'?{verbatim:block.lines}:{}),...(idx===0?{document:parsed.document}:{})};
     const requested=String(comp.attributes['ENGINEERING-ID']||comp.id);
     let id=requested;
     if(['__proto__','constructor','prototype'].includes(id)||usedIds.has(id)){

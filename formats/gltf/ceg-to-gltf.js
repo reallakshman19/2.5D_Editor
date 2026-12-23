@@ -2,10 +2,12 @@
  * formats/gltf/ceg-to-gltf.js
  *
  * Serialize a CEG into a minimal glTF-like metadata object.
- * This does NOT rebuild mesh geometry — it only preserves canonical IDs
- * and attributes via extras.glbPcfEditor for round-trip fidelity.
+ * This does NOT rebuild mesh geometry — it preserves canonical IDs, types,
+ * anchors and attributes via extras.glbPcfEditor for round-trip fidelity.
  * Actual geometry must be attached by domain-specific consumers.
  */
+
+const json = value => JSON.parse(JSON.stringify(value));
 
 /**
  * @param {Object} graph CEG.
@@ -47,10 +49,19 @@ export function cegToGltf(graph) {
       if (origin) meta.origin = { x: origin.x, y: origin.y, z: origin.z };
     }
 
+    // Full record in model space (mm, Z up): every fitting type keeps its own anchors.
+    meta.component = json({
+      layerId: comp.layerId, geometryRole: comp.geometryRole,
+      attributes: comp.attributes, rawAttributes: comp.rawAttributes, derived: comp.derived, diagnostics: comp.diagnostics,
+      anchors: (comp.anchorIds || []).map(id => graph.anchors[id]).filter(Boolean)
+        .map(({ id, role, point, connectedTo, locked }) => ({ id, role, point, connectedTo, locked }))
+    });
+
     nodes.push({ name: comp.id, mesh: meshCounter, extras: { glbPcfEditor: meta } });
     meshes.push({});
     meshCounter += 1;
   }
 
-  return { asset: { version: '2.0', generator: 'ceg-to-gltf' }, nodes, meshes };
+  const document = json({ document: graph.document, topologyLinks: graph.topologyLinks || [] });
+  return { asset: { version: '2.0', generator: 'ceg-to-gltf', extras: { glbPcfEditor: document } }, nodes, meshes };
 }

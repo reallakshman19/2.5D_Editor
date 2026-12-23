@@ -44,7 +44,9 @@ test('G01R2 concurrent direct macro calls and script share ordered actual worker
   const routes=e.getRoutes();assert.equal(routes.length,3);
   assert.deepEqual(routes.map(r=>[r.nodes[0].x,r.nodes[1].x]),[[0,100],[100,200],[200,300]]);
   assert.equal(e.getState().selection.activeRouteId,result.routeId);assert.equal((await executeMacroAsync('CURRENT_ROUTE',ctx)).routeId,result.routeId);assert.equal(ctx.lastPoint.x,300);
-  assert.equal(e.getState().history.undoStack.length,3);
+  // The two-line script is one Undo step; the direct command after it is another.
+  assert.equal(e.getState().history.undoStack.length,2);
+  assert.equal(await e.undoAsync(),true);assert.equal(e.getRoutes().length,2);assert.equal(await e.undoAsync(),true);assert.equal(e.getRoutes().length,0);
  }finally{e.dispose();}
 });
 test('G01R2 cancelled actual worker macro cannot report successful support or leave a split',async()=>{

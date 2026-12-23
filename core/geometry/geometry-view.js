@@ -247,10 +247,12 @@ export function componentToGeometryView(component, graph) {
  */
 export function graphToGenericComponents(graph) {
   const components = Object.values(graph?.components || {}),links=portablePortLinks(graph||{});
+  let pcfDocument=graph?.document?.pcf||null;
   return components.map((component) => {
     const derivedView = componentToGeometryView(component, graph);
     const sourceRef = safeObj(component.sourceRef);
     const engineeringMetadata={};for(const [key,field] of [['ENGINEERING-RESTRAINTS','restraints'],['ENGINEERING-PORTS','ports'],['ENGINEERING-PORT-REFS','portRefs'],['ENGINEERING-ATTACHMENT','attachment']]){const value=component.attributes?.[key];if(typeof value==='string')try{const parsed=JSON.parse(value);if(parsed&&typeof parsed==='object')engineeringMetadata[field]=parsed;}catch{}}
+    const pcfSource=component.derived?.pcfSource,pcf=pcfSource?{...pcfSource,...(pcfDocument?{document:pcfDocument}:{})}:null;if(pcf)pcfDocument=null;
     const diagnostics = Array.isArray(component.diagnostics) ? component.diagnostics.map((item) => String(item)) : [];
     return {
       id: String(component.id),
@@ -271,6 +273,7 @@ export function graphToGenericComponents(graph) {
         circleCoord: component.derived?.sourceAnnotations?.circleCoord ?? null,
         warnings: [...derivedView.warnings, ...diagnostics],
         ...engineeringMetadata,
+        ...(pcf?{pcf}:{}),
         ...(links.has(component.id)?{engineeringPortLinks:links.get(component.id)}:{}),
       },
     };
