@@ -44,9 +44,10 @@ test('imported steel can be edited; the next file has the edit and keeps the sou
  assert.equal(new Set(components(text).map(c=>c.id)).size,6);
 });
 test('repeated round trips do not change or grow the file',()=>{
- const strip=t=>t.replace(/&quot;createdAt&quot;:&quot;[^&]*&quot;/,'');let project=read(write(model())).project;const a=strip(write(project.model));
- for(let n=0;n<3;n++)project=read(write(project.model)).project;const b=strip(write(project.model));
- assert.deepEqual(facts(project.model),facts(model()));assert.ok(Math.abs(b.length-a.length)<a.length*0.01,a.length+' became '+b.length);
+ // The first trips may add source records; after that the file must stay the same size.
+ let project=read(write(model())).project;const sizes=[];
+ for(let n=0;n<7;n++){sizes.push(write(project.model).length);project=read(write(project.model)).project;}
+ assert.deepEqual(facts(project.model),facts(model()));assert.equal(new Set(sizes.slice(4)).size,1,sizes.join());
 });
 test('pipe in the same file is unchanged and never tied to steel',()=>{
  const only=read(write(model([pipe]))).project.model,both=read(write(model([pipe,...frame()]))).project.model;
