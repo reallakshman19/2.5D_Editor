@@ -231,6 +231,6 @@ dialog.equipment-3d-dialog[open] {
 .steel-frame-editor .steel-frame-actions button { width:100%; margin:0; text-align:center; border:1px solid var(--steel); background:var(--bg-2); }
 .steel-frame-editor .steel-frame-actions button[type=submit] { border-color:var(--amber); color:var(--amber); }
 #hifi-stage-top-left > .viewport-endpoint-editor.steel-frame-editor { box-sizing:border-box; width:300px; max-width:100%; padding:10px; }
-.steel-frame-editor p { margin:8px 0 0; font-size:12px; overflow-wrap:anywhere; }
+.steel-frame-actions p { grid-column:1/-1; margin:0; font-size:12px; overflow-wrap:anywhere; }
 .steel-frame-editor p[data-kind=warning] { color:var(--amber,#f59e0b); }
 .steel-frame-editor p[data-kind=error] { color:var(--red-err,#ef4444); }
