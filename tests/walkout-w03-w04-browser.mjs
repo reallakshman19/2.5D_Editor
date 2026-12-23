@@ -21,7 +21,7 @@ export async function runWalkoutBatchTwo(context,address){
  try{
  await page.setViewportSize({width:1440,height:900});await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell&&!!window.__threeEdit&&!!window.__hudApi);
  await click('#hifi-btn-piping');await click('#hifi-btn-mode-draft2d');await frames();
- const matrix=async(native,loaded)=>{const path=dir+'/palette-matrix-'+(native?'native':'engineering')+'-'+(loaded?'loaded':'blank')+'.json';const persist=result=>writeFile(path,JSON.stringify(result,null,2));const result=await verifyPaletteMatrix(page,{native,loaded,onReceipt:persist});await persist(result);assert.equal(result.errors.length,0);assert.equal(result.failed,0,result.rows.filter(x=>x.status==='FAIL').map(x=>x.mode+'/'+x.command+': '+x.error).join('\n'));return {passed:result.passed,failed:result.failed};};
+ const matrix=async(native,loaded)=>{const path=dir+'/palette-matrix-'+(native?'native':'engineering')+'-'+(loaded?'loaded':'blank')+'.json';const persist=result=>writeFile(path,JSON.stringify(result,null,2));const result=await verifyPaletteMatrix(page,{native,loaded,onReceipt:persist});await persist(result);assert.equal(result.errors.length,0);assert.equal(result.failed,0,result.rows.filter(x=>x.status==='FAIL').map(x=>x.mode+'/'+x.command+': '+x.error).join('\n'));return {passed:result.passed,failed:result.failed,slowClicks:result.rows.filter(x=>x.clickMs>4000).map(({mode,command,clickMs})=>({mode,command,clickMs}))};};
  await run('U03-B engineering blank palette authority (82)',async()=>await matrix(false,false));
  await click('#hifi-btn-mode-draft2d');
  await run('F8 command-bar PLINE source transaction',async()=>{

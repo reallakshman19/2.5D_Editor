@@ -1,5 +1,8 @@
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+// CI runs this suite from the repository root and from tests/, so do not use the working directory.
+const modelFile = name => fileURLToPath(new URL('../test/' + name, import.meta.url));
 
 async function loadPwTest() {
   for (const spec of ['@playwright/test', 'playwright/test']) {
@@ -94,7 +97,7 @@ test('3D Edit shows a scaled external GLB and deletes a standalone support with 
     await e.executeAsync({type:'ADD_AUTHORED_COMPONENTS',payload:{components:[{id:'audit-standalone-support',type:'SUPPORT',geometry:{origin:{x:0,y:0,z:0}},attributes:{}}]}});
   });
   await page.getByLabel('GLB reference units').selectOption('0.001');
-  await page.locator('#hifi-input-glb').setInputFiles(path.resolve('test/RHBG.glb'));
+  await page.locator('#hifi-input-glb').setInputFiles(modelFile('RHBG.glb'));
   await expect.poll(()=>page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model.reference?.metresPerUnit)).toBe(.001);
   await expect(page.locator('#hifi-project-state')).toContainText('Recovery saved');
   const camera=await page.evaluate(()=>{
@@ -138,7 +141,7 @@ test('3D Edit shows a scaled external GLB and deletes a standalone support with 
 test('Large external GLB preserves responsive authored recovery and opts out of contacts by default',async({page})=>{
   await openFreshApp(page);
   const start=Date.now();
-  await page.locator('#hifi-input-glb').setInputFiles(path.resolve('test/modern_residential_building_.glb (1).glb'));
+  await page.locator('#hifi-input-glb').setInputFiles(modelFile('modern_residential_building_.glb (1).glb'));
   await expect(page.locator('#hifi-project-state')).toContainText('large GLB omitted',{timeout:45_000});
   const loadAndRecoveryMs=Date.now()-start;
   const model=await page.evaluate(()=>({bytes:window.__viewerShell.getRouteEngine().getState().model.reference.bytes.byteLength,triangles:window._sceneRenderer._renderer.info.render.triangles}));

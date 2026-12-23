@@ -50,7 +50,7 @@ export async function runPr45R02(context,address){
   });
   await run('GF2 prepared catalogue family browsing and no page exceptions',async()=>{
    const before=await source(page);await click(page,'hifi-btn-masterdb');const d=page.getByRole('dialog',{name:'Component catalogue'}),observations=[];
-   for(const family of ['PIPE','VALVE','FLANGE']){await d.getByLabel('Catalogue family').selectOption(family);const count=manifest.families.find(f=>f.family===family).rowCount;await page.waitForFunction(({family,count})=>{const d=document.querySelector('dialog.designer-catalogue');return d?.dataset.catalogueState==='ready'&&d.querySelector('[aria-label="Catalogue family"]').value===family&&d.querySelector('[aria-live="polite"]').textContent.includes(count+' source rows loaded');},{family,count});observations.push({family,count});}
+   for(const family of ['PIPE','VALVE','FLANGE']){await d.getByLabel('Catalogue family').selectOption(family);const layout=manifest.layoutReferences,count=manifest.families.find(f=>f.family===family).rowCount+(layout?.family===family?layout.rowCount:0);await page.waitForFunction(({family,count})=>{const d=document.querySelector('dialog.designer-catalogue');return d?.dataset.catalogueState==='ready'&&d.querySelector('[aria-label="Catalogue family"]').value===family&&d.querySelector('[aria-live="polite"]').textContent.includes(count+' source rows loaded');},{family,count});observations.push({family,count});}
    await d.getByRole('button',{name:'Close',exact:true}).click();assert.deepEqual(await source(page),before);assert.deepEqual(errors,[]);return observations;
   });
  }finally{if(parked)await rename(backup,snapshot);await rm(temp,{recursive:true,force:true});await page.close();}

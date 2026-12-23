@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {WCS_SCENE_DIRECTION} from './wcs-scene-directions.mjs';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
@@ -34,16 +35,16 @@ export async function runWalkoutBatchOne(context,address){
   await page.locator('#hifi-tool-'+tool).click();
   const planeField=page.locator('[data-field="guidePlane"]'),offsetField=page.locator('[data-field="guidePlaneOffset"]');
   await planeField.waitFor({state:'visible'});assert.equal(await planeField.inputValue(),plane);
-  const offset=await page.evaluate(async axis=>{const {SCALE}=await import('/geometry/pipe-geometry.js'),t=window.__viewerShell.renderer._controls.target,w={x:t.z/SCALE,y:t.x/SCALE,z:t.y/SCALE};return Math.round(w[axis]);},fixed);
+  const offset=await page.evaluate(async({direction})=>{const {SCALE}=await import('/geometry/pipe-geometry.js'),t=window.__viewerShell.renderer._controls.target,v=[t.x,t.y,t.z];return Math.round(v.reduce((sum,c,i)=>sum+c*direction[i],0)/SCALE);},{direction:WCS_SCENE_DIRECTION[fixed.toUpperCase()]});
   await offsetField.fill(String(offset));if(kind==='POLYGON')await page.locator('[data-field="guideSides"]').fill('5');await frames();
-  const clicks=await page.evaluate(async({axis,offset})=>{
+  const clicks=await page.evaluate(async({axis,offset,directions})=>{
    const {SCALE}=await import('/geometry/pipe-geometry.js'),r=window.__viewerShell.renderer,T=r.getThree(),canvas=r._renderer.domElement,b=canvas.getBoundingClientRect(),cam=r._camera;cam.updateMatrixWorld(true);
-   const world=v=>({x:v.z/SCALE,y:v.x/SCALE,z:v.y/SCALE});
+   const world=v=>Object.fromEntries(['x','y','z'].map(k=>{const d=directions[k.toUpperCase()];return [k,(v.x*d[0]+v.y*d[1]+v.z*d[2])/SCALE];}));
    for(const base of [.38,.45,.53]){
     const pts=[[base,.39],[base+.19,.52],[base+.06,.72]].map(([fx,fy])=>{const x=Math.round(b.x+b.width*fx),y=Math.round(b.y+b.height*fy),nx=(x-b.x)/b.width*2-1,ny=1-(y-b.y)/b.height*2,a=world(new T.Vector3(nx,ny,-1).unproject(cam)),z=world(new T.Vector3(nx,ny,1).unproject(cam)),t=(offset-a[axis])/(z[axis]-a[axis]),p=Object.fromEntries(['x','y','z'].map(k=>[k,k===axis?offset:a[k]+t*(z[k]-a[k])]));return {x,y,p,visible:document.elementFromPoint(x,y)===canvas};});
     if(pts.every(p=>p.visible&&Object.values(p.p).every(Number.isFinite)))return pts;
    }return null;
-  },{axis:fixed,offset});
+  },{axis:fixed,offset,directions:WCS_SCENE_DIRECTION});
   assert.ok(clicks,'No unobscured pointer positions on actual canvas');
   for(let i=0;i<count;i++){await page.mouse.click(clicks[i].x,clicks[i].y);if(i<count-1){await page.waitForFunction(n=>window.__hudApi.getState().draftPoints?.length===n,i+1,{timeout:5000});const p=await page.evaluate(()=>window.__hudApi.getState().draftPoints.at(-1));near(p,clicks[i].p,1e-4);}}
   await page.waitForFunction(n=>(window.__viewerShell.getRouteEngine().getState().model.guides||[]).length===n,old.length+1,{timeout:10000});

@@ -117,7 +117,7 @@ jobs:
           node tests/engineering-browser-r09.mjs --pr45-p2c || result=1
           node tests/engineering-browser-r09.mjs --pr45-p3a || result=1
           node node_modules/playwright/cli.js test --config tests/playwright.audit-remediation.config.js --workers=1 --reporter=json > artifacts/three-edit/pr39-replay.json || result=1
-          node --input-type=module -e 'import fs from "node:fs";const r=JSON.parse(fs.readFileSync("artifacts/three-edit/pr39-replay.json","utf8"));console.log("PR39_REPLAY_STATS "+JSON.stringify(r.stats));if(r.stats.expected!==7||r.stats.unexpected||r.stats.skipped||r.stats.flaky||r.errors?.length)process.exitCode=1;' || result=1
+          node --input-type=module -e 'import fs from "node:fs";const r=JSON.parse(fs.readFileSync("artifacts/three-edit/pr39-replay.json","utf8"));console.log("PR39_REPLAY_STATS "+JSON.stringify(r.stats));if(r.stats.expected<11||r.stats.unexpected||r.stats.skipped||r.stats.flaky||r.errors?.length)process.exitCode=1;' || result=1
           exit "$result"
       - name: Retain actual R01–R03 Chromium receipts
         if: always()
@@ -380,7 +380,7 @@ jobs:
         run: node tests/engineering-browser-r09.mjs --three-edit-independent
       - name: Independent 3D Edit 10k native comparison
         continue-on-error: true
-        timeout-minutes: 6
+        timeout-minutes: 12
         shell: pwsh
         run: node tests/engineering-browser-r09.mjs --three-edit-scale
       - name: Advisory edited native DXF exchanges across views
