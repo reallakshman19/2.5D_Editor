@@ -1,4 +1,5 @@
 import {STEEL_PROPERTY_ROWS} from '../../core/engineering/steel-member.js';
+import {appendSteelEditor} from './designer-steel-editor.js';
 import {effectivePipeSpecification} from '../../core/engineering/connected-pipe-specification.js';
 import {appendInlineEditor} from './designer-inline-editor.js';
 import {nominalSizeLabel} from '../../core/engineering/nominal-size.js';
@@ -20,7 +21,7 @@ function targetFor(component,engine){
  const route=engine?.getRoutes()?.find(r=>r.id===routeId),record=route?(id?route.engineering?.[routeDependencies(route).attachments.get(id)]:routeSegment(route,segmentId)):null;
  return record?{routeId,...(id?{id}:{segmentId}),route,record}:null;
 }
-export function renderDesignerProperties(container,component,engine,{isCurrent,onChange,onCatalogue,prepareCatalogue,resolveComponent,onStatus,onViewPreset,onSelectScene,includeEquipmentControls=true}){
+export function renderDesignerProperties(container,component,engine,{isCurrent,onChange,onCatalogue,prepareCatalogue,resolveComponent,onStatus,onViewPreset,onSelectScene,getSelectionIds,includeEquipmentControls=true}){
  container.replaceChildren();container.classList.remove('empty');
  const a=component.attributes||{},g=component.geometry||{},t=targetFor(component,engine),root=el('section');
  root.className='designer-properties';root.dataset.componentId=component.id;
@@ -39,6 +40,7 @@ export function renderDesignerProperties(container,component,engine,{isCurrent,o
  }
  for(const [label,value] of summary)if(value!==null&&value!==undefined&&value!==''){general.append(el('dt',label),el('dd',String(value)));}
  root.append(general);
+ appendSteelEditor(root,component,engine,{isCurrent,onChange,onStatus,getSelectionIds});
  appendSceneOverview(root,component,engine,{onSelectScene,onViewPreset,isCurrent,onChange,onStatus});
  if(engine?.executeAsync){if(includeEquipmentControls)appendEquipmentEditor(root,component,engine,{isCurrent,onChange,onStatus});appendElbowEditor(root,component,engine,{isCurrent,onChange,onStatus});appendNativeCopyPorts(root,component,engine,{isCurrent,onChange,onStatus});appendInlineEditor(root,component,engine,{isCurrent,onChange,onStatus});}
  if(t?.record.kind==='PIPE'&&engine?.executeNetwork)appendSpanDesigner(root,t,engine,{isCurrent,onChange,onStatus,onViewPreset});

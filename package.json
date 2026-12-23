@@ -47,7 +47,7 @@
     "test:dxf-visual": "npx playwright test --config tests/playwright.fid07.config.js",
     "test:dxf-all": "npm run test:dxf-fidelity && npm run test:dxf-visual",
     "wave0:dxf": "node tools/wave0-dxf-safety-gate.mjs",
-    "test:steel": "node --test tests/steel-catalogue.test.mjs tests/steel-member.test.mjs",
+    "test:steel": "node --test tests/steel-catalogue.test.mjs tests/steel-member.test.mjs tests/steel-from-drawing.test.mjs",
     "test:slice1": "npm run wave0:dxf",
     "test:visual-profile": "node tests/visual-profile.smoke.mjs",
     "test:viewer-ui-visual-profile": "node tests/viewer-ui-visual-profile.smoke.mjs",

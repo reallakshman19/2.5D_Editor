@@ -51,6 +51,7 @@ test('insertion point and roll place the section on the member line',()=>{
 test('a member carries no pipe size and never forms an elbow',()=>{
  const c=component({mark:'B1'});assert.equal(c.geometry.bore,null);assert.equal(c.attributes.SIZE,undefined);
  assert.equal(componentTreeLabel(c),'STEEL-MEMBER · B1 · UB 305x165x40 · 6000 mm · (0,0,0)→(6000,0,0)');
+ const plain=componentTreeLabel(component({mark:undefined}));assert.equal(plain,'STEEL-MEMBER · UB 305x165x40 · 6000 mm · (0,0,0)→(6000,0,0)'); // no mark: the section, not a repeated internal name
  globalThis.document={createElement:()=>({style:{},setAttribute(){}})};try{assert.equal(buildLabel(c).element.textContent,'B1 · UB 305x165x40');assert.equal(buildLabel(component({end:P(900,0,0)})),null);}finally{delete globalThis.document;}
  const bent=kinds=>{const r=createEmptyRoute('R',{size:'100'});r.nodes=[createRouteNode('a',0,0,0),createRouteNode('b',1000,0,0),createRouteNode('c',1000,1000,0)];r.segments=[createRouteSegment('1','a','b',kinds[0]),createRouteSegment('2','b','c',kinds[1])];return r;};
  assert.equal(routeModelToComponents([bent(['STEEL-MEMBER','STEEL-MEMBER'])]).length,2);

@@ -97,6 +97,7 @@ dialog.engineering-dialog--compact { width: min(520px, calc(100vw - 32px)); }
 .engineering-contact-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .engineering-contact-clearance { width: 7em; }
 .engineering-inspector-field { display: grid; gap: 4px; margin: 6px 0; min-width: 0; }
+.engineering-inspector-field[hidden] { display: none; }
 .engineering-inspector-field > :is(input,select,textarea) { min-width: 0; width: 100%; box-sizing: border-box; }
 @media (max-width: 600px) {
   dialog.engineering-dialog { width: calc(100vw - 16px); max-width: calc(100vw - 16px); max-height: calc(100dvh - 24px); padding: 12px; }
@@ -216,3 +217,8 @@ dialog.equipment-3d-dialog[open] {
 
 .equipment-3d-body [hidden] { display:none !important; }
 .equipment-3d-body button:disabled { opacity:.65; cursor:wait; }
+#hifi-viewer-inspector .steel-conversion p { margin:6px 0; color:var(--text-secondary); font-size:12px; overflow-wrap:anywhere; }
+#hifi-viewer-inspector .steel-conversion h4 { margin:14px 0 4px; font-size:12px; }
+#hifi-viewer-inspector .steel-conversion small { display:block; color:var(--text-secondary); }
+#hifi-viewer-inspector .steel-conversion :is(input,select) { background:var(--bg-0); border:1px solid var(--steel); color:var(--text-primary); padding:5px 6px; border-radius:4px; font:inherit; }
+#hifi-viewer-inspector .steel-conversion-form .cad-inspector-btn { width:100%; margin-top:8px; padding:6px 12px; }

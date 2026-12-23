@@ -1,7 +1,8 @@
 # Steel members
 
-A steel member is one route with two nodes and one `STEEL-MEMBER` segment. Create it with
-`createSteelMemberRoute()` in `core/engineering/steel-member.js`. The record is stored in the route
+A steel member is one route with two nodes and one `STEEL-MEMBER` segment, built by
+`createSteelMemberRoute()` in `core/engineering/steel-member.js` and added or assigned with the
+`EDIT_STEEL_MEMBERS` command. The record is stored in the route
 `spec`, so project save and undo carry it.
 
 | Field | Meaning |
@@ -12,6 +13,28 @@ A steel member is one route with two nodes and one `STEEL-MEMBER` segment. Creat
 | `STEEL-INSERTION-POINT` | Point of the section that lies on the member line |
 | `STEEL-MARK` | Member mark (optional) |
 | `material` | Steel grade |
+
+## From a 2D drawing
+
+Select objects in the 2D drawing and open **Copy to steel members** in the inspector.
+
+- **The drawing shows** sets how the sheet maps to the model: a plan at one level, a frame elevation (with the
+  model direction that points right on the sheet), or a drawing that already has 3D coordinates.
+- **Drawing origin** is the drawing point that becomes X 0, Y 0; for an elevation its height is level 0.
+- *Members* makes one member per straight line and per polyline leg, in the direction drawn.
+- *Columns* (plan only) makes one plumb member per point, circle centre or block insertion point, bottom to top.
+- A mark prefix such as `B` gives B1, B2 and so on, continuing from the marks already in the model.
+
+Curved legs, other object types, paper-space objects, lines under 1 mm, lines that slope in a plan or elevation
+sheet, duplicates and lines that already have a steel member are left out, and the panel says how many and why.
+One conversion is one undo step in Piping 2.5D, for at most 5000 members. The drawing is never changed. The
+members are independent copies: later drawing changes do not update them.
+
+## Assigning sections
+
+Select a steel member in Piping 2.5D and use **Steel section** in the inspector. The change can go to this member,
+to the members selected together, or to all members with the same section. Only the values that were changed are
+written, in one undo step.
 
 ## Direction rules
 

@@ -32,7 +32,7 @@ import { createHudOrchestrator } from '../../hud/hud-orchestrator.js';
 import { createHudCadBridge } from '../../hud/hud-cad-bridge.js';
 import { createMasterDbStore } from '../../data/masterdb-store.js';
 import {createDesignerCatalogue} from '../ui/designer-catalogue.js'; import {canStageCatalogueInsertion} from '../ui/three-edit-catalogue-insert.js';
-import {renderDesignerProperties,propertyDetails} from '../ui/designer-properties.js';
+import {renderDesignerProperties,propertyDetails} from '../ui/designer-properties.js';import {steelConversionHost} from '../ui/cad/steel-conversion-panel.js';
 import {installDesignerInteractions} from '../ui/designer-interaction.js';
 import { createCatalogueLibrary, createDesignerCatalogueResolver, preloadPipeSections } from '../../data/catalogue/library.js';
 import { createMasterDbPopup } from '../../data/masterdb-popup.js';
@@ -122,7 +122,7 @@ function openComponentPanel(component, mesh = null) {
     isCurrent:()=>_viewerActive&&_routeEngine===engine&&_selectedComponent?.id===id&&!_cad.hasDocument(),
     onChange:()=>{if(_selectedComponent?.id===id)openComponentPanel(_selectedComponent);}
   };
-  renderDesignerProperties(sidePanel,component,engine,{...editOptions,includeEquipmentControls:!_sharedEdit?.isAttachmentOpen(),onCatalogue:(type,mode)=>_designerCatalogue?.open(type,mode),prepareCatalogue:c=>_masterDbResolver?.prepare(c),resolveComponent:q=>_masterDbResolver?.resolveComponent(q),onStatus:s=>setViewerStatus(s,'active'),onSelectScene:row=>{const c=getSceneComponents().find(c=>row.routeId?c.attributes?.ROUTE_ID===row.routeId&&(c.attributes?.SEGMENT_ID===row.componentId||c.attributes?.ENGINEERING_ATTACHMENT_ID===row.componentId):c.id===row.componentId);if(!c)return false;selectComponent(c,null,'linked-model-view');return true;},onViewPreset:p=>{_sceneRenderer?.setView?.(p);_viewerUiBindings?.setActiveViewPreset?.(p);_cad.viewCube?.setActivePreset?.(p);}});
+  renderDesignerProperties(sidePanel,component,engine,{...editOptions,getSelectionIds:()=>sharedSelection.read(),includeEquipmentControls:!_sharedEdit?.isAttachmentOpen(),onCatalogue:(type,mode)=>_designerCatalogue?.open(type,mode),prepareCatalogue:c=>_masterDbResolver?.prepare(c),resolveComponent:q=>_masterDbResolver?.resolveComponent(q),onStatus:s=>setViewerStatus(s,'active'),onSelectScene:row=>{const c=getSceneComponents().find(c=>row.routeId?c.attributes?.ROUTE_ID===row.routeId&&(c.attributes?.SEGMENT_ID===row.componentId||c.attributes?.ENGINEERING_ATTACHMENT_ID===row.componentId):c.id===row.componentId);if(!c)return false;selectComponent(c,null,'linked-model-view');return true;},onViewPreset:p=>{_sceneRenderer?.setView?.(p);_viewerUiBindings?.setActiveViewPreset?.(p);_cad.viewCube?.setActivePreset?.(p);}});
   const geometry=propertyDetails('Geometry and source data'),advanced=propertyDetails('Advanced engineering properties'),network=propertyDetails('Connections and component operations');
   const info=document.createElement('div');renderPanel(domain?.getInfoPanelSections?.(component)||[],info);geometry.append(info);appendEngineeringPropertyEditor(advanced,component,engine,{...editOptions,catalogueResolver:_masterDbResolver});if(!_sharedEdit?.isAttachmentOpen())appendEngineeringAttachmentEditor(network,component,engine,{...editOptions,includeEquipmentControls:false});
   for(const d of [geometry,advanced,network])if(d.children.length>1){d.open=opened.has(d.querySelector('summary').textContent);sidePanel.append(d);}
@@ -443,7 +443,7 @@ export function initViewerTab() {
     emit,
     setViewerMode,
     launchPaletteTool: id=>_viewerUiBindings?.activatePalette(id)??false,
-    onConvertNative:async(record,isCurrent)=>{const engine=_routeEngine;if(!engine)throw Error('Piping workspace unavailable');const result=await engine.executeAsync(createCommand(CommandTypes.ADD_NATIVE_PIPING,record,{source:'native-cad-conversion'}),{isCurrent:()=>_routeEngine===engine&&isCurrent()});if(!result)throw Error('Source changed before conversion');return result;},
+    steelHost:steelConversionHost(()=>_routeEngine),onConvertNative:async(record,isCurrent)=>{const engine=_routeEngine;if(!engine)throw Error('Piping workspace unavailable');const result=await engine.executeAsync(createCommand(CommandTypes.ADD_NATIVE_PIPING,record,{source:'native-cad-conversion'}),{isCurrent:()=>_routeEngine===engine&&isCurrent()});if(!result)throw Error('Source changed before conversion');return result;},
     resetNonCadModel: () => {
       _cegGraph = null;
       if (typeof window !== 'undefined') window.__cegGraph = null;
@@ -516,7 +516,7 @@ export function initViewerTab() {
     if (!_sceneRenderer || !domain) {_routeSpatial?.sync(state.model.routes||[]);return;}
     const diff = _routeRenderSnapshot.diff(state.model),snapshot=captureSceneComponents();
     if (diff.changed) {_sharedEdit?.refresh();
-      const result = _sceneRenderer.reconcileComponents?.(diff, domain, { componentSnapshot:snapshot.read, autoFit: _autoFitEnabled });
+      const result = _cad.hasDocument()?{sourceDrawingShown:true}:_sceneRenderer.reconcileComponents?.(diff, domain, { componentSnapshot:snapshot.read, autoFit: _autoFitEnabled });
       if(_viewerActive&&!_cad.hasDocument())reconcileEngineeringSelection(diff,_selectedComponent,{update:next=>{_selectedComponent=next;openComponentPanel(next);},remove:()=>selectComponent(null,null,'engineering-record-removed')});
       if(!_cad.hasDocument()&&_sceneRenderer._activeHeatmapField!=='none')updateHeatmapLegend(_sceneRenderer._activeHeatmapField,snapshot.read());
       if (!result) { _routeSpatial?.sync(state.model.routes||[]);refreshScene('route-engine-reconcile-fallback', { sourceName: 'route-engine', sourceType: 'route' }); return; }

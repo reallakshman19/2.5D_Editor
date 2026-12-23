@@ -29,6 +29,7 @@ import {
 } from './cad-property-exporter.js';
 import {DrawingOverviewJob} from './drawing-overview-job.js';
 import {appendNativePipingEditor} from './native-piping-editor.js';
+import {appendSteelConversion} from './steel-conversion-panel.js';
 import { collectDocumentLayerEntries } from './cad-layer-closure.js';
 import {
   ChangeLayerCommand,
@@ -108,6 +109,7 @@ export class CadInspectorController {
     } else {
       this._renderMultiEntitySheet(list);
     }
+    appendSteelConversion(this.container,list,this.cadSession,this.steelHost);
   }
 
   _createToolbar(entities) {

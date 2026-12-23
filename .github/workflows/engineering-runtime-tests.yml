@@ -11,6 +11,7 @@ on:
       - 'tools/sync-pcd-catalogue.mjs'
       - 'tools/sync-steel-catalogue.mjs'
       - 'geometry/steel-*'
+      - 'formats/dxf/semantic/steel-*'
       - 'tests/steel-*'
       - 'tools/pcd-gate-layout-source.mjs'
       - 'js/ui/designer-*'
