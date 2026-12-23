@@ -11,6 +11,7 @@ import {resolveImportedSupportHost} from './support-host-authority.js';
 import {hydrateEquipmentRecord,restoreEquipmentShellOwnership,importedPortRole} from './imported-equipment-ownership.js';
 import {captureInlineSourceAnchors} from './source-anchor-fidelity.js';
 import {ownStagedInlinePorts} from './staged-inline-port-ownership.js';
+import {isUxmlSteel,steelRouteFromUxml} from './editable-steel-import.js';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const role=r=>({RUN_IN:'EP1',RUN_OUT:'EP2',BP:'BRANCH_OUT'}[r]||r);
@@ -29,6 +30,13 @@ export function hydrateEditableUxml({ceg,components},name='UXML',{takeOwnership=
    catch(e){warnings.push(id+': exact guide basis unresolved; source occurrence retained ('+e.message+')');}
   }
   const ep1=typed.filter(x=>role(x.anchor.role)==='EP1'),ep2=typed.filter(x=>role(x.anchor.role)==='EP2');
+  const steel=isUxmlSteel(c),ends=ep1.length===1&&ep2.length===1?[ep1[0].anchor.point,ep2[0].anchor.point]:[];
+  if(steel&&ends.length===2&&ends.every(finite)&&distance(...ends)>1e-6){
+   let rid='uxml:'+encodeURIComponent(id),n=0;while(used.has('route:'+rid+':seg:member'))rid='uxml:'+encodeURIComponent(id)+':'+ ++n;
+   const made=steelRouteFromUxml({id,routeId:rid,attributes:a,start:ends[0],end:ends[1],layerId:record.layerId,internal});
+   used.add(made.projection);routes.push(made.route);projectionIds.push([made.projection,id]);warnings.push(...made.warnings.map(w=>id+': '+w));continue;
+  }
+  if(steel)warnings.push('Unresolved steel member ends: '+id+'; kept as a loose item.');
   if(['PIPE','LINE'].includes(c.type)&&ep1.length===1&&ep2.length===1&&finite(ep1[0].anchor.point)&&finite(ep2[0].anchor.point)&&distance(ep1[0].anchor.point,ep2[0].anchor.point)>0){
    let rid='uxml:'+encodeURIComponent(id),n=0;while(used.has('route:'+rid+':seg:source'))rid='uxml:'+encodeURIComponent(id)+':'+ ++n;
    const projection='route:'+rid+':seg:source';used.add(projection);

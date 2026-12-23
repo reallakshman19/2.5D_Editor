@@ -71,6 +71,18 @@ then every member with its mark and end points. Both lists download as CSV and a
   members it covers.
 - Steel is kept out of the piping table, its totals and its CSV files.
 
+## UXML
+
+**Export UXML** writes steel members with their ends, section, roll, insertion point, grade, mark and line, and
+without a bore. Opening the file brings them back as editable steel members, so every steel tool and the take-off
+work on them, and a later export keeps the component IDs from the file.
+
+- Joints are read from the geometry, as in any other model. Steel is never tied to pipe.
+- A section that is not in the catalogue stays on the member with a warning, and only the member line is drawn.
+- A member without two separate ends is kept as a loose item, with a warning.
+- Only components of type `STEEL-MEMBER` are read as steel. Steel written by another program under another type
+  name is not recognised.
+
 ## Direction rules
 
 - Sections are described as seen looking from the start of the member to its end: right is right, up is up.
