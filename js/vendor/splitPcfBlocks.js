@@ -1,3 +1,4 @@
+import {PCF_EDITABLE_PROJECT,isPcfDocumentAttribute} from '../../formats/pcf/pcf-attribute-contract.js';
 /**
  * Single source-of-truth for all recognized PCF block-start keywords.
  * Kept in sync with pcf-parser.js COMP_TYPES and Pcfx_PcfAdapter.BLOCK_STARTS.
@@ -19,8 +20,6 @@ export const PCF_BLOCK_TYPES = new Set([
 // Records that are not components. They belong to the document and end the component before them.
 const SECTION = /^(?:CONTINUATION|MATERIALS|END-CONNECTION-[A-Z-]+|END-POSITION-[A-Z-]+)$/;
 const KEYWORD = /^[A-Z][A-Z0-9-]*$/;
-// File format declarations describe the document and are never component attributes.
-const FILE_KEY = /^(?:ISOGEN-FILES|UNITS-[A-Z-]+)$/;
 const indentOf = line => line.length - line.trimStart().length;
 
 function readAttribute(line) {
@@ -29,7 +28,7 @@ function readAttribute(line) {
   return match ? [match[1], (match[2] || '').trim()] : null;
 }
 
-const inheritable = attrs => Object.fromEntries(Object.entries(attrs).filter(([key]) => !FILE_KEY.test(key)));
+const inheritable = attrs => Object.fromEntries(Object.entries(attrs).filter(([key]) => !isPcfDocumentAttribute(key)));
 
 /**
  * Split a PCF into component blocks and the document around them.
@@ -59,6 +58,8 @@ export function splitPcfDocument(text, log) {
 
   for (const line of lines) {
     const trimmed = line.trim(), token = trimmed.split(/\s+/)[0], alone = token === trimmed, indent = indentOf(line);
+    // The saved editor project is read separately and is never source content to write back.
+    if (token === PCF_EDITABLE_PROJECT) continue;
 
     if (state === 'materials' ? PCF_BLOCK_TYPES.has(token) && alone && indent <= scopeIndent : PCF_BLOCK_TYPES.has(token)) {
       const inherited = inheritable(pipelineAttrs);
@@ -103,7 +104,7 @@ export function splitPcfDocument(text, log) {
       if (!attribute) continue;
       if (attribute[0] === 'PIPELINE-REFERENCE' && !sawPipeline) { sawPipeline = true; pipelineAttrs = { ...fileAttrs }; }
       (sawPipeline ? pipelineAttrs : fileAttrs)[attribute[0]] = attribute[1];
-      if (FILE_KEY.test(attribute[0])) fileAttrs[attribute[0]] = attribute[1];
+      if (isPcfDocumentAttribute(attribute[0])) fileAttrs[attribute[0]] = attribute[1];
     } else {
       scope.lines.push(line);
       if (state === 'pipeline' && attribute) pipelineAttrs[attribute[0]] = attribute[1];

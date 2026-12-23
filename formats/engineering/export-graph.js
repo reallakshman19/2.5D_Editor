@@ -54,3 +54,6 @@ export function buildEngineeringExportGraph({sourceGraph=null,sourceComponents=[
  appendAuthoredTopology(graph,model,entries.slice(extras.length));
  return graph;
 }
+// PCF carries the derived bolt sets. The exporter and the editable-project check must build the
+// same graph, otherwise an untouched file would be rejected as changed.
+export function buildPcfExportGraph(snapshot){return buildEngineeringExportGraph({...snapshot,mirrorEngineeringAttributes:false,boltSets:true});}

@@ -21,7 +21,7 @@ function normalizeBlock(block, log, idx, units) {
     id: `comp_${idx}`,
     type: block.type,
     raw: block.rawAttrs,     // raw key-value pairs from splitPcfBlocks
-    attributes: { ...block.rawAttrs },  // inherit all raw attributes, we will clean geometry keys
+    attributes: { ...(block.inherited || {}) }, // inherit only component-level header attributes
     ep1: null,
     ep2: null,
     coOrds: null,            // support placement coordinate — separate from pipe endpoints
@@ -42,11 +42,20 @@ function normalizeBlock(block, log, idx, units) {
     lineOf.set(key, line);
     comp.attributes[key] = value;
   };
+  let squareText = null;
+  const hasExplicitSquareText=block.type==='MESSAGE-SQUARE'&&block.lines.slice(1).some(line=>/^\s*TEXT(?:\s|$)/.test(line));
 
   // Skip block.lines[0] — it is the type keyword itself
   for (const line of block.lines.slice(1)) {
     const trimmed = line.trim();
     if (!trimmed) continue;
+
+    // Native MESSAGE-SQUARE is a free text record (often all uppercase).
+    // Explicit TEXT is the unambiguous application representation.
+    if (block.type === 'MESSAGE-SQUARE' && !hasExplicitSquareText && squareText === null && !/^(?:TEXT|CO-ORDS|ENGINEERING-[A-Z0-9-]+|PIPELINE-REFERENCE)(?:\s|$)/.test(trimmed)) {
+      squareText = trimmed;
+      continue;
+    }
 
     if (trimmed.startsWith('END-POINT')) {
       const match = trimmed.match(/^END-POINT\s*(.*)$/);
@@ -124,8 +133,7 @@ function normalizeBlock(block, log, idx, units) {
 
   // MESSAGE-SQUARE: annotation text is the first non-blank content line
   if (block.type === 'MESSAGE-SQUARE') {
-    const textLine = block.lines.slice(1).find(l => l.trim());
-    if (textLine) comp.squareText = textLine.trim();
+    comp.squareText = comp.attributes.TEXT ?? squareText;
   }
 
   // Endpoints define the component; a separate placement coordinate is still part of the source.
@@ -155,6 +163,7 @@ export function normalizePcfModel(parsed, log) {
   // Post-process MESSAGE-SQUARE: assign squarePos from the next real component's ep1
   for (let i = 0; i < components.length; i++) {
     if (components[i].type === 'MESSAGE-SQUARE' && components[i].squareText) {
+      if(components[i].coOrds){const {x,y,z}=components[i].coOrds;components[i].squarePos={x,y,z};continue;}
       for (let j = i + 1; j < components.length; j++) {
         const next = components[j];
         if (next.type !== 'MESSAGE-SQUARE' && next.type !== 'MESSAGE-CIRCLE') {
