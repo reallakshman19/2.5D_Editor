@@ -1,0 +1,38 @@
+name: Audit fixes qualification
+on:
+  pull_request:
+    paths:
+      - 'core/**'
+      - 'data/catalogue/**'
+      - 'editor/**'
+      - 'formats/**'
+      - 'js/**'
+      - 'macro/**'
+      - 'tests/audit-*'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/audit-fixes-qualification.yml'
+  workflow_dispatch:
+jobs:
+  qualify-audit-fixes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.PCD_REPOSITORY || format('{0}/PipeComponentData', github.repository_owner) }}
+          ref: 85e2c1ae0c49703ebbe3e23ae42942852d24ba7d
+          path: .pcd-upstream
+          persist-credentials: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run prepare:runtime -- --source .pcd-upstream
+      - name: PCF and GLB round trip, macro transactions, bolt sets, end fittings and Excel MTO
+        run: node --test tests/audit-def*.test.mjs
+      - name: Install Chromium
+        run: npx playwright install chromium --with-deps
+      - name: Application page and 500-component measurement
+        run: node tests/audit-fixes-browser.mjs
