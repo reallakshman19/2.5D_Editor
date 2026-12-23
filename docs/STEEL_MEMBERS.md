@@ -60,6 +60,17 @@ The panel warns when a level member starts to slope, a plumb column starts to le
 end for end, or a delete leaves a free end. An edit that would pull one joint to two places, shorten a member below
 1 mm or move a locked end is refused and changes nothing. Pipes and supports never move with steel.
 
+## Material take-off
+
+**MTO** in Piping 2.5D lists steel by section and grade, with the number of members, total length and weight, and
+then every member with its mark and end points. Both lists download as CSV and are sheets in the Excel file.
+
+- Weight is the catalogue kg/m times the length between the member ends. Cut-backs, plates, bolts, welds and
+  wastage are not included.
+- A section that is not in the catalogue has no weight. It is shown as unknown, and the total says how many
+  members it covers.
+- Steel is kept out of the piping table, its totals and its CSV files.
+
 ## Direction rules
 
 - Sections are described as seen looking from the start of the member to its end: right is right, up is up.
@@ -91,4 +102,5 @@ revision is drawn from the pinned one, with a warning.
 - Hollow sections use the EN 10210-2 calculation corners (1.5 t outside, 1.0 t inside).
 - Members run to their nodes. End cut-backs and connection details are not included. A member drawn short of the
   member it meets (for example to the column face) is not joined to it.
-- Steel is not drawn in PCF or DXF exports (their embedded editable project does keep it), is left out of solid contact checks, and shows no length or mass in the MTO.
+- Steel is not drawn in PCF or DXF exports (their embedded editable project does keep it), is left out of solid
+  contact checks.

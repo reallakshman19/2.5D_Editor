@@ -1,6 +1,7 @@
 import {QUANTITY_FIELDS} from '../../core/engineering/engineering-quantities.js';
 import {SUPPORT_COLUMNS,supportCell} from '../../core/engineering/support-schedule.js';
 import {MTO_COLUMNS,OCCURRENCE_COLUMNS} from './export-mto-csv.js';
+import {STEEL_BASIS,steelSheets} from './export-steel-mto.js';
 import {writeXlsx} from './xlsx-writer.js';
 export const XLSX_MIME='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const BASIS=[
@@ -18,7 +19,8 @@ function sheet(name,columns,rows){
 export function inventoryXlsx(result){
  const sheets=[sheet('MTO',MTO_COLUMNS,result.physicalRows||result.rows||[])];
  if(result.supports?.length)sheets.push({name:'Supports',columns:SUPPORT_COLUMNS.map(([,l])=>l),rows:result.supports.map(r=>SUPPORT_COLUMNS.map(([k])=>supportCell(r,k)))});
+ if(result.steel)sheets.push(...steelSheets(result.steel));
  if(result.occurrenceRows)sheets.push(sheet('Occurrences',OCCURRENCE_COLUMNS,result.occurrenceRows));
- sheets.push({name:'Basis',columns:['Topic','Note'],rows:BASIS});
+ sheets.push({name:'Basis',columns:['Topic','Note'],rows:result.steel?[...BASIS,['Steel',STEEL_BASIS]]:BASIS});
  return writeXlsx(sheets);
 }

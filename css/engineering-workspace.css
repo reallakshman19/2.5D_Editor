@@ -153,6 +153,9 @@ dialog.engineering-dialog--diagnostics[open] {
 .engineering-table-viewport td { white-space: nowrap; min-width: 70px; font-variant-numeric: tabular-nums; }
 .engineering-table-viewport tbody tr:nth-child(even) td { background: var(--bg-2); }
 .engineering-table-viewport tbody tr:hover td { background: var(--bg-3); }
+.engineering-table-viewport tfoot td { position: sticky; bottom: 0; background: var(--bg-2); border-top: 1px solid var(--steel); font-weight: 600; }
+.engineering-steel-schedule h4 { margin: 8px 0 4px; }
+.engineering-steel-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .engineering-table-pagination { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 0; }
 .engineering-table-pagination .engineering-page-jump { width: 5em; }
 .engineering-contact-results { max-width: 100%; overflow: auto; }
