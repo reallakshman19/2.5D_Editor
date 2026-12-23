@@ -322,7 +322,7 @@ export function initMacroTerminal(options) {
     lastScriptRunBlockedReport = null;
     for (const entry of report.results) {
       log(`> [${entry.line}] ${entry.command}`, '#94a3b8');
-      if (entry.ok) applyResult(entry.result, entry.command);
+      if (entry.ok) { if (!report.rolledBack) applyResult(entry.result, entry.command); }
       else log(`✗ [${entry.line}] ${entry.error?.message || 'Macro script line failed'}`, '#ef4444');
     }
     const summary = formatMacroScriptSummary(report);
@@ -351,6 +351,7 @@ export function initMacroTerminal(options) {
       if(entry.ok)applyResult(entry.result,entry.command);else log('✗ ['+entry.line+'] '+entry.error?.message,'#ef4444');
     }});
     lastScriptReport=report;lastScriptRunBlockedReport=null;
+    if(report.transactionWarning)log('! '+report.transactionWarning,'#fbbf24');
     const summary=formatMacroScriptSummary(report);log(summary,report.ok?'#4ade80':'#ef4444');setStatus(report.ok?'idle':'error',summary);updateBadges();return report;
   });
   const atomicBtn=document.createElement('button');

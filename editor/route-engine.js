@@ -9,6 +9,7 @@ import {applyRouteDefaults} from '../core/engineering/project-defaults.js';
 import {useBinaryProjectReference} from '../core/engineering/project-format.js';
 import {createEditorStore,ROUTE_ENGINE_VERSION} from './editor-state-store.js';
 import {networkEditForCommands} from './engineering-network-dispatch.js';
+import {beginScriptTransaction} from './script-transaction.js';
 import {LiveEngineeringAuthorityClient,sameAuthorityModel} from '../runtime/engineering/live-authority-client.js';
 import {applyPublishedModelDelta} from './published-model-delta.js';
 import {OrderedEngineeringMutations} from '../runtime/engineering/ordered-mutations.js';
@@ -227,6 +228,21 @@ export function createRouteEngine(options = {}) {
       return {outcomes,modelRevision};
     },sameSource);
   }
+  const openScript=()=>beginScriptTransaction(store,{routeEngineVersion:ROUTE_ENGINE_VERSION,maxHistory:options.maxHistory||200,encode:store.encodeHistoryRecord,
+    beforeRewrite:()=>{clearTimeout(warmTimer);warmTimer=null;authority?.relinquish();}});
+  const scriptCommand=(type,payload={})=>createCommand(type,payload,{source:'macro-script'});
+  // Queued behind pending edits, so a script never captures or restores a half-published model.
+  async function beginMacroScript(){
+    const transaction=await mutations.run(openScript);if(!transaction)throw Error('Model changed while the script was starting; run it again');
+    return {
+      commit:async payload=>await mutations.run(()=>transaction.commit(scriptCommand('MACRO_SCRIPT',payload)))||{collapsed:false,reason:'model was replaced while the script was running'},
+      rollback:async()=>await mutations.run(()=>transaction.rollback(scriptCommand('MACRO_SCRIPT_ROLLBACK')))||{rolledBack:false,reason:'model was replaced while the script was running'},
+    };
+  }
+  function beginMacroScriptSync(){
+    authority?.beforeCompatibilityMutation();const transaction=openScript();
+    return {commit:payload=>transaction.commit(scriptCommand('MACRO_SCRIPT',payload)),rollback:()=>transaction.rollback(scriptCommand('MACRO_SCRIPT_ROLLBACK'))};
+  }
   const historyAsync=action=>mutations.run(current=>{if(historyChangesSource(getState(),action)){clearTimeout(warmTimer);warmTimer=null;authority?.relinquish();return store[action]();}return authoritative({kind:action},current,()=>store[action]());});
   // Source bytes remain owned by the UI/I/O layer. Order descriptor changes
   // behind durable edits instead of revoking a pending worker receipt.
@@ -285,7 +301,7 @@ export function createRouteEngine(options = {}) {
     store,
     getModelRevision:()=>modelRevision,
     execute,
-    executePrepared,executeNetwork,executeNetworkSync,executeAsync,executeEngineeringMoveBatch,
+    executePrepared,executeNetwork,executeNetworkSync,executeAsync,executeEngineeringMoveBatch,beginMacroScript,beginMacroScriptSync,
     async previewNetwork(command){
       const state=getState(),revision=modelRevision,capture=captureNetworkTransaction(state,command),prepared=await preparation.prepare(capture);
       if(getState().model!==state.model||modelRevision!==revision)throw Error('Model changed; preview current geometry again');

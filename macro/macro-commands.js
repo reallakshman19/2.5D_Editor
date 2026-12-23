@@ -1,5 +1,6 @@
 import {uid} from '../editor/route-engine-utils.js';
 import {nominalSizeReading} from '../core/engineering/nominal-size.js';
+import {requirePolylineSpans,requireSpan} from './macro-input-guards.js';
 import {canonicalRun} from './macro-canonical-run.js';
 import {liveEngineeringMacro,macroNominalBore,macroPhysicalFields,macroEngineeringAttributes,macroSpec,positiveMacroNumber,currentMacroLast} from './macro-physical-options.js';
 import {createCommand,CommandTypes} from '../editor/command-types.js';
@@ -140,6 +141,7 @@ function runRouteDelta(ctx, delta, opts, macroInput) {
 function directPipe(args, ctx) {
   requireArgs(args, 2, 'PIPE x1,y1,z1 x2,y2,z2 [OD=n] [MAT=CS]');
   const ep1 = parseXYZ(args[0], ctx), ep2 = parseXYZ(args[1], ctx), opts = parseKV(args.slice(2)), bore = resolveBore(opts, ctx);
+  requireSpan('PIPE', ep1, ep2);
   const comp = componentBase('PIPE', ctx, `PIPE ${bore}mm`);
   comp.geometry = { origin: ep1, ep1, ep2, cp: null, bp: null, bore, size: null,...macroPhysicalFields(opts,ctx) };
   comp.attributes = pipeAttrs(opts, ctx, { BORE: String(bore) });
@@ -149,6 +151,7 @@ function directPipe(args, ctx) {
 function directElbow(args, ctx) {
   requireArgs(args, 3, 'ELBOW x1,y1,z1 xc,yc,zc x2,y2,z2 [OD=n] [R=long/short]');
   const ep1 = parseXYZ(args[0], ctx), cp = parseXYZ(args[1], ctx), ep2 = parseXYZ(args[2], ctx), opts = parseKV(args.slice(3)), bore = resolveBore(opts, ctx);
+  requireSpan('ELBOW', ep1, cp, 'inlet tangent'); requireSpan('ELBOW', cp, ep2, 'outlet tangent'); requireSpan('ELBOW', ep1, ep2, 'end separation');
   const comp = componentBase('ELBOW', ctx, `ELBOW ${bore}mm`);
   comp.geometry = { origin: cp, ep1, ep2, cp, bp: null, bore, size: null,...macroPhysicalFields(opts,ctx) };
   comp.attributes = pipeAttrs(opts, ctx, { BORE: String(bore), 'RADIUS-TYPE': String(opts.R || (liveEngineeringMacro(ctx)?'':'LONG')).toUpperCase() });
@@ -158,6 +161,7 @@ function directTee(args, ctx) {
   requireArgs(args, 3, 'TEE x1,y1,z1 x2,y2,z2 xb,yb,zb [OD=n] [BRANCH-OD=n]');
   const ep1 = parseXYZ(args[0], ctx), ep2 = parseXYZ(args[1], ctx), bp = parseXYZ(args[2], ctx), opts = parseKV(args.slice(3));
   const bore = resolveBore(opts, ctx), branchBore = liveEngineeringMacro(ctx)?positiveMacroNumber(opts['BRANCH-BORE']):Number(opts['BRANCH-OD'] || opts.BRANCH_OD || bore);
+  requireSpan('TEE', ep1, ep2, 'run length'); requireSpan('TEE', ep1, bp, 'branch length'); requireSpan('TEE', ep2, bp, 'branch length');
   const comp = componentBase('TEE', ctx, `TEE ${bore}/${branchBore}`);
   comp.geometry = { origin: ep1, ep1, ep2, cp: null, bp: { ...bp, bore: branchBore }, bore, size: null,...macroPhysicalFields(opts,ctx) };
   comp.attributes = pipeAttrs(opts, ctx, { BORE: String(bore), 'BRANCH-BORE': String(branchBore) });
@@ -183,6 +187,7 @@ export function registerBuiltinCommands() {
   register('POLYLINE', (args, ctx) => {
     const points = routePoints(args, ctx, 'POLYLINE', 'POLYLINE requires point arguments, START= + draft-tokens, or matrix input');
     if (points.length < 2) throw new Error('POLYLINE requires at least two valid points');
+    requirePolylineSpans('POLYLINE', points);
     const opts = parseKV(args), routeEngine = routeEngineOrThrow(ctx), spec = buildPipelineSpec(opts, ctx);
     return afterRouteOperation(createMacroPolyline(routeEngine,ctx,points,spec,{source:'macro-polyline'}),routeId=>{
       const route=routeEngine.getRoutes?.().find(r=>r.id===routeId)||null;
@@ -297,6 +302,7 @@ export function registerBuiltinCommands() {
   register('REDUCER', (args, ctx) => {
     requireArgs(args, 2, 'REDUCER x1,y1,z1 x2,y2,z2 [OD1=n] [OD2=n]');
     const ep1 = parseXYZ(args[0], ctx), ep2 = parseXYZ(args[1], ctx), opts = parseKV(args.slice(2));
+    requireSpan('REDUCER', ep1, ep2);
     const live=liveEngineeringMacro(ctx),od1=live?macroPhysicalFields(opts,ctx).odMm??null:Number(opts.OD1 || ctx.defaultOD || 168.3),od2=live?positiveMacroNumber(opts.OD2):Number(opts.OD2 || opts.OD || od1 / 2),comp=componentBase('REDUCER',ctx,`REDUCER ${od1??'?'}/${od2??'?'}`);
     comp.geometry = { origin: ep1, ep1, ep2, cp: null, bp: null, bore: live?resolveBore(opts,ctx):od1, size: null,...macroPhysicalFields(opts,ctx) };
     comp.attributes = pipeAttrs(opts, ctx, { OD1: String(od1), OD2: String(od2), TYPE: String(opts.TYPE || (live?'':'CONCENTRIC')).toUpperCase() });
@@ -373,7 +379,9 @@ export function registerBuiltinCommands() {
   register('ROUTE', (args, ctx) => { const opts = parseKV(args); beginRoute(ctx, opts); const size = nominalSizeReading(opts.SIZE); return { message: `ROUTE mode started${opts.PIPELINE ? ` (${opts.PIPELINE})` : ''}${size?.bare ? ` · Warning: SIZE ${size.message}` : ''}`, ...(size?.bare ? {warnings:[`SIZE ${size.message}`]} : {}) }; });
   register('START', (args, ctx) => { requireArgs(args, 1, 'START x,y,z'); const pt = parseXYZ(args[0], ctx); routeStart(ctx, pt); return { message: `ROUTE start set at ${pt.x},${pt.y},${pt.z}` }; });
   register('LINE', (args, ctx) => {
-    const resolved = resolveMacroLine(args, ctx), routeEngine = routeEngineOrThrow(ctx), spec = buildPipelineSpec(resolved.opts, ctx);
+    const resolved = resolveMacroLine(args, ctx);
+    requirePolylineSpans('LINE', resolved.points);
+    const routeEngine = routeEngineOrThrow(ctx), spec = buildPipelineSpec(resolved.opts, ctx);
     return afterRouteOperation(createMacroPolyline(routeEngine,ctx,resolved.points,spec,{source:'macro-line',token:resolved.token,mode:resolved.mode}),routeId=>{
       const route=routeEngine.getRoutes?.().find(r=>r.id===routeId)||null;
       if(!route)throw Error('Failed to create LINE route');updateRouteMacroContext(ctx,resolved.points,route);
@@ -391,6 +399,7 @@ export function registerBuiltinCommands() {
       delta = parsed.delta;
       macroInput = parsed.commandText;
     }
+    requireSpan('RUN', { x: 0, y: 0, z: 0 }, delta);
     const opts=parseKV(args.slice(1)),engine=ctx.getRouteEngine?.();
     if(ctx[ASYNC_ROUTE_CONTEXT]&&engine?.executePrepared)return canonicalRun(engine,ctx,delta,opts,macroInput);
     const result = runRouteDelta(ctx, delta, opts, macroInput);

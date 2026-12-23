@@ -41,6 +41,10 @@ export function createEditorStore(seedState, maxHistory=200,{adoptSeed=false,nor
     },
     undo(){return replay('undoStack','redoStack','before');},
     redo(){return replay('redoStack','undoStack','after');},
+    // Script transactions only: return to an earlier published state, or replace the undo list.
+    restore(previous,command){publish({...previous});listeners.forEach(fn=>fn(state,command));return state;},
+    replaceHistory(history,command){state={...state,history};listeners.forEach(fn=>fn(state,command));return state;},
+    encodeHistoryRecord:record=>compactHistory?encodeRuntimeHistoryRecord(record):record,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   };
   function replay(from,to,side){

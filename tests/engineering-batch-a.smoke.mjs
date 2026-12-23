@@ -115,8 +115,8 @@ test('B07 live macro authored components commit atomically, persist, undo and re
  assert.equal(report.results.length,3);assert.equal(report.results[0].ok,true);assert.equal(report.results[1].ok,false);assert.equal(report.results[2].ok,true);
  assert.equal(e.getInlineComponents().length,4);assert.equal(new Set(e.getInlineComponents().map(c=>c.id)).size,4);
  const saved=parseProject(serializeProject(createProject(e.getState()))).project;assert.deepEqual(saved.model.components,e.getInlineComponents());
- assert.equal(await e.undoAsync(),true);assert.equal(e.getInlineComponents().length,3);assert.equal(await e.undoAsync(),true);assert.equal(e.getInlineComponents().length,1);
- assert.equal(await e.redoAsync(),true);assert.equal(e.getInlineComponents().length,3);
+ assert.equal(await e.undoAsync(),true);assert.equal(e.getInlineComponents().length,1);
+ assert.equal(await e.redoAsync(),true);assert.equal(e.getInlineComponents().length,4);
  }finally{e.dispose();}
 });
 
@@ -128,7 +128,9 @@ test('C01 live macro RUN creates one connected route with physical tangent trim,
  const r=e.getRoutes()[0],components=e.getDerivedComponents(),bend=components.find(c=>c.type==='ELBOW');
  assert.equal(r.segments.length,3);assert.equal(r.engineering.length,1);assert.deepEqual(bend.geometry.ep1,{x:850,y:0,z:0});assert.ok(Math.hypot(bend.geometry.ep2.x-1000,bend.geometry.ep2.y,bend.geometry.ep2.z-150)<1e-9);assert.deepEqual(bend.geometry.cp,{x:1000,y:0,z:0});assert.equal(bend.geometry.odMm,114.3);
  assert.ok(Math.abs(components.filter(c=>c.type==='PIPE').reduce((sum,c)=>sum+Math.hypot(c.geometry.ep2.x-c.geometry.ep1.x,c.geometry.ep2.y-c.geometry.ep1.y,c.geometry.ep2.z-c.geometry.ep1.z),0)-2200)<1e-9);
- assert.equal(await e.undoAsync(),true);assert.equal(e.getRoutes()[0].segments.length,2);assert.equal(await e.undoAsync(),true);assert.equal(e.getRoutes()[0].segments.length,1);assert.equal(e.getRoutes()[0].engineering?.length||0,0);
+ assert.equal(await e.undoAsync(),true);assert.equal(e.getRoutes().length,0);assert.equal(await e.redoAsync(),true);assert.deepEqual(e.getRoutes()[0],r);
+ for(const line of ['ROUTE SIZE=100 OD=114.3 WALL=6 MAT=CS','START 0,2000,0','RUN 1000,0,0','ELBOW 90 UP','RUN 0,0,1000 RADIUS=150'])await executeMacroAsync(line,ctx);
+ assert.equal(e.getRoutes()[1].segments.length,2);assert.equal(await e.undoAsync(),true);assert.equal(e.getRoutes()[1].segments.length,1);assert.equal(e.getRoutes()[1].engineering?.length||0,0);
  }finally{e.dispose();}
 });
 test('C02 explicit node continuation is independent of array tail; unknown elbow radius preserves full centerline',async()=>{
@@ -289,7 +291,7 @@ test('C08 live route tee trims real straight faces and supports explicit branch 
  const report=await executeMacroScriptReportAsync('ROUTE SIZE=150 OD=168.3 WALL=7\nSTART 0,0,0\nRUN 1000,0,0\nTEE BRANCH-OD=114.3 BRANCH-WALL=6 BRANCH-SIZE=100 LENGTH=200 BRANCH=0,150,0 ID=T1\nRUN 1000,0,0\nEND\nTEE_BRANCH ID=T1 DELTA=0,500,0',ctx);
  assert.equal(report.ok,true,JSON.stringify(report.results.filter(x=>!x.ok)));const route=e.getRoutes()[0],c=e.getDerivedComponents().find(c=>c.id==='T1');
  assert.equal(route.segments.length,3);assert.equal(e.getInlineComponents().length,0);assert.deepEqual(c.geometry.ep1,{x:900,y:0,z:0});assert.deepEqual(c.geometry.ep2,{x:1100,y:0,z:0});assert.deepEqual(c.geometry.bp,{x:1000,y:150,z:0});
- const branch=route.segments.at(-1);assert.equal(branch.from,route.engineering[0].ports.branch);assert.equal(branch.properties.odMm,114.3);assert.equal(branch.properties.wallThicknessMm,6);assert.equal(branch.properties.size,'100');assert.equal(await e.undoAsync(),true);assert.equal(e.getRoutes()[0].segments.length,2);
+ const branch=route.segments.at(-1);assert.equal(branch.from,route.engineering[0].ports.branch);assert.equal(branch.properties.odMm,114.3);assert.equal(branch.properties.wallThicknessMm,6);assert.equal(branch.properties.size,'100');assert.equal(await e.undoAsync(),true);assert.equal(e.getRoutes().length,0);assert.equal(await e.redoAsync(),true);assert.deepEqual(e.getRoutes()[0],route);
  const invalid=await executeMacroScriptReportAsync('ROUTE OD=100 WALL=5\nSTART 0,1000,0\nRUN 1000,0,0\nTEE BRANCH-OD=50 ID=unresolved\nRUN 1000,0,0\nEND',ctx);
  assert.equal(invalid.ok,true);const last=e.getRoutes().at(-1);assert.equal(last.engineering[0].ports,undefined);assert.match(last.engineering[0].warning,/retained/);
  }finally{e.dispose();}

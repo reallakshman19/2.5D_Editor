@@ -90,6 +90,7 @@ export function finalizeMacroScriptReport(report, options = {}) {
     successCount: report.successCount,
     failureCount: report.failureCount,
     stoppedOnError: Boolean(report.failureCount > 0 && report.stopOnError),
+    ...(report.rolledBack !== undefined ? { rolledBack: report.rolledBack } : {}),
   };
 
   return report;
@@ -103,5 +104,5 @@ export function formatMacroScriptSummary(report = {}) {
     failureCount: report.failureCount || 0,
   };
 
-  return `MACRO_SCRIPT ${summary.ok ? 'PASS' : 'FAIL'}: executed=${summary.executedCount}, success=${summary.successCount}, failed=${summary.failureCount}`;
+  return `MACRO_SCRIPT ${summary.ok ? 'PASS' : 'FAIL'}: executed=${summary.executedCount}, success=${summary.successCount}, failed=${summary.failureCount}${summary.rolledBack ? '; rolled back, model unchanged' : ''}`;
 }

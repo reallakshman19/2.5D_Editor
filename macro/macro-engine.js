@@ -8,6 +8,7 @@ import {
   getCommandHandler,
   listRegisteredCommandNames,
 } from './macro-commands.js';
+import {requirePositiveDimensions} from './macro-input-guards.js';
 import { registerMacroRouteAutoFitCommands } from './macro-route-auto-fit-commands.js';
 import { registerMacroRouteBreakSupportCommands } from './macro-route-break-support-commands.js';
 import { registerMacroRouteFlangeCommands } from './macro-route-flange-commands.js';
@@ -71,7 +72,28 @@ export function executeMacro(line, context) {
   const cmd = tokens[0].toUpperCase();
   const handler = getCommandHandler(cmd);
   if (!handler) throw new Error(`Unknown command: ${cmd}`);
+  requirePositiveDimensions(cmd, tokens.slice(1));
   return handler(tokens.slice(1), context || {});
+}
+
+// Session values a script line can change. A rolled-back script must not leave the next command
+// continuing from a point or route that no longer exists.
+const SESSION_KEYS=['lastPoint','lastEntities','activeRouteId','macroActiveRouteId','workingOrigin','workingAlignment','pipeline','defaultOD','defaultMat','__macroIdCounters'];
+function captureSession(context){
+ const has=SESSION_KEYS.filter(k=>Object.hasOwn(context,k)),values=Object.fromEntries(has.map(k=>[k,context[k]]));
+ if(values.__macroIdCounters)values.__macroIdCounters={...values.__macroIdCounters};
+ const route=context.routeState?{...context.routeState,createdIds:[...(context.routeState.createdIds||[])]}:context.routeState,hadRoute=Object.hasOwn(context,'routeState');
+ return ()=>{
+  for(const k of SESSION_KEYS)if(Object.hasOwn(values,k))context[k]=values[k];else delete context[k];
+  if(hadRoute)context.routeState=route;else delete context.routeState;
+ };
+}
+// Native CAD documents have their own command history; only the engineering model is transactional.
+const scriptEngine=context=>context?.getCadCoordinator?.()?.hasDocument?.()||context?.cadSession?null:context?.getRouteEngine?.()||null;
+function describeTransaction(report,outcome,rollback){
+ if(!outcome)return;
+ if(rollback){report.rolledBack=outcome.rolledBack===true;if(!report.rolledBack)report.transactionWarning='Script lines were not rolled back: '+outcome.reason;}
+ else if(!outcome.collapsed)report.transactionWarning='Script lines keep separate Undo steps: '+outcome.reason;
 }
 
 export function executeMacroScriptReport(script, context, options = {}) {
@@ -88,6 +110,8 @@ export function executeMacroScriptReport(script, context, options = {}) {
   });
 
   report.linesTotal = executableLines.length;
+  const restoreSession = captureSession(context || {});
+  const transaction = scriptEngine(context)?.beginMacroScriptSync?.();
 
   for (const entry of executableLines) {
     try {
@@ -112,6 +136,12 @@ export function executeMacroScriptReport(script, context, options = {}) {
 
       if (stopOnError) break;
     }
+  }
+
+  if (transaction) {
+    const undo = report.failureCount > 0 && stopOnError;
+    describeTransaction(report, undo ? transaction.rollback() : transaction.commit({ sourceName: report.sourceName, lines: report.successCount }), undo);
+    if (report.rolledBack) restoreSession();
   }
 
   finalizeMacroScriptReport(report, {
@@ -179,7 +209,14 @@ export function executeMacroScriptReportAsync(script,context={},options={}){retu
 async function executeMacroScriptInContext(script,context,options){
  const entries=splitMacroScript(script),report=createMacroScriptReport(options);
  report.linesTotal=entries.length;
- for(const entry of entries){
+ const restoreSession=captureSession(context),transaction=await scriptEngine(context)?.beginMacroScript?.();
+ let settled=false;
+ const settle=async undo=>{
+  if(!transaction||settled)return;settled=true;
+  describeTransaction(report,await (undo?transaction.rollback():transaction.commit({sourceName:report.sourceName,lines:report.successCount})),undo);
+  if(report.rolledBack)restoreSession();
+ };
+ try{for(const entry of entries){
   let item;
   try{item={...entry,ok:true,result:await executeMacroInContext(entry.command,context)};}
   catch(e){item={...entry,ok:false,error:normalizeMacroScriptError(e)};}
@@ -189,7 +226,8 @@ async function executeMacroScriptInContext(script,context,options){
   await options.onResult?.(item);
   if(!item.ok&&report.stopOnError)break;
   await new Promise(resolve=>setTimeout(resolve,0));
- }
+ }}catch(error){await settle(true);throw error;}
+ await settle(report.failureCount>0&&report.stopOnError);
  finalizeMacroScriptReport(report,{linesTotal:entries.length,finishedAt:options.finishedAt});
  if(options.throwOnError&&!report.ok){const e=Error(report.results.find(r=>!r.ok)?.error?.message||'Macro script failed');e.report=report;throw e;}
  return report;
