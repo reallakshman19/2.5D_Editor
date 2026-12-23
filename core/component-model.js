@@ -1,3 +1,4 @@
+import {cleanPcfValue,isPcfSemanticAttribute,pcfSemanticAttributes} from '../formats/pcf/pcf-attribute-contract.js';
 import {PCF_TYPE_ALIASES} from '../formats/pcf/engineering-port-links.js';
 import {physicalGeometryFields} from './engineering/physical-dimensions.js';
 
@@ -51,8 +52,8 @@ export function toGenericComponent(comp) {
   // Typed attributes can restore authored values when their native text agrees.
   // A changed native field is not silently overwritten by an old extension.
   for(const [key,value] of Object.entries(extension('ENGINEERING-ATTRIBUTES'))){
-    if(['__proto__','constructor','prototype'].includes(key))continue;
-    if(!Object.hasOwn(attributes,key)||String(attributes[key])===String(value))Object.defineProperty(attributes,key,{value,writable:true,enumerable:true,configurable:true});
+    if(!isPcfSemanticAttribute(key))continue;
+    if(!Object.hasOwn(attributes,key)||String(attributes[key])===cleanPcfValue(value).trim())Object.defineProperty(attributes,key,{value,writable:true,enumerable:true,configurable:true});
   }
   const dimensions=physicalGeometryFields(extension('ENGINEERING-GEOMETRY'));
   const original=attributes['ENGINEERING-COMPONENT-TYPE'],type=PCF_TYPE_ALIASES[original]===comp.type?original:comp.type;
@@ -62,7 +63,7 @@ export function toGenericComponent(comp) {
     type,
     label: `${comp.type} ${comp.id}`,
     geometry: {
-      origin: comp.coOrds || comp.ep1 || comp.cp || comp.ep2 || comp.squarePos || null,
+      origin: comp.coOrds || comp.ep1 || comp.cp || comp.ep2 || null,
       ep1:    comp.ep1    || null,
       ep2:    comp.ep2    || null,
       cp:     comp.cp     || null,
@@ -73,12 +74,12 @@ export function toGenericComponent(comp) {
       ...dimensions,
       size:   null,
     },
-    attributes,
+    attributes: pcfSemanticAttributes(attributes),
     metadata: {
       source:      comp.raw        || {},
-      squareText:  comp.squareText  || null,
+      squareText:  comp.type==='MESSAGE-SQUARE' ? (attributes.TEXT ?? comp.squareText ?? null) : null,
       squarePos:   comp.squarePos   || null,
-      circleText:  comp.circleText  || null,
+      circleText:  comp.type==='MESSAGE-CIRCLE' ? (attributes.TEXT ?? comp.circleText ?? null) : null,
       circleCoord: comp.circleCoord || null,
       warnings,engineeringPortLinks,
     },

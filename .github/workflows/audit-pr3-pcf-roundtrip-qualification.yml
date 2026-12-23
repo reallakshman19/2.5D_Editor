@@ -1,0 +1,57 @@
+name: PCF round-trip qualification
+on:
+  push:
+    branches:
+      - codex/audit-pr3-pcf-roundtrip
+  pull_request:
+    paths:
+      - 'formats/pcf/**'
+      - 'formats/engineering/**'
+      - 'core/component-model.js'
+      - 'js/vendor/**'
+      - 'js/tabs/viewer-tab.js'
+      - 'domains/piping/**'
+      - 'tests/**'
+      - '.github/workflows/audit-pr3-pcf-roundtrip-qualification.yml'
+  workflow_dispatch:
+jobs:
+  qualify-pcf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: PCF ownership, physical projection and historical export regression
+        run: |
+          node --test tests/audit-pr3-pcf-roundtrip.test.mjs tests/audit-pr2-routing-qualification.test.mjs tests/engineering-cat11-export.smoke.mjs tests/engineering-cat06-connected.smoke.mjs tests/engineering-ir12-constraints-native.smoke.mjs
+          node --test --test-name-pattern="PCF|CM11" tests/engineering-cm-a11.test.mjs tests/engineering-batch-a.smoke.mjs tests/engineering-r10.smoke.mjs tests/engineering-r07.smoke.mjs
+          node tests/no-large-modules.smoke.mjs
+      - name: Install Chromium
+        run: npx playwright install chromium --with-deps
+      - name: Actual browser parser, geometry, mixed reference and editable route round trip
+        run: node tests/audit-pr3-pcf-roundtrip-browser.mjs
+  qualify-pinned-full-viewer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.PCD_REPOSITORY || format('{0}/PipeComponentData', github.repository_owner) }}
+          ref: 85e2c1ae0c49703ebbe3e23ae42942852d24ba7d
+          path: .pcd-upstream
+          persist-credentials: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run prepare:runtime -- --source .pcd-upstream
+      - name: Pinned catalogue and prior connected native round trip
+        run: node --test tests/compact20-elbow-source.test.mjs tests/engineering-uxml-editable.test.mjs tests/engineering-cm-a11.test.mjs
+      - name: Install Chromium
+        run: npx playwright install chromium --with-deps
+      - name: Actual full viewer PCF open, editable restoration, edit and undo
+        run: node tests/audit-pr3-pcf-roundtrip-browser.mjs --full-app

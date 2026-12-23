@@ -378,11 +378,11 @@ export function buildLabel(comp, {visualProfile} = {}) {
   if(comp.type==='GUIDE'&&comp.geometry?.annotation?.labelPoint){const a=comp.geometry.annotation;return createDxfTextLabel(a.text,a.labelPoint,{color:comp.attributes?.guideColor,textHeight:a.height});}
   switch (comp.type) {
     case 'MESSAGE-CIRCLE':
-      return comp.metadata.circleText
+      return comp.metadata.circleText && comp.geometry.origin
         ? createMessageCircleLabel(comp.metadata.circleText, comp.geometry.origin)
         : null;
     case 'MESSAGE-SQUARE':
-      return comp.metadata.squareText
+      return comp.metadata.squareText && (comp.metadata.squarePos || comp.geometry.origin)
         ? createMessageSquareLabel(comp.metadata.squareText, comp.metadata.squarePos || comp.geometry.origin)
         : null;
     case 'SUPPORT': {

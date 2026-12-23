@@ -1,3 +1,4 @@
+import {isPcfDocumentAttribute} from '../../formats/pcf/pcf-attribute-contract.js';
 /**
  * Single source-of-truth for all recognized PCF block-start keywords.
  * Kept in sync with pcf-parser.js COMP_TYPES and Pcfx_PcfAdapter.BLOCK_STARTS.
@@ -28,7 +29,8 @@ export function splitPcfBlocks(text, log) {
     const token = line.trim().split(/\s+/)[0];
     if (PCF_BLOCK_TYPES.has(token)) {
       if (current) blocks.push(current);
-      current = { type: token, lines: [line], rawAttrs: { ...headerAttrs } };
+      const inherited=Object.fromEntries(Object.entries(headerAttrs).filter(([key])=>!isPcfDocumentAttribute(key)));
+      current = { type: token, lines: [line], headerAttrs: inherited, rawAttrs: { ...inherited } };
     } else if (current) {
       current.lines.push(line);
       // Capture attribute key-value pairs — handles normal keys AND angle-bracket keys

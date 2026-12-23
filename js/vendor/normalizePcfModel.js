@@ -19,7 +19,7 @@ function normalizeBlock(block, log, idx) {
     id: `comp_${idx}`,
     type: block.type,
     raw: block.rawAttrs,     // raw key-value pairs from splitPcfBlocks
-    attributes: { ...block.rawAttrs },  // inherit all raw attributes, we will clean geometry keys
+    attributes: { ...(block.headerAttrs || {}) }, // inherit only component-level header attributes
     ep1: null,
     ep2: null,
     coOrds: null,            // support placement coordinate — separate from pipe endpoints
@@ -33,11 +33,20 @@ function normalizeBlock(block, log, idx) {
   GEOMETRY_KEYS.forEach(k => delete comp.attributes[k]);
 
   const endPoints = [];
+  let squareText = null;
+  const hasExplicitSquareText=block.type==='MESSAGE-SQUARE'&&block.lines.slice(1).some(line=>/^\s*TEXT(?:\s|$)/.test(line));
 
   // Skip block.lines[0] — it is the type keyword itself
   for (const line of block.lines.slice(1)) {
     const trimmed = line.trim();
     if (!trimmed) continue;
+
+    // Native MESSAGE-SQUARE is a free text record (often all uppercase).
+    // Explicit TEXT is the unambiguous application representation.
+    if (block.type === 'MESSAGE-SQUARE' && !hasExplicitSquareText && squareText === null && !/^(?:TEXT|CO-ORDS|ENGINEERING-[A-Z0-9-]+|PIPELINE-REFERENCE)(?:\s|$)/.test(trimmed)) {
+      squareText = trimmed;
+      continue;
+    }
 
     if (trimmed.startsWith('END-POINT')) {
       const match = trimmed.match(/^END-POINT\s*(.*)$/);
@@ -109,8 +118,7 @@ function normalizeBlock(block, log, idx) {
 
   // MESSAGE-SQUARE: annotation text is the first non-blank content line
   if (block.type === 'MESSAGE-SQUARE') {
-    const textLine = block.lines.slice(1).find(l => l.trim());
-    if (textLine) comp.squareText = textLine.trim();
+    comp.squareText = comp.attributes.TEXT ?? squareText;
   }
 
   return comp;
@@ -118,12 +126,6 @@ function normalizeBlock(block, log, idx) {
 
 export function normalizePcfModel(parsed, log) {
   const components = [];
-
-  // Keep track of header attributes to inherit
-  const headerAttrs = {};
-  if (parsed.blocks.length > 0 && !parsed.blocks[0].type) {
-     // Assuming split blocks correctly isolates headers
-  }
 
   const usedIds=new Set();
   parsed.blocks.forEach((block, idx) => {
@@ -138,13 +140,10 @@ export function normalizePcfModel(parsed, log) {
     usedIds.add(id);comp.id=id;components.push(comp);
   });
 
-  // Post process to inherit pipeline references, temps, etc. from headers if not present
-  // But wait, splitPcfBlocks doesn't return header blocks. It returns blocks array where each block is a component.
-  // Wait, let's see how splitPcfBlocks parses attributes before the first block.
-
   // Post-process MESSAGE-SQUARE: assign squarePos from the next real component's ep1
   for (let i = 0; i < components.length; i++) {
     if (components[i].type === 'MESSAGE-SQUARE' && components[i].squareText) {
+      if(components[i].coOrds){const {x,y,z}=components[i].coOrds;components[i].squarePos={x,y,z};continue;}
       for (let j = i + 1; j < components.length; j++) {
         const next = components[j];
         if (next.type !== 'MESSAGE-SQUARE' && next.type !== 'MESSAGE-CIRCLE') {

@@ -1,17 +1,17 @@
+import {PCF_EDITABLE_PROJECT,cleanPcfValue,canonicalPcfValue,pcfSemanticAttributes} from './pcf-attribute-contract.js';
 import {isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js';
 import {portablePortLinks,PCF_TYPE_ALIASES} from './engineering-port-links.js';
 import {PCF_BLOCK_TYPES} from '../../js/vendor/splitPcfBlocks.js';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const number=v=>String(Number(v));
 const point=p=>[p.x,p.y,p.z].map(number).join(' ');
-const clean=v=>String(v).replace(/[\r\n]+/g,' ');
+const clean=cleanPcfValue;
 const keyOk=k=>/^(?:[A-Z][A-Z0-9_-]*|<[^>\r\n]+>)$/.test(k)&&!PCF_BLOCK_TYPES.has(k);
-const reservedKeys=new Set(['END-POINT','CO-ORDS','CENTRE-POINT','BRANCH1-POINT','BORE','ENGINEERING-ID','ENGINEERING-GEOMETRY','ENGINEERING-ATTRIBUTES','ENGINEERING-ENDPOINT-ROLES','ENGINEERING-COMPONENT-TYPE','ENGINEERING-PORT-LINKS','UNITS-BORE','UNITS-CO-ORDS','UNITS-WEIGHT']);
 const runTypes=new Set(['PIPE','TEE','VALVE','FLANGE','REDUCER','ELBOW','BEND']);
 const roleSlot={EP1:'a',RUN_IN:'a',EP2:'b',RUN_OUT:'b',BRANCH_OUT:'branch',CP:'center',ORIGIN:'origin',SUPPORT_ORIGIN:'origin',ANNOTATION_ORIGIN:'origin'};
 function bore(v){const n=Number(v);return Number.isFinite(n)&&n>0?n:null;}
-export function* engineeringPcfBlocks(graph,warnings=[]){
- yield 'ISOGEN-FILES\nUNITS-BORE MM\nUNITS-CO-ORDS MM\nUNITS-WEIGHT KGS\n';
+export function* engineeringPcfBlocks(graph,warnings=[],editableProject=null){
+ yield 'ISOGEN-FILES\nUNITS-BORE MM\nUNITS-CO-ORDS MM\nUNITS-WEIGHT KGS\n'+(editableProject?PCF_EDITABLE_PROJECT+' '+JSON.stringify(editableProject)+'\n':'');
  const skippedAnchors=new Set(Object.values(graph.components||{}).filter(isVisualRouteCorner).flatMap(c=>c.anchorIds||[]));
  const links=skippedAnchors.size?(graph.topologyLinks||[]).filter(l=>{
   if(!(l.anchorIds||[]).some(id=>skippedAnchors.has(id)))return true;
@@ -28,7 +28,8 @@ export function* engineeringPcfBlocks(graph,warnings=[]){
   const runBore=bore(c.derived?.bore??attrs.BORE??attrs.SIZE),branchBore=bore(c.derived?.branchBore??attrs.BRANCH_BORE??attrs['BRANCH_SIZE']??attrs['BRANCH-SIZE']);
   const reducer=type.includes('REDUCER'),outletBore=reducer?(bore(c.derived?.outletBore)??branchBore):(bore(c.derived?.outletBore)??runBore);
   if(reducer&&!outletBore)warnings.push(c.id+': reducer outlet bore unavailable');
-  if(!a&&!b&&!origin&&!center){warnings.push(c.id+': no exportable coordinate');continue;}
+  const annotation=type==='MESSAGE-SQUARE'?c.derived?.sourceAnnotations?.squareText:type==='MESSAGE-CIRCLE'?c.derived?.sourceAnnotations?.circleText:null;
+  if(!a&&!b&&!origin&&!center&&!(type==='MESSAGE-SQUARE'&&(annotation||attrs.TEXT))){warnings.push(c.id+': no exportable coordinate');continue;}
   if(!runBore&&runTypes.has(type))warnings.push(c.id+': bore unavailable');
   if(type==='TEE'&&(!branch||!branchBore))warnings.push(c.id+': branch geometry or bore unavailable');
   if(attrs['ENGINEERING-WARNING'])warnings.push(c.id+': '+attrs['ENGINEERING-WARNING']);
@@ -44,23 +45,24 @@ export function* engineeringPcfBlocks(graph,warnings=[]){
   if(branch)add('BRANCH1-POINT',point(branch)+(branchBore?' '+branchBore:''));
   if(origin&&!a&&!b)add('CO-ORDS',point(origin)+(runBore?' '+runBore:''));
   if(runBore)add('BORE',runBore);
-  if(c.derived?.engineeringGeometry&&Object.keys(c.derived.engineeringGeometry).length)add('ENGINEERING-GEOMETRY',JSON.stringify(c.derived.engineeringGeometry));
+  if(c.derived?.engineeringGeometry&&Object.keys(c.derived.engineeringGeometry).length)add('ENGINEERING-GEOMETRY',JSON.stringify(canonicalPcfValue(c.derived.engineeringGeometry)));
   add('ENGINEERING-ID',c.id);
   if(type!==originalType)add('ENGINEERING-COMPONENT-TYPE',originalType);
-  if(portLinks.has(c.id))add('ENGINEERING-PORT-LINKS',JSON.stringify(portLinks.get(c.id)));
-  for(const [k,v] of Object.entries(attrs))if(!reservedKeys.has(k)&&keyOk(k)&&(typeof v==='string'||typeof v==='number'||typeof v==='boolean'))add(k,v);
-  if(Object.keys(attrs).length)add('ENGINEERING-ATTRIBUTES',JSON.stringify(attrs));
+  if(portLinks.has(c.id))add('ENGINEERING-PORT-LINKS',JSON.stringify(canonicalPcfValue(portLinks.get(c.id))));
+  const semantic=pcfSemanticAttributes({...attrs,...(annotation!=null?{TEXT:annotation}:{})});
+  for(const [k,v] of Object.entries(semantic))if(keyOk(k)&&(typeof v==='string'||typeof v==='number'||typeof v==='boolean'))add(k,v);
+  if(Object.keys(semantic).length)add('ENGINEERING-ATTRIBUTES',JSON.stringify(semantic));
   yield entry.join('\n')+'\n';
  }
 }
-export function writeEngineeringPcf(graph){const warnings=[],text=[...engineeringPcfBlocks(graph,warnings)].join('');return {text,warnings};}
+export function writeEngineeringPcf(graph,editableProject=null){const warnings=[],text=[...engineeringPcfBlocks(graph,warnings,editableProject)].join('');return {text,warnings};}
 // Byte file path never materializes the complete PCF text. Chunk size comes
 // from the runtime setting and final contiguous buffer preserves file API.
-export function writeEngineeringPcfChunks(graph,chunkBlocks){
+export function writeEngineeringPcfChunks(graph,chunkBlocks,editableProject=null){
  if(!Number.isSafeInteger(chunkBlocks)||chunkBlocks<1)throw Error('Valid native export chunk setting required');
  const warnings=[],encoder=new TextEncoder(),chunks=[];let block=[],length=0;
  const flush=()=>{if(!block.length)return;const bytes=encoder.encode(block.join(''));chunks.push(bytes.buffer);length+=bytes.byteLength;block=[];};
- for(const text of engineeringPcfBlocks(graph,warnings)){block.push(text);if(block.length>=chunkBlocks)flush();}flush();
+ for(const text of engineeringPcfBlocks(graph,warnings,editableProject)){block.push(text);if(block.length>=chunkBlocks)flush();}flush();
  return {fileParts:chunks,byteLength:length,warnings};
 }
-export function writeEngineeringPcfBytes(graph,chunkBlocks){const {fileParts,byteLength,warnings}=writeEngineeringPcfChunks(graph,chunkBlocks),bytes=new Uint8Array(byteLength);let offset=0;for(const part of fileParts){bytes.set(new Uint8Array(part),offset);offset+=part.byteLength;}return {bytes:bytes.buffer,warnings};}
+export function writeEngineeringPcfBytes(graph,chunkBlocks,editableProject=null){const {fileParts,byteLength,warnings}=writeEngineeringPcfChunks(graph,chunkBlocks,editableProject),bytes=new Uint8Array(byteLength);let offset=0;for(const part of fileParts){bytes.set(new Uint8Array(part),offset);offset+=part.byteLength;}return {bytes:bytes.buffer,warnings};}
