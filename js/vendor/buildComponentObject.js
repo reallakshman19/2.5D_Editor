@@ -20,11 +20,10 @@ export function buildReducerMesh(comp) {
   const dir = new THREE.Vector3().subVectors(p2, p1);
   const length = dir.length();
 
-  // Use parsed branch bore or default to 0.7 * primary bore
-  const r1 = Math.max((comp.bore || 10) / 2, 0.5);
-  const r2 = Math.max((comp.branchBore || comp.bore || 10) / 2, 0.5) * 0.7;
-
-  const geom = new THREE.CylinderGeometry(r1, r2, length, 16);
+  // Each end has its own bore. CylinderGeometry takes the +Y radius first, which is the ep2 end.
+  const bore1 = comp.ep1.bore || comp.bore || 10;
+  const bore2 = comp.ep2.bore || comp.branchBore || bore1;
+  const geom = new THREE.CylinderGeometry(Math.max(bore2 / 2, 0.5), Math.max(bore1 / 2, 0.5), length, 16);
   const mesh = baseProxyMesh(comp, 0xaaaaaa, geom);
 
   const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);

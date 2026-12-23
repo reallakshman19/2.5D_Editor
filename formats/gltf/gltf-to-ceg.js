@@ -3,7 +3,7 @@
  *
  * Convert a parsed glTF/GLB scene (JSON object) into a Canonical Edit Graph.
  * Each node becomes a component.  Nodes with extras.glbPcfEditor metadata
- * get structured types (PIPE, BLOCK_COMPONENT).  Unknown nodes become
+ * keep their component type, anchors and attributes.  Unknown nodes become
  * MESH_OBJECT with limited capabilities.
  */
 
@@ -18,6 +18,14 @@ let compSeq   = 0;
 function nextAnchorId(prefix = 'ga') { return `${prefix}${++anchorSeq}`; }
 function nextCompId(prefix = 'gc')   { return `${prefix}${++compSeq}`; }
 
+const finitePoint = p => p && ['x', 'y', 'z'].every(k => typeof p[k] === 'number' && Number.isFinite(p[k]));
+// A complete record needs a type and usable anchors; anything else takes the older paths.
+function completeRecord(meta) {
+  const c = meta.component;
+  return typeof meta.componentType === 'string' && meta.componentType && c && Array.isArray(c.anchors) && c.anchors.length > 0 &&
+    c.anchors.every(a => a && typeof a.role === 'string' && finitePoint(a.point)) ? c : null;
+}
+
 /**
  * @param {Object} gltf  Parsed glTF JSON object.
  * @returns {Object} A new CEG instance.
@@ -26,6 +34,8 @@ export function gltfToCeg(gltf) {
   if (!gltf || typeof gltf !== 'object') throw new TypeError('gltfToCeg expects a parsed glTF object');
   const graph = createCanonicalEditGraph({ sourceFormat: 'GLB' });
   const nodes = Array.isArray(gltf.nodes) ? gltf.nodes : [];
+  const source = gltf.asset?.extras?.glbPcfEditor, anchorIdMap = new Map();
+  if (source?.document && typeof source.document === 'object') graph.document = { ...graph.document, ...structuredClone(source.document), sourceFormat: 'GLB' };
 
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i];
@@ -35,7 +45,20 @@ export function gltfToCeg(gltf) {
     let type = 'MESH_OBJECT', anchorIds = [], geometryRole = 'UNKNOWN';
     let attributes = {}, derived = {};
 
-    if (meta.componentType === 'PIPE' && meta.ep1 && meta.ep2) {
+    const complete = completeRecord(meta);
+    let restored = {};
+    if (complete) {
+      type = meta.componentType; geometryRole = complete.geometryRole || 'UNKNOWN';
+      attributes = structuredClone(complete.attributes || {}); derived = structuredClone(complete.derived || {});
+      restored = { layerId: complete.layerId, rawAttributes: structuredClone(complete.rawAttributes || {}), diagnostics: complete.diagnostics };
+      for (const a of complete.anchors) {
+        let id = typeof a.id === 'string' && a.id ? a.id : nextAnchorId(`${name}_`);
+        while (Object.hasOwn(graph.anchors, id)) id = nextAnchorId(`${name}_`);
+        if (a.id && !anchorIdMap.has(a.id)) anchorIdMap.set(a.id, id);
+        graph.anchors[id] = createAnchor({ ...a, id });
+        anchorIds.push(id);
+      }
+    } else if (meta.componentType === 'PIPE' && meta.ep1 && meta.ep2) {
       type = 'PIPE'; geometryRole = 'LINEAR';
       const a1Id = nextAnchorId(`${name}_ep1_`);
       const a2Id = nextAnchorId(`${name}_ep2_`);
@@ -67,7 +90,7 @@ export function gltfToCeg(gltf) {
       graph.diagnostics.push({
         type: 'UNKNOWN_MESH', nodeIndex: i,
         nodeName: typeof node.name === 'string' ? node.name : '',
-        reason: 'No glbPcfEditor metadata; classified as MESH_OBJECT'
+        reason: meta.componentType ? `${meta.componentType} metadata has no anchor positions; classified as MESH_OBJECT` : 'No glbPcfEditor metadata; classified as MESH_OBJECT'
       });
     }
 
@@ -84,9 +107,15 @@ export function gltfToCeg(gltf) {
 
     graph.components[compId] = createComponent({
       id: compId, type, layerId: 'default', anchorIds,
-      geometryRole, attributes, rawAttributes: {}, derived,
+      geometryRole, attributes, rawAttributes: {}, derived, ...restored,
       capabilities: defaultCapabilities(type), sourceRef
     });
   }
+  // Topology refers to anchors, so follow any anchor that had to be renamed.
+  for (const link of Array.isArray(source?.topologyLinks) ? source.topologyLinks : []) {
+    const ids = (link?.anchorIds || []).map(id => anchorIdMap.get(id)).filter(Boolean);
+    if (ids.length > 1) graph.topologyLinks.push({ ...structuredClone(link), anchorIds: ids });
+  }
+  for (const anchor of Object.values(graph.anchors)) anchor.connectedTo = anchor.connectedTo.map(id => anchorIdMap.get(id)).filter(Boolean);
   return graph;
 }
