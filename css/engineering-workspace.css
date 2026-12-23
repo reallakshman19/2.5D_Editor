@@ -222,3 +222,15 @@ dialog.equipment-3d-dialog[open] {
 #hifi-viewer-inspector .steel-conversion small { display:block; color:var(--text-secondary); }
 #hifi-viewer-inspector .steel-conversion :is(input,select) { background:var(--bg-0); border:1px solid var(--steel); color:var(--text-primary); padding:5px 6px; border-radius:4px; font:inherit; }
 #hifi-viewer-inspector .steel-conversion-form .cad-inspector-btn { width:100%; margin-top:8px; padding:6px 12px; }
+.steel-frame-editor .engineering-inspector-field { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); align-items:center; gap:8px; margin:4px 0; }
+.steel-frame-editor .engineering-inspector-field[hidden], .steel-frame-editor [hidden] { display:none; }
+.steel-frame-editor .engineering-inspector-field :is(input:not([type=checkbox]),select) { width:100%; }
+.steel-frame-editor input[type=checkbox] { justify-self:start; }
+.steel-frame-editor > small { display:block; margin:2px 0 6px; color:var(--text-secondary); }
+.steel-frame-actions { position:sticky; bottom:-8px; display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; padding:6px 0; background:inherit; }
+.steel-frame-editor .steel-frame-actions button { width:100%; margin:0; text-align:center; border:1px solid var(--steel); background:var(--bg-2); }
+.steel-frame-editor .steel-frame-actions button[type=submit] { border-color:var(--amber); color:var(--amber); }
+#hifi-stage-top-left > .viewport-endpoint-editor.steel-frame-editor { box-sizing:border-box; width:300px; max-width:100%; padding:10px; }
+.steel-frame-editor p { margin:8px 0 0; font-size:12px; overflow-wrap:anywhere; }
+.steel-frame-editor p[data-kind=warning] { color:var(--amber,#f59e0b); }
+.steel-frame-editor p[data-kind=error] { color:var(--red-err,#ef4444); }

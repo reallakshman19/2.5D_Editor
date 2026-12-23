@@ -1,8 +1,8 @@
 # Steel members
 
 A steel member is one route with two nodes and one `STEEL-MEMBER` segment, built by
-`createSteelMemberRoute()` in `core/engineering/steel-member.js` and added or assigned with the
-`EDIT_STEEL_MEMBERS` command. The record is stored in the route
+`createSteelMemberRoute()` in `core/engineering/steel-member.js` and added, assigned and
+edited with the `EDIT_STEEL_MEMBERS` command. The record is stored in the route
 `spec`, so project save and undo carry it.
 
 | Field | Meaning |
@@ -36,6 +36,30 @@ Select a steel member in Piping 2.5D and use **Steel section** in the inspector.
 to the members selected together, or to all members with the same section. Only the values that were changed are
 written, in one undo step.
 
+## Moving and changing members
+
+Select a steel member in 3D Edit, or in Piping 2.5D, and use **Move**, **Edit endpoint** (Stretch), **Rotate**,
+**Copy** or **Delete**. The panel also has **Set length**. Drag the arrows, type the values, or pick the end or
+middle of another member. The preview shows the real sections and names what would change; nothing is stored until
+**Apply**, and each edit is one undo step.
+
+An edit can apply to one member, the selected members, the members at the same level (for columns: the same bottom
+and top levels), or the whole joined frame. These rules hold:
+
+- **Joints are read from the geometry.** Two ends within 1 mm are one joint; an end on the line of another member is
+  carried by that member. No joint is stored, so members drawn or converted separately join when they meet.
+- **Joined ends follow; far ends stay.** Choose *Joined members: Stay put* to move the selection alone.
+- **Column bases keep their level.** Raising a beam lengthens its columns.
+- **Columns stay plumb.** Pulled sideways, a column moves in one piece, base included. With *Hold the base* it leans.
+- **A beam on a column's side slides along it.** The column is not bent, split or moved. When the column or a carrying
+  beam moves, the carried end follows.
+- **Sections keep facing the same way** when a member is rotated or a plumb column starts to lean.
+- Copies get new identities and, if wanted, new marks. A copy that would lie on an existing member is left out.
+
+The panel warns when a level member starts to slope, a plumb column starts to lean, a joint opens, a member turns
+end for end, or a delete leaves a free end. An edit that would pull one joint to two places, shorten a member below
+1 mm or move a locked end is refused and changes nothing. Pipes and supports never move with steel.
+
 ## Direction rules
 
 - Sections are described as seen looking from the start of the member to its end: right is right, up is up.
@@ -65,5 +89,6 @@ revision is drawn from the pinned one, with a warning.
   so inside corners are square and drawn area is up to 4 % below the listed area. The UPN flange taper is not
   drawn. Use the listed kg/m for mass, never the drawn volume.
 - Hollow sections use the EN 10210-2 calculation corners (1.5 t outside, 1.0 t inside).
-- Members run to their nodes. End cut-backs, connections and steel rules for connected editing are not included.
+- Members run to their nodes. End cut-backs and connection details are not included. A member drawn short of the
+  member it meets (for example to the column face) is not joined to it.
 - Steel is not drawn in PCF or DXF exports (their embedded editable project does keep it), is left out of solid contact checks, and shows no length or mass in the MTO.

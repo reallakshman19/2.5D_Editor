@@ -11,6 +11,7 @@ import {bindNativeCopyPorts} from '../core/engineering/native-copy-port-binding.
 import {editBoundElbow} from '../core/engineering/bound-elbow-edit.js';
 import {refreshNativePipingRoute,refreshNativePipingComponent} from '../formats/dxf/semantic/native-piping-conversion.js';
 import {editSteelMembers} from '../core/engineering/steel-member-edit.js';
+import {STEEL_EDITS,planSteelEdit,applySteelPlan} from '../core/engineering/steel-frame-edit.js';
 import {editEquipmentRecords,equipmentEditScope,equipmentConnectionWarnings} from '../core/engineering/equipment-edit.js';
 import {routeInputPoint} from './route-elevation.js';
 import {sourceBendWarning} from '../core/engineering/source-bend-validation.js';
@@ -47,7 +48,10 @@ const modelPatch = (state, routes, components, routeId, type) => ({ model: { ...
 export function registerDefaultRouteHandlers() {
   if (defaultHandlersRegistered()) return;
   registerCommandHandler(CommandTypes.RECOVER_LEGACY_FITTINGS,(state)=>{const result=recoverFittingIdentities(state.model);return {model:{...state.model,components:result.components},diagnostics:{...state.diagnostics,networkWarnings:result.warnings,legacyFittingRecovery:result.recovered}};});
-  registerCommandHandler(CommandTypes.EDIT_STEEL_MEMBERS,(state,command)=>({model:{...state.model,routes:editSteelMembers(state.model.routes,command.payload)},diagnostics:buildDiagnostics(state,state.selection?.activeRouteId,command.type)}));
+  registerCommandHandler(CommandTypes.EDIT_STEEL_MEMBERS,(state,command)=>{
+    const p=command.payload,plan=STEEL_EDITS.includes(p.operation)?planSteelEdit(state.model,p):null,routes=plan?applySteelPlan(state.model.routes,plan):editSteelMembers(state.model.routes,p);
+    return {model:{...state.model,routes},diagnostics:{...buildDiagnostics(state,state.selection?.activeRouteId,command.type),networkWarnings:plan?.warnings||[]}};
+  });
   registerCommandHandler(CommandTypes.ROUTE_START, (state, command) => {
     const point = routeInputPoint(command.payload), route = createEmptyRoute(command.payload.routeId || uid('route'), command.payload.spec || {});
     route.nodes.push({...createRouteNode(command.payload.nodeId || uid('node'), point.x, point.y, point.z),...point});

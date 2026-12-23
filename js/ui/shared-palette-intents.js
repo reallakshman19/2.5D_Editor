@@ -64,7 +64,7 @@ export function engineeringModifyIntent(tool,model,component){
  if(guide&&['MOVE','ROTATE','COPY','SCALE','MIRROR','ARRAY','DIST','AREA','MATCHPROP'].includes(t))return {kind:'shared',operation:'guide-'+t.toLowerCase()};
  if(guide?.path?.kind==='LINE'&&['STRETCH','TRIM','EXTEND','BREAK','OFFSET','JOIN','FILLET','CHAMFER'].includes(t)||guide&&(guide.planar||guide.path?.kind==='POLYLINE')&&t==='EXPLODE')return {kind:'shared',operation:'guide-'+t.toLowerCase()};
  if(t==='MOVE'&&((component.type==='SUPPORT'&&(inline||attachment))||span))return {kind:'shared',operation:'move'};
- if(owner?.kind==='span'&&['STRETCH','ROTATE','COPY'].includes(t))return {kind:'shared',operation:{STRETCH:'endpoint',ROTATE:'rotate',COPY:'copy'}[t]};
+ if(['span','steel'].includes(owner?.kind)&&['STRETCH','ROTATE','COPY'].includes(t))return {kind:'shared',operation:{STRETCH:'endpoint',ROTATE:'rotate',COPY:'copy'}[t]};
  if(t==='BREAK'&&owner?.kind==='span')return {kind:'break',routeId:route.id,segmentId:span.id};
  return {kind:'unsupported-source',tool:t};
 }

@@ -1,5 +1,5 @@
-// One engine command for steel: add any number of members, or assign catalogue data to any
-// number of existing ones. Everything is checked first, so it applies completely or not at all.
+// Add any number of steel members, or assign catalogue data to any number of existing ones.
+// Moving, copying and deleting are in steel-frame-edit.js; all go through EDIT_STEEL_MEMBERS. Everything is checked first, so it applies completely or not at all.
 import {STEEL_MEMBER,STEEL_FIELDS,readSteelMember} from './steel-member.js';
 import {STEEL_CATALOGUE_VERSION,steelSection} from '../../data/catalogue/steel-catalogue.js';
 import {setRouteSpecificationProperty} from './specification-registry.js';
@@ -9,7 +9,7 @@ const finite=n=>n&&[n.x,n.y,n.z].every(Number.isFinite);
 export const isSteelRoute=route=>route?.segments?.length===1&&route.segments[0].kind===STEEL_MEMBER;
 const recordOf=route=>{const p=route.segments[0].properties||{};return readSteelMember({...route.spec?.custom,MATERIAL:p.material??route.spec?.material,...p.custom});};
 
-function assign(route,values){
+export function assignSteel(route,values){
  let next=copyRouteForProperty(route),segment=next.segments[0];
  const set=(key,value)=>{
   setRouteSpecificationProperty(next,key,value);
@@ -46,7 +46,7 @@ export function editSteelMembers(routes,{operation,add,routeIds,values}){
  if(keys.includes('grade')&&blank(values.grade))throw Error('A steel member needs a grade');
  if(keys.includes('rollDeg')&&typeof values.rollDeg!=='number')throw Error('Steel roll angle must be a number');
  let found=0;
- const next=rows.map(r=>{if(!ids.has(r.id))return r;found++;if(!isSteelRoute(r))throw Error('Not a steel member: '+r.id);const e=assign(r,values),{problems}=recordOf(e);if(problems.length)throw Error(problems.join('; '));return e;});
+ const next=rows.map(r=>{if(!ids.has(r.id))return r;found++;if(!isSteelRoute(r))throw Error('Not a steel member: '+r.id);const e=assignSteel(r,values),{problems}=recordOf(e);if(problems.length)throw Error(problems.join('; '));return e;});
  if(found!==ids.size)throw Error('A selected steel member no longer exists');
  return next;
 }
