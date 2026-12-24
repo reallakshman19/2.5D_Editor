@@ -2,7 +2,7 @@
 // Weight is the catalogue kg/m times the cut length (between the member ends, less the end cut-backs),
 // never the drawn volume.
 // Unknown is null, never zero, so a total always comes with the number of members it covers.
-import {STEEL_MEMBER,readSteelMember,steelBody} from './steel-member.js';
+import {STEEL_MEMBER,isTrayMember,readSteelMember,steelBody} from './steel-member.js';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const point=p=>finite(p)?{x:p.x,y:p.y,z:p.z}:null;
 const natural=(a,b)=>String(a??'').localeCompare(String(b??''),'en',{numeric:true});
@@ -24,11 +24,11 @@ function add(t,m){
 }
 const settle=t=>({...t,lengthMm:t.lengthKnown?t.lengthMm:null,cutLengthMm:t.cutLengthKnown?t.cutLengthMm:null,massKg:t.massKnown?t.massKg:null});
 
-/** null when the model has no steel. `rows` are per section and grade, `members` one per member. */
-export function steelSchedule(components){
+/** null when the model has no steel, or with `trays` no cable tray; neither counts the other. `rows` are per section and grade, `members` one per member. */
+export function steelSchedule(components,{trays=false}={}){
  const members=[],groups=new Map(),all=total();
  for(const c of components){
-  if(!isSteelComponent(c))continue;
+  if(!isSteelComponent(c)||isTrayMember(c.attributes)!==trays)continue;
   const m=steelMemberRecord(c),key=JSON.stringify([m.section,m.grade]);members.push(m);add(all,m);
   if(!groups.has(key))groups.set(key,{family:m.family,section:m.section,grade:m.grade,kgPerM:m.kgPerM,...total()});
   add(groups.get(key),m);

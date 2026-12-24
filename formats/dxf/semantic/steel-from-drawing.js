@@ -67,7 +67,7 @@ export function nextSteelMark(routes,prefix){
  * (one plumb member per point, circle centre or block insertion point, bottom to top).
  */
 export function planSteelFromDrawing(entities,options){
- const {use,documentId,revision,sourceName,existing=[]}=options,read=readSteelSources(entities),{sheet,place,key}=placement({...options,...(use==='COLUMNS'?{offsetMm:options.bottomMm}:{})});
+ const {use,documentId,revision,sourceName,existing=[],what='steel member'}=options,read=readSteelSources(entities),{sheet,place,key}=placement({...options,...(use==='COLUMNS'?{offsetMm:options.bottomMm}:{})});
  const skipped=new Map(),skip=reason=>skipped.set(reason,(skipped.get(reason)||0)+1),members=[];
  const there=new Set(),converted=new Set();
  for(const r of existing){const ends=steelEnds(r);if(!ends)continue;there.add(placeKey(...ends));if(r.nativeSource)converted.add(sourceKey(r.nativeSource));}
@@ -75,7 +75,7 @@ export function planSteelFromDrawing(entities,options){
   const nativeSource={documentId,sourceRevision:revision,sourceName:sourceName??null,cadEntityId:entity.id,handle:entity.handle??null,rawType:entity.type,mmPerSourceUnit:options.mmPerUnit,copyOnly:true,legIndex,placement:key};
   const k=placeKey(start,end);
   if(!(dist(start,end)>=MIN_LENGTH_MM))return skip('shorter than '+MIN_LENGTH_MM+' mm');
-  if(there.has(k)||converted.has(sourceKey(nativeSource)))return skip('already a steel member');
+  if(there.has(k)||converted.has(sourceKey(nativeSource)))return skip('already a '+what);
   if(drawn.has(k))return skip('drawn twice at the same place');
   drawn.add(k);members.push({start,end,nativeSource});
  };

@@ -45,7 +45,7 @@ jobs:
         run: npm ci --no-audit --no-fund
       - run: npm run prepare:runtime -- --source .pcd-upstream
       - name: Verify pinned steel catalogue and steel members
-        run: npm run test:steel && npm run test:rooms
+        run: npm run test:steel && npm run test:rooms && npm run test:plant
       - name: Verify tee scope, flange hold and native UXML return
         run: node --test tests/engineering-tee-branch-rotation.test.mjs tests/engineering-flange-length-hold.test.mjs tests/uxml-host-and-visual-return.test.mjs
       - name: Verify fail-closed tee catalogue replacement and reference safety

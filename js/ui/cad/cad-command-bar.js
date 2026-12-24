@@ -2,6 +2,7 @@ import {nativeBarAction,committedBarCommand,nativeBarSave} from './cad-command-b
 import {finishNativeAction} from '../../renderer/cad-interactive-transaction.js';
 import {paletteCommandFor} from '../shared-palette-intents.js';
 import {isTypedPoint} from '../../../hud/hud-typed-point.js';
+import {openingTool} from '../tool-opening.js';
 import {submitCommandBarMacro} from './cad-command-macro-dispatch.js';
 import {runDraftingAidCommand} from './cad-drafting-aid-commands.js';
 import {BooleanRegionCommand,EditInsertAttributesCommand} from '../../../core/commands/cad/index.js';
@@ -413,6 +414,9 @@ export class CadCommandBar {
         return { ok: false, error: err.message };
       }
     }
+
+    // 5a. The tool that was just started is still loading: its points wait for it.
+    if (openingTool() && isTypedPoint(raw)) return openingTool().then(() => this.submit(raw));
 
     // 5b. HUD route Line tool (Piping 2.5D): x,y,z or @dx,dy,dz is its next point; Enter or C ends it.
     const hud = this.getHudApi?.();

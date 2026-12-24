@@ -2,6 +2,7 @@
 // assumed and what is left out is listed before the download, from the same data as the file.
 import {ownWorkspaceDialog} from './workspace-overlay-lifecycle.js';
 import {STEEL_MEMBER} from '../../core/engineering/steel-member.js';
+import {isTrayRoute} from '../../core/engineering/steel-member-edit.js';
 import {steelJoints,steelScopes} from '../../core/engineering/steel-joints.js';
 import {steelExportMembers} from '../../core/engineering/steel-export-members.js';
 import {exportSteelIfc,IFC_MIME} from '../../formats/ifc/export-steel-ifc.js';
@@ -12,7 +13,7 @@ export function addSteelExport(after,{getModel,getSelectedId,download,status}){
  const button=el('button','Export steel');button.type='button';button.className='hifi-btn';button.id='hifi-btn-export-steel';button.title='Steel members as IFC, or as a SteelSections analysis model';after.insertAdjacentElement('afterend',button);
  let dialog=null;const close=()=>{const d=dialog;dialog=null;if(d?.open)d.close();d?.remove();};
  button.onclick=()=>{
-  close();const model=getModel(),steel=(model.routes||[]).filter(r=>r.segments?.some(s=>s.kind===STEEL_MEMBER));
+  close();const model=getModel(),steel=(model.routes||[]).filter(r=>r.segments?.some(s=>s.kind===STEEL_MEMBER)&&!isTrayRoute(r));
   if(!steel.length){status('There are no steel members in this model','active');return;}
   const picked=/^route:(.*):seg:[^:]*$/.exec(getSelectedId?.()||'')?.[1],frame=picked&&steel.some(r=>r.id===picked)?steelScopes(steelJoints(steel),picked).FRAME:[];
   const d=dialog=el('dialog'),form=el('form'),summary=el('p'),list=el('ul'),actions=el('footer'),go=el('button','Download'),cancel=el('button','Cancel');
@@ -26,7 +27,7 @@ export function addSteelExport(after,{getModel,getSelectedId,download,status}){
   function build(){
    if(format.value==='IFC'){
     const {members,projectId,loose}=steelExportMembers(model,ids()),{text,count,warnings}=exportSteelIfc(members,{projectId});
-    return {summary:plural(count,'steel member')+' as columns, beams and members with catalogue profiles',notes:['Solids stop at the end cut-backs; each member keeps its line between the joints.','Pipes, plates, bolts and welds are not included.'],warnings:[...warnings,...(loose?[plural(loose,'steel item')+' without two ends left out']:[])],save:()=>download(text,'steel-model.ifc',IFC_MIME)};
+    return {summary:plural(count,'steel member')+' as columns, beams and members with catalogue profiles',notes:['Solids stop at the end cut-backs; each member keeps its line between the joints.','Pipes, cable trays, plates, bolts and welds are not included.'],warnings:[...warnings,...(loose?[plural(loose,'steel item')+' without two ends left out']:[])],save:()=>download(text,'steel-model.ifc',IFC_MIME)};
    }
    if(!bases.value)throw Error('Choose how the column bases are held.');if(!grade.value)throw Error('Choose the steel grade for the checks.');
    const r=buildSteelAnalysisModel(model,{routeIds:ids(),bases:bases.value,codeBasis:basis.value,grade:grade.value}),s=r.summary;

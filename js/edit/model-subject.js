@@ -1,5 +1,6 @@
 // The selected parts of the 2.5D model, in the form the selection bar works with. Every change goes
 // through the same engine commands as the forms: joined steel follows, connected pipes move along.
+import {isTrayMember} from '../../core/engineering/steel-member.js';
 import {createSolidSubject} from './solid-subject.js';
 import {isSolidRecord} from '../../core/engineering/solid-edit.js';
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
@@ -25,7 +26,7 @@ export function createModelSubject({engine,ids,components,renderer,pickId,remove
  const shell=equipment&&part.type==='EQUIPMENT-SHELL',free=kind==='inline'&&placement;
  const can=steel?{move:true,rotate:true,copy:true,stretch:one,delete:true}:kind==='span'?{move:true,rotate:true,copy:true,stretch:true,delete:true}:kind==='guide'?{move:true,rotate:true,copy:true,stretch:false,delete:true}
   :kind==='inline'?{...nothing,move:shell||free,rotate:free,delete:!equipment}:kind==='attachment'?{...nothing,delete:true}:nothing;
- const name=steel?one?steelName(owner.route):plural(parts.length,'steel member'):one?part.type==='PIPE'?'Pipe':part.type==='GUIDE'?'Guide':part.type.toLowerCase().replaceAll('-',' ').replace(/^./,c=>c.toUpperCase()):plural(parts.length,'part');
+ const name=steel?one?steelName(owner.route):parts.every(p=>isTrayMember(p.attributes))?plural(parts.length,'cable tray'):parts.some(p=>isTrayMember(p.attributes))?plural(parts.length,'member'):plural(parts.length,'steel member'):one?part.type==='PIPE'?'Pipe':part.type==='GUIDE'?'Guide':part.type.toLowerCase().replaceAll('-',' ').replace(/^./,c=>c.toUpperCase()):plural(parts.length,'part');
  const routeIds=steel?[...new Set(owners.map(o=>o.owner.route.id))]:owner.route?[owner.route.id]:[],ghost=createModelGhost(renderer);
  let companions=null,copyId=null,note='';
 

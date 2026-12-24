@@ -1,4 +1,4 @@
-import {STEEL_PROPERTY_ROWS} from '../../core/engineering/steel-member.js';
+import {steelPropertyRows} from '../../core/engineering/steel-member.js';
 function fmtPt(pt) {
   if (!pt) return '—';
   return `X=${Math.round(pt.x)}  Y=${Math.round(pt.y)}  Z=${Math.round(pt.z)}`;
@@ -66,7 +66,7 @@ export function getInfoPanelSections(comp) {
   if (insertionRows.length)
     sections.push({ title: 'Insertion', rows: insertionRows });
 
-  const engineeringRows=[['Schedule','SCHEDULE'],['Piping class','PIPING-CLASS'],['Insulation thickness','INSULATION-THICKNESS'],['ISONOTE','ISONOTE'],...STEEL_PROPERTY_ROWS,['Warning','ENGINEERING-WARNING']].filter(([,k])=>attrs[k]!==undefined&&attrs[k]!=='').map(([label,k])=>({label,value:attrs[k]}));
+  const engineeringRows=[['Schedule','SCHEDULE'],['Piping class','PIPING-CLASS'],['Insulation thickness','INSULATION-THICKNESS'],['ISONOTE','ISONOTE']].map(([label,k])=>[label,attrs[k]]).concat(steelPropertyRows(attrs),[['Warning',attrs['ENGINEERING-WARNING']]]).filter(([,value])=>value!==undefined&&value!=='').map(([label,value])=>({label,value}));
   if(engineeringRows.length)sections.push({title:'Engineering',rows:engineeringRows});
   // ─── ④ Support (only for SUPPORT type) ──────────────────────────────
   if (comp.type === 'SUPPORT') {
