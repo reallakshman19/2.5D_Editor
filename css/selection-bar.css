@@ -21,10 +21,10 @@
 .edit-box label:focus-within{border-color:#f59e0b}
 .edit-box label.is-wrong{border-color:#ef4444}
 .edit-box label span{color:var(--text-secondary);font-size:12px}
-.edit-box input{width:62px;border:0;padding:0;background:transparent;color:inherit;font:600 14px/1 inherit;font-variant-numeric:tabular-nums;text-align:right;outline:none}
+.edit-box input{width:62px;border:0;padding:0;background:transparent;color:inherit;font-weight:600;font-size:14px;line-height:1;font-family:inherit;font-variant-numeric:tabular-nums;text-align:right;outline:none}
 .edit-box label input:focus-visible{outline:none!important}
 .edit-box select{height:32px;border:1px solid var(--steel);border-radius:7px;background:var(--bg-0);color:inherit;font:inherit;padding:0 6px}
-.edit-apply{height:32px;padding:0 12px;border:0;border-radius:7px;font:600 13px/1 inherit;cursor:pointer}
+.edit-apply{height:32px;padding:0 12px;border:0;border-radius:7px;font-weight:600;font-size:13px;line-height:1;font-family:inherit;cursor:pointer}
 .edit-box p{margin:6px 2px 0;font-size:11.5px;color:var(--text-secondary);white-space:pre}
 .edit-box p b{color:var(--text-primary);font-weight:600}
 .edit-end,.edit-snap{position:absolute;z-index:59;width:9px;height:9px;margin:-6px 0 0 -6px;border:1.5px solid #fff;border-radius:50%;background:#2563eb;pointer-events:none;box-sizing:content-box}
@@ -40,9 +40,22 @@
 .edit-to-model p{margin:4px 0 10px;color:var(--text-secondary);line-height:1.45}
 .edit-to-model .engineering-inspector-field{display:grid;grid-template-columns:1fr;gap:4px;margin:0 0 9px}
 .edit-to-model :is(select,input:not([type=checkbox])){width:100%;height:32px;box-sizing:border-box;padding:0 8px;border:1px solid var(--steel);border-radius:7px;background:var(--bg-0);color:inherit;font:inherit}
-.edit-to-model :is(.edit-apply,.cad-inspector-btn){width:100%;height:34px;margin-top:4px;border:0;border-radius:8px;background:#f59e0b;color:#111827;font:600 13px/1 inherit;cursor:pointer}
+.edit-to-model :is(.edit-apply,.cad-inspector-btn){width:100%;height:34px;margin-top:4px;border:0;border-radius:8px;background:#f59e0b;color:#111827;font-weight:600;font-size:13px;line-height:1;font-family:inherit;cursor:pointer}
 .edit-to-model details.steel-conversion{border:0;padding:0;margin:0;background:none}.edit-to-model details.steel-conversion>summary{display:none}
+/* The member tool and the section catalogue. */
+.edit-profile header{align-items:center;font-size:14px}.edit-profile .edit-problem:empty{display:none}.edit-profile .edit-problem{color:#f87171}[data-theme=light] .edit-profile .edit-problem{color:#b91c1c}
+.edit-profile .engineering-inspector-field[hidden]{display:none!important}.edit-profile>div>small{display:block;margin:-3px 0 9px;color:var(--text-secondary)}.edit-profile summary{cursor:pointer;margin:2px 0 8px}
+.edit-plain{width:100%;height:32px;margin:0 0 9px;border:1px solid var(--steel);border-radius:7px;background:transparent;color:inherit;font-weight:500;font-size:13px;line-height:1;font-family:inherit;cursor:pointer}.edit-plain:hover{background:var(--bg-3)}
+.section-catalogue{margin:auto;width:min(940px,calc(100vw - 48px));height:min(640px,calc(100vh - 96px));padding:0;border:1px solid var(--steel-light);border-radius:14px;background:var(--bg-1);color:var(--text-primary);box-shadow:0 18px 50px #0009;font-size:13px;overflow:hidden}
+.section-catalogue[open]{display:grid;grid-template:auto 1fr auto/216px 1fr}.section-catalogue::backdrop{background:#0007}
+.section-catalogue :is(header,footer){grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:12px 16px}.section-catalogue header{border-bottom:1px solid var(--line)}.section-catalogue footer{border-top:1px solid var(--line);gap:8px}.section-catalogue h3{margin:0;font-size:15px}
+.section-catalogue input{flex:1;height:34px;padding:0 12px;border:1px solid var(--steel);border-radius:8px;background:var(--bg-0);color:inherit;font:inherit}
+.section-catalogue nav{padding:8px;overflow:auto;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px}.section-catalogue nav button{padding:8px 10px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}.section-catalogue nav button:is(:hover,[aria-pressed=true]){background:var(--bg-3)}
+.section-catalogue [role=listbox]{padding:12px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px;align-content:start}
+.section-catalogue [role=option]{display:flex;flex-direction:column;align-items:center;gap:3px;padding:12px 6px 9px;border:1px solid var(--line);border-radius:10px;background:var(--bg-0);color:inherit;font-weight:500;font-size:12.5px;line-height:1.3;font-family:inherit;cursor:pointer}.section-catalogue [role=option]:hover{border-color:var(--steel-light)}
+.section-catalogue [role=option][aria-selected=true]{border-color:#f59e0b;box-shadow:0 0 0 1px #f59e0b}.section-catalogue [role=option] svg{width:56px;height:56px;margin-bottom:5px;fill:color-mix(in srgb,#2dd4bf 45%,var(--bg-1));stroke:#2dd4bf;stroke-width:1px;}.section-catalogue [role=option] path{vector-effect:non-scaling-stroke}.section-catalogue [role=option] small{color:var(--text-secondary)}
+.section-catalogue footer p{margin:0 auto 0 0;color:var(--text-secondary)}.section-catalogue footer button{height:34px;padding:0 14px;border:1px solid var(--steel);border-radius:8px;background:transparent;color:inherit;font-weight:600;font-size:13px;line-height:1;font-family:inherit;cursor:pointer}.section-catalogue footer .edit-apply{border-color:#f59e0b;background:#f59e0b;color:#111827}.section-catalogue footer button:disabled{opacity:.45;cursor:default}
 /* The forms the bar opens for less common work. */
 .shared-engineering-edit-panel.shared-engineering-edit-panel{border-radius:12px;padding:10px 12px;box-shadow:0 10px 28px #0006}
-.shared-engineering-edit-panel.shared-engineering-edit-panel button{width:auto;min-height:30px;margin:4px 6px 4px 0;padding:0 11px;border:1px solid var(--steel);border-radius:7px;background:var(--bg-3);color:inherit;font:500 13px/1.2 inherit;cursor:pointer}
+.shared-engineering-edit-panel.shared-engineering-edit-panel button{width:auto;min-height:30px;margin:4px 6px 4px 0;padding:0 11px;border:1px solid var(--steel);border-radius:7px;background:var(--bg-3);color:inherit;font-weight:500;font-size:13px;line-height:1.2;font-family:inherit;cursor:pointer}
 .shared-engineering-edit-panel.shared-engineering-edit-panel button:hover:not(:disabled){border-color:#f59e0b}

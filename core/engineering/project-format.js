@@ -60,8 +60,9 @@ export function validateProject(project){
  }
  return {project,warnings};
 }
-export function createProject(state,name='Piping project'){
- return {format:PROJECT_FORMAT,version:PROJECT_VERSION,name,model:state.model,selection:state.selection||{ids:[]},...(state.history?{history:state.history}:{})};
+/** The workspace is a setting of the project, beside the model. Without one it is a Plant project. */
+export function createProject(state,name='Piping project',workspace=null){
+ return {format:PROJECT_FORMAT,version:PROJECT_VERSION,name,...(workspace?{workspace}:{}),model:state.model,selection:state.selection||{ids:[]},...(state.history?{history:state.history}:{})};
 }
 export function portableProjectHistory(history){
  if(!history)return history;
@@ -98,6 +99,6 @@ export function assembleProject(meta,records){
  let sourceWarning;try{const source=restoreUxmlSource(records);if(source!==undefined)model.uxmlSource=source;}catch(e){sourceWarning=e.message+'; editable model retained, original source identity may be incomplete';}
  let history=meta.history,warning;
  if(Object.hasOwn(meta,'historyManifest'))try{history=assembleStoredHistory(meta.historyManifest,records,model);}catch(e){history=undefined;warning='Recovery history incomplete; model retained: '+e.message;}
- const result=validateProject({format:PROJECT_FORMAT,version:PROJECT_VERSION,name:meta.name,model,selection:meta.selection,...(history?{history}:{})});
+ const result=validateProject({format:PROJECT_FORMAT,version:PROJECT_VERSION,name:meta.name,...(meta.workspace?{workspace:meta.workspace}:{}),model,selection:meta.selection,...(history?{history}:{})});
  if(warning)result.warnings.push(warning);if(sourceWarning)result.warnings.push(sourceWarning);return result;
 }

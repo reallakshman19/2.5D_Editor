@@ -19,7 +19,7 @@ async function openPath(frame,selector,click){
  let path=await find(selector);
  // Roles leave out what is hidden, so ask again with the hidden ones included.
  if(!path&&selector.includes('internal:role=')&&!await frame.locator(selector).count().catch(()=>1))path=await find(selector.replace(/(internal:role=[a-z]+)/g,'$1[include-hidden=true]'));
- for(const opener of path||[])if(await frame.locator(opener).first().isVisible())await click.call(frame,opener,{timeout:5000});
+ for(const opener of path||[])if(await frame.locator(opener).first().isVisible())await click.call(frame,opener);
 }
 function patchFrame(frame){
  const proto=Object.getPrototypeOf(frame);if(patched.has(proto))return;patched.add(proto);const click=proto.click;

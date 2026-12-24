@@ -19,12 +19,14 @@
 #hifi-document small:not(:has(>span:not([hidden]):not(:empty))){display:none}
 #hifi-document-state::before{content:'';display:inline-block;width:6px;height:6px;border-radius:9px;background:#f59e0b;margin-right:5px;vertical-align:1px}
 #hifi-project-state{overflow:hidden;text-overflow:ellipsis;min-width:0!important}
-#hifi-mode-switch{position:absolute;left:46%;transform:translateX(-50%);display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:11px;background:var(--bg-0)}
+#hifi-mode-switch{position:absolute;left:44%;transform:translateX(-50%);display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:11px;background:var(--bg-0)}
 #hifi-mode-switch button{height:32px;padding:0 14px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);display:flex;align-items:center;gap:8px;font-size:13px;font-weight:550;cursor:pointer;white-space:nowrap}
 #hifi-mode-switch button:hover{color:var(--text-primary);background:var(--bg-2)}
 #hifi-mode-switch button.active{background:var(--soft);color:var(--text-primary);box-shadow:0 0 0 1px var(--steel-light)}
 #hifi-mode-switch button.active svg{color:#f59e0b}#hifi-shell[data-mode=edit] #hifi-mode-switch [data-source]{color:var(--text-primary);box-shadow:inset 0 -2px 0 -0px var(--steel-light)}
 [data-theme=light] #hifi-mode-switch button.active svg{color:#b45309}
+#hifi-workspace-button>span{color:var(--text-secondary);font-weight:450}#hifi-workspace-button b{font-weight:600}
+#hifi-menu-workspace .hifi-btn{display:grid;grid-template-columns:1fr auto;gap:1px 14px;padding:7px 10px;font-weight:550}#hifi-menu-workspace small{grid-row:2;color:var(--text-secondary);font-size:11.5px;font-weight:400}
 .hifi-topbar-end{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none}
 #hifi-shell:not([data-mode=model],[data-mode=edit]) .hifi-model-only,#hifi-shell:not([data-mode=draw]) .hifi-draw-only{display:none}
 
@@ -86,6 +88,7 @@
 .hifi-find div{max-height:min(420px,56vh);overflow:auto;padding-top:6px}.hifi-find button{display:flex;width:100%;align-items:center;gap:8px;height:34px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .hifi-find button:is(:hover,[aria-selected=true]){background:var(--bg-3)}.hifi-find small{margin-left:auto;color:var(--text-secondary)}.hifi-find p{padding:8px 10px;margin:0;color:var(--text-secondary)}
 
+@media(max-width:1760px){#hifi-workspace-button>span{display:none}}
 @media(max-width:1320px){#hifi-mode-switch{position:static;transform:none;margin:0 auto}.hifi-topbar-end{margin-left:0}#hifi-document{flex-basis:140px}.hifi-top-btn kbd{display:none}#hifi-cursor-coord{min-width:0}}
 @media(max-width:1180px){#hifi-btn-find{width:32px;padding:0;justify-content:center}#hifi-btn-find span{display:none}#hifi-mode-switch button{padding:0 11px}#hifi-status-text{max-width:22%}}
 @media(max-width:760px){

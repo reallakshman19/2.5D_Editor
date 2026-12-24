@@ -1,0 +1,15 @@
+// Opens the member tool and the section catalogue. Both are loaded on first use, together with
+// the selection bar.
+import {createCommand,CommandTypes} from '../../editor/command-types.js';
+const ROUTE=/^route:(.*):seg:[^:]*$/;
+export function createMemberTools(shell){
+ const status=(text,tone)=>shell.setViewerStatus(text,tone),load=()=>import('../edit/index.js'),failed=e=>status('This tool could not be loaded: '+e.message,'error');
+ const openProfile=(section=null)=>load().then(m=>{shell.cancelTool();m.openProfileTool({host:document.getElementById('hifi-viewer-stage'),hud:()=>shell.getHudApi(),renderer:shell.renderer,getEngine:()=>shell.getRouteEngine(),selected:()=>shell.getSelectedComponent(),status,section});}).catch(failed);
+ /** With members selected, a section can also be given to them. */
+ function assignment(){
+  const engine=shell.getRouteEngine(),steel=new Set(engine.getRoutes().filter(r=>r.spec?.custom?.['STEEL-SECTION']).map(r=>r.id)),ids=[...new Set(shell.getSharedSelection().map(id=>ROUTE.exec(id)?.[1]).filter(id=>steel.has(id)))];if(!ids.length)return null;
+  return {label:ids.length===1?'the selected member':'the '+ids.length+' selected members',run:async section=>{try{if(await engine.executeAsync(createCommand(CommandTypes.EDIT_STEEL_MEMBERS,{operation:'assign',routeIds:ids,values:{section}},{source:'section-catalogue'}),{isCurrent:()=>shell.getRouteEngine()===engine}))status(section+' used for '+ids.length+(ids.length===1?' member':' members'),'ok');}catch(e){status(e.message,'error');}}};
+ }
+ const openSections=()=>load().then(m=>{const assign=assignment(),current=shell.getSelectedComponent()?.attributes?.['STEEL-SECTION'];m.openSectionCatalogue({selected:current,assign,use:id=>void openProfile(id)});}).catch(failed);
+ return {openProfile:()=>openProfile(),openSections,status};
+}

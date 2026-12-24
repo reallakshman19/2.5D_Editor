@@ -316,7 +316,7 @@ export function createHudOverlay(container, handlers = {}) {
     const cadTool = state.cadToolState?.tool || 'idle';
     // These are the options of the tool in use. Without a tool there is nothing to show: commands go
     // on the command line, and a selection has its own bar.
-    const idle = (isCad ? cadTool === 'idle' : mode === 'idle') && !(state.errors || []).length;
+    const idle = mode === 'planar-guide' && Boolean(state.pathOwner) || (isCad ? cadTool === 'idle' : mode === 'idle') && !(state.errors || []).length;
     const visible = state.visible !== false && !idle;
     root.hidden = idle;
     const activeToolOpen = visible && (isCad ? cadTool !== 'idle' : mode !== 'idle');

@@ -528,6 +528,8 @@
       </div>
 
       <div class="hifi-topbar-end">
+        <button type="button" class="hifi-top-btn hifi-more hifi-outline" id="hifi-workspace-button" popovertarget="hifi-menu-workspace" aria-haspopup="menu" title="Workspace: the tools, catalogue, checks and exports for this kind of work"><span>Workspace</span> <b>Plant</b></button>
+        <div class="hifi-menu" id="hifi-menu-workspace" popover aria-label="Workspace" data-align="end"></div>
         <button type="button" class="hifi-top-btn hifi-top-icon" id="hifi-btn-undo" data-icon="undo" title="Undo (Ctrl+Z)" aria-label="Undo"></button>
         <button type="button" class="hifi-top-btn hifi-top-icon" id="hifi-btn-redo" data-icon="redo" title="Redo (Ctrl+Y)" aria-label="Redo"></button>
         <button type="button" class="hifi-top-btn hifi-outline" id="hifi-btn-find" data-icon="search" data-icon-size="15" title="Find a command (Ctrl+K)"><span>Find</span> <kbd>Ctrl K</kbd></button>
@@ -584,7 +586,8 @@
               <!-- js/ui/tool-rail.js arranges these for each mode. -->
               <button class="hifi-palette-btn" id="hifi-tool-select" title="Select (Esc)"></button>
               <button class="hifi-palette-btn" id="hifi-btn-equipment-3d" aria-haspopup="dialog" aria-expanded="false" title="Create and edit independent cylindrical shells and nozzles in Solid 3D"></button>
-              <button class="hifi-palette-btn" id="hifi-btn-masterdb" title="Pipes, fittings, supports and steel sections"></button>
+              <button class="hifi-palette-btn" id="hifi-tool-profile" data-hifi-tool="profile" title="Draw members with a catalogue section"></button>
+              <button class="hifi-palette-btn" id="hifi-btn-masterdb" title="Catalogue"></button>
               <button class="hifi-palette-btn" id="hifi-tool-line" data-hifi-tool="line" title="Line"></button>
               <button class="hifi-palette-btn" id="hifi-tool-polyline" data-hifi-tool="polyline" title="Polyline"></button>
               <button class="hifi-palette-btn" id="hifi-tool-rectangle" data-hifi-tool="rectangle" title="Rectangle (2 corners)"></button>

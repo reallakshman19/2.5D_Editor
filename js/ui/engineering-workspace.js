@@ -14,6 +14,7 @@ import {attachRuntimeSettings} from './engineering-runtime-settings.js';
 import {attachDiagnosticsPanel} from './engineering-diagnostics-panel.js';
 import {readEngineeringDxfProject} from '../../formats/dxf/engineering-project-record.js';
 import {createProject} from '../../core/engineering/project-format.js';
+import {DEFAULT_WORKSPACE,workspaceName} from '../../core/workspaces/index.js';
 import {EngineeringProjectClient} from '../../runtime/engineering/project-client.js';
 import {attachInventoryPanel} from './engineering-inventory-panel.js';
 const download=(text,name,mime='application/json')=>{
@@ -34,9 +35,9 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
  summary.addEventListener('click',()=>{if(!settings.open)claimSettings();});
  settings.addEventListener('toggle',()=>{if(!settings.open||activeWorkspace()!=='viewer'){settings.open=false;releaseSettings?.();releaseSettings=null;}else claimSettings();});
  const disposePropertySchema=attachPropertySchema(anchor,engine,status,runtimeSettings),disposeMaterials=attachMaterialRegistry(anchor,engine,status);
- let active=false,closed=false,epoch=0,opened=engine.getState(),filed=opened.model;const blank=opened;
+ let active=false,closed=false,epoch=0,opened=engine.getState(),filed=opened.model,filedWorkspace=null,savingWorkspace=null;const blank=opened;
  // Changed since the last project file: opened, saved, or an empty start.
- const isModelDirty=()=>{const m=engine.getState().model;return m!==filed&&Boolean(m.routes?.length||m.components?.length||m.guides?.length);};
+ const isModelDirty=()=>{const m=engine.getState().model;return (m!==filed||client.workspace!==filedWorkspace)&&Boolean(m.routes?.length||m.components?.length||m.guides?.length);};
  const relink=document.createElement('button'),relinkFile=document.createElement('input');
  relink.type='button';relink.id='hifi-btn-relink-glb';relink.className='hifi-btn';relink.textContent='Relink GLB';relink.hidden=true;
  relinkFile.type='file';relinkFile.accept='.glb';relinkFile.hidden=true;relinkFile.id='hifi-input-relink-glb';
@@ -90,9 +91,9 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
   if(isModelDirty()&&!await mayCloseWork({name:client.name,save:()=>saveModel({saveProject,serializeProject,markFiled,projectName:()=>client.name},status)}))return false;if(closed||!current())return false;
   const fromDrawing=isCadActive();if(!switchPiping(current)||!current())return false;
   const restoring=++epoch;
-  if(resume&&recovery)client.resume({project,recovery});else client.fork(project.name,recovery);
+  if(resume&&recovery)client.resume({project,recovery});else client.fork(project.name,recovery,workspaceName(project.workspace));
   engine.replaceProject(project,{takeUxmlSourceOwnership,takeFreshUxmlModelOwnership:takeFreshUxmlModelOwnership&&!resume});
-  opened=engine.getState();filed=opened.model;forgetFile('model');
+  opened=engine.getState();filed=opened.model;filedWorkspace=client.workspace;forgetFile('model');
   client.sync(engine.getState());
   syncRelink();
   const notes=[...warnings];
@@ -104,7 +105,7 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
   return true;
  };
  on(piping,'click',()=>{if(switchPiping()){onChange?.();onPipingPlanView?.();status('Piping 2.5D mode — Plan view; plan input creates engineering pipes','ok');}});
- const serializeProject=async()=>{const state=engine.getState();return {text:await client.serialize(state),model:state.model};},markFiled=model=>{filed=model;client.retry();onChange?.();};
+ const serializeProject=async()=>{const state=engine.getState();savingWorkspace=client.workspace;return {text:await client.serialize(state),model:state.model};},markFiled=model=>{filed=model;filedWorkspace=savingWorkspace;client.retry();onChange?.();};
  const saveProject=async()=>{try{const {text,model}=await serializeProject();if(closed)return false;download(text,'piping-project.eng25d');markFiled(model);return true;}catch(e){status(e.message,'error');return false;}};
  on(save,'click',saveProject);
  on(open,'click',()=>file.click());
@@ -146,8 +147,8 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
  const cancelExports=()=>{for(const controller of nativeJobs)controller.abort();};
  on(cancelNative,'click',cancelExports);listeners.push(()=>{cancelExports();cancelNative.remove();});
  async function exportNative(kind,snapshot){
-  const controller=new AbortController();nativeJobs.add(controller);cancelNative.hidden=false;
-  try{const result=await client.exportFile(kind,{...snapshot,policy:runtimeSettings?.get()},{signal:controller.signal,parts:kind==='pcf'});if(!closed&&!controller.signal.aborted){download(result.blob??result.fileParts??result.bytes??result.text,result.filename,result.mime);status(result.warning+(result.warnings?.length?' · '+result.warnings.slice(0,3).join('; '):''),'active');}}
+  const controller=new AbortController(),withWorkspace=client.workspace?{workspace:client.workspace}:{};nativeJobs.add(controller);cancelNative.hidden=false;
+  try{const result=await client.exportFile(kind,{...snapshot,...withWorkspace,policy:runtimeSettings?.get()},{signal:controller.signal,parts:kind==='pcf'});if(!closed&&!controller.signal.aborted){download(result.blob??result.fileParts??result.bytes??result.text,result.filename,result.mime);status(result.warning+(result.warnings?.length?' · '+result.warnings.slice(0,3).join('; '):''),'active');}}
   catch(e){if(e.name==='AbortError'){if(!closed)status('Native export cancelled','active');return;}throw e;}
   finally{nativeJobs.delete(controller);cancelNative.hidden=!nativeJobs.size;}
  }
@@ -162,5 +163,7 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
  const disposeDiagnostics=attachDiagnosticsPanel(document.getElementById('hifi-btn-engineering-diagnostics'),engine,scheduler,getSolidSnapshot,runtimeSettings,onSelectContactSource);
  const disposeInventory=attachInventoryPanel(document.getElementById('hifi-btn-engineering-inventory'),engine,scheduler,status,runtimeSettings);
  const unsubscribe=engine.subscribe(state=>{if(state.model.routes?.length||state.model.components?.length||state.model.guides?.length||state.model.reference||state.model.projectDefaults||state.model.propertySchema||state.model.materials||active||client.latest)client.sync(state);onChange?.();});
- return {projectName:()=>client.name,saveProject,serializeProject,markFiled,openProject,newProject:()=>restore({project:createProject(blank,'New model')}),isModelDirty,hasUnsavedRecovery:()=>!closed&&hasUnsavedEngineeringRecovery(engine.getState(),client.saved,opened),restoreProject:restore,encodeGlbProject:(buffer,state)=>client.embedGlb(buffer,state),readGlbProject:buffer=>client.readGlb(buffer),isPiping:()=>active&&!isCadActive(),export:exportNative,dispose(){closed=true;epoch++;unsubscribe();listeners.forEach(fn=>fn());disposeProjectDefaults();disposePropertySchema();disposeMaterials();releaseSettings?.();settings.remove();disposeSettings();disposeInventory();disposeDiagnostics();client.dispose();}};
+ return {projectName:()=>client.name,saveProject,serializeProject,markFiled,openProject,newProject:()=>restore({project:createProject(blank,'New model',client.workspace)}),workspace:()=>client.workspace||DEFAULT_WORKSPACE,
+  // The model is left alone: only the project's own setting and its recovery copy change.
+  setWorkspace(id){const next=workspaceName(id);if(next===client.workspace)return;client.workspace=next;if(client.latest)client.sync(engine.getState());onChange?.();},isModelDirty,hasUnsavedRecovery:()=>!closed&&hasUnsavedEngineeringRecovery(engine.getState(),client.saved,opened),restoreProject:restore,encodeGlbProject:(buffer,state)=>client.embedGlb(buffer,client.workspace?{...state,workspace:client.workspace}:state),readGlbProject:buffer=>client.readGlb(buffer),isPiping:()=>active&&!isCadActive(),export:exportNative,dispose(){closed=true;epoch++;unsubscribe();listeners.forEach(fn=>fn());disposeProjectDefaults();disposePropertySchema();disposeMaterials();releaseSettings?.();settings.remove();disposeSettings();disposeInventory();disposeDiagnostics();client.dispose();}};
 }
