@@ -1,3 +1,4 @@
+import {isRoomPart} from '../../core/engineering/shape-solid.js';
 import {openEngineeringAnnotation} from './engineering-annotation-editor.js';
 import {openGuideCreateEditor} from './engineering-guide-create-editor.js';
 import {openGuideMoveEditor} from './engineering-guide-move-editor.js';
@@ -11,7 +12,7 @@ import {openThreeEditReplacement} from './three-edit-replacement-preview.js';
 import {appendThreeEditProfileEditor} from './three-edit-profile-editor.js';
 // Common engineering command UI adapter. Each view supplies its renderer and
 // selected source owner; all commits use the existing ordered route engine.
-export function createSharedEngineeringEditController({stage,renderer,getEngine,getSelected,getSourceContext,active,status,onChange,onClose,onAttachmentChange,querySpatial,getReferenceRoot,getVisibleComponents,onCatalogue}){
+export function createSharedEngineeringEditController({stage,renderer,getEngine,getSelected,getSourceContext,active,status,onChange,onClose,onAttachmentChange,querySpatial,getReferenceRoot,getVisibleComponents,onCatalogue,onSolid}){
  // Viewer owns a shared layout slot; independent 3D retains its own viewport host.
  const dock=stage.closest('#hifi-viewer-stage')?.querySelector('#hifi-stage-top-left')||null,formHost=dock||stage;
  let endpoint=null,dispose=null,box=null,current=null,scopeSession=null,attachmentOpen=false;
@@ -20,6 +21,7 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
  const close=()=>{sessionEpoch++;const wasOpen=isOpen(),wasAttachment=attachmentOpen;attachmentOpen=false;scopeSession=null;current=null;dispose?.();dispose=null;box?.remove();box=null;endpoint?.clearNetworkPreview();if(wasAttachment)onAttachmentChange?.();if(wasOpen)onClose?.();};
  const refresh=()=>{if(current&&!current()){close();return;}endpoint?.refresh();};
  function open(component,operation='endpoint',initialIntent=null){
+  if(onSolid&&isRoomPart(component)&&!operation.startsWith('annotation-')&&operation!=='topofix'){close();onSolid(operation);return;}
   close();if((!component&&!['topofix','guide-create','annotation-create'].includes(operation))||!active())throw Error('Select an editable engineering component');
   const e=getEngine(),base=e.getState().model,modelWide=operation==='topofix',basis=captureGeometrySource(getSourceContext),epoch=sessionEpoch,isCurrent=()=>epoch===sessionEpoch&&active()&&getEngine()===e&&(modelWide||basis?.isCurrent()&&getSelected()?.id===component?.id&&e.getState().model===base);
   current=isCurrent;const result=r=>status(r.message,r.kind),changed=()=>{close();onChange?.();};
@@ -47,7 +49,7 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
  return {open,close,refresh,isOpen,isAttachmentOpen:()=>attachmentOpen,isAcquiring:()=>Boolean(endpoint?.isAcquiring()),captureDraft:()=>{if(scopeSession){const intent=dispose?.captureIntent?.();return intent?scopeSession.modelWide?captureGeometrySource(getSourceContext)?.draft(intent)||null:scopeSession.basis?.draft(intent)||null:null;}return endpoint?.captureDraft()||null;},destroy(){close();endpoint?.destroy();endpoint=null;}};
 }
 /** The operations a part offers, as [label, operation]. */
-export const sharedGeometryActions=component=>component.type==='GUIDE'?[['Move','guide-move'],['Rotate','guide-rotate'],['Copy','guide-copy'],['Scale','guide-scale'],['Mirror','guide-mirror'],['Array','guide-array'],['Style','guide-style'],['Delete','delete']]:component.type==='STEEL-MEMBER'?[['Move','move'],['Stretch','stretch'],['Length','length'],['Rotate','rotate'],['Copy','copy'],['Cut back ends','fit'],['Delete','delete']]:component.type==='PIPE'?[['Move','move'],['Rotate','rotate'],['Copy','copy'],['Delete','delete'],['Edit endpoint','endpoint'],['Reroute','reroute'],['Edit attachment','attachment'],['Edit profile','profile']]:[['Delete','delete'],['Edit attachment','attachment'],...(component.type==='SUPPORT'?[['Move','move']]:[]),['Edit profile','profile']];
+export const sharedGeometryActions=component=>isRoomPart(component)?[['Move','move'],['Rotate','rotate'],['Copy','copy'],...(component.geometry?.kind==='WALL'?[['Stretch','stretch'],['Add opening','opening']]:[]),['Scale','scale'],['Array','array'],['Material','material'],['Delete','delete']]:component.type==='GUIDE'?[['Move','guide-move'],['Rotate','guide-rotate'],['Copy','guide-copy'],['Scale','guide-scale'],['Mirror','guide-mirror'],['Array','guide-array'],['Style','guide-style'],['Delete','delete']]:component.type==='STEEL-MEMBER'?[['Move','move'],['Stretch','stretch'],['Length','length'],['Rotate','rotate'],['Copy','copy'],['Cut back ends','fit'],['Delete','delete']]:component.type==='PIPE'?[['Move','move'],['Rotate','rotate'],['Copy','copy'],['Delete','delete'],['Edit endpoint','endpoint'],['Reroute','reroute'],['Edit attachment','attachment'],['Edit profile','profile']]:[['Delete','delete'],['Edit attachment','attachment'],...(component.type==='SUPPORT'?[['Move','move']]:[]),['Edit profile','profile']];
 export function appendSharedGeometryActions(host,component,open){
  const bar=document.createElement('div');bar.className='shared-geometry-actions';bar.setAttribute('aria-label','Common geometry commands');
  for(const [label,operation] of sharedGeometryActions(component)){const b=document.createElement('button');b.type='button';b.className='hifi-btn';b.textContent=label;b.onclick=()=>open(component,operation);bar.append(b);}

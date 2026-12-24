@@ -22,7 +22,7 @@ test('General 3D has no pipe tools, pipe files or pipe conversion',()=>{
  const g=settings['general-3d'],all=[...tools(g,'draw'),...tools(g,'model')];
  for(const t of ['line','polyline'])assert.ok(!tools(g,'model').includes(t));
  for(const t of ['valve','flange','tee','support','equipment','auto-bend','auto-tee'])assert.ok(!all.includes(t),t);
- assert.deepEqual(g.toModel,['steel']);const kept=g.only['#hifi-menu-export'].join();for(const x of ['pcf','uxml','lafea'])assert.ok(!kept.includes(x));
+ assert.deepEqual(g.toModel,['wall','slab','extrude','opening','steel']);const kept=g.only['#hifi-menu-export'].join();for(const x of ['pcf','uxml','lafea'])assert.ok(!kept.includes(x));
  assert.match(hidingRules(g),/#hifi-menu-export>:is\(\.hifi-btn,hr\):not\(#hifi-btn-export-glb,/);assert.equal(hidingRules(settings.plant),'');
 });
 test('a tool of the other workspace is named instead of started',async()=>{

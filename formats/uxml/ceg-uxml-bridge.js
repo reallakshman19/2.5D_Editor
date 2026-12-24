@@ -9,6 +9,7 @@
  * 1:1 generic-component copy. Vendored package files are read-only downstream.
  */
 
+import {SOLID_TYPES} from '../../core/engineering/shape-solid.js';
 import {
   toCeg,
   fromUxmlXml,
@@ -67,7 +68,7 @@ function adapterToCeg(adapterGraph,options){
   cegRaw.topologyLinks=[];
   const seen=new Set();
   for(const c of Object.values(cegRaw.components||{})){
-    if(['DERIVED-SOLID','GUIDE'].includes(c.derived?.engineeringOriginalType))c.type=c.derived.engineeringOriginalType;
+    if(['GUIDE',...SOLID_TYPES].includes(c.derived?.engineeringOriginalType))c.type=c.derived.engineeringOriginalType;
     if(c.type==='DERIVED-SOLID'&&options.idNamespace){
       const m=c.derived?.engineeringGeometry?.solidMesh;
       if(m){const operands=m.operands.map(id=>Object.hasOwn(cegRaw.components,id)?id:Object.hasOwn(cegRaw.components,options.idNamespace+':'+id)?options.idNamespace+':'+id:id);c.derived={...c.derived,engineeringGeometry:{...c.derived.engineeringGeometry,solidMesh:{...m,operands}}};}

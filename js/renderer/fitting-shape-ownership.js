@@ -47,6 +47,8 @@ export class FittingShapeCache{
   return mesh.material===lease.entry.material;
  }
  export function writableFittingMaterial(mesh){
+  // The materials of a placed file are shared by every place it stands.
+  if(mesh.material?.userData?.sharedByFile){mesh.material=mesh.material.clone();mesh.material.userData={};return mesh.material;}
   const lease=materialLeases.get(mesh);if(!lease)return mesh.material;
   if(mesh.material===lease.entry.material){mesh.material=lease.entry.material.clone();lease.pool.detached++;}
   releaseFittingMeshMaterial(mesh);return mesh.material;

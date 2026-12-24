@@ -7,8 +7,9 @@ const NAMES={select:['select','Select'],line:['line','Line'],polyline:['poly','P
  valve:['valve','Valve'],flange:['flange','Flange'],tee:['tee','Tee'],support:['support','Support'],block:['block','Block'],
  move:['move','Move'],copy:['copy','Copy'],array:['array','Array'],stretch:['stretch','Stretch'],rotate:['rotate','Rotate'],scale:['scale','Scale'],mirror:['mirror','Mirror'],break:['cut','Break'],join:['join','Join'],explode:['explode','Explode'],matchprop:['swatch','Match'],trim:['trim','Trim'],extend:['extend','Extend'],offset:['offset','Offset'],fillet:['fillet','Fillet'],chamfer:['chamfer','Chamfer'],delete:['trash','Delete'],
  'dim-linear':['dim','Linear'],'dim-aligned':['aligned','Aligned'],'dim-radius':['radius','Radius'],mtext:['text','Text'],leader:['leader','Leader'],hatch:['hatch','Hatch'],dist:['measure','Distance'],area:['area','Area'],
- 'auto-bend':['fillet','Auto bend'],'auto-tee':['tee','Auto tee'],ocr:['ocr','OCR'],profile:['steel','Steel'],equipment:['equip','Equipment'],catalogue:['catalogue','Catalogue']};
-const EXTRA={select:'hifi-tool-select',profile:'hifi-tool-profile',equipment:'hifi-btn-equipment-3d',catalogue:'hifi-btn-masterdb'};
+ 'auto-bend':['fillet','Auto bend'],'auto-tee':['tee','Auto tee'],ocr:['ocr','OCR'],profile:['steel','Steel'],equipment:['equip','Equipment'],catalogue:['catalogue','Catalogue'],
+ wall:['wall','Wall'],slab:['slab','Slab'],opening:['opening','Opening'],extrude:['extrude','Extrude'],object:['object','Object'],material:['material','Material']};
+const EXTRA={select:'hifi-tool-select',profile:'hifi-tool-profile',equipment:'hifi-btn-equipment-3d',catalogue:'hifi-btn-masterdb',...Object.fromEntries(['wall','slab','opening','extrude','object','material'].map(id=>[id,'hifi-tool-'+id]))};
 const elementId=new Map([...COMMON_PALETTE.map(d=>[d.id,d.elementId]),...Object.entries(EXTRA)]);
 export function createToolRail(host){
  const buttons=new Map([...elementId].map(([id,el])=>[id,document.getElementById(el)]).filter(([,el])=>el));let shown=null,groups=[];

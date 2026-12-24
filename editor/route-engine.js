@@ -247,6 +247,8 @@ export function createRouteEngine(options = {}) {
   // Source bytes remain owned by the UI/I/O layer. Order descriptor changes
   // behind durable edits instead of revoking a pending worker receipt.
   function setReference(reference){const state=getState();if(state.model.reference===reference)return;if(authority?.pending?.operation)authority.beforeCompatibilityMutation();const model={...state.model};if(reference)model.reference=reference;else delete model.reference;store.setState({...state,model});return getState();}
+  // The bytes of placed GLB files are kept beside the model in the same way; undo keeps them, a save drops unused ones.
+  const addObjectFiles=files=>mutations.run(()=>{const state=getState(),have=new Set((state.model.objectFiles||[]).map(f=>f.id)),fresh=files.filter(f=>!have.has(f.id));if(fresh.length)store.setState({...state,model:{...state.model,objectFiles:[...(state.model.objectFiles||[]),...fresh]}});return getState();});
   const run = (type, payload, meta = {}, ret = () => getActiveRoute()) => { execute(createCommand(type, payload, meta)); return ret(); };
   const startRoute = (point, spec = {}, meta = {}) => {
     const p = routeInputPoint(point);
@@ -328,9 +330,10 @@ export function createRouteEngine(options = {}) {
     getAuthorityWarmProfile:()=>authority?.lastWarmTiming??null,
     warmActiveRoute:({foreground=true}={})=>authority?authority.warm(getState(),{foreground}):preparation.warm(getActiveRoute()),
     scheduleWarmActiveRoute(){clearTimeout(warmTimer);const route=getActiveRoute(),policy=options.liveAuthority?.settings?.get()||options.preparation?.settings?.get();if(disposed||mutations.pending||!route||route.nodes.length+route.segments.length+(route.engineering?.length||0)>(policy?.warmRouteRecords??10000))return;warmTimer=setTimeout(()=>{warmTimer=null;if(!disposed&&getActiveRoute()===route&&!mutations.pending){const count=getRoutes().reduce((n,r)=>n+r.nodes.length+r.segments.length+(r.engineering?.length||0),0);if(authority){if(count<=(policy?.warmModelRecords??250000))authority.warm(getState()).catch(()=>{});}else preparation.warm(route).catch(()=>{});}},policy?.warmIdleDelayMs??300);},
+    addObjectFiles,
     setReference,
     setReferenceAsync:(reference,{isCurrent=()=>true}={})=>mutations.run(()=>setReference(reference),isCurrent),
-    replaceProject(project,{takeUxmlSourceOwnership=false,takeFreshUxmlModelOwnership=false}={}){mutations.invalidate();clearTimeout(warmTimer);warmTimer=null;authority?.resetProject();const {reference,uxmlSource,...source}=useBinaryProjectReference(project).model,model=takeFreshUxmlModelOwnership&&uxmlSource?source:clone(source);if(reference)model.reference=reference;if(uxmlSource!==undefined)model.uxmlSource=takeUxmlSourceOwnership||takeFreshUxmlModelOwnership?uxmlSource:clone(uxmlSource);store.setState({...createInitialEditorState(),model,selection:clone(project.selection||{ids:[]}),history:project.history?clone(project.history):createInitialHistoryState()});},
+    replaceProject(project,{takeUxmlSourceOwnership=false,takeFreshUxmlModelOwnership=false}={}){mutations.invalidate();clearTimeout(warmTimer);warmTimer=null;authority?.resetProject();const {reference,uxmlSource,objectFiles,...source}=useBinaryProjectReference(project).model,model=takeFreshUxmlModelOwnership&&uxmlSource?source:clone(source);if(reference)model.reference=reference;if(objectFiles?.length)model.objectFiles=objectFiles;if(uxmlSource!==undefined)model.uxmlSource=takeUxmlSourceOwnership||takeFreshUxmlModelOwnership?uxmlSource:clone(uxmlSource);store.setState({...createInitialEditorState(),model,selection:clone(project.selection||{ids:[]}),history:project.history?clone(project.history):createInitialHistoryState()});},
     undo:()=>{authority?.beforeCompatibilityMutation();return store.undo();},redo:()=>{authority?.beforeCompatibilityMutation();return store.redo();},undoAsync:()=>historyAsync('undo'),redoAsync:()=>historyAsync('redo'),
     dispose(){disposed=true;mutations.dispose();clearTimeout(warmTimer);authority?.dispose();preparation.dispose();listeners.clear();},
     createGuide,

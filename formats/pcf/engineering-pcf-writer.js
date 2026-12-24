@@ -54,6 +54,7 @@ export function* engineeringPcfBlocks(graph,warnings=[],editableProject=null){
   if(attrs['ENGINEERING-WARNING'])warnings.push(c.id+': '+attrs['ENGINEERING-WARNING']);
   if(['NOZZLE','EQUIPMENT-SHELL'].includes(originalType))warnings.push(c.id+': '+originalType+' carried as INSTRUMENT with application type, dimensions and portable port links; external readers may not reconstruct equipment semantics');
   if(originalType==='DERIVED-SOLID')warnings.push(c.id+': derived solid stored in application ENGINEERING-GEOMETRY extension; external PCF readers may not reconstruct mesh');
+  if(originalType==='SHAPE'||originalType==='PLACED-OBJECT')warnings.push(c.id+': '+(originalType==='SHAPE'?'wall, slab or extrusion':'placed GLB object')+' stored in application ENGINEERING-GEOMETRY extension; external PCF readers will not show it'+(originalType==='SHAPE'?'':', and the GLB file itself stays in the project'));
   const entry=[type],add=(k,v)=>{if(v!==null&&v!==undefined&&v!=='')entry.push('    '+k+' '+clean(v));};
   // Preserve actual coordinates and never synthesize an absent endpoint.
   if(a)add('END-POINT',point(a)+(runBore?' '+boreText(runBore):''));

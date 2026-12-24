@@ -1,3 +1,4 @@
+import {buildShape,buildPlacedObject} from '../../geometry/solid-record-mesh.js';
 import {isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js';
 import {buildSteelMember,buildSteelLabel} from '../../geometry/steel-member-mesh.js';
 import {buildGuidePresentation} from './guide-renderer.js';
@@ -343,6 +344,7 @@ export function buildMesh(comp, theme, options = {}) {
   });
 
   if(comp.type==='STEEL-MEMBER')return buildSteelMember(comp,theme,isLineDiagramProfile(visualProfile)?'line':isDraft2dProfile(visualProfile)?'draft':'solid');
+  if(comp.type==='SHAPE'||comp.type==='PLACED-OBJECT')return (comp.type==='SHAPE'?buildShape:buildPlacedObject)(comp,theme,isLineDiagramProfile(visualProfile)?'line':isDraft2dProfile(visualProfile)?'draft':'solid');
   if(comp.type==='GUIDE')return isDraft2dProfile(visualProfile)?buildProfessionalDraft2dMesh(comp,theme):buildGuideMesh(comp,theme);
   if (isLineDiagramProfile(visualProfile)) {
     if (comp.type === 'SUPPORT') return buildGraphicPresentation(comp, {lineDiagram: true}) || buildSchematicLineDiagramMesh(comp, theme);

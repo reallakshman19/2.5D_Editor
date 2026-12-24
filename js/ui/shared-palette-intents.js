@@ -1,3 +1,4 @@
+import {isRoomPart} from '../../core/engineering/shape-solid.js';
 import {resolveEngineeringEditOwner} from '../../editor/engineering-edit-owner.js';
 import {VIEWER_UI_IDS} from './viewer-ui-contract.js';
 // One logical command ID for every common palette control, independent of viewport.
@@ -60,6 +61,7 @@ export function engineeringModifyIntent(tool,model,component){
  if(!['MOVE','STRETCH','ROTATE','COPY','DELETE','BREAK','SCALE','MIRROR','ARRAY','TRIM','EXTEND','OFFSET','JOIN','EXPLODE','DIST','AREA','FILLET','CHAMFER','MATCHPROP'].includes(t))return {kind:'unimplemented',tool:t};
  if(!component)return {kind:'pick',tool:t};
  const owner=resolveEngineeringEditOwner(model,component),guide=owner?.guide,inline=owner?.inline,route=owner?.route,span=owner?.segment,attachment=owner?.attachment;
+ if(inline&&isRoomPart(inline)&&(['MOVE','ROTATE','COPY','SCALE','ARRAY','DELETE'].includes(t)||t==='STRETCH'&&inline.geometry?.kind==='WALL'))return {kind:'shared',operation:t.toLowerCase()};
  if(t==='DELETE'&&(guide||inline||span||attachment))return {kind:'shared',operation:'delete'};
  if(guide&&['MOVE','ROTATE','COPY','SCALE','MIRROR','ARRAY','DIST','AREA','MATCHPROP'].includes(t))return {kind:'shared',operation:'guide-'+t.toLowerCase()};
  if(guide?.path?.kind==='LINE'&&['STRETCH','TRIM','EXTEND','BREAK','OFFSET','JOIN','FILLET','CHAMFER'].includes(t)||guide&&(guide.planar||guide.path?.kind==='POLYLINE')&&t==='EXPLODE')return {kind:'shared',operation:'guide-'+t.toLowerCase()};

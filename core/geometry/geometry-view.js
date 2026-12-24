@@ -1,3 +1,4 @@
+import {solidRecordGeometry} from '../engineering/solid-record-geometry.js';
 import {exactGuideFromDerived,hasExactGuideBasis} from '../../geometry/engineering-guide-exchange.js';
 /**
  * core/geometry/geometry-view.js
@@ -226,6 +227,7 @@ export function componentToGeometryView(component, graph) {
   const authored=derived.engineeringGeometry;
   if(component.type==='GASKET'&&Number.isFinite(authored?.gasketOdMm)
      &&!Object.hasOwn(authored,'odMm')&&geometry.odMm===authored.gasketOdMm)delete geometry.odMm;
+  if(authored?.solidRecord){const record=solidRecordGeometry(authored);delete geometry.solidRecord;if(record)Object.assign(geometry,record);}
   const equipmentWarnings=validateNativeEquipmentGeometry(component,graph,geometry);
 
   if (['ARC', 'ELBOW', 'BEND'].includes(String(component?.type || '').toUpperCase())) {

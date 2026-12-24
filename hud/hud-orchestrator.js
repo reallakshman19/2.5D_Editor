@@ -93,6 +93,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
       emitHudTrace(type+'_COMMIT',{points,guideId:command.payload.id},true);return true;
     }finally{if(guideCommit===ticket)guideCommit=null;}
   };
+  const ownPoint=(ev,state,point,snap)=>state.pathOwner.pick?.({point,snapped:Boolean(snap?.isObjectSnap),straight:ev.shiftKey,last:state.draftPoints?.at(-1)||null,ev,hit:()=>pickHit(ev)})??point;
   let pathBusy=false,pathEnds=false;
   const commitPath=async(state,points)=>{
     const engine=shellApi.getRouteEngine?.(),owner=state.pathOwner;if(!engine||pathBusy)return false;
@@ -102,8 +103,12 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     finally{pathBusy=false;}
   };
   const addPathPoint=async(state,point)=>{
-    const points=[...(state.draftPoints||[]),point];if(points.length<state.pathOwner.points()){store.patch({draftPoints:points,currentPreviewPoint:point,errors:[]});return true;}
+    const points=[...(state.draftPoints||[]),point];if(points.length<state.pathOwner.points(points)){store.patch({draftPoints:points,currentPreviewPoint:point,errors:[]});return true;}
     try{return await commitPath(state,points);}catch(err){store.patch({errors:[errMsg(err)]});return false;}
+  };
+  /** Ends a row of points: an outline is closed, anything else just stops there. */
+  const finishPath=async()=>{
+    const state=store.getState(),owner=pathOwner(state);if(!owner)return false;const points=owner.finish?.(state.draftPoints||[]);if(points)try{return await commitPath(state,points);}catch(err){store.patch({errors:[errMsg(err)]});return false;}if(owner.finish)return false;if(pathBusy)pathEnds=true;else store.patch({draftPoints:[],currentPreviewPoint:null,errors:[]});return true;
   };
   const autoCollapseBm1 = () => {
     try { shellApi?.bm1Dashboard?.collapse?.(); } catch (_) {}
@@ -380,6 +385,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     const rawPt = pickForState(ev,state,pickReference(basePt,state));
     const snapResult = snapController.resolveSnap(rawPt, basePt,snapOptions(ev,state));
     const worldPt = snappedForState(rawPt,snapResult,state);
+    if(pathOwner(state)){const at=ownPoint(ev,state,worldPt,snapResult);if(at){shellApi.renderer?.clearSnapGlyph?.();await addPathPoint(state,at);return;}}
     if(isPlanarMode(state)&&!worldPt){store.patch({errors:['No intersection with selected construction plane; choose another plane/view or use exact XYZ guide creation.']});return;}
     shellApi.renderer?.clearSnapGlyph?.();
     if (state.mode === 'line-draw') {
@@ -423,7 +429,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     if (state.mode === 'polyline-draw') { if (worldPt) { const draft = addPolylineAbsolutePoint(state.draft || {}, worldPt); patchDraft(draft); emitHudTrace('POLYLINE_POINT_ADDED', { points: draft.points?.length || 0, segments: draft.segments?.length || 0 }, !(draft.errors || []).length); } return; }
     if (state.mode === 'spline-draw') { if (worldPt) { const draft = addSplineAbsolutePoint(state.draft || {}, worldPt); patchDraft(draft); emitHudTrace('SPLINE_POINT_ADDED', { points: draft.points?.length || 0 }, !(draft.errors || []).length); } return; }
     if(state.mode==='planar-guide'){
-      if(!worldPt)return;if(state.pathOwner){await addPathPoint(state,worldPt);return;}
+      if(!worldPt)return;
       const pts=[...(state.draftPoints||[]),worldPt],type=state.guideType;
       if(type==='POLYLINE'||pts.length<(type==='ELLIPSE'?3:2)){store.patch({draftPoints:pts,currentPreviewPoint:worldPt,errors:[]});return;}
       try{await commitConic(state,type,pts);}catch(err){store.patch({errors:[errMsg(err)]});}return;
@@ -467,7 +473,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     if (!state.visible || state.mode === 'cad-tool' || _isCadActive?.()) return;
     if (state.mode === 'polyline-draw') overlay.root.querySelector('[data-action="poly-finish"]')?.click();
     else if (state.mode === 'spline-draw') overlay.root.querySelector('[data-action="spline-finish"]')?.click();
-    else if (pathOwner(state)) { if (pathBusy) pathEnds = true; else store.patch({ draftPoints: [], currentPreviewPoint: null, errors: [] }); }
+    else if (pathOwner(state)) void finishPath();
   };
   const onPointerMove = (ev) => {
     const state = store.getState();
@@ -475,7 +481,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     const basePt = state.draft?.anchorPoint || (state.draftPoints?.length ? state.draftPoints[state.draftPoints.length - 1] : null);
     const rawHit = pickForState(ev,state,pickReference(basePt,state));
     const snapResult = snapController.resolveSnap(rawHit, basePt,snapOptions(ev,state));
-    const hit = snappedForState(rawHit,snapResult,state);
+    let hit = snappedForState(rawHit,snapResult,state);if(pathOwner(state))hit=ownPoint(ev,state,hit,snapResult);
     if (snapResult?.isObjectSnap) shellApi.renderer?.setSnapGlyph?.(snapResult);
     else shellApi.renderer?.clearSnapGlyph?.();
     snapController.updateSnapbarUI(snapResult);
@@ -549,7 +555,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     return commitCurrentLine('LINE_COMMIT_TYPED').then(() => ({ ok: true, mode: 'line-point', point: p }));
   };
   const api = {
-    submitTypedPoint,
+    submitTypedPoint,finishPath,
     cancel: () => (_isCadActive?.() && _cadBridge ? _cadBridge.handleCancel() : cancelHud()),
     getState: () => store.getState(), showExternalEdit:tool=>store.patch({visible:true,mode:'external-edit',activeTool:tool,errors:[]}), showLineMode: activateLine, showPolylineMode: activatePolyline, showSplineMode: activateSpline,
     showCircleMode: activateCircle, showArcMode: activateArc,showRectangleMode:()=>activatePlanarGuide('RECTANGLE'),showPolygonMode:()=>activatePlanarGuide('POLYGON'),showEllipseMode:()=>activatePlanarGuide('ELLIPSE'),showPathMode:owner=>activatePlanarGuide('LINE',owner), activateModifyTool, showInsertMode: (component = 'VALVE',record=null) => activateInsert(component,record),

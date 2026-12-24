@@ -1,3 +1,5 @@
+import {SOLID_TYPES} from '../../core/engineering/shape-solid.js';
+import {objectLibrary} from '../../geometry/solid-record-mesh.js';
 import {validEquipmentJoint} from '../../core/engineering/equipment-joint-projection.js';
 import {markCaptureOwnedGeometry} from '../../core/engineering/solid-snapshot-delta.js';
 import {createContactTopology} from '../../core/engineering/authored-port-index.js';
@@ -34,7 +36,8 @@ export async function captureSolidContactSnapshot(components,domain,referenceRoo
  }
  const pipeIds=new Map();
  function pipeId(c){const key=pipeShapeKey(c);if(!pipeIds.has(key)){const g=unitPipeGeometry(c,policy.solidContactPipeRadialSegments??16);try{pipeIds.set(key,recordGeometry(g));}finally{g.dispose();}}return pipeIds.get(key);}
- const supported=new Set(['PIPE','VALVE','FLANGE','FLANGE_PAIR','TEE','EQUAL-TEE','REDUCING-TEE','REDUCER','CONCENTRIC-REDUCER','ECCENTRIC-REDUCER','ELBOW','BEND','OLET','CAP','EQUIPMENT','EQUIPMENT-SHELL','NOZZLE','SUPPORT','DERIVED-SOLID','STEEL-MEMBER']);
+ const supported=new Set(['PIPE','VALVE','FLANGE','FLANGE_PAIR','TEE','EQUAL-TEE','REDUCING-TEE','REDUCER','CONCENTRIC-REDUCER','ECCENTRIC-REDUCER','ELBOW','BEND','OLET','CAP','EQUIPMENT','EQUIPMENT-SHELL','NOZZLE','SUPPORT','STEEL-MEMBER',...SOLID_TYPES]);
+ await objectLibrary.ready(components);
  const deferred=[],warnings=[];
  function evidence(c){const g=c.geometry||{},joints=(g.equipmentJoints??(g.equipmentJoint?[g.equipmentJoint]:[])).map(validEquipmentJoint).filter(Boolean),equipmentJointPeers=joints.flatMap(j=>j.shellId===c.id?[j.nozzleId]:j.nozzleId===c.id?[j.shellId]:[]);return {equipmentJointPeers,unresolvedJoint:c.metadata?.equipmentQuantityStatus==='UNRESOLVED_OPENINGS'||c.attributes?.['ENGINEERING-QUANTITY-STATUS']==='UNRESOLVED_OPENINGS'};}
  function describe(c){const g=c.geometry||{};return {...evidence(c),id:c.id,type:c.type,routeId:c.attributes?.ROUTE_ID||c.metadata?.routeId||null,ports:[g.ep1,g.ep2,g.bp].filter(p=>p&&[p.x,p.y,p.z].every(Number.isFinite)),portNodeKeys:topology.keysFor(c)};}

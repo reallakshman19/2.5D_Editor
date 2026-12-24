@@ -49,7 +49,7 @@ export function createSelectionBar(options){
   const visible=()=>{const f=frame.facing(),turning=mode?.kind==='rotate';return AXES.filter(k=>turning?f[k]>.3:f[k]<.94).map(k=>turning?'R'+k:k);};
   // One element above the canvas host, so an arrow is seen before a selection rectangle can start.
   gizmo=attachNativeGizmo({stage:host.parentElement,renderer,session,cadOnly:native,axisBasis:frame.basis,sizePx:78,getModes:visible,getOperation:()=>mode?.kind==='rotate'?'rotate':'move',
-   isActive:ev=>live()&&(mode?.kind==='rotate'?subject.can.rotate:mode?.kind==='stretch'||subject.can.move)&&!(ev&&(panning()||options.grip?.(ev))),getAnchor:()=>frame.vector(origin()),
+   isActive:ev=>live()&&mode?.kind!=='scale'&&(mode?.kind==='rotate'?subject.can.rotate:mode?.kind==='stretch'||subject.can.move)&&!(ev&&(panning()||options.grip?.(ev))),getAnchor:()=>frame.vector(origin()),
    onDragStart(){grab({arrow:true,kind:mode?.kind||'move',end:mode?.end});},
    onDelta(d,axis){drag.moved=true;slide(frame.toModel(d),axis.toLowerCase());},
    onRotation(axis,degrees){drag.moved=true;turn(axis,degrees);},
@@ -62,12 +62,12 @@ export function createSelectionBar(options){
  const note=()=>mode?.about?'about '+KEYS.map(k=>Math.round(mode.about[k]*1000)/1000).join(', '):subject.note;
 
  /* ---- one change, whichever way it is entered ---- */
- function begin(kind,more={}){mode={kind,delta:zero(),axis:kind==='rotate'?AXES.reduce((a,b)=>frame.facing()[b]>frame.facing()[a]?b:a):null,angle:0,end:1,typed:false,...more};subject.start?.(kind);view.press(kind);}
- function intent(){const {kind,delta,axis,angle,end}=mode;return kind==='rotate'?{kind,axis,angle,pivot:turnPoint()}:{kind,delta,...(kind==='stretch'?{end}:{})};}
- const changed=()=>mode.kind==='rotate'?Math.abs(mode.angle)>1e-9:size(mode.delta)>1e-9;
+ function begin(kind,more={}){mode={kind,delta:zero(),axis:kind==='rotate'?AXES.reduce((a,b)=>frame.facing()[b]>frame.facing()[a]?b:a):null,angle:0,end:1,factor:1,typed:false,...more};subject.start?.(kind);view.press(kind);}
+ function intent(){const {kind,delta,axis,angle,end}=mode;return kind==='scale'?{kind,factor:mode.factor}:kind==='rotate'?{kind,axis,angle,pivot:turnPoint()}:{kind,delta,...(kind==='stretch'?{end}:{})};}
+ const changed=()=>mode.kind==='scale'?mode.factor>0&&Math.abs(mode.factor-1)>1e-9:mode.kind==='rotate'?Math.abs(mode.angle)>1e-9:size(mode.delta)>1e-9;
  function preview(){try{if(changed())subject.preview(intent());else subject.clear();}catch(e){status(e.message,'error');}renderer.invalidatePresentation();}
  function open(kind,values=null){
-  if(!live())return;if(kind==='delete')return remove();if(mode)subject.clear();begin(kind,values||{});
+  if(!live())return;if(kind==='delete')return remove();if(!subject.can[kind])return status('Select one part that can do this','active');if(mode)subject.clear();begin(kind,values||{});
   box.open(mode,{ends:subject.ends,note:note(),axes:AXES});gizmo?.refresh();place();if(values)preview();box.focus();
  }
  function typed(values){if(!mode)return;const end=mode.end;Object.assign(mode,values,{typed:true});if(mode.kind==='stretch'&&mode.end!==end)gizmo?.refresh();preview();}
@@ -107,7 +107,7 @@ export function createSelectionBar(options){
   if(drag)return cancel();const e=mode&&mode.kind!=='stretch'?-1:endAt(ev),id=e>=0?subject.part.id:subject.hit(ev);
   if(id===null){if(mode)end();return;}
   if(e<0&&!subject.can.move){return;}
-  const kind=e>=0?'stretch':mode?.kind==='stretch'?null:mode?.kind||'move';if(!kind)return;
+  const kind=e>=0?'stretch':['stretch','scale'].includes(mode?.kind)?null:mode?.kind||'move';if(!kind)return;
   own(ev);const axis=frame.dragAxis(),through=e>=0?subject.ends[e]:origin(),start=frame.pick(ev,through,axis);if(!start)return;
   drag={pending:{kind,end:e>=0?e:undefined},id,pointerId:ev.pointerId,x:ev.clientX,y:ev.clientY,axis,through,start,last:start};canvas.setPointerCapture?.(ev.pointerId);
  }
@@ -132,7 +132,7 @@ export function createSelectionBar(options){
   if(ev.key==='Enter'&&!ev.target.closest?.('button')){own(ev);ev.preventDefault();swallow=Boolean(drag);drag=null;return void commit();}
   if(!inside&&/^[-+.,\d]$/.test(ev.key)&&!ev.ctrlKey&&!ev.metaKey&&mode){
    // Typing while dragging: the drag gives the direction, the keys give the distance.
-   own(ev);ev.preventDefault();const k=mode.kind==='rotate'?'angle':KEYS.reduce((a,b)=>Math.abs(mode.delta[b])>Math.abs(mode.delta[a])?b:a),back=(k==='angle'?mode.angle:mode.delta[k])<0;
+   own(ev);ev.preventDefault();const k=mode.kind==='scale'?'factor':mode.kind==='rotate'?'angle':KEYS.reduce((a,b)=>Math.abs(mode.delta[b])>Math.abs(mode.delta[a])?b:a),back=(k==='angle'?mode.angle:k==='factor'?1:mode.delta[k])<0;
    if(drag){swallow=true;drag=null;view.mark(null);gizmo?.refresh();if(k!=='angle')mode.delta={...zero(),[k]:mode.delta[k]};}
    box.open(mode,{ends:subject.ends,note:note(),axes:AXES});box.type(k,(back&&/[\d.,]/.test(ev.key)?'-':'')+ev.key);
   }

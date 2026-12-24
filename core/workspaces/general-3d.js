@@ -4,10 +4,10 @@ export default {
  id:'general-3d',
  tools:{
   draw:drawing(group('Insert','block',['block']),group('Convert','model',['ocr'])),
-  model:{names:{profile:['steel','Profile']},items:['select','-','profile','catalogue','-',modify(),group('Guide','guide',guides),'-',note(),measure()]},
+  model:{names:{profile:['steel','Profile']},items:['select','-','wall','slab','opening','extrude','profile','-','object','array','material','catalogue','-',modify({also:['scale'],shown:['array']}),group('Guide','guide',guides),'-',note(),measure()]},
  },
  catalogue:'sections',
- toModel:['steel'],
+ toModel:['wall','slab','extrude','opening','steel'],
  // In these menus only the named entries are offered, also when a later version adds more.
  only:{
   '#hifi-menu-check':['#hifi-btn-engineering-inventory','#hifi-btn-engineering-diagnostics'],

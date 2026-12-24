@@ -40,6 +40,8 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
       if(metrics)metrics.unresolved++;
     }
     switch (comp.type) {
+      case 'SHAPE':
+      case 'PLACED-OBJECT':
       case 'DERIVED-SOLID': {
         const origin=(comp.anchorIds||[]).map(id=>anchors[id]).find(a=>a?.role==='ORIGIN')?.point;
         if(origin)lines.push('0','POINT','8',layer,'10',fmt(origin.x),'20',fmt(origin.y),'30',fmt(origin.z));

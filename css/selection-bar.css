@@ -59,3 +59,20 @@
 .shared-engineering-edit-panel.shared-engineering-edit-panel{border-radius:12px;padding:10px 12px;box-shadow:0 10px 28px #0006}
 .shared-engineering-edit-panel.shared-engineering-edit-panel button{width:auto;min-height:30px;margin:4px 6px 4px 0;padding:0 11px;border:1px solid var(--steel);border-radius:7px;background:var(--bg-3);color:inherit;font-weight:500;font-size:13px;line-height:1.2;font-family:inherit;cursor:pointer}
 .shared-engineering-edit-panel.shared-engineering-edit-panel button:hover:not(:disabled){border-color:#f59e0b}
+/* Rooms and objects: files, materials, properties */
+.edit-to-model header{flex-wrap:wrap}
+.edit-files{display:grid;gap:4px;max-height:180px;overflow:auto;margin:0 0 9px}
+.edit-files button{display:flex;flex-direction:column;gap:2px;align-items:flex-start;padding:7px 10px;border:1px solid var(--steel);border-radius:7px;background:transparent;color:inherit;font:inherit;font-weight:500;text-align:left;cursor:pointer}
+.edit-files small{color:var(--text-secondary);font-weight:400}
+.edit-files button[aria-selected=true]{border-color:#f59e0b;background:var(--bg-3)}
+.edit-swatches{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin:0 0 9px}
+.edit-swatches button{display:flex;align-items:center;gap:8px;height:30px;padding:0 6px;border:1px solid transparent;border-radius:7px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.edit-swatches button:hover:not(:disabled){background:var(--bg-3)}.edit-swatches button:disabled{opacity:.5;cursor:default}
+.edit-swatches button[aria-selected=true]{border-color:#f59e0b;background:var(--bg-3)}
+.edit-swatches i,.shape-swatch{flex:none;width:18px;height:18px;border-radius:50%;border:1px solid var(--steel-light);box-sizing:border-box}
+.edit-swatches i.is-metal{background-image:linear-gradient(135deg,#fff9,transparent 55%)}
+.shape-problem:empty{display:none}.shape-problem{color:#f87171}[data-theme=light] .shape-problem{color:#b91c1c}
+.has-swatch{position:relative}.shape-swatch{position:absolute;right:30px;bottom:8px;width:14px;height:14px;border-radius:4px;pointer-events:none}
+.shape-openings details{margin:0 0 6px;padding:6px 8px;border:1px solid var(--steel);border-radius:7px}
+.shape-openings summary{display:flex;justify-content:space-between;gap:8px;cursor:pointer}.shape-openings summary span{color:var(--text-secondary)}.shape-openings details[open]>summary{margin-bottom:8px}
+.edit-to-model>header{cursor:move;touch-action:none}

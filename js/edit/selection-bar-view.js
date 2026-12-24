@@ -15,9 +15,9 @@ export function buildBar(host,{open,remove,run}){
   for(const a of actions){const i=el('button','hifi-btn',a.label);i.type='button';i.onclick=()=>{menu.hidePopover();run(a);};menu.append(i);}
   menu.addEventListener('toggle',e=>{if(e.newState!=='open')return;const r=b.getBoundingClientRect(),m=menu.getBoundingClientRect(),below=r.bottom+6;menu.style.left=clamp(r.left,EDGE,innerWidth-m.width-EDGE)+'px';menu.style.top=(below+m.height>innerHeight-EDGE?Math.max(EDGE,r.top-m.height-6):below)+'px';});bar.append(menu);
  }
- /** The view cube and the options of a tool sit in the top corners; the bar moves beside or below them. */
+ /** The view cube and the options of a tool sit in the top corners, forms on the right; the bar moves beside or below them. */
  function free(p,w,t,c){
-  const panels=[...host.querySelectorAll('#hifi-stage-top-left>*,#hifi-stage-top-right>*')].map(n=>n.getBoundingClientRect()).filter(r=>r.width&&r.height),hits=q=>panels.find(r=>q.x<r.right+EDGE&&q.x+w>r.left-EDGE&&q.y<r.bottom+EDGE&&q.y+t>r.top-EDGE);
+  const panels=[...host.querySelectorAll('#hifi-stage-top-left>*,#hifi-stage-top-right>*,.edit-to-model')].map(n=>n.getBoundingClientRect()).filter(r=>r.width&&r.height),hits=q=>panels.find(r=>q.x<r.right+EDGE&&q.x+w>r.left-EDGE&&q.y<r.bottom+EDGE&&q.y+t>r.top-EDGE);
   const r=hits(p);if(!r)return p;return [{x:r.left-w-EDGE*2,y:p.y},{x:p.x,y:r.bottom+EDGE*2},{x:r.right+EDGE*2,y:p.y}].find(q=>q.x>=c.left+EDGE&&q.x+w<=c.right-EDGE&&q.y+t<=c.bottom-EDGE&&!hits(q))||p;
  }
  return {
@@ -57,7 +57,7 @@ export function buildBox(host,{changed,apply,cancel}){
  let fields={},choice=null,kind=null,free=false;
  root.onsubmit=e=>{e.preventDefault();apply();};
  function read(){
-  if(kind==='rotate')return {angle:parse(fields.angle.value),axis:choice.value};
+  if(kind==='rotate')return {angle:parse(fields.angle.value),axis:choice.value};if(kind==='scale')return {factor:parse(fields.factor.value)};
   return {delta:{x:parse(fields.x.value),y:parse(fields.y.value),z:parse(fields.z.value)},...(choice?{end:Number(choice.value)}:{})};
  }
  const edited=()=>{for(const f of Object.values(fields))f.parentElement.classList.toggle('is-wrong',!Number.isFinite(parse(f.value)));if(!problem())changed(read());};
@@ -66,17 +66,18 @@ export function buildBox(host,{changed,apply,cancel}){
  function pick(label,choices,value){choice=el('select');choice.setAttribute('aria-label',label);for(const [v,t] of choices){const o=el('option','',t);o.value=v;choice.append(o);}choice.value=String(value);choice.onchange=edited;row.append(choice);}
  function open(mode,{ends,note,axes,following=false}){
   kind=mode.kind;fields={};choice=null;row.replaceChildren();root.dataset.kind=kind;root.classList.toggle('is-following',following);
-  if(kind==='rotate'){field('angle','Angle','degrees');pick('Turn about',axes.map(a=>[a,'about '+a]),mode.axis);}
+  if(kind==='scale')field('factor','Scale','times the size now');
+  else if(kind==='rotate'){field('angle','Angle','degrees');pick('Turn about',axes.map(a=>[a,'about '+a]),mode.axis);}
   else{if(kind==='stretch'&&ends)pick('End to move',[['0','Start'],['1','End']],mode.end);for(const k of ['x','y','z'])field(k,'Δ'+k.toUpperCase(),'mm');}
   const keys=following?[['Shift','one axis'],['Ctrl','free'],['Esc','cancel']]:[['Tab','next'],['Enter',kind==='copy'?'copy':'apply'],['Esc','cancel']];hint.replaceChildren(...keys.flatMap(([k,t])=>[el('b','',k),' '+t+'  ']));
   if(!following){const ok=el('button','edit-apply',kind==='copy'?'Copy':'Apply');ok.type='submit';row.append(ok);}
   root.hidden=false;show(mode,note);
  }
- function show(mode,note){if(root.hidden)return;if(mode.kind==='rotate'){fields.angle.value=tidy(mode.angle);choice.value=mode.axis;}else for(const k of ['x','y','z'])fields[k].value=tidy(mode.delta[k]);extra.textContent=note||'';extra.hidden=!note;}
+ function show(mode,note){if(root.hidden)return;if(mode.kind==='scale')fields.factor.value=tidy(mode.factor);else if(mode.kind==='rotate'){fields.angle.value=tidy(mode.angle);choice.value=mode.axis;}else for(const k of ['x','y','z'])fields[k].value=tidy(mode.delta[k]);extra.textContent=note||'';extra.hidden=!note;}
  function at(x,y,c){const h=host.getBoundingClientRect(),w=root.offsetWidth,t=root.offsetHeight;root.style.left=clamp(x,c.left+EDGE,c.right-w-EDGE)-h.left+'px';root.style.top=clamp(y,c.top+EDGE,c.bottom-t-EDGE)-h.top+'px';}
  return {open,show,problem,contains:n=>root.contains(n),close(){if(root.hidden)return;const had=root.contains(document.activeElement);root.hidden=true;if(had)document.activeElement.blur();row.replaceChildren();},
   place(p,c){if(!root.hidden&&p&&c)at(p.x+26,p.y+30,c);},follow(p,c){at(p.x+22,p.y+24,c);},
-  focus(){(fields.angle||fields.x)?.focus();},
+  focus(){(fields.angle||fields.factor||fields.x)?.focus();},
   type(key,text){const f=fields[key];if(!f)return;free=true;f.focus();free=false;f.value=text;f.setSelectionRange(text.length,text.length);edited();},
   destroy(){root.remove();}};
 }

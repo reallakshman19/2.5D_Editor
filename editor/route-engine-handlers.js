@@ -11,6 +11,7 @@ import {bindNativeCopyPorts} from '../core/engineering/native-copy-port-binding.
 import {editBoundElbow} from '../core/engineering/bound-elbow-edit.js';
 import {refreshNativePipingRoute,refreshNativePipingComponent} from '../formats/dxf/semantic/native-piping-conversion.js';
 import {editSteelMembers} from '../core/engineering/steel-member-edit.js';
+import {planSolidEdit,applySolidPlan} from '../core/engineering/solid-edit.js';
 import {STEEL_EDITS,planSteelEdit,applySteelPlan} from '../core/engineering/steel-frame-edit.js';
 import {editEquipmentRecords,equipmentEditScope,equipmentConnectionWarnings} from '../core/engineering/equipment-edit.js';
 import {routeInputPoint} from './route-elevation.js';
@@ -51,6 +52,10 @@ export function registerDefaultRouteHandlers() {
   registerCommandHandler(CommandTypes.EDIT_STEEL_MEMBERS,(state,command)=>{
     const p=command.payload,plan=STEEL_EDITS.includes(p.operation)?planSteelEdit(state.model,p):null,routes=plan?applySteelPlan(state.model.routes,plan):editSteelMembers(state.model.routes,p);
     return {model:{...state.model,routes},diagnostics:{...buildDiagnostics(state,state.selection?.activeRouteId,command.type),networkWarnings:plan?.warnings||[]}};
+  });
+  registerCommandHandler(CommandTypes.EDIT_SOLIDS,(state,command)=>{
+    const plan=planSolidEdit(state.model.components,command.payload);
+    return {model:{...state.model,components:applySolidPlan(state.model.components,plan)},diagnostics:buildDiagnostics(state,state.selection?.activeRouteId,command.type)};
   });
   registerCommandHandler(CommandTypes.ROUTE_START, (state, command) => {
     const point = routeInputPoint(command.payload), route = createEmptyRoute(command.payload.routeId || uid('route'), command.payload.spec || {});

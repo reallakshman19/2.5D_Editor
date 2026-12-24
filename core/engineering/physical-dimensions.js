@@ -1,3 +1,4 @@
+import {solidRecordGeometry} from './solid-record-geometry.js';
 import {validEquipmentJoint,validEquipmentJoints} from './equipment-joint-projection.js';
 import {derivedMeshRecord} from './derived-solid.js';
 export const PHYSICAL_DIMENSION_FIELDS=Object.freeze(['lineBlankOdMm','lineBlankBoreMm','lineBlankThicknessMm','lineBlankCentreMm','lineBlankWebWidthMm','lineBlankWebThicknessMm','oletHeightMm','oletOdMm','oletHoleMm','oletBoreMm','oletSocketDepthMm','oletSocketBoreMm','gasketOdMm','gasketBoreMm','gasketThicknessMm','flangeOdMm','flangeThicknessMm','flangeBoreMm','faceToFaceMm','branchOdMm','wallThicknessMm','branchWallThicknessMm','reducerSmallOdMm','reducerSmallWallThicknessMm','flangeHubBaseOdMm','flangeHubEndOdMm','flangeHubLengthMm','flangeBoltCircleMm','flangeBoltHoleMm','flangeBoltCount','valveBodyOdMm','valveBoreMm','valveEndOdMm','valveBodyLengthMm','valveEndLengthMm','valveOverallHeightMm','valveHandwheelDiaMm','valveBodyWidthMm','supportPlateLengthMm','supportPlateWidthMm','supportPlateThicknessMm','supportUnionMaxWork','supportUnionToleranceUm']);
@@ -34,6 +35,7 @@ export function physicalGeometryFields(values={}){
  for(const key of ['reducerAxis','fittingRadialReference','supportPlateNormal','supportPlateLengthDirection']){const axis=own(values,key)?values[key]:values.custom?.[key];if(axis&&[axis.x,axis.y,axis.z].every(Number.isFinite)&&Math.hypot(axis.x,axis.y,axis.z)>0)out[key]={x:axis.x,y:axis.y,z:axis.z};}
  const joint=validEquipmentJoint(values.equipmentJoint),joints=validEquipmentJoints(values.equipmentJoints);if(joints?.length>1)out.equipmentJoints=joints;else if(joint||joints?.length===1)out.equipmentJoint=joint||joints[0];
  const solid=derivedMeshRecord(values.solidMesh);if(solid)out.solidMesh=solid;
+ const record=solidRecordGeometry(values);if(record)out.solidRecord=record;
  return out;
 }
 

@@ -1,8 +1,9 @@
+import {SOLID_TYPES} from './shape-solid.js';
 import {reportedPhysicalInventoryGroup} from './inventory-grouping.js';
 import {componentQuantities,QUANTITY_FIELDS} from './engineering-quantities.js';
 import {supportSolidAssembly} from '../../geometry/support-solid-assembly.js';
-// Steel members have their own schedule (steel-schedule.js), so piping counts stay piping only.
-export function inventoryIncludes(c){return !['GUIDE','LINE_GUIDE','SPLINE_GUIDE','DERIVED-SOLID','STEEL-MEMBER'].includes(String(c.type||'UNKNOWN'));}
+// Walls and objects are no piping parts, and steel members have their own schedule (steel-schedule.js), so piping counts stay piping only.
+export function inventoryIncludes(c){return !['GUIDE','LINE_GUIDE','SPLINE_GUIDE','STEEL-MEMBER',...SOLID_TYPES].includes(String(c.type||'UNKNOWN'));}
 export function* inventoryOccurrenceRows(components,owner){
  for(const c of components){
   if(!inventoryIncludes(c))continue;

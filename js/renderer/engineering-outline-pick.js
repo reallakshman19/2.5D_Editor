@@ -1,6 +1,7 @@
 // In the line view a part is drawn as an outline. A click inside it, away from every line, still
 // means that part. The smallest outline around the pointer wins, so a column is found inside a beam.
 import * as THREE from 'three';
+import {isSolidType} from '../../core/engineering/shape-solid.js';
 const WITHOUT_BODY=new Set(['GUIDE','ANNOTATION','DIMENSION','NOTE']),v=new THREE.Vector3();
 /** The convex hull of points on the screen, counter-clockwise. */
 export function screenHull(points){
@@ -18,7 +19,7 @@ export function pickInsideOutline(renderer,ndcX,ndcY){
  if(renderer._isCadMode||renderer._visualProfile==='3d')return null;
  const camera=renderer._camera,canvas=renderer._renderer.domElement,w=canvas.clientWidth/2,h=canvas.clientHeight/2;camera.updateMatrixWorld();let best=null;
  for(const root of [...renderer._meshGroup.children,...renderer._symbolGroup.children]){
-  const comp=renderer._meshIndex.get(root.uuid)||renderer._compIndex.get(root.userData?.compId);if(!root.visible||!comp?.geometry?.ep1||!comp.geometry.ep2||WITHOUT_BODY.has(comp.type))continue;
+  const comp=renderer._meshIndex.get(root.uuid)||renderer._compIndex.get(root.userData?.compId);if(!root.visible||!comp?.geometry||!(comp.geometry.ep1&&comp.geometry.ep2||isSolidType(comp.type))||WITHOUT_BODY.has(comp.type))continue;
   const points=[];root.updateWorldMatrix(true,true);
   root.traverse(o=>{const a=o.geometry?.attributes?.position;if(!a||o.isInstancedMesh)return;for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld).project(camera);if(Math.abs(v.z)<=1)points.push({x:v.x*w,y:v.y*h});}});
   const area=areaAround(screenHull(points),ndcX*w,ndcY*h);if(area!==null&&(!best||area<best.area))best={area,comp,mesh:root};
