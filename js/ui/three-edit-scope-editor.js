@@ -1,4 +1,5 @@
 import {createPreviewIntent} from '../../editor/shared-preview-intent.js';
+import {isVisualRouteCorner,NO_ELBOW_TO_DELETE} from '../../core/engineering/visual-route-corner.js';
 import {resolveEngineeringEditOwner} from '../../editor/engineering-edit-owner.js';
 import {uid} from '../../editor/route-engine-utils.js';
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
@@ -8,7 +9,7 @@ export function openThreeEditScopeEditor(host,component,engine,operation,{isCurr
  const owner=resolveEngineeringEditOwner(model,component),{route,attachment,inline,guide}=owner||{};
  const context=owner?.kind==='span'?owner:null;
  if(operation==='copy'&&!context)throw Error('Select a source-backed pipe span to copy its connected network.');
- if(operation==='delete'&&!context&&!attachment&&!inline&&!guide)throw Error('Selected geometry has no editable deletion owner.');
+ if(operation==='delete'&&!context&&!attachment&&!inline&&!guide)throw Error(isVisualRouteCorner(component)?NO_ELBOW_TO_DELETE:'Selected geometry has no editable deletion owner.');
  const root=el('section'),status=el('p'),scope=el('p');root.className='panel-section';root.setAttribute('role','region');root.setAttribute('aria-label',operation==='copy'?'Copy connected network':'Delete engineering scope');status.setAttribute('role','status');
  root.append(el('h3',operation==='copy'?'Copy connected network':'Delete engineering scope'),scope);
  scope.textContent=component.type+' · '+(a['SOURCE-ID']||component.id)+(context?' · '+context.route.id+'/'+context.segment.id:'');

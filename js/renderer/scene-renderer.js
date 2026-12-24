@@ -16,7 +16,7 @@ import {EngineeringLineBatches} from './engineering-line-batches.js';
 import {EngineeringPipeBatches} from './engineering-pipe-batches.js';
 import {releaseFittingMeshGeometry,releaseFittingMeshMaterial} from './fitting-shape-ownership.js';
 import {FittingOverview} from './engineering-fitting-overview.js';
-import {ComponentRootIndex,attachComponentRoots,attachBatchLabel,detachBatchLabel,followOverlays} from './component-root-index.js';
+import {ComponentRootIndex,attachComponentRoots,attachBatchLabel,detachBatchLabel,followOverlays} from './component-root-index.js';import {ShownCorners,shownParts} from '../../core/engineering/shown-corners.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
@@ -79,7 +79,7 @@ export class SceneRenderer {
     this._grid = new CadGridBuilder(THREE);
     this._snapOverlay = new CadSnapOverlay(THREE);
     this._scene.add(this._meshGroup, this._labelGroup, this._symbolGroup, this._previewGroup, this._grid.group, this._snapOverlay.group);
-    this._compIndex = new Map(); this._componentRoots=new ComponentRootIndex();this._componentRoots.draftPick=new DraftPickIndex();this._componentRoots.overview=new FittingOverview(this._scene);this._glbReference=new GlbReferenceScene(this); this._pipeBatches=new EngineeringLineBatches(this._meshGroup,'draft2d');
+    this._compIndex = new Map(); this._corners=new ShownCorners(); this._componentRoots=new ComponentRootIndex();this._componentRoots.draftPick=new DraftPickIndex();this._componentRoots.overview=new FittingOverview(this._scene);this._glbReference=new GlbReferenceScene(this); this._pipeBatches=new EngineeringLineBatches(this._meshGroup,'draft2d');
     this._meshIndex = new Map();
     this._highlighter = new SceneSelectionHighlighter();
     this._hoverHighlighter = new SceneSelectionHighlighter(0x38bdf8, 0x164e63);
@@ -133,9 +133,9 @@ export class SceneRenderer {
   setEngineeringGeometryClient(client,settings){this._engineeringSettings=settings;this._liveFittings?.dispose();this._liveFittings=client?new LiveFittingGeometry(this,client,settings):null;}
 
   _addComponentToScene(comp, domain) {
-    this._renderDirty=true;if(domain.name==='piping'&&this._pipeBatches.add(comp)){this._compIndex.set(comp.id,comp);attachBatchLabel(this,comp,domain);return;}
-    if(this._liveFittings?.accept(comp,domain))return;
-    const mesh = domain.buildMesh(comp, this._theme, { lineDiagram: this._lineDiagram, visualProfile: this._visualProfile, presentation: true });
+    const shown=this._corners.shown(comp);this._renderDirty=true;if(domain.name==='piping'&&this._pipeBatches.add(comp,shown)){this._compIndex.set(comp.id,comp);attachBatchLabel(this,comp,domain);return;}
+    if(this._liveFittings?.accept(comp,domain,shown))return;
+    const mesh = domain.buildMesh(shown, this._theme, { lineDiagram: this._lineDiagram, visualProfile: this._visualProfile, presentation: true });
     this._attachComponentRoots(comp,domain,mesh);
   }
 
@@ -164,7 +164,7 @@ export class SceneRenderer {
 
   replaceComponent(comp, domain, autoFit = false) {
     if (!comp?.id || !domain) return false;
-    if(this._pipeBatches.update(comp)){this._renderDirty=true;this._compIndex.set(comp.id,comp);detachBatchLabel(this,comp.id);if(this._lastDomain)attachBatchLabel(this,comp,this._lastDomain);if(autoFit)this.fitAll();return true;}
+    if(this._pipeBatches.update(comp,this._corners.shown(comp))){this._renderDirty=true;this._compIndex.set(comp.id,comp);detachBatchLabel(this,comp.id);if(this._lastDomain)attachBatchLabel(this,comp,this._lastDomain);if(autoFit)this.fitAll();return true;}
     this.removeComponentById(comp.id);
     this.addComponent(comp, domain, false);
     if (autoFit) this.fitAll();
@@ -177,18 +177,18 @@ export class SceneRenderer {
     if (!domain) return { added: 0, updated: 0, removed: 0, changed: false };
     const removedIds = diff.removedIds || [];
     const updated = diff.updated || [];
-    const added = diff.added || [];
+    const added = diff.added || [], bent = this._corners.change(diff); // a corner changes how its pipes look
     let removed = 0, updatedCount = 0, addedCount = 0;
     for (const compId of removedIds) removed += this.removeComponentById(compId);
     for (const comp of updated) if (this.replaceComponent(comp, domain, false)) updatedCount += 1;
-    for (const comp of added) if (comp) { this.addComponent(comp, domain, false); addedCount += 1; }
+    for (const comp of added) if (comp) { this.addComponent(comp, domain, false); addedCount += 1; }for (const id of bent.gone) this.removeComponentById(id); for (const comp of bent.redraw) this.replaceComponent(comp, domain, false);
     if (typeof options.componentSnapshot==='function'||Array.isArray(options.allComponents)) {
       this._lastComponents = options.componentSnapshot||options.allComponents;
       this._lastDomain = domain;
     }
     const changed = removed > 0 || updatedCount > 0 || addedCount > 0;
     if(changed&&this._activeHeatmapField!=='none'&&this._pipeBatches.size)this._pipeBatches.setHeatmap(this._activeHeatmapField,this._lastComponents);
-    if(changed&&this._selectedEntityIds?.length){const ids=new Set(this._selectedEntityIds);if(updated.some(c=>ids.has(c.id))||added.some(c=>ids.has(c.id))||removedIds.some(id=>ids.has(id))){const removedSet=new Set(removedIds);this.highlightEntityIds(this._selectedEntityIds.filter(id=>!removedSet.has(id)));}}
+    if(changed&&this._selectedEntityIds?.length){const ids=new Set(this._selectedEntityIds);if([...updated,...added,...bent.redraw].some(c=>ids.has(c?.id))||removedIds.some(id=>ids.has(id))){const removedSet=new Set(removedIds);this.highlightEntityIds(this._selectedEntityIds.filter(id=>!removedSet.has(id)));}}
     if (changed && options.autoFit) this.fitAll();
     return { added: addedCount, updated: updatedCount, removed, changed };
   }
@@ -200,7 +200,7 @@ export class SceneRenderer {
     this._lastDomain = domain;
     this.clear({keepReference:true});this._pipeBatches=this._visualProfile==='3d'?new EngineeringPipeBatches(this._meshGroup,pipeBatchOptions(this._theme,this._engineeringSettings)):new EngineeringLineBatches(this._meshGroup,this._visualProfile,pipeLineOptions(this._theme,this._engineeringSettings));
     this._applyControlsForProfile(this._visualProfile);
-    this._glbReference.attach();this.addComponents(components, domain, autoFit);if(this._activeHeatmapField!=='none')this._pipeBatches.setHeatmap(this._activeHeatmapField,components);
+    this._corners.load(components);this._glbReference.attach();this.addComponents([...components||[],...this._corners.extra()], domain, autoFit);if(this._activeHeatmapField!=='none')this._pipeBatches.setHeatmap(this._activeHeatmapField,components);
   }
 
   _setActiveCamera(camera) {
@@ -312,7 +312,7 @@ export class SceneRenderer {
         this._disposeObjectTree(child);
       }
     });
-    this._compIndex.clear();
+    this._compIndex.clear();this._corners.clear();
     this._meshIndex.clear();this._componentRoots.clear();
   }
 
@@ -480,7 +480,7 @@ export class SceneRenderer {
   highlightEntityIds(entityIds = []) {
     this._renderDirty=true;this._hoverHighlighter?.clear();
     this._selectedEntityIds = Array.isArray(entityIds) ? [...entityIds] : [];this._cadLinePages?.setHover(null);this._cadPlanarPages?.setHover(null);
-    return this._highlightEngineeringIds(this._highlighter,this._selectedEntityIds)+this._pipeBatches.select(this._selectedEntityIds);
+    const ids=[...this._selectedEntityIds,...this._corners.along(this._selectedEntityIds)];return this._highlightEngineeringIds(this._highlighter,ids)+this._pipeBatches.select(ids);
   }
 
   highlightHoverEntityId(entityId = null) {
@@ -508,7 +508,7 @@ export class SceneRenderer {
 
   // With components: finished solids, whatever the canvas shows. Otherwise the drawing on screen.
   async exportGLB(engineeringState=null,encode=null,{name='scene',components=null,buildMesh=null}={}) {
-    let solids=null;try {
+    let solids=null;try {components=components&&shownParts(components);
       this._liveFittings?.flushLocal();const fileName=name+'.glb',policy=this._engineeringSettings?.get(),reference=this._glbReference?.visible?this._glbReference.root:null;
       if(components?.length&&buildMesh){const {buildExportScene}=await import('../glb/engineering-export-scene.js');solids=await buildExportScene(components,buildMesh,{name});if(!solids.parts){solids.dispose();solids=null;}}
       const cadExport=(this._cadLinePages||this._cadPlanarPages)?buildCadScene(this._lastCadModel,THREE,{theme:this._theme,labelsVisible:this._labelsVisible}):null;

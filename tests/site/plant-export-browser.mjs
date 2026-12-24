@@ -1,6 +1,7 @@
 /**
  * Plant: cable tray is drawn on the steel frame and made from drawing lines; the RVM and ATT files
- * of steel, piping and tray are read back part by part; overlays are switched on the canvas and exported.
+ * of steel, piping and tray are read back part by part; overlays are switched on the canvas and exported;
+ * a pipe corner without an elbow is a bend in every view and file, and stays a corner in the model.
  *   node tests/site/plant-export-browser.mjs --site _site [--width 1100] [--only tray] [--shots folder]
  */
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ import {mkdirSync,readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {createProject} from '../../core/engineering/project-format.js';
 import {supportRestraints} from '../../core/engineering/support-restraints.js';
-import {frame,openBrowser,openEditor,openProject,option,repo,serve} from './harness.mjs';
+import {download,frame,openBrowser,openEditor,openProject,option,readGlb,repo,serve} from './harness.mjs';
 import {readAtt,readRvm} from '../rvm-read-back.mjs';
 const site=await serve(option('--site','_site')),browser=await openBrowser(),done=text=>console.log('ok - '+text),i=process.argv.indexOf('--width'),width=i<0?1440:Number(process.argv[i+1]),shots=option('--shots');if(shots)mkdirSync(shots,{recursive:true});
 const until=async(read,want,what)=>{for(let n=0;;n++){try{const v=await read();want(v);return v;}catch(e){if(n>=100)throw Error(what+': '+e.message);await new Promise(f=>setTimeout(f,100));}}};
@@ -89,5 +90,75 @@ async function overlays(){
  assert.deepEqual(await save(/^Piping/,['Support symbols (5)']),['Piping/L-7/Pipe L-7 S']);assert.match(await page.locator('#hifi-status-text').innerText(),/^RVM download requested: 1 part — 5 parts without a solid shape left out: Support S-01, Support S-02, Support S-03 and 2 more$/);
  await end(e,'support symbols are switched in every view and in the export');
 }
+/** Tools to look at a canvas: what the graphics card draws at points of the model, clicks there, and the views. */
+function canvas(page){
+ // The brightest pixel near each point, 0 to 765. The background has about 80, a selected pipe 255 and more.
+ const seen=(points,owner='__viewerShell')=>page.evaluate(([points,owner])=>{const r=window[owner].renderer,w=r._renderer,c=w.domElement,gl=w.getContext(),px=new Uint8Array(100);w.render(r._scene,r._camera);
+  return points.map(([x,y,z])=>{const n=r.projectWorldToNdc(x/1000,z/1000,-y/1000);gl.readPixels(Math.round((n.x+1)/2*c.width)-2,Math.round((n.y+1)/2*c.height)-2,5,5,gl.RGBA,gl.UNSIGNED_BYTE,px);let best=0;for(let i=0;i<100;i+=4)best=Math.max(best,px[i]+px[i+1]+px[i+2]);return best;});},[points,owner]);
+ const at=p=>page.evaluate(([x,y,z])=>{const r=window.__viewerShell.renderer,n=r.projectWorldToNdc(x/1000,z/1000,-y/1000),b=r._renderer.domElement.getBoundingClientRect();return {x:b.x+(n.x+1)/2*b.width,y:b.y+(1-n.y)/2*b.height};},p);
+ const chosen=()=>page.evaluate(()=>window.__viewerShell.getSharedSelection().map(id=>window.__viewerShell.renderer._compIndex.get(id).type+' '+id).join());
+ return {
+  chosen,
+  /** Esc belongs to the bar, which is loaded with the first selection. */
+  lets:async()=>{await page.locator('.edit-bar:visible').first().waitFor();await page.keyboard.press('Escape');await until(chosen,v=>assert.equal(v,''),'Esc lets go');},
+  drawn:(lit,dark,what,owner)=>until(()=>seen([...lit,...dark],owner),v=>assert.ok(v.slice(0,lit.length).every(x=>x>210)&&v.slice(lit.length).every(x=>x<170),v.join(' ')),what),
+  click:async p=>{const q=await at(p);await page.mouse.click(q.x,q.y);},
+  look:async(id,view)=>{await page.click('#hifi-menu-display-button');await page.click('#'+id);if(await page.locator('#hifi-menu-display:popover-open').count())await page.keyboard.press('Escape');if(!await page.locator(`[data-view="${view}"]`).first().isVisible())await page.click('#hifi-right-viewbar-toggle');await page.locator(`[data-view="${view}"]`).first().click();},
+ };
+}
+const R=304.8,OD=219.1,half=OD/2;
+/** On the bend at the corner (2500, 0) seen from above: `r` from its centre, half way round. A sharp corner has nothing there but its own corner point. */
+const on=r=>[2500-R+r*Math.SQRT1_2,R-r*Math.SQRT1_2,0],sharp=[2500+half*.85,-half*.85,0];
+/** Exports for review and gives the parts of the RVM file with their properties. */
+async function review(page){
+ const got=[],take=d=>got.push(d);page.on('download',take);await page.click('#hifi-btn-export-rvm');const dialog=page.locator('.rvm-export-dialog');await dialog.waitFor();await dialog.getByRole('button',{name:'Export',exact:true}).click();await until(async()=>got.length,v=>assert.equal(v,2),'downloads');page.off('download',take);
+ const bytes=async end=>readFileSync(await got.find(d=>d.suggestedFilename().endsWith(end)).path()),att=readAtt((await bytes('.att')).toString());return readRvm(await bytes('.rvm')).nodes.filter(n=>n.solids.length).map(n=>({...n,attributes:att.get(n.path.join('/'))}));
+}
+/** A run that was drawn without elbows. */
+async function corners(){
+ const P=[[0,0,0],[2500,0,0],[2500,2000,0],[2500,2000,1800]],line={id:'L-9',spec:{pipeline:'L-9',size:'NPS8',odMm:OD,wallThicknessMm:8.18},nodes:P.map(([x,y,z],i)=>({id:'N'+i,x,y,z})),segments:[0,1,2].map(i=>({id:'S'+i,from:'N'+i,to:'N'+(i+1),kind:'PIPE'}))};
+ const e=await start(),{page}=e;await openProject(page,{name:'Run.eng25d',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(createProject({model:{routes:[line],components:[],guides:[]},selection:{ids:[]}},'Run')))},1);
+ const {drawn,click,look,chosen,lets}=canvas(page),first='ELBOW route:L-9:elbow:S0:S1';
+ await look('hifi-btn-mode-draft2d','plan');await drawn([on(R+half),on(R-half),[1000,half,0],[1000,-half,0]],[on(R+half*.5),sharp],'Draft 2D shows a bend');await click(on(R));await until(chosen,v=>assert.equal(v,first),'a click on the bend');await shot(page,'corner-draft');
+ // From the front the pipes are as wide as from above. The last one goes up, and the bend below it is seen from the side.
+ await lets();await look('hifi-btn-mode-draft2d','front');await drawn([[1000,0,half],[1000,0,-half],[2500-half,2000,1200],[2500+half,2000,1200]],[[1000,0,half*.5],[2500-half*.5,2000,1200]],'the outline follows the view');
+ await look('hifi-btn-toggle-stick','plan');await drawn([on(R),[1000,0,0]],[[2500,0,0]],'the line diagram shows a bend');await click(on(R));await until(chosen,v=>assert.equal(v,first),'a click on the line');
+ await look('hifi-btn-mode-3d','plan');await drawn([on(R),on(R+half*.8),[1000,0,0]],[sharp],'Solid 3D shows a bend');await shot(page,'corner-solid');
+ // The bar and the panel say what the model has. Delete leaves the pipes alone, and an elbow without dimensions is a bend as well.
+ const count=()=>page.evaluate(()=>{const m=window.__viewerShell.getRouteEngine().getState().model;return m.routes[0].segments.length+' pipes, '+m.components.length+' parts';}),panel=page.locator('.designer-properties');
+ await panel.getByRole('heading',{name:'CORNER WITHOUT ELBOW'}).waitFor();await panel.getByText('The views show a bend here. The model has no elbow yet.').waitFor();
+ await page.keyboard.press('Delete');await until(()=>page.locator('#hifi-status-text').innerText(),v=>assert.equal(v,'There is no elbow here yet to delete. To remove a pipe, select the pipe.'),'the message');assert.equal(await count(),'3 pipes, 0 parts');
+ const bar=page.getByRole('toolbar',{name:'Corner without elbow selected'});await bar.getByText('The views show a bend here. The model has no elbow yet.').waitFor();await bar.getByRole('button',{name:'Place elbow',exact:true}).click();await until(count,v=>assert.equal(v,'3 pipes, 1 parts'),'the elbow');await drawn([on(R),on(R+half*.8)],[sharp],'an elbow without dimensions');await page.keyboard.press('Control+z');await until(count,v=>assert.equal(v,'3 pipes, 0 parts'),'undo');await drawn([on(R),on(R+half*.8)],[sharp],'the corner after undo');
+ // Files for review hold the bends, and lists and PCF still have a corner without an elbow.
+ const leaves=await review(page),bends=leaves.filter(l=>l.solids[0].kind==='torus');assert.equal(leaves.length,5);
+ assert.deepEqual(bends.map(l=>[Math.round(l.solids[0].bend*10)/10,Math.round(l.solids[0].angle*1800/Math.PI)/10,l.attributes.NOTE]),Array(2).fill([R,90,'Shown as a bend of 304.8 mm radius. The model has no elbow here yet.']));
+ const glb=readGlb((await download(page,'hifi-btn-export-glb')).bytes).json,elbows=glb.nodes.filter(n=>/^Elbow/.test(n.name)&&n.mesh!==undefined).map(n=>glb.accessors[glb.meshes[n.mesh].primitives[0].attributes.POSITION]);
+ assert.equal(elbows.length,2);assert.deepEqual([...elbows[0].min,...elbows[0].max].map(v=>Math.round(v*100)/100+0),[2.2,-.11,-.3,2.61,.11,.11],'the bend lies between its pipes');
+ const pcf=(await download(page,'hifi-btn-export-pcf')).bytes.toString();assert.equal(pcf.split(/\r?\n/).filter(l=>l==='ELBOW').length,0);assert.equal(pcf.split(/\r?\n/).filter(l=>l==='PIPE').length,3);
+ await page.click('#hifi-tab-three-edit');await page.waitForFunction(()=>window.__threeEdit?.renderer?._compIndex.size>4);await page.locator('.three-edit-views').getByRole('button',{name:'Top',exact:true}).click();await drawn([on(R),on(R+half*.8)],[sharp],'3D Edit shows a bend','__threeEdit');await shot(page,'corner-3d-edit');
+ await end(e,'a corner without an elbow is a bend in every view, in RVM and in GLB; the model and PCF keep the corner');
+}
+/** Each line of a drawing becomes a pipe of its own. Where two of them meet the model has no part at all. */
+async function lines(){
+ const e=await start(),{page}=e,line=(a,b)=>['0','LINE','8','PIPES','10',a[0],'20',a[1],'11',b[0],'21',b[1]].map(String),dxf=['0','SECTION','2','HEADER','9','$ACADVER','1','AC1015','9','$INSUNITS','70','4','0','ENDSEC','0','SECTION','2','ENTITIES',...line([0,0],[2500,0]),...line([2500,2000],[2500,0]),'0','ENDSEC','0','EOF'].join('\n');
+ const input=await page.evaluate(()=>[...document.querySelectorAll('input[type=file]')].find(i=>/pcfx/.test(i.accept)).id);await page.setInputFiles('#'+input,{name:'pipes.dxf',mimeType:'application/dxf',buffer:Buffer.from(dxf)});await page.waitForFunction(()=>window.__cadCoordinator.session.document?.entities.length===2);
+ await page.evaluate(()=>{const s=window.__cadCoordinator.session;s.selectionManager.set(s.document.entities.map(x=>x.id));});await page.locator('.edit-bar:visible').getByRole('button',{name:'To model',exact:true}).click();const form=page.locator('.edit-to-model');await form.waitFor();
+ // Without the pipe table the page asks for the three values.
+ if(await form.getByLabel('Nominal size',{exact:true}).count())await form.getByLabel('Nominal size',{exact:true}).selectOption('8');else for(const [name,value] of [['Nominal size (DN)','200'],['Outside diameter (mm)',String(OD)],['Wall (mm)','8.18']])await form.getByLabel(name).fill(value);
+ await form.getByLabel('Level of the drawing plane (mm)').fill('0');await form.getByRole('button',{name:'Create pipes'}).click();await form.getByText('2 pipes created').waitFor();await form.getByRole('button',{name:'Show in 2.5D Model'}).click();
+ const {drawn,click,look,chosen,lets}=canvas(page),lit=()=>page.evaluate(()=>{const {selected,entries}=window.__viewerShell.renderer._pipeBatches;return [...selected].map(id=>entries.get(id).comp.type).sort().join();});
+ await look('hifi-btn-mode-draft2d','plan');await drawn([on(R+half),on(R-half),[1000,half,0]],[on(R+half*.5),sharp],'Draft 2D shows a bend');
+ // A click on the bend means one of the two pipes, and both light up.
+ await click(on(R));await until(chosen,v=>assert.match(v,/^PIPE [^,]+$/),'a click on the bend');assert.equal(await lit(),'ELBOW,PIPE');await shot(page,'lines-draft');await lets();assert.equal(await lit(),'');
+ await look('hifi-btn-toggle-stick','plan');await drawn([on(R),[1000,0,0]],[[2500,0,0]],'the line diagram shows a bend');await look('hifi-btn-mode-3d','plan');await drawn([on(R),on(R+half*.8),[1000,0,0]],[sharp],'Solid 3D shows a bend');
+ const leaves=await review(page),bend=leaves.find(l=>l.solids[0].kind==='torus');assert.equal(leaves.map(l=>l.solids[0].kind).sort().join(),'cylinder,cylinder,torus');assert.ok(Math.abs(bend.solids[0].bend-R)<.1);assert.match(bend.attributes.NOTE,/The model has no elbow here yet/);
+ const glb=readGlb((await download(page,'hifi-btn-export-glb')).bytes).json;assert.equal(glb.nodes.filter(n=>/^Elbow/.test(n.name)&&n.mesh!==undefined).length,1);
+ // The bend follows the pipes: gone when they no longer meet, back with undo.
+ const bends=()=>page.evaluate(()=>window.__viewerShell.renderer._corners.extra().map(c=>[c.geometry.cp.x,c.geometry.cp.y].map(Math.round).join()).join(' '));assert.equal(await bends(),'2500,0');
+ await page.evaluate(()=>{const e=window.__viewerShell.getRouteEngine(),r=e.getRoutes()[1];return e.executeAsync({type:'ROUTE_NODE_MOVE',payload:{routeId:r.id,nodeId:r.nodes.find(n=>Math.abs(n.y)<1).id,dx:0,dy:300,dz:0}});});await until(bends,v=>assert.equal(v,''),'the pipes no longer meet');await drawn([[2400,0,0],[2500,600,0]],[on(R-half*.8)],'the pipe ends at its own end again');
+ await page.keyboard.press('Control+z');await until(bends,v=>assert.equal(v,'2500,0'),'undo');await drawn([on(R),on(R+half*.8)],[sharp],'the bend is back');
+ await page.click('#hifi-tab-three-edit');await page.waitForFunction(()=>window.__threeEdit?.renderer?._compIndex.size>2);await page.locator('.three-edit-views').getByRole('button',{name:'Top',exact:true}).click();await drawn([on(R),on(R+half*.8)],[sharp],'3D Edit shows a bend','__threeEdit');
+ await end(e,'two pipes from two lines of a drawing have a bend where they meet, in every view and file');
+}
 const only=process.argv.indexOf('--only');
-try{for(const run of [tray,drawing,files,overlays])if(only<0||process.argv[only+1]===run.name)await run();}finally{await browser.close();site.close();}
+try{for(const run of [tray,drawing,files,overlays,corners,lines])if(only<0||process.argv[only+1]===run.name)await run();}finally{await browser.close();site.close();}

@@ -8,11 +8,13 @@ import {insulationSolid,insulationRecordId} from './engineering-insulation-solid
 import {workerGeometryType} from '../../geometry/annular-wall-kernel.js';
 import {pipeShapeKey,unitPipeGeometry} from '../../geometry/hollow-pipe-geometry.js';
 import {canBatchPipe,pipeInstanceMatrix} from './engineering-pipe-batches.js';
+import {shownParts} from '../../core/engineering/shown-corners.js';
 // Collect detached, actual production solid geometry only when analysis is
 // explicitly requested. Copy live GLB attributes; never transfer live buffers.
-// `asShown` is for files that people look at: a fitting without complete dimensions gets the body of the 3D view.
+// `asShown` is for files that people look at: a fitting without complete dimensions gets the body of the 3D view,
+// and a pipe corner is the curve that the views show. Without it the parts are as the model has them.
 export async function captureSolidContactSnapshot(components,domain,referenceRoot,{isCurrent=()=>true,geometryClient=null,policy={},engineeringModel=null,sharedTopology=null,insulationIds=null,referenceIds=null,asShown=false}={}){
- const topology=sharedTopology||createContactTopology(engineeringModel);
+ if(asShown)components=shownParts(components);const topology=sharedTopology||createContactTopology(engineeringModel);
  const geometries=[],entities=[],excluded=[],geometryIds=new WeakMap(),jacketCache=new Map(),usedIds=new Set(components.map(c=>c.id));
  const referenceParts=[];
  // Capture reference transforms before yielding to edits or profile changes.

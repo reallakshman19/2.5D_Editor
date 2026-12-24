@@ -53,7 +53,11 @@ try{
     require(pc().warnings.length>0,'missing sharp corner warning');
     for(const [profile,view] of [['draft2d','plan'],['stick','front'],['3d','iso-ne']]){
      renderer.applyVisualProfile(profile);renderer.setView(view);renderer.loadComponents(rows,domain,true);
-     require(![...renderer._meshIndex.values()].some(c=>c.id===e.id),'preview rendered as extra geometry');
+     // Every view shows a bend there, and both pipes end at it. The part itself still has no shape of its own.
+     const drawn=profile==='3d'?[...renderer._meshIndex.values()].some(c=>c.id===e.id):renderer._pipeBatches.entries.has(e.id);
+     const curve=renderer._corners.shown(e).geometry,ends=rows.filter(c=>c.type==='PIPE').map(c=>renderer._corners.shown(c).geometry);
+     require(drawn&&curve.bendRadiusMm>0,'the corner is not shown as a bend in '+profile);
+     require(dist(ends[0].ep2,curve.ep1)<1e-8&&dist(ends[1].ep1,curve.ep2)<1e-8,'pipes do not end at the shown bend');
      require(!buildMesh(e,'NavisDark',{visualProfile:profile}),'geometry builder leaked preview');
      profiles.push(profile);
     }

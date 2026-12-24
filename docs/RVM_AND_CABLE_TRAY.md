@@ -38,6 +38,23 @@ The writer is `formats/rvm`, and it runs in a worker:
 A new kind of part needs nothing there: whatever has a finished solid is written. `tests/rvm-read-back.mjs` is a separate
 reader, written from the file layout, that the tests use to compare every part.
 
+## Corners without an elbow
+
+In the model the pipes of a corner run on to the corner point. It becomes an elbow when one is placed. Until then the
+views and the files for review show a bend there:
+
+- **Where:** Draft 2D, Line diagram, Solid 3D, 3D Edit, GLB and RVM. The same goes for an elbow that was placed without
+  dimensions, and for two pipes of separate runs that meet, such as pipes made from single lines of a drawing.
+- **Radius:** the bend radius of the run if it has one, otherwise 1.5 times the nominal size. Two corners share a pipe
+  that is too short for both.
+- **Still sharp:** a point where three pipes meet or another fitting sits, a pipe that is too short to bend, and pipes
+  of two sizes from separate runs.
+- **Unchanged:** the model. Lengths, lists, checks, PCF and UXML go by the corner as before, so PCF has no elbow there
+  and the checks still ask for one. In the ATT file the bend has a note, and its pipes have both lengths.
+
+The rule is `core/engineering/shown-corners.js`. The scene follows every change with it, and `shownParts` applies it to
+the files.
+
 ## Overlays
 
 An overlay is a layer of marks that explain the model. A mark is not a part: it has no weight and no clash. Support

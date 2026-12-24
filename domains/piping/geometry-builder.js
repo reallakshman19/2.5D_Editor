@@ -1,5 +1,5 @@
 import {buildShape,buildPlacedObject} from '../../geometry/solid-record-mesh.js';
-import {isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js';
+import {isBareCorner} from '../../core/engineering/shown-corners.js';
 import {buildSteelMember,buildSteelLabel} from '../../geometry/steel-member-mesh.js';
 import {buildGuidePresentation} from './guide-renderer.js';
 import {supportLabelText,supportLabelPoint,supportPipeOdMm} from '../../geometry/support-label-placement.js';
@@ -331,9 +331,9 @@ function buildAuthoredTube(comp,theme){
 }
 
 export function buildMesh(comp, theme, options = {}) {
-  // The two untrimmed centreline spans already represent a sharp corner.
-  // Do not draw a fictitious elbow solid (or an additional schematic arc).
-  if(isVisualRouteCorner(comp))return null;
+  // The views give the curve of a corner without an elbow (core/engineering/shown-corners.js).
+  // Without it the two pipes meet at the corner point, and there is nothing else to draw.
+  if(isBareCorner(comp))return null;
   if(comp.type==='DERIVED-SOLID')return buildDerivedSolid(comp,theme);
   const visualProfile = resolveVisualProfile({
     visualProfile: options.visualProfile,

@@ -6,6 +6,7 @@ import { toThree, SCALE } from '../../geometry/pipe-geometry.js';
 import { setUserData } from '../../js/vendor/buildDraftingScene.js';
 import {tangentBendCurve} from '../../geometry/tangent-bend-curve.js';
 import {sampleEngineeringArc} from '../../geometry/engineering-draft-arc.js';
+import {outlineLine} from './draft-outline.js';
 
 const PALETTES = {
   NavisDark: {
@@ -107,6 +108,11 @@ function makeSegments(points, color, comp) {
   if (comp) setUserData(segments, comp);
   return segments;
 }
+function makeOutline(points,axis,sides,color,comp,pieces) {
+  const line=outlineLine(points,axis,sides,color,pieces);
+  if (comp) setUserData(line, comp);
+  return line;
+}
 function midpoint(a, b) {
   return a.clone().add(b).multiplyScalar(0.5);
 }
@@ -151,11 +157,11 @@ export function draftPipeGeometry(comp,ep1,ep2,options={}){
   return {dir,perp,halfWidth,edges:{a1,a2,b1,b2}};
 }
 function addDoubleLinePipe(root,comp,ep1,ep2,edgeColor,centerColor,options={}){
-  const geometry=draftPipeGeometry(comp,ep1,ep2,options),{a1,a2,b1,b2}=geometry.edges;
-  root.add(makeLine([a1,a2],edgeColor,comp));
-  root.add(makeLine([b1,b2],edgeColor,comp));
+  const geometry=draftPipeGeometry(comp,ep1,ep2,options),{a1,a2,b1,b2}=geometry.edges,a=geometry.dir.clone().multiplyScalar(geometry.halfWidth),b=a.clone().negate();
+  root.add(makeOutline([a1,a2],[ep1,ep2],[a,a],edgeColor,comp));
+  root.add(makeOutline([b1,b2],[ep1,ep2],[b,b],edgeColor,comp));
   root.add(makeLine([ep1,ep2],centerColor,comp,{dashed:true,dashSize:0.12,gapSize:0.06}));
-  if(options.endCaps!==false)root.add(makeSegments([a1,b1,a2,b2],edgeColor,comp));
+  if(options.endCaps!==false)root.add(makeOutline([a1,b1,a2,b2],[ep1,ep1,ep2,ep2],[a,b,a,b],edgeColor,comp,true));
   return geometry;
 }
 // ARC CP is a circle center; ELBOW/BEND CP is a tangent intersection.
@@ -175,31 +181,45 @@ function offsetPolyline(points, halfWidth) {
     return {
       left: points || [],
       right: points || [],
+      dirs: [],
     };
   }
   const left = [];
   const right = [];
+  const dirs = [];
   for (let i = 0; i < points.length; i += 1) {
     const prev = points[Math.max(0, i - 1)];
     const next = points[Math.min(points.length - 1, i + 1)];
     const dir = direction(prev, next);
     const perp = perpDraftPlane(dir);
+    dirs.push(dir);
     left.push(points[i].clone().add(perp.clone().multiplyScalar(halfWidth)));
     right.push(points[i].clone().add(perp.clone().multiplyScalar(-halfWidth)));
   }
-  return { left, right };
+  return { left, right, dirs };
 }
 function addDoubleLineCurve(root, comp, points, edgeColor, centerColor) {
   if (!points || points.length < 2) return;
   const halfWidth = pipeHalfWidth(comp);
-  const { left, right } = offsetPolyline(points, halfWidth);
-  root.add(makeLine(left, edgeColor, comp));
-  root.add(makeLine(right, edgeColor, comp));
+  const { left, right, dirs } = offsetPolyline(points, halfWidth);
+  for (const [row, w] of [[left, halfWidth], [right, -halfWidth]]) root.add(makeOutline(row, points, dirs.map(d => d.clone().multiplyScalar(w)), edgeColor, comp));
   root.add(makeLine(points, centerColor, comp, {
     dashed: true,
     dashSize: 0.12,
     gapSize: 0.06,
   }));
+}
+const inPairs=row=>row.slice(1).flatMap((p,i)=>[row[i],p]);
+/** The centre line of a pipe, or of a bend in so many straight pieces, as pairs of points. */
+export function centreLinePieces(g,pieces){
+  const a=v(g.ep1),b=v(g.ep2),points=pieces>1?draftBendCenterline(g,pieces):[a,b];
+  return inPairs(points.length>1?points:Array.from({length:pieces+1},(_,i)=>a.clone().lerp(b,i/pieces)));
+}
+/** What is drawn beside that line, for a batch: its points from above, their place on the line and their side of it. A pipe also gets its two ends. */
+export function draftOutlinePieces(comp,line){
+  const points=[line[0],...line.filter((_,i)=>i%2)],halfWidth=pipeHalfWidth(comp),{left,right,dirs}=offsetPolyline(points,halfWidth);
+  const one=dirs.map(d=>d.clone().multiplyScalar(halfWidth)),other=dirs.map(d=>d.clone().multiplyScalar(-halfWidth)),ends=points.length>2?[]:[0,1];
+  return {halfWidth,row:[...inPairs(left),...inPairs(right),...ends.flatMap(i=>[left[i],right[i]])],axis:[...line,...line,...ends.flatMap(i=>[points[i],points[i]])],sides:[...inPairs(one),...inPairs(other),...ends.flatMap(i=>[one[i],other[i]])]};
 }
 export function buildDraft2dPipe(comp, theme) {
   const pal = draftPipePalette(theme);

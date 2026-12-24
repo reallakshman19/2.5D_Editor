@@ -8,6 +8,8 @@ Base: `main` at `e1adc1d90c472a23a95a931fcd0cc9f98e315e98` (merged PR #112). Ori
 - A sourced catalogue elbow continues to materialize its two real tangent nodes and ports. An explicitly specified compatible radius produces a dimensional export bend with exact tangent coordinates and the actual angle/radius. Refuse to publish an invented physical elbow for impossible/overlapping trims, unresolved datum, protected/fixed corners or occupied pipes. Existing live schematic versus explicit physical-export contract is retained.
 - **T1.1-D3:** the initial HUD-forward-collinear test produced two contiguous PIPE blocks. Prepared HUD LINE continuation now extends the original free pipe and its endpoint when direction and topology are compatible. Preserve stable record identities, immutability, worker publication, undo/redo and actual coordinates. Explicit segment/node IDs, reverse/oblique directions, imported records, attached/fixed/connected or otherwise protected boundaries and spec changes retain separate spans. Existing historical/imported models are not mass-normalized, and purposeful split operations are not coalesced.
 
+**Added on 24 December 2026:** the views, GLB and RVM now show a bend at such a corner (`core/engineering/shown-corners.js`). What T1.1-D1 decides for the model stays as it is: no physical ports, no extra snap point and no ELBOW in PCF. The browser qualification checks both.
+
 ## Local test evidence — December 22, 2026
 
 | Gate | Observed |

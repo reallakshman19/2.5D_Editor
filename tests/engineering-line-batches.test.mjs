@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {EngineeringLineBatches} from '../js/renderer/engineering-line-batches.js';
-import {buildDraft2dPipe} from '../domains/piping/draft2d-renderer.js';
-import {buildLineStick} from '../domains/piping/line-diagram-symbols.js';
+import {buildDraft2dBend,buildDraft2dPipe} from '../domains/piping/draft2d-renderer.js';
+import {buildBendStick,buildLineStick} from '../domains/piping/line-diagram-symbols.js';
 const pipe=(id,x,z=0)=>({id,type:'PIPE',attributes:{SOURCE:'route-engine'},geometry:{ep1:{x,y:0,z},ep2:{x:x+1000,y:0,z:z+100},bore:150}});
 for(const profile of ['draft2d','stick'])test(profile+' batches preserve exact outline, dash distances, raycast and export',()=>{
  const group=new THREE.Group(),batch=new EngineeringLineBatches(group,profile,{capacity:8});
@@ -21,6 +21,41 @@ for(const profile of ['draft2d','stick'])test(profile+' batches preserve exact o
  batch.remove('p1');assert.equal(batch.size,19);for(const [id,e] of batch.entries)assert.equal(batch.hit({object:e.page.layers[0].mesh,index:e.slot*e.page.layers[0].vertices}).comp.id,id);
  const out=batch.exportGroup();assert.equal(out.group.children.length,19);assert.ok(out.group.children.some(o=>o.userData.compId===c.id));out.dispose();
  old.traverse(n=>{n.geometry?.dispose();n.material?.dispose();});
+ }finally{batch.clear();}assert.equal(group.children.length,0);
+});
+
+import {routeModelToComponents} from '../editor/route-engine-utils.js';
+import {ShownCorners,isShownCurve} from '../core/engineering/shown-corners.js';
+/** Runs with one corner each, as [part, part as it is shown]: two pipes and the curve between them. */
+function corners(count,turn=1000){
+ const parts=routeModelToComponents(Array.from({length:count},(_,k)=>({id:'r'+k,spec:{size:'NPS8',odMm:219.1},nodes:[[0,0],[2000,0],[2000+turn,turn]].map(([x,y],i)=>({id:`r${k}n${i}`,x,y:y-3000-k*400,z:0})),segments:[0,1].map(i=>({id:`r${k}s${i}`,from:`r${k}n${i}`,to:`r${k}n${i+1}`,kind:'PIPE'}))}))),rule=new ShownCorners().load(parts);
+ return parts.map(c=>[c,rule.shown(c)]);
+}
+const points=o=>{const a=o.geometry.getAttribute('position');return Array.from({length:a.count},(_,i)=>new THREE.Vector3().fromBufferAttribute(a,i));},pairs=row=>row.slice(1).flatMap((p,i)=>[row[i],p]);
+for(const profile of ['draft2d','stick'])test(profile+' batches hold the curve at a corner together with the pipes',()=>{
+ const group=new THREE.Group(),batch=new EngineeringLineBatches(group,profile),layers=profile==='draft2d'?2:1,all=corners(40),curves=all.filter(([,s])=>isShownCurve(s));assert.equal(curves.length,40);
+ try{
+  for(const [c,s] of all)assert.equal(batch.add(c,s),true);
+  assert.equal(batch.entries.size,120);assert.equal(batch.size,80,'only pipes are counted as pipes');assert.equal(group.children.length,2*layers,'one object for the pipes and one for the curves, however many there are');
+  // The curve that was added first has moved to a larger buffer since. It still runs like the single bend, in 16 pieces instead of 48.
+  const [[c,shown]]=curves,e=batch.entries.get(c.id),own=(layer,name='position')=>{const {vertices,mesh}=e.page.layers[layer],a=mesh.geometry.getAttribute(name);return Array.from({length:vertices},(_,i)=>new THREE.Vector3().fromBufferAttribute(a,e.slot*vertices+i).add(name==='outlineSide'?new THREE.Vector3():e.page.origin));};
+  const single=profile==='draft2d'?buildDraft2dBend(shown,'NavisDark'):buildBendStick(shown,'NavisDark'),[left,right,middle]=profile==='draft2d'?single.children.map(points):[null,null,points(single.children[0])];
+  const onto=(row,line,off,what)=>row.forEach((p,i)=>assert.ok(Math.min(...line.map(q=>q.distanceTo(p)))<off,`${what} ${i} is off the bend`)),line=own(layers-1);
+  assert.equal(line.length,32);for(let i=2;i<32;i+=2)assert.ok(line[i].distanceTo(line[i-1])<1e-6,'the pieces hang together');onto(line,middle,.012,'centre line');assert.ok(line[0].distanceTo(middle[0])<1e-6&&line[31].distanceTo(middle.at(-1))<1e-6);
+  if(profile==='draft2d'){
+   const outline=own(0);assert.equal(outline.length,64);onto(outline.slice(0,32),left,.012,'one side');onto(outline.slice(32),right,.012,'the other side');
+   assert.deepEqual([...own(0,'axisPoint')].map(p=>p.toArray().map(v=>v.toFixed(5))),[...line,...line].map(p=>p.toArray().map(v=>v.toFixed(5))),'every point of the outline knows its place on the centre line');for(const s of own(0,'outlineSide'))assert.ok(Math.abs(s.length()-.10955)<1e-6);
+   // The dashes run on through the curve.
+   const d=e.page.layers[1].mesh.geometry.getAttribute('lineDistance'),dash=Array.from({length:32},(_,i)=>d.getX(e.slot*32+i));let run=0;for(let i=0;i<32;i+=2){assert.ok(Math.abs(dash[i]-run)<1e-5);run+=line[i].distanceTo(line[i+1]);assert.ok(Math.abs(dash[i+1]-run)<1e-5);}
+  }
+  batch.flushBounds();group.updateMatrixWorld(true);const at=line[16],ray=new THREE.Raycaster(new THREE.Vector3(at.x,1,at.z),new THREE.Vector3(0,-1,0));ray.params.Line.threshold=.01;
+  assert.deepEqual([...new Set(ray.intersectObjects(group.children,false).map(h=>batch.hit(h).comp.id))],[c.id],'a click on the curve finds the corner, and no pipe');
+  const colour=()=>[...new Set(e.page.layers.flatMap(l=>Array.from({length:l.vertices},(_,i)=>new THREE.Color().fromBufferAttribute(l.mesh.geometry.getAttribute('color'),e.slot*l.vertices+i).getHexString())))];
+  batch.setHover(c.id);assert.deepEqual(colour(),['38bdf8']);batch.select([c.id]);assert.deepEqual(colour(),['f59e0b']);
+  // The corner moves with its selection. When it becomes too short to bend, the batch gives it back.
+  const moved=corners(1,1500).find(([,s])=>isShownCurve(s));assert.equal(batch.update(...moved),true);assert.ok(batch.selected.has(c.id));assert.equal(batch.entries.get(c.id).shown,moved[1]);
+  assert.equal(batch.update(c,c),false);assert.equal(batch.remove(c.id),true);assert.deepEqual([batch.entries.size,batch.size],[119,80]);for(const [id,x] of batch.entries)for(const l of x.page.layers)assert.equal(batch.hit({object:l.mesh,index:x.slot*l.vertices+l.vertices-2}).comp.id,id);
+  const out=batch.exportGroup(),names=out.group.children.map(o=>o.userData.compId);assert.deepEqual(names.sort(),[...batch.entries.keys()].sort());out.dispose();
  }finally{batch.clear();}assert.equal(group.children.length,0);
 });
 

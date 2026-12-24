@@ -14,6 +14,7 @@ import {pipeEndpointDatums} from '../../core/engineering/pipe-elevation-datum.js
 import {routeDependencies,routeNode,routeSegment} from '../../core/engineering/route-dependencies.js';
 import {appendEndpointElevationEditor} from './designer-endpoint-elevation.js';
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
+import {asCornerPoint,isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const basic=[['pipingClass','Piping class'],['material','Material'],['insulation','Insulation'],['isonote','Tag / note']];
 function targetFor(component,engine){
@@ -26,7 +27,7 @@ export function renderDesignerProperties(container,component,engine,{isCurrent,o
  container.replaceChildren();container.classList.remove('empty');
  const a=component.attributes||{},g=component.geometry||{},t=targetFor(component,engine),root=el('section');
  root.className='designer-properties';root.dataset.componentId=component.id;
- root.append(el('h3',isTrayMember(a)?'CABLE TRAY':component.type||'Component'),el('small',component.label||component.id));
+ const told=asCornerPoint(component);root.append(el('h3',isTrayMember(a)?'CABLE TRAY':told.type||'Component'),el('small',told.label||component.id));
  if(isRoomPart(component)){
   // Walls, slabs and placed objects have their own form; it is loaded on first use.
   const form=el('div');root.firstChild.textContent={WALL:'Wall',SLAB:'Slab',EXTRUSION:'Extrusion'}[g.kind]||'Object';root.children[1].remove();root.append(form);container.append(root);const openTool=includeEquipmentControls?id=>document.getElementById('hifi-tool-'+id)?.click():null;
@@ -74,6 +75,6 @@ export function renderDesignerProperties(container,component,engine,{isCurrent,o
   };
   root.append(form);
  }
- if(!steel.length){const browse=el('button','Find in catalogue');browse.type='button';browse.onclick=()=>onCatalogue?.(component.type);root.append(browse);}if(a.ENGINEERING_ATTACHMENT_ID&&['VALVE','FLANGE','TEE','REDUCER'].includes(component.type)){const replace=el('button','Replace from catalogue');replace.type='button';replace.onclick=()=>onCatalogue?.(component.type,'replace');root.append(replace);}container.append(root);
+ if(!steel.length&&!isVisualRouteCorner(component)){const browse=el('button','Find in catalogue');browse.type='button';browse.onclick=()=>onCatalogue?.(component.type);root.append(browse);}if(a.ENGINEERING_ATTACHMENT_ID&&['VALVE','FLANGE','TEE','REDUCER'].includes(component.type)){const replace=el('button','Replace from catalogue');replace.type='button';replace.onclick=()=>onCatalogue?.(component.type,'replace');root.append(replace);}container.append(root);
 }
 export function propertyDetails(label){const root=el('details');root.className='designer-details';root.dataset.section=label.toLowerCase().replaceAll(' ','-');root.append(el('summary',label));return root;}

@@ -12,6 +12,7 @@ import {componentOutsideDiameter} from '../core/engineering/physical-dimensions.
 import {supportRestraints} from '../core/engineering/support-restraints.js';
 import {DISCIPLINES,reviewInsulation,reviewParts,roundSource} from '../core/engineering/review-parts.js';
 import {namedMaterial} from '../core/engineering/named-materials.js';
+import {shownParts} from '../core/engineering/shown-corners.js';
 import {OVERLAYS} from '../core/overlays/index.js';
 import {writeReviewFiles} from '../formats/rvm/review-files.js';
 import {colourOf,standardColour} from '../formats/rvm/standard-colours.js';
@@ -22,7 +23,7 @@ const P=(x,y,z)=>({x,y,z}),list=p=>[p.x,p.y,p.z],far=(a,b)=>Math.hypot(...a.map(
 async function write(model,{each=false,shift=0,marks=false,date}={}){
  const components=[...routeModelToComponents(model.routes||[],model.guides||[]),...(model.components||[])],snap=await captureSolidContactSnapshot(components,{name:'piping',buildMesh},null,{engineeringModel:model,asShown:true});
  if(shift)for(const e of snap.entities)for(const p of e.parts)p.matrix[12]+=shift;
- const parts=reviewParts(components,{namedMaterial}),by=new Map(parts.map(p=>[p.c.id,p])),rows=snap.entities.map(entity=>{const p=by.get(entity.id);return {entity,review:p?p.review:reviewInsulation(by.get(entity.ownerId)),source:p?roundSource(p.c):null};});
+ const parts=reviewParts(shownParts(components),{namedMaterial}),by=new Map(parts.map(p=>[p.c.id,p])),rows=snap.entities.map(entity=>{const p=by.get(entity.id);return {entity,review:p?p.review:reviewInsulation(by.get(entity.ownerId)),source:p?roundSource(p.c):null};});
  const overlays=marks?OVERLAYS.map(o=>({id:o.id,parts:parts.filter(p=>o.appliesTo(p.c))})):[];
  const files=each?DISCIPLINES.filter(d=>rows.some(r=>r.review.discipline===d)).map(d=>({name:'Test '+d,parts:rows.filter(r=>r.review.discipline===d)})):[{name:'Test',parts:rows,overlays}];
  return {components,snap,rows,...await writeReviewFiles({name:'Test',geometries:snap.geometries,files,date})};
@@ -83,6 +84,29 @@ test('bends of every angle and size, and a bend that no circle fits',async()=>{
  const r=await write({routes:[],components:[...bends,odd]}),{leaves,round}=compare(r);assert.deepEqual([...round],['torus']);assert.equal(leaves.filter(l=>l.solids[0].kind==='torus').length,bends.length);
  for(const [i,[angle,radius]] of [[11.25,1000],[45,152.4],[90,304.8],[90,38.1],[135,762],[90,1828.8]].entries()){const {angle:a,bend:R}=leaves.find(l=>l.attributes.SOURCE_UID===bends[i].id).solids[0];assert.ok(Math.abs(a*180/Math.PI-angle)<1e-3&&Math.abs(R-radius)<.01,`${a} ${R}`);}
  assert.equal(leaves.find(l=>l.attributes.SOURCE_UID==='Odd').solids[0].kind,'faces');
+});
+test('a corner without an elbow is a bend in the files too, and its pipes end where it starts',async()=>{
+ const line={id:'L-9',spec:{pipeline:'L-9',size:'NPS8',odMm:219.1,wallThicknessMm:8.18},nodes:[[0,0,0],[2500,0,0],[2500,2000,0],[4000,3500,0],[4000,3500,1800],[4000,3400,1800]].map(([x,y,z],i)=>({id:'N'+i,...P(x,y,z)})),segments:[0,1,2,3,4].map(i=>({id:'S'+i,from:'N'+i,to:'N'+(i+1),kind:'PIPE'}))};
+ const r=await write({routes:[line],components:[]}),{leaves,round}=compare(r),of=kind=>leaves.filter(l=>l.solids[0].kind===kind),pipes=of('cylinder'),bends=of('torus');
+ assert.deepEqual([...round].sort(),['cylinder','torus']);assert.equal(pipes.length,5);assert.equal(bends.length,3,'the last pipe is too short to bend: that corner is no part');assert.equal(leaves.length,8);
+ // At each end of a bend one pipe goes on, from the same point, in the same direction and with the same diameter.
+ for(const [i,b] of bends.entries())for(const [p,d] of b.solids[0].ends){
+  const on=pipes.flatMap(l=>l.solids[0].ends.map(([q,e])=>({q,e,l}))).filter(x=>far(p,x.q)<.05);assert.equal(on.length,1,`bend ${i+1} has one pipe at ${p}`);
+  assert.ok(d.reduce((n,v,k)=>n+v*on[0].e[k],0)<-1+1e-6,`bend ${i+1} runs straight into its pipe`);assert.ok(Math.abs(on[0].l.solids[0].radius-b.solids[0].radius)<1e-3);
+ }
+ assert.deepEqual(bends.map(b=>[Math.round(b.solids[0].angle*180/Math.PI*1e3)/1e3,Math.round(b.solids[0].bend*100)/100]),[[90,304.8],[45,304.8],[90,304.8]]);
+ // Whoever reads the properties sees that the bend is only shown, and finds the lengths of the model and of the shape.
+ assert.deepEqual(pipes.map(l=>[l.attributes.LENGTH_MM,l.attributes.LENGTH_TO_CORNER_MM]),[[2195.2,2500],[1568.9,2000],[1690.3,2121.3],[1495.2,1800],[100,undefined]]);
+ const [first]=bends;assert.deepEqual([first.attributes.LENGTH_MM,first.attributes.ANGLE,first.attributes.BEND_RADIUS_MM],[478.8,'90','304.8']);assert.equal(first.attributes.NOTE,'Shown as a bend of 304.8 mm radius. The model has no elbow here yet.');
+ for(const l of leaves)for(const k of Object.keys(l.attributes))assert.doesNotMatch(k,/SEGMENT|^ENGINEERING/,l.name);
+});
+test('two pipes of separate runs that meet have a bend in the files as well',async()=>{
+ const run=(id,line,...points)=>({id,spec:{pipeline:line,size:'NPS8',schedule:'40',odMm:219.1,wallThicknessMm:8.18},nodes:points.map(([x,y,z],i)=>({id:'N'+i,...P(x,y,z)})),segments:[{id:'S',from:'N0',to:'N1',kind:'PIPE'}]});
+ const r=await write({routes:[run('R1','L-9',[0,0,0],[2500,0,0]),run('R2','L-9',[2500,2000,0],[2500,0,0]),run('R3','L-10',[0,5000,0],[2500,5000,0]),run('R4','L-10',[2500,5000,200],[2500,7000,200])],components:[]}),{leaves}=compare(r),bends=leaves.filter(l=>l.solids[0].kind==='torus');
+ assert.equal(leaves.length,5,'pipes that miss each other stay as they are');assert.equal(bends.length,1);
+ // It stands with its line, carries the size of its pipes, and says that the model has no elbow.
+ const [b]=bends;assert.deepEqual(b.path,['Test','Piping','L-9','Elbow R1']);assert.deepEqual([b.attributes.SIZE,b.attributes.SCHEDULE,b.attributes.PIPELINE_REFERENCE,b.attributes.FROM_MM,b.attributes.TO_MM,b.attributes.NOTE],['NPS8','40','L-9','2195.2 0 0','2500 304.8 0','Shown as a bend of 304.8 mm radius. The model has no elbow here yet.']);
+ assert.deepEqual(leaves.filter(l=>l!==b).map(l=>[l.attributes.LENGTH_MM,l.attributes.LENGTH_TO_CORNER_MM]),[[2195.2,2500],[1695.2,2000],[2500,undefined],[2000,undefined]]);
 });
 test('a flange, valve or reducer without complete dimensions has the body of the 3D view, from end to end',async()=>{
  const part=(id,type,from,to,rest)=>({id,type,geometry:{origin:P((from+to)/2,0,0),ep1:P(from,0,0),ep2:P(to,0,0),bore:200,...rest},attributes:{NAME:id}}),parts=[part('R1','REDUCER',0,152,{reducerSmallOdMm:168.3}),part('F1','FLANGE',1000,1100,{odMm:219.1}),part('V1','VALVE',2000,2292,{odMm:219.1})];

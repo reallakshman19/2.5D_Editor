@@ -8,6 +8,7 @@
 import { emit as emitBus } from '../../core/event-bus.js';
 import {resolveEngineeringEditOwner,standaloneSupportOwner} from '../../editor/engineering-edit-owner.js';
 import { readStagedSjson } from '../../formats/sjson/staged-sjson-import.js';
+import {isVisualRouteCorner,NO_ELBOW_TO_DELETE} from '../../core/engineering/visual-route-corner.js';
 
 
 export function getSelectedRouteRef(selectedComponent, routeEngine) {
@@ -23,6 +24,7 @@ function resolveAutoBendCandidate(routeEngine, selectedComponent) {
   const ref = getSelectedRouteRef(selectedComponent, routeEngine);
   const route = routeEngine.getRoutes?.().find((item) => item.id === ref.routeId) || routeEngine.getActiveRoute?.() || null;
   if (!route) return null;
+  if (isVisualRouteCorner(selectedComponent)) {const node=selectedComponent.metadata?.source?.nodeId;return node?routeEngine.getAutoBendCandidate?.(route.id, node):null;}
   if (ref.segmentId) {
     const segIndex = (route.segments || []).findIndex((seg) => seg.id === ref.segmentId);
     const fromNodeId = segIndex >= 0 ? route.segments[segIndex].from : null;
@@ -91,6 +93,7 @@ export async function autoTeeRouteOp(ctx, meta = {}) {
 export function deleteSelectedRouteComponentOp({ cad, routeEngine, selectedComponent, selectedComponentId, components, setComponents, selectComponent, setViewerStatus, refreshScene },{getSelection,openScope,isCurrent}={}) {
   if (cad?.hasDocument?.() || (!selectedComponent && !selectedComponentId)) return false;
   const model=routeEngine?.getState().model;
+  if (isVisualRouteCorner(selectedComponent)&&!resolveEngineeringEditOwner(model,selectedComponent)) { setViewerStatus?.(NO_ELBOW_TO_DELETE,'active'); return true; }
   if(openScope&&resolveEngineeringEditOwner(model,selectedComponent)){
     const support=standaloneSupportOwner(model,selectedComponent);
     if(!support||getSelection().length!==1)return openScope(selectedComponent,'delete');

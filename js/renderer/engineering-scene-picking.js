@@ -38,7 +38,7 @@ export function pickSceneComponent(renderer,ndcX,ndcY,options={}) {
     // is a semantic layer exclusion here.
     const hits = raycaster.intersectObjects([...roots, ...symbolRoots], true);
     const intersects = renderer._isCadMode?hits.filter(visible):hits;
-    const resolve=first=>{
+    const partOf=first=>{
       const cadHit=cadPages?.hit(first)||renderer._cadPlanarPages?.hit(first);if(cadHit)return cadHit;
       const instance=renderer._pipeBatches.hit(first);if(instance)return instance;
       for(let node=first.object;node;node=node.parent){
@@ -49,6 +49,8 @@ export function pickSceneComponent(renderer,ndcX,ndcY,options={}) {
       }
       return null;
     };
+    // The curve where two pipes meet is no part of the model. A click on it means the first of them.
+    const resolve=first=>{const found=partOf(first),pipe=renderer._compIndex.get(found?.comp?.metadata?.cornerOf);return pipe?{...found,comp:pipe}:found;};
     if(screenMode){
       const rows=[];
       for(const hit of intersects){

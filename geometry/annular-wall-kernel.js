@@ -1,4 +1,4 @@
-import {isVisualRouteCorner} from '../core/engineering/visual-route-corner.js';
+import {isBareCorner} from '../core/engineering/shown-corners.js';
 import {scenePoint,sceneRadialReference} from '../core/engineering/scene-axes.js';
 import {figureEightBlankBuffers} from './figure-eight-blank.js';
 import {supportSolidAssembly} from './support-solid-assembly.js';
@@ -111,7 +111,7 @@ export function valveBuffers(comp,n){
 // Tangent intersection, not the circle center. Construct exact circular
 // radial frames in the bend plane; tessellation is common to worker and UI.
 export function bendBuffers(c,policy){
- if(isVisualRouteCorner(c))return null;
+ if(isBareCorner(c))return null;
  const g=c.geometry||{},od=componentOutsideDiameter(c),ratio=pipeInnerRatio(c);
  if(!finite(g.ep1)||!finite(g.ep2)||!finite(g.cp)||od===null||ratio===null)return null;
  const a=scene(g.ep1),b=scene(g.ep2),cp=scene(g.cp),d1=sub(cp,a),d2=sub(b,cp),l1=length(d1),l2=length(d2),u=unit(d1),v=unit(d2);
@@ -156,7 +156,7 @@ export function flangePlateBuffers(c,policy){
 const bends=new Set(['ELBOW','BEND']),tees=new Set(['TEE','EQUAL-TEE','REDUCING-TEE']),reducers=new Set(['REDUCER','CONCENTRIC-REDUCER','ECCENTRIC-REDUCER','REDUCER-CONCENTRIC','REDUCER-ECCENTRIC']),valves=new Set(['VALVE','CHECK-VALVE','CONTROL-VALVE','SAFETY-VALVE']);
 export function gasketBuffers(c,n){const g=c.geometry||{},od=Number(g.gasketOdMm),id=Number(g.gasketBoreMm),t=Number(g.gasketThicknessMm);if(!finite(g.ep1)||!finite(g.ep2)||!(od>id&&id>0&&t>0))return null;const a=scene(g.ep1),b=scene(g.ep2);if(Math.abs(length(sub(b,a))-t*.001)>1e-6)return null;const out=taperedWallBuffers(a,b,od*.0005,id*.0005,od*.0005,id*.0005,n);if(out)out.basis='explicit annular gasket, installed thickness; no material or compression inferred';return out;}
 const physicalEquipment=c=>['NOZZLE','EQUIPMENT-SHELL','PIPE','OLET'].includes(c.type)&&Boolean(c.geometry?.equipmentJoint||c.geometry?.equipmentJoints);
-export const workerGeometryType=c=>!isVisualRouteCorner(c)&&(physicalEquipment(c)||c.type==='LINE_BLANK'||c.type==='GASKET'||c.type==='SUPPORT'&&c.geometry?.supportProfile==='SOLID_ASSEMBLY'||bends.has(c.type)||tees.has(c.type)||reducers.has(c.type)||valves.has(c.type)||c.type==='FLANGE'||c.type==='BLIND-FLANGE');
+export const workerGeometryType=c=>!isBareCorner(c)&&(physicalEquipment(c)||c.type==='LINE_BLANK'||c.type==='GASKET'||c.type==='SUPPORT'&&c.geometry?.supportProfile==='SOLID_ASSEMBLY'||bends.has(c.type)||tees.has(c.type)||reducers.has(c.type)||valves.has(c.type)||c.type==='FLANGE'||c.type==='BLIND-FLANGE');
 export function componentWallBuffers(c,policy,{precision=Float32Array}={}){
  if(physicalEquipment(c)){const b=radialEquipmentWallBuffers(c,policy.equipmentJointRadialSegments);return b?{...b,origin:c.geometry.ep1}:null;}
  if(c.type==='SUPPORT'&&c.geometry?.supportProfile==='SOLID_ASSEMBLY')return supportSolidAssembly(c,{mesh:true,precision});

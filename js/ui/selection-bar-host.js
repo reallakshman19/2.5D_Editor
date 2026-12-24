@@ -25,7 +25,7 @@ export function lazySelectionBar(options){
 const DRAWING_MORE=[['Stretch','stretch'],['Scale','scale'],['Array','array'],['Trim','trim'],['Extend','extend'],['Join','join'],['Explode','explode'],['Match properties','matchprop']];
 const SOLID_ICONS={opening:'opening',array:'array',material:'material'};
 /** What a selected part offers besides the buttons the bar has itself. */
-export const partActions=(part,run)=>part?sharedGeometryActions(part).filter(([label])=>!['Move','Rotate','Copy','Delete','Stretch'].includes(label)).map(([label,op])=>({label:label==='Edit attachment'?'Position on pipe':label,run:()=>run(part,op),...(SOLID_ICONS[op]&&isRoomPart(part)?{icon:SOLID_ICONS[op]}:{})})):[];
+export const partActions=(part,run)=>part?sharedGeometryActions(part).filter(([label])=>!['Move','Rotate','Copy','Delete','Stretch'].includes(label)).map(([label,op])=>({label:label==='Edit attachment'?'Position on pipe':label,run:()=>run(part,op),...(op==='elbow'?{icon:'fillet',primary:true}:SOLID_ICONS[op]&&isRoomPart(part)?{icon:SOLID_ICONS[op]}:{})})):[];
 
 export function createViewerSelectionBar({container,renderer,cad,engine,selection,isActive,components,pick,hud,sharedEdit,edit,commitDrawing,selectDrawing,selectNone,status,showModel,openTool}){
  const host=container.parentElement;

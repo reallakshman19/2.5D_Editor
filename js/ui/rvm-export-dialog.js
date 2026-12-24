@@ -6,12 +6,12 @@ import {zipFiles} from '../../formats/zip-store.js';
 const plural=(n,word)=>n+' '+word+(n===1?'':'s'),some=list=>list.slice(0,3).join(', ')+(list.length>3?' and '+(list.length-3)+' more':'');
 const fileName=name=>String(name||'model').replace(/\.[a-z0-9]{2,6}$/i,'').replace(/[\\/:*?"<>|\u0000-\u001f]+/g,' ').trim()||'model';
 /**
- * `start` holds what the start of the page has loaded already: {el,select,ownWorkspaceDialog,namedMaterial,OVERLAYS}.
+ * `start` holds what the start of the page has loaded already: {el,select,ownWorkspaceDialog,namedMaterial,OVERLAYS,shownParts}.
  * Importing it here would cut the start into more files.
  * @returns {Function} closes the dialog and stops the work
  */
-export function openRvmExport({getComponents,getSolidSnapshot,projectName,download,status,start:{el,select,ownWorkspaceDialog,namedMaterial,OVERLAYS}}){
- const parts=reviewParts(getComponents(),{namedMaterial});
+export function openRvmExport({getComponents,getSolidSnapshot,projectName,download,status,start:{el,select,ownWorkspaceDialog,namedMaterial,OVERLAYS,shownParts}}){
+ const parts=reviewParts(shownParts(getComponents()),{namedMaterial});
  if(!parts.length){status('There is nothing in the model to export as RVM','active');return ()=>{};}
  const name=fileName(projectName()),count=d=>parts.filter(p=>p.review.discipline===d).length,overlays=OVERLAYS.map(o=>({...o,parts:parts.filter(p=>o.appliesTo(p.c))})).filter(o=>o.parts.length);let worker=null,closed=false;
  const d=el('dialog'),form=el('form'),summary=el('p'),notes=el('ul'),actions=el('footer'),go=el('button','Export'),cancel=el('button','Cancel'),boxes=[],layers=[];

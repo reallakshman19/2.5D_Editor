@@ -2,6 +2,7 @@
 // Size, length and end points instead of raw route/segment IDs.
 import {isTrayMember} from '../../core/engineering/steel-member.js';
 import {nominalSizeLabel} from '../../core/engineering/nominal-size.js';
+import {asCornerPoint} from '../../core/engineering/visual-route-corner.js';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const xyz=p=>'('+[p.x,p.y,p.z].map(v=>Math.round(v)).join(',')+')';
 const length=(a,b)=>Math.round(Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z));
@@ -9,8 +10,8 @@ const length=(a,b)=>Math.round(Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z));
 const shortId=id=>{const tail=String(id??'').split(':').pop();return /^[0-9a-f]{8}(-[0-9a-f]{4})?/i.test(tail)&&tail.length>12?tail.slice(0,8)+'…':tail;};
 const readableName=v=>shortId(v);
 
-export function componentTreeLabel(c){
- const a=c?.attributes||{},g=c?.geometry||{};
+export function componentTreeLabel(part){
+ const c=asCornerPoint(part),a=c?.attributes||{},g=c?.geometry||{};
  if(c?.type==='SHAPE'||c?.type==='PLACED-OBJECT')return [a.NAME||c.label,g.kind==='WALL'?Math.round(g.lengthMm)+' mm':g.sizeMm?.map((v,i)=>Math.round(v*(g.scale?.[i]??1))).join(' × ')].filter(Boolean).join(' · ');
  const name=a.NAME||a['SUPPORT-NAME']||a['STEEL-MARK']||a['SOURCE-ID']||a.TAG;
  const size=a.SIZE??a.size,parts=[isTrayMember(a)?'CABLE TRAY':c?.type||'PART',...(name?[readableName(name)]:a['STEEL-SECTION']?[]:[shortId(c?.id)])];

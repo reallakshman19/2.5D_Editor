@@ -4,6 +4,7 @@
 import {transformLegacyFitting,fittingRefs} from './legacy-fitting-ports.js';
 import {routeDependencies,routeNode,routeSegment} from './route-dependencies.js';
 import {rotationTransform} from './network-rigid-transform.js';
+import {openElbowCorner} from './delete-inline-owner.js';
 const EPS=1e-6;
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
@@ -12,6 +13,8 @@ const add=(a,b)=>({...a,x:a.x+b.x,y:a.y+b.y,z:a.z+b.z});
 export function advisoryOnly(c){
  return c?.type==='SUPPORT'&&Boolean(c.metadata?.advisoryHostRouteId)&&!c.attributes?.ROUTE_ID&&!c.metadata?.source?.routeId&&!fittingRefs(c).length;
 }
+/** Parts that are bound to no port and still go with their run: such a support, and an elbow without dimensions at its corner. */
+export const followsRun=c=>advisoryOnly(c)||Boolean(openElbowCorner(c));
 function station(route,segment,p){
  if(!finite(p)||!['PIPE','LINE'].includes(segment.kind||'PIPE'))return null;
  const deps=routeDependencies(route),a=routeNode(route,segment.from,deps),b=routeNode(route,segment.to,deps);
@@ -93,12 +96,18 @@ export function reconcileMovedSupport(before,next,routes){
 // Called inside the existing atomic route/network transaction, after geometry
 // preparation but before publication. Failure to prove custody never stops an edit.
 export function reconcileAdvisorySupports(capture,result){
- if(capture.command.type==='copyNetwork'||(!result.routes?.length&&!result.removedRouteIds?.length)||!(capture.components||[]).some(advisoryOnly))return result;
+ if(capture.command.type==='copyNetwork'||(!result.routes?.length&&!result.removedRouteIds?.length)||!(capture.components||[]).some(followsRun))return result;
  const removed=new Set(result.removedRouteIds||[]),changed=new Map((result.routes||[]).map(r=>[r.id,r]));
  const originalIds=new Set(capture.originals.map(r=>r.id));
  const after=[...capture.originals.filter(r=>!removed.has(r.id)).map(r=>changed.get(r.id)||r),...(result.routes||[]).filter(r=>!originalIds.has(r.id))];
  const updates=new Map((result.components||[]).map(c=>[c.id,c])),warnings=[...(result.warnings||[])],deleted=new Set(result.removedComponentIds||[]);
  for(const c of capture.components||[]){
+  const corner=deleted.has(c.id)?null:openElbowCorner(c);
+  if(corner){
+   const at=changed.get(corner.routeId)?.nodes?.find(n=>n.id===corner.nodeId),next=updates.get(c.id)||c;
+   if(finite(at)&&!(finite(next.geometry?.origin)&&distance(at,next.geometry.origin)<=EPS)){const p={x:at.x,y:at.y,z:at.z};updates.set(c.id,{...next,geometry:{...next.geometry,origin:p},metadata:{...next.metadata,source:{...next.metadata.source,point:p}}});}
+   continue;
+  }
   if(!advisoryOnly(c)||deleted.has(c.id)||(!changed.has(c.metadata.advisoryHostRouteId)&&!removed.has(c.metadata.advisoryHostRouteId)))continue;
   const old=resolveAdvisoryHost(c,capture.originals),fixed=c.fixed===true||c.locked===true||c.metadata?.fixed===true||c.metadata?.locked===true;
   let next=updates.get(c.id)||c;

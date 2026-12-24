@@ -11,9 +11,10 @@ import {appLogger} from '../debug/logger.js';
 // Save/export never waits on a worker: drain with the same local builder.
 export class LiveFittingGeometry{
  constructor(renderer,client,settings){this.renderer=renderer;this.client=client;this.settings=settings;this.pending=new Map();this.running=false;this.scheduled=false;this.closed=false;this.generation=0;this.fit=null;this.shapes=new FittingShapeCache();this.materials=new FittingMaterialPool();this.stats={worker:0,local:0,discarded:0,workerShapes:0,reused:0,shapeKeyMs:0,geometryAwaitMs:0,geometryQueueMs:0,geometryComputeMs:0,geometryPostMs:0,geometryReplyMs:0,meshConstructionMs:0,rootAttachmentMs:0,publicationYieldMs:0,publicationYields:0};}
- accept(comp,domain){
-  if(this.closed||this.renderer._visualProfile!=='3d'||domain.name!=='piping'||!workerGeometryType(comp)||this.settings?.get().liveGeometryWorkers===0)return false;
-  this.pending.set(comp.id,{comp,domain});this.renderer._compIndex.set(comp.id,comp);this.schedule();return true;
+ // `shown` is the part as the view shows it, such as the curve of a corner without an elbow.
+ accept(comp,domain,shown=comp){
+  if(this.closed||this.renderer._visualProfile!=='3d'||domain.name!=='piping'||!workerGeometryType(shown)||this.settings?.get().liveGeometryWorkers===0)return false;
+  this.pending.set(comp.id,{comp,domain,shown});this.renderer._compIndex.set(comp.id,comp);this.schedule();return true;
  }
  schedule(){if(this.running||this.scheduled||this.closed)return;this.scheduled=true;queueMicrotask(()=>{this.scheduled=false;this.drain();});}
  cancel(id){return this.pending.delete(id);}
@@ -26,7 +27,7 @@ export class LiveFittingGeometry{
   const r=this.renderer,c=entry.comp,started=performance.now();let mesh;
   if(geometry){
    const hex=themeColor(r._theme,c.type.includes('VALVE')?'valve':c.type.includes('FLANGE')?'flange':c.type==='SUPPORT'?'generic':'pipe');mesh=this.shapes.mesh(geometry,this.materials.material(hex),origin);this.materials.retain(mesh,hex);setUserData(mesh,c);mesh.userData.engineeringGeometrySource='worker';this.stats.worker++;
-  }else{mesh=entry.domain.buildMesh(c,r._theme,{lineDiagram:r._lineDiagram,visualProfile:r._visualProfile,presentation:true});this.stats.local++;if(warning)appLogger.warn('LIVE_GEOMETRY_FALLBACK',{compId:c.id,message:warning});}
+  }else{mesh=entry.domain.buildMesh(entry.shown,r._theme,{lineDiagram:r._lineDiagram,visualProfile:r._visualProfile,presentation:true});this.stats.local++;if(warning)appLogger.warn('LIVE_GEOMETRY_FALLBACK',{compId:c.id,message:warning});}
   const constructed=performance.now();this.stats.meshConstructionMs+=constructed-started;
   try{r._attachComponentRoots(c,entry.domain,mesh);}catch(error){if(mesh&&!mesh.parent)r._disposeObjectTree(mesh);throw error;}this.stats.rootAttachmentMs+=performance.now()-constructed;return true;
  }
@@ -46,11 +47,11 @@ export class LiveFittingGeometry{
     const groups=new Map(),byId=new Map();
     for(const entry of entries){
      if(!this.current(entry))continue;
-     const keyStart=performance.now(),shape=cacheLimit?translatedFittingShape(entry.comp,policy):null,key=shape?.key??null,cached=key&&this.shapes.get(key);
+     const keyStart=performance.now(),shape=cacheLimit?translatedFittingShape(entry.shown,policy):null,key=shape?.key??null,cached=key&&this.shapes.get(key);
      this.stats.shapeKeyMs+=performance.now()-keyStart;
      if(cached){try{if(this.publish(entry,cached,shape.origin))this.stats.reused++;}catch(e){if(this.pending.get(entry.comp.id)===entry)this.pending.delete(entry.comp.id);appLogger.error('LIVE_GEOMETRY_RENDER',{compId:entry.comp.id,message:e.message});}continue;}
      const groupKey=key===null?'occurrence:'+entry.comp.id:'shape:'+key;let group=groups.get(groupKey);
-     if(!group){group={key,component:shape?.component||entry.comp,entries:[]};groups.set(groupKey,group);byId.set(group.component.id,group);this.shapes.misses++;}
+     if(!group){group={key,component:shape?.component||entry.shown,entries:[]};groups.set(groupKey,group);byId.set(group.component.id,group);this.shapes.misses++;}
      group.entries.push({entry,origin:shape?.origin});
     }
     let awaiting=performance.now();const generation=this.generation;
@@ -82,7 +83,7 @@ export class LiveFittingGeometry{
   if(!this.pending.size)return;
   const policy=normalizeRuntimeSettings(this.settings?.get());
   for(const entry of [...this.pending.values()]){if(!this.current(entry)){if(this.pending.get(entry.comp.id)===entry)this.pending.delete(entry.comp.id);continue;}
-   const shape=policy.fittingShapeCacheEntries?translatedFittingShape(entry.comp,policy):null,cached=shape&&this.shapes.get(shape.key);
+   const shape=policy.fittingShapeCacheEntries?translatedFittingShape(entry.shown,policy):null,cached=shape&&this.shapes.get(shape.key);
    if(cached){if(this.publish(entry,cached,shape.origin))this.stats.reused++;}else this.publish(entry,null);
   }
   this.finish();
