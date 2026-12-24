@@ -6,25 +6,50 @@
 programs. It runs in the page; no server or second program is needed.
 
 - One file with a top group for each discipline, or a ZIP with one RVM and ATT for each: Piping, Steel, Cable tray,
-  Equipment, Supports, Civil and other (walls, slabs, placed objects).
-- Straight pipes are solid cylinders of the outside diameter. Everything else is a closed mesh of its true shape.
+  Equipment, Supports, Civil and other (walls, slabs, placed objects). Overlays, such as the support symbols, have a
+  box of their own.
+- Straight pipes, true bends and reducers are the round shapes of the format, solid to the outside diameter. Everything
+  else keeps its true shape as whole flat faces with their holes: an I-beam with its root fillets is 46 faces, not 172
+  triangles.
 - Every name is used once in a file. A part without a tag or mark gets its kind, size and a number, such as
   `Ball valve DN65 1`. Such numbers follow the order in the model, so they can change after an edit. `SOURCE_UID`
   in the ATT file is the lasting identity.
 - The ATT file holds the properties: size, class, section, mark, material, start, end, length, and for steel and
   tray the weight.
-- A part that cannot be written is named in the message after the export. Far from the origin (from about 10 km)
+- An RVM file names colours by number. The disciplines use standard colours, so they look the same in every program;
+  a named material gets the closest one.
+- A part that cannot be written is named in the message after the export. Far from the origin (from about 16 km)
   positions are rounded, because the format stores 32-bit numbers; the message says by how much when it is more
   than 0.5 mm.
 
-The bytes come from the writer of the 3DM project, copied unchanged into `vendor/3dm`. `SOURCE.json` there records the
-commit and a hash for each file. To take a newer commit:
+The writer is `formats/rvm`, and it runs in a worker:
 
-```bash
-node tools/vendor-3dm-writer.mjs --source <3DM checkout>
-```
+| File | Job |
+|---|---|
+| `review-files.js` | the tree, the names, and which shape each part gets |
+| `exact-shapes.js` | pipes, bends and reducers as round shapes, checked against the finished solid |
+| `faces.js` | everything else as whole faces |
+| `mark-shapes.js` | the marks of overlays |
+| `rvm-file.js`, `att-file.js` | the bytes, laid out as AVEVA's own programs write them |
+| `standard-colours.js` | what each colour number looks like |
 
-`tests/rvm-read-back.mjs` is a separate reader, written from the file layout, that the tests use to compare every part.
+A new kind of part needs nothing there: whatever has a finished solid is written. `tests/rvm-read-back.mjs` is a separate
+reader, written from the file layout, that the tests use to compare every part.
+
+## Overlays
+
+An overlay is a layer of marks that explain the model. A mark is not a part: it has no weight and no clash. Support
+symbols are the first overlay: rest, guide, line stop, anchor, spring, and a sign where the direction is not known.
+
+- **On screen:** a switch in the display menu, the same in 2.5D Model and 3D Edit. The body of a support, such as a
+  shoe, is a part and stays.
+- **In the RVM file:** the group `Overlays/Support symbols/Rest` and so on, so one click in the review program hides
+  them. The ATT file says what each one holds, in which direction, with its gap, load and stiffness. On an insulated line the
+  marks stand on the outside of the insulation.
+
+To add an overlay for other objects, add one entry to `OVERLAYS` in `core/overlays/index.js`. It names the objects it
+applies to and a function that turns one object into marks. The switches, the drawing on the canvas, the box in the
+export window, and the group and properties in the files follow from that entry.
 
 ## Cable tray
 

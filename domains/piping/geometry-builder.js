@@ -9,6 +9,7 @@ import {componentOutsideDiameter,pipeInnerRatio} from '../../core/engineering/ph
 import {buildDerivedSolid} from '../../geometry/derived-solid-mesh.js';
 import {buildSupportPlate} from '../../geometry/support-plate-mesh.js';
 import {buildGraphicPresentation} from './graphic-presentation.js';
+import {overlayShown} from '../../core/overlays/index.js';
 import * as THREE from 'three';
 import { toThree, SCALE } from '../../geometry/pipe-geometry.js';
 import {
@@ -345,6 +346,8 @@ export function buildMesh(comp, theme, options = {}) {
 
   if(comp.type==='STEEL-MEMBER')return buildSteelMember(comp,theme,isLineDiagramProfile(visualProfile)?'line':isDraft2dProfile(visualProfile)?'draft':'solid');
   if(comp.type==='SHAPE'||comp.type==='PLACED-OBJECT')return (comp.type==='SHAPE'?buildShape:buildPlacedObject)(comp,theme,isLineDiagramProfile(visualProfile)?'line':isDraft2dProfile(visualProfile)?'draft':'solid');
+  // In the line views a support is nothing but its symbol.
+  if(comp.type==='SUPPORT'&&(isLineDiagramProfile(visualProfile)||isDraft2dProfile(visualProfile))&&!overlayShown('support-symbols'))return null;
   if(comp.type==='GUIDE')return isDraft2dProfile(visualProfile)?buildProfessionalDraft2dMesh(comp,theme):buildGuideMesh(comp,theme);
   if (isLineDiagramProfile(visualProfile)) {
     if (comp.type === 'SUPPORT') return buildGraphicPresentation(comp, {lineDiagram: true}) || buildSchematicLineDiagramMesh(comp, theme);

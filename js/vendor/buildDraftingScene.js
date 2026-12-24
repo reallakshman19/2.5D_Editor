@@ -110,11 +110,8 @@ export function buildBendDraft(comp, theme) {
   const ep2V = toVec3(comp.geometry.ep2);
   const cpV  = toVec3(comp.geometry.cp);
 
-  const source=comp.metadata?.source;
-  const converted=typeof source?.id==='string'&&source.id===comp.id&&source.id.includes(':auto-bend:');
-  const ratio=pipeInnerRatio(comp);
-  const exact=(converted||ratio!==null)?tangentBendCurve(ep1V,cpV,ep2V):null;
-  const curve=exact||new THREE.QuadraticBezierCurve3(ep1V, cpV, ep2V);
+  // Ends at the same distance from the corner make a true arc. Only a corner that no circle fits gets a free curve.
+  const curve=tangentBendCurve(ep1V,cpV,ep2V)||new THREE.QuadraticBezierCurve3(ep1V, cpV, ep2V);
   const tubeSegments = fittingPolicy.bendLongitudinalSegments;
   const radialSegments = fittingPolicy.bendRadialSegments;
   const radius = mmToScene((componentOutsideDiameter(comp)??minBore(comp.geometry.bore)) / 2);

@@ -3,12 +3,15 @@
 import {exportName,exportPlace} from './part-names.js';
 import {steelSection} from '../../data/catalogue/steel-catalogue.js';
 export const DISCIPLINES=Object.freeze(['Piping','Steel','Cable tray','Equipment','Supports','Civil and other']);
-const COLOURS={Piping:'#b8c4d2',Steel:'#c98f45','Cable tray':'#8fae5a',Equipment:'#7f9db8',Supports:'#c7b05a','Civil and other':'#b5b0a7'},FITTING='#6c94ab',INSULATION='#dcd6c0';
+// Standard colours of plant programs (formats/rvm/standard-colours.js), so that a review file shows exactly these.
+const COLOURS={Piping:'#afe0e5',Steel:'#db9370','Cable tray':'#99cc33',Equipment:'#518c8c',Supports:'#9e9e5e','Civil and other':'#bfbfbf'},FITTING='#4782b5',INSULATION='#edede0';
 const NOT_PARTS=new Set(['GUIDE','LINE_GUIDE','SPLINE_GUIDE','MESSAGE-CIRCLE','MESSAGE-SQUARE']);
 // Bookkeeping of this app; the project file keeps it.
 const INTERNAL=/^(SOURCE|SEGMENT.*|ROUTE.*|ORIENTATION|SKEY|NAME|GROUP|PROVENANCE|RAW.*|.*UUID.*|.*[_-]JSON|ENGINEERING[_-].*|STEEL-CATALOGUE|(CATALOGUE|CATALOG)[_-](SOURCE|VERSION|REVISION|OVERRIDES))$/i;
 const UUID=/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,text=v=>String(v??'').trim();
 const words=v=>text(v).replace(/[-_\s]+/g,' ').toLowerCase(),capital=s=>s.charAt(0).toUpperCase()+s.slice(1);
+/** What a review file may write as a round shape instead of faces: straight pipe, bends and reducers. */
+export const roundSource=c=>/^(PIPE|ELBOW|BEND)$|REDUCER/.test(c.type)?{type:c.type,geometry:c.geometry,attributes:c.attributes}:null;
 export const isReviewPart=c=>Boolean(c)&&!NOT_PARTS.has(c.type)&&c.attributes?.SOURCE!=='glb-reference';
 
 function properties(c,discipline){

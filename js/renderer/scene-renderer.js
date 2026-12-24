@@ -16,7 +16,7 @@ import {EngineeringLineBatches} from './engineering-line-batches.js';
 import {EngineeringPipeBatches} from './engineering-pipe-batches.js';
 import {releaseFittingMeshGeometry,releaseFittingMeshMaterial} from './fitting-shape-ownership.js';
 import {FittingOverview} from './engineering-fitting-overview.js';
-import {ComponentRootIndex,attachComponentRoots,attachBatchLabel,detachBatchLabel} from './component-root-index.js';
+import {ComponentRootIndex,attachComponentRoots,attachBatchLabel,detachBatchLabel,followOverlays} from './component-root-index.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
@@ -104,7 +104,7 @@ export class SceneRenderer {
       onRestored: () => { this._renderDirty=true;this._contextLost = false; this._cadTextAtlas?.invalidateGpuTextures?.(); if (this._isCadMode && this._lastCadModel) this.renderCadModel(this._lastCadModel, { autoFit: false }); this._animate(); },
     });
     this._visibilityChanged=()=>{this._renderDirty=true;if(!this._canPresent()){this._stopPresentationFrame();return;}this._animate();};
-    this._presentationDocument?.addEventListener('visibilitychange',this._visibilityChanged);
+    this._presentationDocument?.addEventListener('visibilitychange',this._visibilityChanged);this._leaveOverlays=followOverlays(this);
     this._applyControlsForProfile('draft2d');
     this.onResize();
     this._animate();
@@ -540,7 +540,7 @@ export class SceneRenderer {
   dispose() {
     this._disposed=true;this._activity.dispose();this._presentationDocument?.removeEventListener('visibilitychange',this._visibilityChanged);this._stopPresentationFrame();
     this._liveFittings?.dispose();
-    this._detachContextRecovery?.(); this._cadTextAtlas?.dispose?.();
+    this._detachContextRecovery?.(); this._leaveOverlays?.(); this._cadTextAtlas?.dispose?.();
     this._controls.dispose(); this._renderer.dispose();
     this._renderer.domElement.parentNode?.removeChild(this._renderer.domElement);
     this._css2dRenderer.domElement.parentNode?.removeChild(this._css2dRenderer.domElement);
