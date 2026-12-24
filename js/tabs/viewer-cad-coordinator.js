@@ -3,7 +3,7 @@ import {openPreparedViewerDxf} from './viewer-cad-source.js';
 import {showCoordinatorRecovery} from '../ui/cad/native-recovery-dialog.js';
 import {resolveBlockDefinition} from '../../formats/dxf/model/block-registry.js';
 import {openCadBlockChooser} from '../ui/cad/cad-block-chooser.js';
-import {APP_NAME} from '../../core/branding.js';
+import {APP_NAME} from '../../core/branding.js'; import {forgetParked} from './drawing-park.js'; import {forgetFile} from '../ui/work-files.js';
 /**
  * js/tabs/viewer-cad-coordinator.js
  *
@@ -152,7 +152,7 @@ export class ViewerCadCoordinator {
         this.ocrConvertController?.onSelectionChanged();
         renderer?.highlightEntityIds?.(ids);
         this.inspectorController?.renderSelection(entities);
-        setViewerStatus(ids.length ? `Selected ${ids.length} entities` : 'Selection cleared', 'idle');
+        setViewerStatus(ids.length ? `Selected ${ids.length} object${ids.length===1?"":"s"}` : 'Selection cleared', 'idle');
         this._ctx?.syncCadHud?.();
       }, emit,
     });
@@ -174,7 +174,7 @@ export class ViewerCadCoordinator {
       setViewerStatus,
     });
 
-    this._unsubSession = this.session.subscribe(({ reason,warning }) => {
+    this._unsubSession = this.session.subscribe(({ reason,warning,resumed }) => {if(reason==='load'&&!resumed){forgetParked(this);forgetFile('drawing');}
       if(reason==='recovery-status'){if(warning)setViewerStatus(warning,'active');return;}
       if(reason==='worker-warning'){setViewerStatus(warning,'active');return;}
       this._syncDirtyIndicator();
@@ -346,11 +346,6 @@ export class ViewerCadCoordinator {
 
   _syncActiveFileUi() {
     const name = this.hasDocument() ? (this.session?.sourceName || '') : '';
-    const pill = byId('hifi-active-file-pill');
-    if (pill) {
-      pill.textContent = name || 'No DXF';
-      pill.title = name || 'No DXF loaded';
-    }
     if (typeof document !== 'undefined') {
       document.title = name ? `${APP_NAME} — ${name}` : APP_NAME;
     }
@@ -359,7 +354,7 @@ export class ViewerCadCoordinator {
   _syncLayerPill() {
     const pill = byId(VIEWER_UI_IDS.activeLayerPill);
     if (!pill) return;
-    pill.textContent = `LAYER: ${this.session?.activeLayer || '0'}`;
+    pill.textContent = `Layer ${this.session?.activeLayer || '0'}`;
   }
 
   _syncDirtyIndicator() {

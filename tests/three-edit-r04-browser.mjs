@@ -20,8 +20,9 @@ export async function auditR04Browser(page,evidence){
  await search.fill('');
  const inventory=await page.evaluate(()=>window.__threeEdit.getCommandInventory());assert.equal(new Set(inventory.map(d=>d.id)).size,inventory.length);
  const layouts=[];for(const [width,height] of [[1440,900],[800,720],[390,844]]){
-  await page.setViewportSize({width,height});await panel.locator('.three-edit-toolbar').evaluate(e=>e.scrollLeft=e.scrollWidth);await page.waitForTimeout(80);
-  const trigger=panel.getByRole('button',{name:'Commands',exact:true}),b=await trigger.boundingBox();assert.ok(b&&b.x>=0&&b.x+b.width<=width+1,'Commands must remain reachable at toolbar end');
+  await page.setViewportSize({width,height});const opener=panel.locator('[popovertarget=three-edit-menu-more]');await opener.scrollIntoViewIfNeeded();await page.waitForTimeout(80);
+  // Commands is in the More menu at the end of the toolbar.
+  const trigger=panel.locator('.three-edit-command-trigger'),b=await opener.boundingBox();assert.ok(b&&b.x>=0&&b.x+b.width<=width+1,'Commands must remain reachable at toolbar end');
   await trigger.click();const dialog=panel.getByRole('dialog',{name:'3D Edit commands'});const labels=await dialog.locator('button').allTextContents();assert.ok(inventory.every(d=>labels.includes(d.label)),'Palette contains every registered toolbar and camera command');await dialog.getByRole('button',{name:'Fit',exact:true}).click();await trigger.click();await dialog.getByRole('button',{name:'Top',exact:true}).click();await trigger.click();await dialog.getByRole('button',{name:'ISO',exact:true}).click();const controls=await page.evaluate(()=>['3d.fit','3d.top','3d.iso'].map(id=>window.__threeEdit.getLastCommandResult(id)));assert.ok(controls.every(r=>r?.kind==='notice'));const pickBox=await family.boundingBox();assert.ok(pickBox&&pickBox.x>=0&&pickBox.x+pickBox.width<=width+1);layouts.push({width,height,commands:inventory.length,executed:['Fit','Top','ISO'],results:controls});await evidence.capture('R04-command-access-'+width);
  }
  await page.setViewportSize({width:1100,height:800});

@@ -37,7 +37,7 @@ const TOOL_TITLE = {
   'planar-guide':'PLANAR GUIDE',
   'insert-component': 'INSERT',
   'modify-tool':      'MODIFY',
-  'idle':             'HUD',
+  'idle':             'MESSAGE',
 };
 const INSERT_TITLE  = { VALVE:'VALVE', FLANGE:'FLANGE', ELBOW:'ELBOW', TEE:'TEE', REDUCER:'REDUCER', SUPPORT:'SUPPORT' };
 const MODIFY_TITLE  = { MOVE:'MOVE', STRETCH:'STRETCH', ROTATE:'ROTATE', BREAK:'BREAK', DELETE:'DELETE' };
@@ -48,7 +48,7 @@ function legacyHeaderHtml(state) {
   const ins  = state.insertContext?.component;
   const tool = state.activeTool;
 
-  let title = TOOL_TITLE[mode] || 'HUD';
+  let title = TOOL_TITLE[mode] || 'OPTIONS';
   let icon=hudIconKey(mode.replace(/-draw$/,''));
   if(mode==='planar-guide'){icon=hudIconKey(state.guideType);title=String(state.guideType||'PLANAR GUIDE');}
   if(mode==='insert-component'&&ins){title=INSERT_TITLE[ins]||ins;icon=hudIconKey(ins);}
@@ -312,17 +312,22 @@ export function createHudOverlay(container, handlers = {}) {
     // An external form and its command HUD occupy the same flow layout.
     // Retire a previous floating/dragged position on entry to that command.
     if(mode==='external-edit'&&dock){drag=null;dockRoot();}
-    const visible = state.visible !== false;
     const isCad = mode === 'cad-tool' && Boolean(state.cadToolState);
     const cadTool = state.cadToolState?.tool || 'idle';
+    // These are the options of the tool in use. Without a tool there is nothing to show: commands go
+    // on the command line, and a selection has its own bar.
+    const idle = (isCad ? cadTool === 'idle' : mode === 'idle') && !(state.errors || []).length;
+    const visible = state.visible !== false && !idle;
+    root.hidden = idle;
     const activeToolOpen = visible && (isCad ? cadTool !== 'idle' : mode !== 'idle');
     root.classList.toggle('is-hidden', !visible);
+    if (idle) { root.dataset.hudStructureKey = 'idle'; root.innerHTML = ''; return; }
     root.classList.toggle('is-active', activeToolOpen);
 
     if (!visible) {
       root.dataset.hudStructureKey = 'hidden';
       const ac = isCad ? '#3b82f6' : (TOOL_COLOR[mode] || '#64748b');
-      root.innerHTML = `<button class="hud-open-btn" data-action="open" style="border-color:${ac}55;color:${ac}">HUD</button>`;
+      root.innerHTML = `<button class="hud-open-btn" data-action="open" style="border-color:${ac}55;color:${ac}">Tool options</button>`;
       root.style.width = '';
       return;
     }
@@ -352,7 +357,6 @@ export function createHudOverlay(container, handlers = {}) {
       else if(mode==='planar-guide')body+=planarGuideHtml(state);
       else if (mode === 'modify-tool') body += modifyToolHtml(state);
       else if(mode==='external-edit')body+=infoStrip(['Edit','Use the shared geometry form'])+actionsBar([{label:'Esc',action:'cancel',danger:true}],'#10b981');
-      else body += `<div class="hud-idle-msg">${esc(state.cadPrompt || 'Left-drag: Window/Crossing · Mid/Right/Space: Pan · Esc: Clear')}</div>`;
       return body + errors;
     };
     patchHudRoot(root, sKey, buildLegacy, null, state.errors || []);

@@ -4,6 +4,7 @@ import { buildMesh, buildLabel }      from './geometry-builder.js';
 import { buildSupportSymbol }         from './symbol-library.js';
 import { buildGraphicPresentation }  from './graphic-presentation.js';
 import { getInfoPanelSections }       from './info-panel.js';
+import { isVisualRouteCorner } from '../../core/engineering/visual-route-corner.js';
 import { isLineDiagramProfile } from '../../core/view/visual-profile.js';
 
 export const domain = {
@@ -65,6 +66,11 @@ export const domain = {
       const g = comp.geometry;
       if (!g) return;
 
+      // A corner that is only drawn has no fitting and so no end points: open work, not a broken part.
+      if (isVisualRouteCorner(comp)) {
+        results.push({ severity:'warn', code:'CORNER_WITHOUT_ELBOW', message:'Pipe corner has no elbow yet', compId: comp.id });
+        return;
+      }
       // PIPE/ELBOW/TEE must have ep1 and ep2
       if (['PIPE','ELBOW','BEND','TEE','EQUAL-TEE','REDUCING-TEE'].includes(comp.type)) {
         if (!g.ep1) results.push({ severity:'error', code:'MISSING_EP1', message:'Missing start point (ep1)', compId: comp.id });

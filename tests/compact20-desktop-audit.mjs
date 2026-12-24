@@ -1,3 +1,4 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -22,7 +23,7 @@ export async function runDesktopToolAudit(context,address,{width=1440,height=900
  await mkdir(output,{recursive:true});
  const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'desktop-audit-'+width+'x'+height),rows=[],errors=[],inventory=[];
  const report={viewport:{width,height},reference:{run:49130723963,hashes},rows,errors,inventory};const persist=()=>writeFile(join(output,'receipt.json'),JSON.stringify(report,null,2));
- page.on('pageerror',e=>errors.push(e.message));page.on('dialog',async d=>{if(d.type()==='confirm')await d.accept();else await d.dismiss();});
+ page.on('pageerror',e=>errors.push(e.message));page.on('dialog',async d=>{if(d.type()==='confirm')await d.accept();else await d.dismiss();});await discardUnsavedWork(page);
  const read=()=>page.evaluate(()=>{const e=window.__viewerShell.getRouteEngine();return {model:e.getState().model,components:e.getDerivedComponents().map(c=>({id:c.id,type:c.type,geometry:c.geometry,attributes:c.attributes})),selection:window.__viewerShell.getSharedSelection()};});
  const panel=page.locator('#hifi-panel-three-edit'),btn=label=>panel.getByRole('button',{name:label,exact:true});
  const frames=()=>page.evaluate(async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);});

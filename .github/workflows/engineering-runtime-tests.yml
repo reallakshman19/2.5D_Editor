@@ -117,7 +117,7 @@ jobs:
           node tests/engineering-browser-r09.mjs --pr45-p2c || result=1
           node tests/engineering-browser-r09.mjs --pr45-p3a || result=1
           node node_modules/playwright/cli.js test --config tests/playwright.audit-remediation.config.js --workers=1 --reporter=json > artifacts/three-edit/pr39-replay.json || result=1
-          node --input-type=module -e 'import fs from "node:fs";const r=JSON.parse(fs.readFileSync("artifacts/three-edit/pr39-replay.json","utf8"));console.log("PR39_REPLAY_STATS "+JSON.stringify(r.stats));if(r.stats.expected!==7||r.stats.unexpected||r.stats.skipped||r.stats.flaky||r.errors?.length)process.exitCode=1;' || result=1
+          node --input-type=module -e 'import fs from "node:fs";const r=JSON.parse(fs.readFileSync("artifacts/three-edit/pr39-replay.json","utf8"));console.log("PR39_REPLAY_STATS "+JSON.stringify(r.stats));const bad=s=>[...(s.suites||[]).flatMap(bad),...(s.specs||[]).filter(x=>!x.ok).map(x=>x.title+": "+(x.tests.flatMap(t=>t.results).find(q=>q.error)?.error.message||""))];for(const m of bad(r))console.log("PR39_REPLAY_FAILED "+m.replace(/\u001b\[\d+m/g,"").slice(0,1200));if(r.stats.expected<11||r.stats.unexpected||r.stats.skipped||r.stats.flaky||r.errors?.length)process.exitCode=1;' || result=1
           exit "$result"
       - name: Retain actual R01–R03 Chromium receipts
         if: always()
@@ -275,10 +275,15 @@ jobs:
         run: node --test tests/engineering-pipe-batches.test.mjs tests/engineering-wt01-25d.test.mjs tests/engineering-wt01-small-a.test.mjs tests/engineering-wt01-small-b6.test.mjs tests/engineering-wt01-catalogue-imports.test.mjs tests/engineering-wt01-end-fittings.test.mjs tests/engineering-wt01-tee-branch.test.mjs tests/engineering-wt01-line-pipe-record.test.mjs tests/engineering-wt01-elbow-topology.test.mjs tests/engineering-wt01-local-size.test.mjs tests/engineering-line-batches.test.mjs tests/engineering-fitting-walls.test.mjs tests/engineering-ir17-spatial-draft.test.mjs tests/engineering-wt01-plan-fit.test.mjs tests/engineering-wt01-reducer-resize.test.mjs tests/engineering-wt01-support-labels.test.mjs tests/engineering-wt01-free-end-move.test.mjs tests/engineering-wt01-typed-line-points.test.mjs tests/engineering-wt01-starter-fittings.test.mjs tests/engineering-wt01-pipe-table.test.mjs tests/engineering-wt01-line-labels.test.mjs tests/engineering-wt01-scene-axes.test.mjs tests/engineering-wt01-view-leftovers.test.mjs tests/engineering-wt01-e53-uxml-exchange.test.mjs
 
   browser-windows:
-    name: Windows D-drive Chromium engineering regression
+    name: Windows D-drive Chromium engineering regression (${{ matrix.part }})
     runs-on: windows-latest
-    timeout-minutes: 85
+    timeout-minutes: 45
     continue-on-error: true
+    # The same steps as one long run, side by side.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [renderer, owners, scale, walkout, exchange]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -305,19 +310,22 @@ jobs:
           "PLAYWRIGHT_BROWSERS_PATH=$browserPath" >> $env:GITHUB_ENV
           node (Join-Path $deps "node_modules/playwright/cli.js") install chromium
       - name: Walkout Batch I actual desktop controls and geometry
+        if: matrix.part == 'walkout'
         continue-on-error: true
         timeout-minutes: 8
         run: node tests/engineering-browser-r09.mjs --walkout-batch1
       - name: Walkout Batch II actual command lifecycle and viewport slots
+        if: matrix.part == 'walkout'
         continue-on-error: true
         timeout-minutes: 22
         run: node tests/engineering-browser-r09.mjs --walkout-batch2
       - name: Walkout Batch III native OCR and actual GLB reload
+        if: matrix.part == 'walkout'
         continue-on-error: true
         timeout-minutes: 8
         run: node tests/engineering-browser-r09.mjs --walkout-batch3
       - name: Retain walkout evidence immediately
-        if: always()
+        if: always() && matrix.part == 'walkout'
         uses: actions/upload-artifact@v4
         with:
           name: walkout-batch1-browser
@@ -341,6 +349,7 @@ jobs:
             benchmarks/ATTRIBUTE-AML_ASIM-1835_managed_stage_enriched_stage.json
           persist-credentials: false
       - name: Advisory 20-element progressive 2D to 2.5D to 3D actual modelling
+        if: matrix.part == 'exchange'
         continue-on-error: true
         timeout-minutes: 8
         shell: pwsh
@@ -351,78 +360,80 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tests/engineering-browser-r09.mjs --staged20
       - name: Retain staged modelling evidence immediately
-        if: always()
+        if: always() && matrix.part == 'exchange'
         uses: actions/upload-artifact@v4
         with:
           name: staged20-browser-evidence
           path: artifacts/three-edit/R19-*
           if-no-files-found: warn
       - name: Advisory R02 actual rack and ASIM-1835 authority observations
+        if: matrix.part == 'exchange'
         continue-on-error: true
         timeout-minutes: 10
         run: node --test tests/unified-r02-foundation.test.mjs tests/three-edit-asim1835.test.mjs
       - name: ASIM 1885 source identity, topology and geometry observations
+        if: matrix.part == 'exchange'
         continue-on-error: true
         run: node --test tests/three-edit-asim1885.test.mjs tests/three-edit-native-publication.test.mjs tests/pr42-raw-sjson-exchange.test.mjs
       - name: Advisory ASIM-1835 actual fitting owner Apply across views
+        if: matrix.part == 'owners'
         continue-on-error: true
         timeout-minutes: 15
         shell: pwsh
         run: node tests/engineering-browser-r09.mjs --asim1835-owners
       - name: Advisory raw Sjson source support exchange across both workspaces
+        if: matrix.part == 'exchange'
         continue-on-error: true
         timeout-minutes: 8
         run: node tests/engineering-browser-r09.mjs --pr42-raw-sjson
       - name: Independent 3D Edit ASIM 1885 actual browser journey
+        if: matrix.part == 'scale'
         continue-on-error: true
         timeout-minutes: 10
         shell: pwsh
         run: node tests/engineering-browser-r09.mjs --three-edit-independent
       - name: Independent 3D Edit 10k native comparison
+        if: matrix.part == 'scale'
         continue-on-error: true
-        timeout-minutes: 6
+        timeout-minutes: 12
         shell: pwsh
         run: node tests/engineering-browser-r09.mjs --three-edit-scale
       - name: Advisory edited native DXF exchanges across views
+        if: matrix.part == 'exchange'
         continue-on-error: true
         timeout-minutes: 6
         run: node tests/engineering-browser-r09.mjs --native-edit-exchanges
-      - name: Retain actual 3D Edit browser screenshots and failure diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: three-edit-browser-evidence
-          path: artifacts/three-edit/
-          if-no-files-found: warn
       - name: Engineering tool CSS audit on D-drive
+        if: matrix.part == 'owners'
         continue-on-error: true
         timeout-minutes: 6
         shell: pwsh
         run: node tests/engineering-browser-r09.mjs --engineering-css
       - name: Native UXML actual canvas and source recovery journeys on D-drive
+        if: matrix.part == 'renderer'
         continue-on-error: true
         timeout-minutes: 8
         shell: pwsh
         run: node tests/engineering-browser-r09.mjs --uxml-journeys
       - name: Real WebGL renderer and recovery roundtrip on D-drive
+        if: matrix.part == 'renderer'
         shell: pwsh
         run: node tests/engineering-browser-r09.mjs
-
       - name: Advisory actual native UXML toolbar file transfer at three scales
-        if: always()
+        if: always() && matrix.part == 'walkout'
         continue-on-error: true
         timeout-minutes: 12
         shell: pwsh
         run: node tests/engineering-browser-r09.mjs --uxml-toolbar
-
       - name: Advisory native UXML mixed canvas interactions at three scales
-        if: always()
+        if: always() && matrix.part == 'exchange'
         continue-on-error: true
         timeout-minutes: 16
         shell: pwsh
         run: node tests/engineering-browser-r09.mjs --uxml-scale
-
+      # In the renderer part: it reads the model files that the UXML journeys and the renderer suite above download.
       - name: Checkout pinned LAFEA Local modeller
+        if: matrix.part == 'renderer'
         uses: actions/checkout@v4
         with:
           repository: ${{ vars.LAFEA_REPOSITORY || format('{0}/LAFEA-Empirical-WRC', github.repository_owner) }}
@@ -430,14 +441,22 @@ jobs:
           path: .lafea-upstream
           persist-credentials: false
       - name: Cross-application editable LAFEA geometry import (advisory)
+        if: matrix.part == 'renderer'
         continue-on-error: true
         shell: pwsh
         run: |
           npm ci --prefix .lafea-upstream --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tests/engineering-lafea-cross-app.mjs .lafea-upstream
-
       - name: Advisory OCR desktop and mobile native workflows
+        if: matrix.part == 'exchange'
         continue-on-error: true
         shell: pwsh
         run: node tests/ocr-r05b-browser.mjs
+      - name: Retain actual 3D Edit browser screenshots and failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: three-edit-browser-evidence-${{ matrix.part }}
+          path: artifacts/three-edit/
+          if-no-files-found: warn

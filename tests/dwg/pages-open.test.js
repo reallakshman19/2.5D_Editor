@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import {throughMenus} from '../menu-clicks.mjs';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +9,7 @@ const fixture = process.env.DWG_PAGES_FIXTURE || fileURLToPath(
   new URL('../../.pages-libredwg/test/test-data/2010/Line.dwg', import.meta.url),
 );
 
+test.beforeEach(({page})=>throughMenus(page));
 test('the staged Pages build opens the AC1024 line drawing as editable geometry', async ({ page }) => {
   const bytes = await readFile(fixture);
   expect(bytes.subarray(0, 6).toString('ascii')).toBe('AC1024');
@@ -19,7 +21,7 @@ test('the staged Pages build opens the AC1024 line drawing as editable geometry'
   await page.waitForFunction(() => Boolean(window.__cadCoordinator?.session));
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: 'Open PCF/DXF/DWG', exact: true }).click(),
+    page.locator('#hifi-btn-open-pcf').click(),
   ]);
   await chooser.setFiles(fixture);
 

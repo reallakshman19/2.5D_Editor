@@ -1,5 +1,7 @@
 // Chromium qualification of the real format/route modules; --full-app also
 // exercises the viewer's actual Open PCF entry point and project replacement.
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
+import {throughMenus} from './menu-clicks.mjs';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,relative,isAbsolute,extname} from 'node:path';
@@ -25,11 +27,11 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;
 try{
- browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.CHROMIUM_EXECUTABLE_PATH}:{}),args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+ browser=await throughMenus(chromium).launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.CHROMIUM_EXECUTABLE_PATH}:{}),args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
  const page=await browser.newPage({viewport:{width:1100,height:800}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  page.on('response',r=>{if(r.status()>=400&&!r.url().endsWith('/favicon.ico'))errors.push(r.status()+' '+r.url());});
- page.on('dialog',d=>d.accept());
+ page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  const address='http://127.0.0.1:'+server.address().port;
  await page.goto(address+(full?'/index.html':'/'));
  if(full)await page.waitForFunction(()=>Boolean(window.__viewerShell?.getRouteEngine?.()),null,{timeout:120000});

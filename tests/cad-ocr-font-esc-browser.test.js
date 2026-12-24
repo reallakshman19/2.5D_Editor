@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {throughMenus} from './menu-clicks.mjs';
 
 async function loadPwTest() {
   for (const spec of ['@playwright/test', 'playwright/test']) {
@@ -13,6 +14,7 @@ async function loadPwTest() {
 const { test, expect } = await loadPwTest();
 const SHOT_DIR = path.resolve('reports/ocr-remediation');
 
+test.beforeEach(({page})=>throughMenus(page));
 test('Browser E2E: MTEXT Font/Data Isolation, Unified Escape Priority + 2-Step Toggle, and P132 OCR Conversion', async ({ page }) => {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   const errors = [];
@@ -117,13 +119,13 @@ test('Browser E2E: MTEXT Font/Data Isolation, Unified Escape Priority + 2-Step T
   expect(p2bSaved).toContain('\\T4.0;');
   expect(p2bSaved).toContain('\\Q20;');
 
-  // 2. Unified Escape Priority, Idle HUD collapse (P1a), BM1 Esc yield (P1b), and ESC Exit vs 2-Step toggle
-  await page.locator('.hud-open-btn').click();
-  await expect(page.locator('.hud-overlay')).not.toHaveClass(/is-hidden/);
-  await expect(page.locator('.hud-overlay [data-field="cmdInput"]')).toBeVisible();
-  await page.locator('.hud-overlay [data-field="cmdInput"]').click();
+  // 2. Unified Escape Priority, no HUD without a tool (P1a), BM1 Esc yield (P1b), and ESC Exit vs 2-Step toggle
+  await page.click('#hifi-tool-line');
+  await expect(page.locator('.hud-overlay')).toBeVisible();
+  await page.locator('#hifi-cad-cmdbar input').first().click();
   await page.keyboard.press('Escape');
   await expect(page.locator('.hud-overlay')).toHaveClass(/is-hidden/);
+  await expect(page.locator('.hud-overlay')).toBeHidden();
 
   // BM1 open & focused button + active CAD selection -> Esc hides BM1 while preserving CAD selection
   await page.evaluate((id) => window.__cadSession.selectionManager.select([id]), mtPt.id);

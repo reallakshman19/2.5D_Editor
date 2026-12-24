@@ -1,9 +1,10 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 export async function replayStaged20Views(context,address,file){
- const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'R21-views'),receipt={views:[],errors:[]};page.on('pageerror',e=>receipt.errors.push(e.message));page.on('dialog',d=>d.accept());
+ const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'R21-views'),receipt={views:[],errors:[]};page.on('pageerror',e=>receipt.errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  const bytes=await readFile(file);receipt.sourceSha256=createHash('sha256').update(bytes).digest('hex');
  const persist=()=>writeFile('artifacts/three-edit/R21-views-receipt.json',JSON.stringify(receipt,null,2));
  try{
@@ -28,7 +29,7 @@ export async function replayStaged20Views(context,address,file){
    if(!range)assert.ok(row.screenSpanPx>250,'Model endpoints must have visible separation, not end-on');
    assert.deepEqual(await page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model),original,'Camera and workspace switching must not mutate model');
   };
-  await page.locator('#hifi-btn-mode-draft2d').click();await capture('R21-01-2D-plan',false,'plan');await capture('R21-02-2D-elevation',false,'right');
+  await page.locator('#hifi-btn-mode-draft2d').click();await capture('R21-01-2D-plan',false,'plan');await capture('R21-02-2D-elevation',false,'front');
   await page.locator('#hifi-btn-toggle-stick').click();await capture('R21-03-2p5D-ISO',false,'iso-ne');await capture('R21-04-2p5D-tee-detail',false,'iso-ne',[20500,21500,-150,3250]);
   await page.locator('#hifi-tab-three-edit').click();await page.waitForFunction(()=>window.__threeEdit.getComponents().length===20);await capture('R21-05-3D-overview',true,'iso-ne');
   for(const [name,x] of [['support-1',1000],['flange-1',3000],['valve',9000],['flange-2',15000],['tee',21000],['support-2',27000],['reducer',33000]])await capture('R21-3D-'+name,true,'iso-ne',[x-250,x+250,-160,160]);

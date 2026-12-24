@@ -1,20 +1,17 @@
 /**
  * Canonical DOM contract for the HiFi 2.5D viewer shell.
- * All viewer/debug/design tab selectors are centralized here.
+ * All viewer/debug tab selectors are centralized here.
  */
 
 export const TAB_IDS = Object.freeze({
-  viewer: 'hifi-tab-viewer',
   threeEdit: 'hifi-tab-three-edit',
   debug: 'hifi-tab-debug',
-  design: 'hifi-tab-design',
 });
 
 export const PANEL_IDS = Object.freeze({
   viewer: 'hifi-panel-viewer',
   threeEdit: 'hifi-panel-three-edit',
   debug: 'hifi-panel-debug',
-  design: 'hifi-panel-design',
 });
 
 export const VIEWER_UI_IDS = Object.freeze({

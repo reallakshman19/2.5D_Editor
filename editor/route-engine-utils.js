@@ -112,8 +112,12 @@ function isPointOnSegment(p, a, b, eps = 0.001) {
   const lenSq = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 + (b.z - a.z) ** 2;
   return dot >= -eps && dot <= lenSq + eps;
 }
+export const isSteel = (route) => (route?.segments || []).some((seg) => seg.kind === STEEL_MEMBER);
 export function routeTeeCandidate(routes, targetRoute, preferredNodeId = null) {
   const nodes = preferredNodeId ? (targetRoute.nodes || []).filter((node) => node.id === preferredNodeId) : (targetRoute.nodes || []);
+  // A pipe tee joins pipes: steel is neither the run nor the branch.
+  if (isSteel(targetRoute)) return null;
+  routes = (routes || []).filter((route) => !isSteel(route));
   const targetNodeIndex = routeNodeIndex(targetRoute);
   for (const node of nodes) {
     if ((targetRoute.convertedTeeNodes || []).includes(node.id)) continue;

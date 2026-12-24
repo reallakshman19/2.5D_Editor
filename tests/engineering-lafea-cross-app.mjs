@@ -1,6 +1,7 @@
 // Real cross-application import, actual LAFEA PR63 Vite/OCCT and browser UI.
 // Run from the existing Windows D-drive workspace; no mocked kernel.
 import assert from 'node:assert/strict';
+import {throughMenus} from './menu-clicks.mjs';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {readFile} from 'node:fs/promises';
@@ -14,7 +15,7 @@ function radialVolume(r){const n=20000,h=Math.PI/n;let sum=0;for(let i=0;i<=n;i+
 const want=radialVolume(50)-radialVolume(45);
 try{
  await server.listen();const url='http://127.0.0.1:'+server.httpServer.address().port+'/modeller.html';
- browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});const context=await browser.newContext({acceptDownloads:true});
+ browser=await throughMenus(chromium).launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});const context=await browser.newContext({acceptDownloads:true});
  const ledger=[];
  for(let i=0;i<3;i++){
   const page=await context.newPage();await page.goto(url,{waitUntil:'domcontentloaded'});const bytes=await readFile(join(downloadDir,'model-'+i+'.json')),doc=JSON.parse(bytes.toString('utf8')),expected=doc.features.filter(f=>f.id.endsWith(':world')).map(f=>f.id);

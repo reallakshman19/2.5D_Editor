@@ -15,7 +15,7 @@ export function expectedCompact(stage,r){
  const lengths=[r.F1.length,installedGasketMm,r.V1.faceToFaceMm,installedGasketMm,r.F1.length],records=[r.F1,r.G,r.V1,r.G,r.F1],types=['FLANGE','GASKET','VALVE','GASKET','FLANGE'];
  let x=1200-lengths.reduce((a,b)=>a+b,0)/2;result.push(pipe(points[0],p(x)));for(let i=0;i<5;i++){result.push(part(types[i],p(x),p(x+lengths[i]),records[i].id));x+=lengths[i];}result.push(pipe(p(x),e1a));
  const a=p(2400,900-r.T1.length/2),b=p(2400,900+r.T1.length/2),t=p(2400,900,r.T1.branchCenterToEnd),t1=p(2400,900,t.z+900),t2=p(2400,900,t.z+1500);
- result.push(pipe(e1b,a),part('TEE',a,b,r.T1.id,{bp:t}),pipe(b,e2a),pipe(t,t1),pipe(t1,t2));
+ result.push(pipe(e1b,a),part('TEE',a,b,undefined,{bp:t,...(stage>=18?{reference:r.T1.id}:{})}),pipe(b,e2a),pipe(t,t1),pipe(t1,t2));
  const c=p(2400,1800,1800-r.R1.length/2),d2=p(2400,1800,1800+r.R1.length/2);result.push(pipe(mid,c),part('REDUCER',c,d2,r.R1.id),pipe(d2,last));
  if(stage===20)for(const origin of stations.supports)result.push({type:'SUPPORT',origin,record:r.S1.id});
  return result;

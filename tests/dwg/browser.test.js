@@ -1,8 +1,10 @@
 import {test,expect} from '@playwright/test';
+import {throughMenus} from '../menu-clicks.mjs';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 const source=process.env.DWG_LINE_SOURCE;
 const out=process.env.DWG_EVIDENCE||'reports/dwg-browser';
+test.beforeEach(({page})=>throughMenus(page));
 test('DWG open shows missing reader details and keeps the previous drawing',async({page})=>{
   await page.route(/\/runtime\/dwg\/generated\/(?:codec|read-only)\.mjs$/,route=>route.fulfill({status:404,body:'Optional codec unavailable'}));
   await page.goto('http://127.0.0.1:3098/index.html');

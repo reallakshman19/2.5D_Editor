@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {throughMenus} from './menu-clicks.mjs';
 
 async function loadPwTest() {
   for (const spec of ['@playwright/test', 'playwright/test']) {
@@ -13,6 +14,7 @@ async function loadPwTest() {
 const { test, expect } = await loadPwTest();
 const SHOT_DIR = path.resolve('reports/hud-dynamic');
 
+test.beforeEach(({page})=>throughMenus(page));
 test('Dynamic CAD HUD: interactive tool switching, typing focus survival, preview persistence, geometry commit, and Macro integration', async ({ page }) => {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   const errors = [];
@@ -26,13 +28,11 @@ test('Dynamic CAD HUD: interactive tool switching, typing focus survival, previe
   await page.waitForSelector('#hifi-viewer-canvas', { state: 'visible', timeout: 20000 });
   await page.waitForFunction(() => Boolean(window.__cadCoordinator && window.__hudApi && window._sceneRenderer), null, { timeout: 20000 });
 
-  // 1. Fresh Draft 2D CAD workspace: click New 2D -> HUD stays auto-collapsed on idle [HUD] button until opened
+  // 1. Fresh Draft 2D CAD workspace: click New 2D -> no HUD until a tool needs its options
   await page.click('#hifi-btn-new-dxf');
   await expect(page.locator('.hud-overlay')).toHaveClass(/is-hidden/);
-  await page.locator('.hud-open-btn').click();
-  await expect(page.locator('.hud-overlay .hud-header-title')).toHaveText('CAD HUD');
-  await expect(page.locator('.hud-overlay [data-field="cmdInput"]')).toBeVisible();
-  await page.locator('.hud-overlay [data-action="hide"]').click();
+  await expect(page.locator('.hud-overlay')).toBeHidden();
+  await expect(page.locator('#hifi-cad-cmdbar input').first()).toBeVisible();
 
   // 2. Rapid latest-tool-wins cycling across Draw, Insert, Modify, Annotate
   const checks = [

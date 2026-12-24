@@ -66,6 +66,7 @@ export async function autoTeeRouteOp(ctx, meta = {}) {
   if (cad?.hasDocument?.()) return cad.activateModifyTool('AUTO_TEE', meta);
   if (!routeEngine) throw new Error('Route engine not initialized');
   const ref = getSelectedRouteRef(selectedComponent, routeEngine);
+  if (selectedComponent?.type === 'STEEL-MEMBER') { setViewerStatus?.('Auto Tee joins pipes. Steel members meet without a tee.','active'); return null; }
   const candidate = routeEngine.getAutoTeeCandidate?.(ref.routeId, null) || routeEngine.getAutoTeeCandidate?.(null, null);
   if (!candidate) {setViewerStatus?.('AUTO TEE: Open/create a 2D drawing or select a route tee candidate first','idle');return null;}
   const route=routeEngine.getRoutes?.().find(item=>item.id===candidate.routeId);

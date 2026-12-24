@@ -1,5 +1,9 @@
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import {throughMenus} from './menu-clicks.mjs';
+
+// CI runs this suite from the repository root and from tests/, so do not use the working directory.
+const modelFile = name => fileURLToPath(new URL('../test/' + name, import.meta.url));
 
 async function loadPwTest() {
   for (const spec of ['@playwright/test', 'playwright/test']) {
@@ -17,6 +21,7 @@ async function openFreshApp(page) {
   await page.waitForFunction(() => Boolean(window.__viewerShell && window.__threeEdit && window.__cadCoordinator), null, { timeout: 30000 });
 }
 
+test.beforeEach(({page})=>throughMenus(page));
 test('Designer cold view, narrow drawers, native modal and source state',async({page})=>{
   await openFreshApp(page);
   await expect(page.locator('#hifi-right-viewbar [data-view="plan"]')).toHaveClass(/active/);
@@ -48,7 +53,7 @@ test('Designer cold view, narrow drawers, native modal and source state',async({
   const stage=page.locator('#hifi-viewer-stage');
   await expect.poll(async()=>(await stage.boundingBox()).width).toBeGreaterThanOrEqual(350);
   expect((await page.locator('#hifi-viewer-toolbar').boundingBox()).height).toBeLessThan(80);
-  const view=page.getByRole('button',{name:'Views',exact:true});
+  const view=page.getByRole('button',{name:'View',exact:true});
   await view.click();
   await expect(view).toHaveAttribute('aria-expanded','true');
   await expect(page.locator('#hifi-right-viewbar [data-view="plan"]')).toBeVisible();
@@ -82,7 +87,7 @@ test('Plain GLB preserves authored sources and a retired recovery request stays 
   await page.click('#hifi-btn-project-recover');
   await page.waitForFunction(()=>typeof window.finishRecoveryList==='function');
   await page.click('#hifi-tab-debug');
-  await page.click('#hifi-tab-viewer');
+  await page.click('#hifi-mode-switch [data-source]');
   await page.evaluate(()=>window.finishRecoveryList([{id:'receipt',name:'Old request',updatedAt:1,revision:1}]));
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -94,7 +99,7 @@ test('3D Edit shows a scaled external GLB and deletes a standalone support with 
     await e.executeAsync({type:'ADD_AUTHORED_COMPONENTS',payload:{components:[{id:'audit-standalone-support',type:'SUPPORT',geometry:{origin:{x:0,y:0,z:0}},attributes:{}}]}});
   });
   await page.getByLabel('GLB reference units').selectOption('0.001');
-  await page.locator('#hifi-input-glb').setInputFiles(path.resolve('test/RHBG.glb'));
+  await page.locator('#hifi-input-glb').setInputFiles(modelFile('RHBG.glb'));
   await expect.poll(()=>page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model.reference?.metresPerUnit)).toBe(.001);
   await expect(page.locator('#hifi-project-state')).toContainText('Recovery saved');
   const camera=await page.evaluate(()=>{
@@ -138,7 +143,7 @@ test('3D Edit shows a scaled external GLB and deletes a standalone support with 
 test('Large external GLB preserves responsive authored recovery and opts out of contacts by default',async({page})=>{
   await openFreshApp(page);
   const start=Date.now();
-  await page.locator('#hifi-input-glb').setInputFiles(path.resolve('test/modern_residential_building_.glb (1).glb'));
+  await page.locator('#hifi-input-glb').setInputFiles(modelFile('modern_residential_building_.glb (1).glb'));
   await expect(page.locator('#hifi-project-state')).toContainText('large GLB omitted',{timeout:45_000});
   const loadAndRecoveryMs=Date.now()-start;
   const model=await page.evaluate(()=>({bytes:window.__viewerShell.getRouteEngine().getState().model.reference.bytes.byteLength,triangles:window._sceneRenderer._renderer.info.render.triangles}));
@@ -215,6 +220,7 @@ test('F-AUD-01..03 & Debug: Toolbar fit, buildValveDraft orientation, POLAR togg
   await page.click('#hifi-polar-mode');
   await expect(page.locator('#hifi-polar-mode')).toHaveText('POLAR: Off');
 
+  await page.click('#hifi-btn-piping');
   await page.click('#hifi-btn-mode-3d');
   await page.click('#hifi-tool-move');
   await expect(page.locator('#hifi-canvas-active-pill')).toContainText(/move/i);
@@ -310,7 +316,6 @@ test('F-AUD-06: 3D Edit UI, Preview endpoint status, Warnings modal/count, right
   await page.click('#hifi-tab-three-edit');
   const panel = page.locator('#hifi-panel-three-edit');
   await panel.waitFor({ state: 'visible' });
-  await page.getByLabel('Command strip layout').selectOption('expanded');
 
   const routeId = await page.evaluate(() => {
     const e = window.__viewerShell.getRouteEngine();
@@ -377,7 +382,7 @@ test('F-AUD-06: 3D Edit UI, Preview endpoint status, Warnings modal/count, right
 
   // Piping inspector value present before New 2D, then cleared after New 2D
   expect(await panel.locator('.three-edit-inspector').textContent()).toContain('114.3');
-  await page.click('#hifi-tab-viewer');
+  await page.click('#hifi-mode-switch [data-source]');
   await page.click('#hifi-btn-new-dxf');
   await page.click('#hifi-tab-three-edit');
   const inspTextAfterNew2d = await panel.locator('.three-edit-inspector').textContent();
@@ -415,7 +420,7 @@ test('F-AUD-07: Managed-stage SJSON envelope, warnings sync, sticky tree header,
   await expect(panel.getByRole('button', { name: 'Warnings (1)', exact: true })).toBeVisible({ timeout: 20000 });
 
   page.on('dialog', (d) => d.accept());
-  await page.click('#hifi-tab-viewer');
+  await page.click('#hifi-mode-switch [data-source]');
   await page.locator('#hifi-input-pcf').setInputFiles({
     name: 'managed-warn-2.json',
     mimeType: 'application/json',
@@ -549,7 +554,7 @@ test('GF1 warning modal retires on explicit close, Escape and actual workspace d
  await openFreshApp(page);await page.click('#hifi-tab-three-edit');const panel=page.locator('#hifi-panel-three-edit'),b=panel.getByRole('button',{name:/^Warnings \(\d+\)$/}),d=panel.getByRole('dialog',{name:'Source and operation warnings'});
  const witness=()=>page.evaluate(()=>{const e=window.__viewerShell.getRouteEngine();return {model:JSON.stringify(e.getState().model),revision:e.getModelRevision(),undo:e.getState().history.undoStack.length};});const before=await witness();
  for(const close of ['button','escape','deactivate']){await b.click();await expect(d).toBeVisible();if(close==='button')await d.getByRole('button',{name:'Close',exact:true}).click();else if(close==='escape')await page.keyboard.press('Escape');else{await page.evaluate(()=>window.__threeEdit.setActive(false));await expect(d).toBeHidden();await page.evaluate(()=>window.__threeEdit.setActive(true));}await expect(d).toBeHidden();expect(await witness()).toEqual(before);}
- await b.click();await expect(d).toBeVisible();await d.getByRole('button',{name:'Close',exact:true}).click();await page.click('#hifi-tab-viewer');expect(await witness()).toEqual(before);
+ await b.click();await expect(d).toBeVisible();await d.getByRole('button',{name:'Close',exact:true}).click();await page.click('#hifi-mode-switch [data-source]');expect(await witness()).toEqual(before);
 });
 test('GF2 public Three Edit fit retains each chosen orthographic direction and geometry',async({page})=>{
  await openFreshApp(page);await page.evaluate(()=>window.__viewerShell.getRouteEngine().createPolyline([{x:0,y:0,z:0},{x:3000,y:0,z:0},{x:3000,y:1500,z:250}],{size:'100',odMm:114.3,wallThicknessMm:6.02}));await page.click('#hifi-tab-three-edit');const p=page.locator('#hifi-panel-three-edit'),views=p.locator('.three-edit-views');

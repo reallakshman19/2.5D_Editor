@@ -17,3 +17,7 @@ data/catalogue/snapshot/
 data/catalogue/snapshot/
 runtime/engineering/generated-uxml-export.js
 runtime/dwg/generated/
+_site/
+_stage/
+_codec/
+.pages-*/

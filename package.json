@@ -8,6 +8,8 @@
     "prepare:runtime": "node tools/prepare-browser-runtime.mjs",
     "prepare:test-fixtures": "node tools/prepare-test-fixtures.mjs",
     "serve": "npm run prepare:runtime && npx serve . -p 3000 --no-clipboard",
+    "build:site": "npm run prepare:runtime && node tools/build-site.mjs --source . --out reports/site",
+    "test:site": "node --test tests/presentation-activity.test.mjs && node tests/site/packed-site-browser.mjs --site reports/site && node tests/site/everyday-use-browser.mjs --site reports/site && node tests/site/one-switch-browser.mjs --site reports/site",
     "test": "cd tests && npx playwright test --config playwright.config.js",
     "test:pcd": "node tests/pcd-vendor.smoke.mjs && node tests/pcd-ceg-enrichment.smoke.mjs && node tests/pcd-uxml-roundtrip.smoke.mjs && node tests/pcd-solid3d-dims.smoke.mjs && node tests/pcd-semantic-dxf-contract.smoke.mjs",
     "test:no-large-modules": "node tests/no-large-modules.smoke.mjs",
@@ -130,6 +132,8 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.59.1",
+    "dxf-parser": "1.1.2",
+    "esbuild": "0.25.12",
     "serve": "^14.2.3"
   },
   "main": "index.js",

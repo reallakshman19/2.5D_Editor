@@ -3,6 +3,7 @@ import fs from 'node:fs';
 
 const html = fs.readFileSync('index.html', 'utf8');
 const contract = fs.readFileSync('js/ui/viewer-ui-contract.js', 'utf8');
+const rail = fs.readFileSync('js/ui/tool-rail.js', 'utf8');
 const bindings = fs.readFileSync('js/ui/viewer-ui-bindings.js', 'utf8');
 
 function mustContain(source, text, label = text) {
@@ -30,8 +31,9 @@ function mustContain(source, text, label = text) {
   'hifi-active-profile',
 ].forEach((id) => mustContain(html, `id="${id}"`, id));
 
-['Draw', 'Insert', 'Modify', 'Convert'].forEach((label) => {
-  mustContain(html, label, `left palette group ${label}`);
+['hifi-mode-draw', 'hifi-btn-piping', 'hifi-tab-three-edit'].forEach((id) => mustContain(html, `id="${id}"`, `mode ${id}`));
+['Shapes', 'Insert', 'Modify', 'Convert', 'Fitting', 'Guide'].forEach((label) => {
+  mustContain(rail, `group('${label}'`, `left palette group ${label}`);
 });
 
 [

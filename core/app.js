@@ -15,11 +15,13 @@ import {createEditTransfer} from '../editor/shared-edit-transfer.js';
 import {createThreeEditTab} from '../js/tabs/three-edit-tab.js';
 import { initDebugTab } from '../js/tabs/debug-tab.js';
 import { initBm1DashboardPanel } from '../js/ui/bm1-dashboard-panel.js';
+import {createWorkBar} from '../js/ui/work-bar.js';
 import { TAB_IDS, PANEL_IDS } from '../js/ui/viewer-ui-contract.js';
 
 window.capabilities = capabilities;
 
-const TABS = ['viewer', 'threeEdit', 'debug', 'design'];
+const TABS = ['viewer', 'threeEdit', 'debug'];
+let workBar=null;
 let threeEdit=null;const editTransfer=createEditTransfer();
 const BM1_DASHBOARD_TOGGLE_ID = 'hifi-btn-bm1-dashboard';
 
@@ -28,7 +30,6 @@ let _destroyFn = null;
 let _bm1DashboardApi = null;
 
 function switchTab(target) {
-  if (target === 'design') return;
   if (target === _activeTab) return;
   const outgoing=_activeTab==='viewer'?window.__viewerShell:_activeTab==='threeEdit'?threeEdit:null;
   if(outgoing)editTransfer.capture(_activeTab,outgoing.captureGeometryDraft?.(),window.__viewerShell?.getGeometryDraftContext?.());
@@ -44,13 +45,11 @@ function switchTab(target) {
   }
 
   TABS.forEach((id) => {
-    const tabId = TAB_IDS[id];
     const panelId = PANEL_IDS[id];
-    document.getElementById(tabId)?.classList.toggle('active', id === target);
     document.getElementById(panelId)?.classList.toggle('active', id === target);
   });
 
-  _activeTab = target;
+  _activeTab = target;workBar?.refresh();
   const main=window.__viewerShell?.renderer;
   window.__viewerShell?.setViewerActive?.(target==='viewer');if(target!=='viewer')main?.setPresentationActive?.(false);
   threeEdit?.setActive(target==='threeEdit');
@@ -66,12 +65,6 @@ function initTabRouter() {
   });
 
   window.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!ev.defaultPrevented&&workspaceOverlays.closeFocused(activeWorkspace(),ev.target)){ev.preventDefault();ev.stopImmediatePropagation();}},true);
-  const designBtn = document.getElementById(TAB_IDS.design);
-  if (designBtn) {
-    designBtn.classList.add('disabled');
-    designBtn.setAttribute('aria-disabled', 'true');
-    designBtn.setAttribute('title', 'Design tab is disabled in this release');
-  }
 }
 
 function initTheme() {
@@ -104,27 +97,25 @@ function initBm1Dashboard() {
   if (_bm1DashboardApi && typeof window !== 'undefined') window.__bm1Dashboard = _bm1DashboardApi;
   if (shellApi) shellApi.bm1Dashboard = _bm1DashboardApi;
   initBm1DashboardToolbarToggle(shellApi);
-  _bm1DashboardApi?.hide?.();
+  _bm1DashboardApi?.hide?.();shellApi?.setViewerStatus?.('Ready','idle');
   syncBm1DashboardToggle(!(_bm1DashboardApi?.isHidden?.()));
 }
 
 function initBm1DashboardToolbarToggle(shellApi) {
-  const toolbar = document.getElementById('hifi-viewer-toolbar');
+  const toolbar = document.getElementById('hifi-menu-check');
   if (!toolbar || document.getElementById(BM1_DASHBOARD_TOGGLE_ID)) return;
-  const anchor = document.getElementById('hifi-btn-macro-toggle') || document.getElementById('hifi-btn-fit-main');
   const button = document.createElement('button');
   button.id = BM1_DASHBOARD_TOGGLE_ID;
-  button.className = 'hifi-btn active';
+  button.className = 'hifi-btn';
   button.type = 'button';
-  button.textContent = 'BM1';
+  button.textContent = 'BM1 benchmark';
   button.title = 'Show or hide BM1 benchmark dashboard';
   button.addEventListener('click', () => {
     const visible = _bm1DashboardApi?.toggle?.();
     syncBm1DashboardToggle(visible);
     shellApi?.setViewerStatus?.(visible ? 'BM1 dashboard shown' : 'BM1 dashboard hidden', visible ? 'active' : 'idle');
   });
-  if (anchor?.parentNode === toolbar) anchor.insertAdjacentElement('afterend', button);
-  else toolbar.appendChild(button);
+  document.getElementById('hifi-check-anchor').insertAdjacentElement('afterend', button);
 }
 
 function loadOptionalFonts(){
@@ -150,6 +141,8 @@ async function boot() {
     threeEdit=createThreeEditTab(document.getElementById(PANEL_IDS.threeEdit),()=>window.__viewerShell);
     window.__threeEdit=threeEdit;
     initDebugTab(getViewerShellApi);
+    const shell=getViewerShellApi();
+    workBar=createWorkBar({modes:shell.workModes,showViewer:()=>switchTab('viewer'),cancelTool:()=>shell.cancelTool()});shell.onToolChange(()=>workBar.syncTools());
 
     appLogger.info('APP_BOOT_COMPLETE');
     console.info(`[${APP_NAME}] Boot complete.`);

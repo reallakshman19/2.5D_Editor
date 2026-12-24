@@ -57,6 +57,9 @@ dialog.engineering-dialog--compact { width: min(520px, calc(100vw - 32px)); }
   font-weight: 650;
   color: var(--text-primary);
 }
+.unsaved-work-actions { display: flex; gap: 8px; margin-top: 16px; }
+.unsaved-work-actions button { min-height: 30px; padding: 0 14px; border-radius: 6px; font: inherit; }
+.unsaved-work-actions button:first-child { background: var(--amber, #f59e0b); color: #111827; border-color: transparent; font-weight: 600; }
 .engineering-dialog p { margin: 8px 0 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .engineering-dialog button,
 .engineering-dialog input,

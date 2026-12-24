@@ -24,3 +24,4 @@
 dialog.designer-catalogue{position:fixed;inset:0;margin:auto;box-sizing:border-box}
 .designer-catalogue-controls label:has(>input:is([type=checkbox],[type=radio])){display:flex;align-items:center;flex-wrap:wrap;gap:6px;align-self:center}
 .designer-catalogue :is(input[type=checkbox],input[type=radio]){appearance:auto;inline-size:auto;block-size:auto;min-inline-size:0;min-block-size:0;min-height:0;padding:0;flex:none;accent-color:var(--amber);justify-self:start}
+.designer-catalogue-corner{position:absolute;top:10px;right:10px;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:inherit;font-size:20px;cursor:pointer}.designer-catalogue-corner:hover{background:var(--bg-3,#2b3444)}

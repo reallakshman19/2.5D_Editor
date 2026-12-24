@@ -34,14 +34,14 @@ import { capabilities } from '../capabilities/capability-registry.js';
 import { SCALE as SCENE_SCALE } from '../../geometry/pipe-geometry.js';
 import { CadGridBuilder } from './cad-grid-builder.js';
 import { CadSnapOverlay } from './cad-snap-overlay.js';
-import { buildHudPreviewObject } from './hud-preview-builder.js';
+import { buildHudPreviewObject } from './hud-preview-builder.js'; import { PresentationActivity } from './presentation-activity.js';
 
 const PRESET_ALIASES = { ne: 'iso-ne', nw: 'iso-nw', se: 'iso-se', sw: 'iso-sw', t: 'plan', top: 'plan', f: 'front', r: 'right', l: 'left', b: 'back' };
 const resolvePreset = (p) => PRESET_ALIASES[String(p || '').trim().toLowerCase()] || String(p || '').trim().toLowerCase();
 
 export class SceneRenderer {
   constructor(container,{independent=false,presentationActive=true}={}) {
-    this._independentViewport=independent;this._presentationActive=Boolean(presentationActive);this._disposed=false;this._presentationDocument=container.ownerDocument;
+    this._independentViewport=independent;this._presentationActive=Boolean(presentationActive);this._disposed=false;this._presentationDocument=container.ownerDocument;this._activity=new PresentationActivity(container.ownerDocument?.defaultView);
     this._container = container;
     this._renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this._renderer.setClearColor(0x0f172a);
@@ -96,7 +96,7 @@ export class SceneRenderer {
     this._lastCadModel = null;
     this._activeHeatmapField = 'none';
     this._selectedEntityIds = [];
-    this._previewOwner = 'hud';this._renderDirty=true;this._lastHudPreviewState=null;this._externalOverlays=new Set();this._cadOnlyOverlays=new Set();this._cadOverlayRoot=new THREE.Group();this._cadOverlayRoot.visible=false;this._scene.add(this._cadOverlayRoot);this._engineeringFrames=0;this._cameraRevision=new EngineeringCameraRevision();
+    this._previewOwner = 'hud';this._renderDirty=true;this._lastHudPreviewState=null;this._externalOverlays=new Set();this._cadOnlyOverlays=new Set();this._quietOverlays=new WeakSet();this._cadOverlayRoot=new THREE.Group();this._cadOverlayRoot.visible=false;this._scene.add(this._cadOverlayRoot);this._engineeringFrames=0;this._cameraRevision=new EngineeringCameraRevision();
     this._contextLost = false; this._lastViewportW = 0; this._lastViewportH = 0;
     this._cadTextAtlas = new CadTextAtlas(THREE, { maxTextureSize: this._renderer?.capabilities?.maxTextureSize || 4096 });
     this._detachContextRecovery = attachWebGLContextRecovery(this._renderer.domElement, {
@@ -506,20 +506,20 @@ export class SceneRenderer {
     return Number.isFinite(v.x)&&Number.isFinite(v.y)&&(!includeDepth||Number.isFinite(v.z))?{x:v.x,y:v.y,...(includeDepth?{z:v.z}:{})}:null;
   }
 
-  async exportGLB(engineeringState=null,encode=null) {
-    try {
-      this._liveFittings?.flushLocal();
+  // With components: finished solids, whatever the canvas shows. Otherwise the drawing on screen.
+  async exportGLB(engineeringState=null,encode=null,{name='scene',components=null,buildMesh=null}={}) {
+    let solids=null;try {
+      this._liveFittings?.flushLocal();const fileName=name+'.glb',policy=this._engineeringSettings?.get(),reference=this._glbReference?.visible?this._glbReference.root:null;
+      if(components?.length&&buildMesh){const {buildExportScene}=await import('../glb/engineering-export-scene.js');solids=buildExportScene(components,buildMesh,{name});if(!solids.parts){solids.dispose();solids=null;}}
       const cadExport=(this._cadLinePages||this._cadPlanarPages)?buildCadScene(this._lastCadModel,THREE,{theme:this._theme,labelsVisible:this._labelsVisible}):null;
-      const detached=cadExport?{group:cadExport,dispose:()=>this._disposeObjectTree(cadExport)}:this._pipeBatches.size?this._pipeBatches.exportGroup():null;
-      const policy=this._engineeringSettings?.get(),insulation=!this._isCadMode&&policy?.exportPhysicalInsulation!==0?buildInsulationExport(this._lastComponents||[],policy):null;
-      const targets=[detached?.group||this._meshGroup,this._symbolGroup,insulation?.group].filter(g=>g?.children?.length>0);
-      const ioWarnings=[];const blob=await exportSceneToGLB(targets.length?targets:this._scene,engineeringState,{encode,compact:policy?.compactPortableProjects===1,onWarning:w=>ioWarnings.push(w)}).finally(()=>{detached?.dispose();insulation?.dispose();});
-      triggerSafeBlobDownload(blob, 'scene.glb');
-      return { ok: true, size: blob?.size || 0,warnings:[...(insulation?.warnings||[]),...ioWarnings] };
+      const detached=cadExport?{group:cadExport,dispose:()=>this._disposeObjectTree(cadExport)}:!solids&&this._pipeBatches.size?this._pipeBatches.exportGroup():null;
+      const insulation=!this._isCadMode&&policy?.exportPhysicalInsulation!==0?buildInsulationExport(components||this._lastComponents||[],policy):null;if(insulation)insulation.group.name='Insulation';
+      const targets=[...(solids?[solids.root,reference]:[detached?.group||this._meshGroup,this._symbolGroup]),insulation?.group].filter(g=>g?.children?.length>0);
+      const ioWarnings=solids?.missing.length?[solids.missing.length+' part'+(solids.missing.length===1?'':'s')+' without a solid shape left out: '+solids.missing.slice(0,3).join(', ')]:[];const blob=await exportSceneToGLB(targets.length?targets:this._scene,engineeringState,{encode,compact:policy?.compactPortableProjects===1,onWarning:w=>ioWarnings.push(w)}).finally(()=>{detached?.dispose();insulation?.dispose();});
+      triggerSafeBlobDownload(blob, fileName);return { ok: true, fileName, size: blob?.size || 0, parts: solids?.parts, warnings:[...(insulation?.warnings||[]),...ioWarnings] };
     } catch (err) {
-      appLogger.error('GLB_EXPORT_FAIL', { message: err.message });
-      return { ok: false, error: err?.message || String(err) };
-    }
+      appLogger.error('GLB_EXPORT_FAIL', { message: err.message });return { ok: false, error: err?.message || String(err) };
+    } finally { solids?.dispose(); }
   }
 
   onResize() {
@@ -538,7 +538,7 @@ export class SceneRenderer {
   }
 
   dispose() {
-    this._disposed=true;this._presentationDocument?.removeEventListener('visibilitychange',this._visibilityChanged);this._stopPresentationFrame();
+    this._disposed=true;this._activity.dispose();this._presentationDocument?.removeEventListener('visibilitychange',this._visibilityChanged);this._stopPresentationFrame();
     this._liveFittings?.dispose();
     this._detachContextRecovery?.(); this._cadTextAtlas?.dispose?.();
     this._controls.dispose(); this._renderer.dispose();
@@ -553,11 +553,11 @@ export class SceneRenderer {
   setGridVisible(visible) { this._renderDirty=true;this._grid.setVisible(visible); }
   getLastCadModel() { return this._lastCadModel; }
   getThree() { return THREE; }
-  // CAD-owned WebGL overlays do not require continuous piping frames or CSS label traversal.
-  addOverlayGroup(group,{cadOnly=false}={}) {if(group?.isObject3D){this._externalOverlays.add(group);if(cadOnly){this._cadOnlyOverlays.add(group);this._cadOverlayRoot.add(group);}else{this._cadOnlyOverlays.delete(group);this._scene.add(group);}this.invalidatePresentation();}}
+  // CAD-owned WebGL overlays do not require continuous piping frames or CSS label traversal; nor do quiet ones, which hold no labels and ask for each redraw.
+  addOverlayGroup(group,{cadOnly=false,quiet=false}={}) {if(group?.isObject3D){this._externalOverlays.add(group);this._quietOverlays[quiet?'add':'delete'](group);if(cadOnly){this._cadOnlyOverlays.add(group);this._cadOverlayRoot.add(group);}else{this._cadOnlyOverlays.delete(group);this._scene.add(group);}this.invalidatePresentation();}}
   removeOverlayGroup(group) {if(group?.isObject3D){this._externalOverlays.delete(group);this._cadOnlyOverlays.delete(group);group.parent?.remove(group);this.invalidatePresentation();}}
   _syncCadOverlays(){this._cadOverlayRoot.visible=this._isCadMode;}
-  hasPipingOverlays(){return this._externalOverlays.size>this._cadOnlyOverlays.size;}
+  hasPipingOverlays(){for(const g of this._externalOverlays)if(!this._cadOnlyOverlays.has(g)&&!this._quietOverlays.has(g))return true;return false;}
   invalidatePresentation(){this._renderDirty=true;this._labelPublication.invalidate();}
 
   updateHudPreview(hudState) {
@@ -587,9 +587,9 @@ export class SceneRenderer {
     if (this._previewOwner !== 'cad-draft' && !(this._isCadMode && hudState?.mode === 'cad-tool') && hudState && ((hudState.visible && hudState.mode && hudState.mode !== 'idle') || this._previewGroup.children.length > 0)) {
       this.updateHudPreview(hudState);
     }
-    // Independent native overlays explicitly invalidate on interaction. Keep the main CAD loop unchanged.
+    // Independent and pipe views draw only when marked changed. The rest also follow recent input, then rest.
     const demandDriven=(this._independentViewport&&this._previewOwner!=='cad-draft')||(!this._isCadMode&&this._pipeBatches.size>0&&!this.hasPipingOverlays()&&this._previewOwner!=='cad-draft');
-    if(!demandDriven||this._renderDirty||cameraChanged)this.renderNow();
+    if((!demandDriven&&this._activity.awake(this))||this._renderDirty||cameraChanged)this.renderNow();
   }
 }
 

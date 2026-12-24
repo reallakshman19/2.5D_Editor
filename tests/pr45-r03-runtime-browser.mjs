@@ -1,7 +1,8 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 export async function runPr45R03Runtime(context,address){
- const page=await context.newPage(),errors=[],rows=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ const page=await context.newPage(),errors=[],rows=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  const dir='artifacts/three-edit';await mkdir(dir,{recursive:true});
  const run=async(name,fn)=>{try{rows.push({name,status:'PASS',observed:await fn()});}catch(e){rows.push({name,status:'FAIL',error:e.stack||e.message});}console.log('PR45_R03_RUNTIME '+JSON.stringify(rows.at(-1)));await writeFile(dir+'/pr45-r03-runtime.json',JSON.stringify({rows,errors},null,2));};
  try{
@@ -18,7 +19,7 @@ export async function runPr45R03Runtime(context,address){
   });
   await run('GF1 actual cross-workspace publication matches source revision after rack import',async()=>{
    const before=await page.evaluate(()=>({id:window.__cadSession.document.id,revision:window.__cadSession.document.revision,count:window.__cadSession.document.entities.length}));
-   for(let i=0;i<3;i++){await page.locator('#hifi-tab-three-edit').click();await page.waitForFunction(()=>window.__threeEdit.getPublishedRevision()===window.__cadSession.document.revision);await page.locator('#hifi-tab-viewer').click();}
+   for(let i=0;i<3;i++){await page.locator('#hifi-tab-three-edit').click();await page.waitForFunction(()=>window.__threeEdit.getPublishedRevision()===window.__cadSession.document.revision);await page.locator('#hifi-mode-switch [data-source]').click();}
    const after=await page.evaluate(()=>({id:window.__cadSession.document.id,revision:window.__cadSession.document.revision,count:window.__cadSession.document.entities.length}));assert.deepEqual(after,before);assert.deepEqual(errors,[]);return {transfers:6,...after};
   });
  }finally{await page.close();}

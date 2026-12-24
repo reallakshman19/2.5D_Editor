@@ -20,7 +20,9 @@ const node=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)
 const option=(value,label=value)=>{const e=node('option',label);e.value=value;return e;};
 const insertable=new Set(['ELBOW','TEE','VALVE','FLANGE','REDUCER','SUPPORT']);
 // WT-01 E-20: olet rows name the outlet size and its schedule or class.
-const label=r=>r.component==='OLET'?[r.component,r.subtype,'outlet '+[r.nominalNps?'NPS '+r.nominalNps:'',r.size?'(DN '+r.size+')':''].filter(Boolean).join(' '),(r.schedule||r.scheduleOrRating||r.rating)?'SCH/class '+(r.schedule||r.scheduleOrRating||r.rating):'',r.materialGrade].filter(Boolean).join(' · '):[r.component,r.subtype,r.size?'DN '+r.size:'',r.nominalNps?'NPS '+r.nominalNps:'',r.branchSize?'× DN '+r.branchSize:'',r.angle!=null?r.angle+'°':'',r.rating?'CL '+r.rating:'',r.schedule?'SCH '+r.schedule:'',r.smallSchedule?'Small-end SCH '+r.smallSchedule:'',(r.component==='VALVE'&&isButtWeld(r.endType)?'Facing: N/A':r.facing),r.endType,r.materialGrade].filter(Boolean).join(' · ');
+// The pinned rows write fractions as 0+1/2 or 1+1/2.
+const npsText=v=>String(v).replace(/^0\s*\+\s*/,'').replace(/\s*\+\s*/,'-');
+const label=r=>r.component==='OLET'?[r.component,r.subtype,'outlet '+[r.nominalNps?'NPS '+npsText(r.nominalNps):'',r.size?'(DN '+r.size+')':''].filter(Boolean).join(' '),(r.schedule||r.scheduleOrRating||r.rating)?'SCH/class '+(r.schedule||r.scheduleOrRating||r.rating):'',r.materialGrade].filter(Boolean).join(' · '):[r.component,r.subtype,r.size?'DN '+r.size:'',r.nominalNps?'NPS '+npsText(r.nominalNps):'',r.branchSize?'× DN '+r.branchSize:'',r.angle!=null?r.angle+'°':'',r.rating?'CL '+r.rating:'',r.schedule?'SCH '+r.schedule:'',r.smallSchedule?'Small-end SCH '+r.smallSchedule:'',(r.component==='VALVE'&&isButtWeld(r.endType)?'Facing: N/A':r.facing),r.endType,r.materialGrade].filter(Boolean).join(' · ');
 export function createDesignerCatalogue({library,getSelected,getSourceContext,onInsert,onApplyPipe,onCreatePipe,getCatalogueClasses,onAssembly,onBranchOutlet,onPreviewBranchPipe,openOverrides,onPreviewReplacement,onReplace,onStageReplacement}){
  let dialog=null,epoch=0;
  const previewQueue=createLatestPreviewQueue();
@@ -163,7 +165,8 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
   clearFacets.onclick=()=>{size.value=search.value=subtype.value='';for(const {sel} of facetInputs.values())sel.value='';compatToggle.checked=false;page=0;source.replaceChildren();selected=null;previewQueue.clear();render();};
   prev.onclick=()=>{page--;render();};next.onclick=()=>{page++;render();};
   const footer=node('div');footer.className='designer-catalogue-footer';footer.append(overrides,closeButton,node('span','Esc closes'));
-  d.append(title,note,controls,facets,status,cols,pager,footer);document.body.append(d);d.addEventListener('close',()=>{if(dialog===d)close();});ownWorkspaceDialog(d,close);d.showModal();load();
+  const corner=node('button','×');corner.type='button';corner.className='designer-catalogue-corner';corner.setAttribute('aria-label','Close catalogue');corner.onclick=close;
+  d.append(title,corner,note,controls,facets,status,cols,pager,footer);document.body.append(d);d.addEventListener('close',()=>{if(dialog===d)close();});ownWorkspaceDialog(d,close);d.showModal();load();
  }
  return {open,close,isOpen:()=>Boolean(dialog?.open),destroy:close};
 }

@@ -1,8 +1,10 @@
 import {test,expect} from '@playwright/test';
+import {throughMenus} from '../menu-clicks.mjs';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 const root=process.env.DWG_CORPUS_ROOT,out=process.env.DWG_EVIDENCE||'reports/dwg-browser';
 const manifest=JSON.parse(await fs.readFile(new URL('./corpus.json',import.meta.url),'utf8'));
+test.beforeEach(({page})=>throughMenus(page));
 test('50 distinct actual native LINE inspector contexts',async({page})=>{
  test.setTimeout(300000);test.skip(!root,'Set authenticated source corpus root');
  await fs.mkdir(out,{recursive:true});

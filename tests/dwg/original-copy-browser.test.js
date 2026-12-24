@@ -1,9 +1,11 @@
 import {test,expect} from '@playwright/test';
+import {throughMenus} from '../menu-clicks.mjs';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 const root=process.env.DWG_CORPUS_ROOT,out=process.env.DWG_EVIDENCE||'reports/dwg-browser';
 const manifest=JSON.parse(await fs.readFile(new URL('./corpus.json',import.meta.url),'utf8'));
+test.beforeEach(({page})=>throughMenus(page));
 test('30 authentic unchanged binary original copies through Save As',async({page})=>{
  test.setTimeout(420000);test.skip(!root,'Set actual source corpus root');
  await fs.mkdir(out,{recursive:true});

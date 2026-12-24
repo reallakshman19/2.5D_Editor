@@ -1,12 +1,13 @@
 /**
  * Gate the GitHub Pages payload, rather than accidentally publishing this
  * repository's large CAD / GLB test fixtures or local development tools.
- * Run after staging the static website into _site.
+ * Run after tools/build-site.mjs has packed the static website into _site.
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 
 const site = path.resolve(process.argv[2] || '_site');
 
@@ -23,14 +24,12 @@ function assertFile(relativePath) {
 for (const file of [
   'index.html',
   '.nojekyll',
-  'core/app.js',
-  'css/app.css',
+  'sw.js',
+  'licenses.txt',
+  'site-start.json',
   'assets/editor-logo.svg',
-  'vendor/pipe-component-data/src/index.js',
   'capabilities-status.json',
-  'runtime/engineering/generated-uxml-export.js',
-  'benchmarks/bm1-ui-hud-command-contract.js',
-  'benchmarks/bm1-ui-hud-surface.js',
+  'data/catalogue/snapshot/manifest.json',
 ]) assertFile(file);
 
 const codecPath = 'runtime/dwg/generated';
@@ -51,18 +50,32 @@ assert.deepEqual(readFileSync(path.join(codecDirectory, 'SHA256SUMS'), 'utf8').t
   expectedChecksums, 'DWG codec and source checksums must match the packaged files');
 
 const html = readFileSync(path.join(site, 'index.html'), 'utf8');
-assert.match(html, /<script\s+type="module"\s+src="core\/app\.js"/);
-assert.match(html, /<script\s+type="importmap">/);
+assert.match(html, /<script\s+type="module"\s+src="a\/app-[A-Z0-9]{8}\.js"/, 'The page must start the packed editor');
 assert.match(html, /href="runtime\/dwg\/generated\/index\.html"/, 'Missing DWG license and source link');
 
-const mapMatch = html.match(/<script\s+type="importmap">([\s\S]*?)<\/script>/);
-assert.ok(mapMatch, 'Missing embedded import map');
-const importMap = JSON.parse(mapMatch[1]);
-for (const target of Object.values(importMap.imports || {})) {
-  if (typeof target === 'string' && target.startsWith('./')) {
-    assertFile(target.slice(2));
+// The start must stay small and must not need any other server.
+const LIMIT = { files: 50, gzipBytes: 1.3 * 1024 * 1024 };
+const start = JSON.parse(readFileSync(path.join(site, 'site-start.json'), 'utf8'));
+const startBytes = start.files.reduce((total, file) => {
+  assertFile(file);
+  return total + gzipSync(readFileSync(path.join(site, file)), { level: 9 }).length;
+}, 0);
+assert.ok(start.files.length <= LIMIT.files, `The page needs ${start.files.length} files to start; the limit is ${LIMIT.files}`);
+assert.ok(startBytes <= LIMIT.gzipBytes, `The page needs ${Math.round(startBytes / 1024)} KB (gzip) to start; load new parts on first use`);
+assert.doesNotMatch(html, /<script\s+type="importmap">/, 'An import map would bring back separate module files');
+for (const [, source] of html.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)="(https?:[^"]+)"/g)) assert.fail(`Outside server at start: ${source}`);
+for (const folder of ['a', 'w']) {
+  for (const name of readdirSync(path.join(site, folder))) {
+    if (!name.endsWith('.js')) continue;
+    const code = readFileSync(path.join(site, folder, name), 'utf8');
+    assert.doesNotMatch(code, /(?:\bfrom|\bimport|\bimport\()\s*["'](?:https?:|three|dxf-parser)/, `Outside import in ${folder}/${name}`);
   }
 }
+for (const worker of Object.values(start.workers)) assertFile(worker);
+assert.ok(readdirSync(path.join(site, 'w')).some(name => name.startsWith('codec.worker-')), 'Missing DWG worker');
+const allCode = ['a', 'w'].flatMap(folder => readdirSync(path.join(site, folder)).filter(name => name.endsWith('.js'))
+  .map(name => readFileSync(path.join(site, folder, name), 'utf8'))).join('\n');
+assert.match(allCode, /BM1/, 'Missing BM1 dashboard');
 
 // Root-relative paths would break when hosted under a repository subpath.
 for (const match of html.matchAll(/\b(?:src|href)=["']([^"']+)["']/g)) {
@@ -72,26 +85,10 @@ for (const match of html.matchAll(/\b(?:src|href)=["']([^"']+)["']/g)) {
   assertFile(ref.split(/[?#]/)[0].replace(/^\.\//, ''));
 }
 
-const excluded = ['test', 'tests', 'Comments', '.github', 'node_modules',
+const excluded = ['core', 'js', 'formats', 'editor', 'vendor', 'benchmarks', 'test', 'tests', 'Comments', '.github', 'node_modules',
   'package.json', 'package-lock.json', 'tools', 'reports', 'docs', 'qa-report-2026-05-01.md'];
 for (const name of excluded) {
   assert.ok(!existsSync(path.join(site, name)), `Non-runtime content published: ${name}`);
-}
-
-// BM1 is a production browser feature. Its JavaScript modules (including the
-// small sample data modules) must be published, but no other benchmark assets.
-const benchmarkDir = path.join(site, 'benchmarks');
-for (const entry of readdirSync(benchmarkDir, { withFileTypes: true })) {
-  assert.ok(entry.isFile() && entry.name.endsWith('.js'),
-    `Non-JavaScript benchmark asset published: ${entry.name}`);
-  const relativePath = path.join('benchmarks', entry.name);
-  const source = readFileSync(path.join(site, relativePath), 'utf8');
-  // Resolve static imports and re-exports, including multiline named imports.
-  const imports = /^\s*(?:import\s+(?:[^;'"]*?\bfrom\s*)?|export\s+(?:\*[^;'"]*?|\{[^}]*\})\s*from\s*)['"]([^'"]+)['"]/gm;
-  for (const [, specifier] of source.matchAll(imports)) {
-    if (!specifier.startsWith('.')) continue;
-    assertFile(path.normalize(path.join(path.dirname(relativePath), specifier)));
-  }
 }
 
 function treeBytes(dir) {
@@ -104,4 +101,4 @@ function treeBytes(dir) {
 const bytes = treeBytes(site);
 const editorBytes = bytes - treeBytes(codecDirectory);
 assert.ok(editorBytes < 25 * 1024 * 1024, `Unexpectedly large editor payload: ${editorBytes} bytes`);
-console.log(`GitHub Pages site OK: ${bytes} bytes including verified DWG codec and source.`);
+console.log(`GitHub Pages site OK: starts with ${start.files.length} files, ${Math.round(startBytes / 1024)} KB (gzip); ${bytes} bytes including verified DWG codec and source.`);

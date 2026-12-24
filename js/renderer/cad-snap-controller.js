@@ -386,13 +386,13 @@ export class CadSnapController {
     }
 
     if (snapModeEl) {
-      snapModeEl.textContent = `OSNAP: ${this.snapEnabled ? 'On' : 'Off'}`;
+      snapModeEl.textContent = 'Snap';
       snapModeEl.classList?.toggle?.('active', this.snapEnabled);
       snapModeEl.setAttribute?.('aria-pressed', String(this.snapEnabled));
     }
 
     if (gridModeEl) {
-      gridModeEl.textContent = `Grid: ${this.gridEnabled ? this.gridStep : 'Off'}`;
+      gridModeEl.textContent = this.gridEnabled ? `Grid ${this.gridStep}` : 'Grid';
       gridModeEl.classList?.toggle?.('active', this.gridEnabled);
       gridModeEl.setAttribute?.('aria-pressed', String(this.gridEnabled));
     }
@@ -402,7 +402,7 @@ export class CadSnapController {
     }
 
     if (orthoModeEl) {
-      orthoModeEl.textContent = `ORTHO: ${this.orthoEnabled ? 'On' : 'Off'}`;
+      orthoModeEl.textContent = 'Ortho';
       orthoModeEl.classList?.toggle?.('active', Boolean(this.orthoEnabled));
       orthoModeEl.setAttribute?.('aria-pressed',String(Boolean(this.orthoEnabled)));
     }

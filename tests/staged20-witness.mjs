@@ -13,7 +13,7 @@ export function expectedOccurrences(stage,rows){
   const r=rows[f.key],length=r?.length;
   if(!(length>0&&length<b-a))throw Error('Invalid explicit catalogue face length '+f.key);
   const ep1=p(f.x-length/2),ep2=p(f.x+length/2);
-  expected.push({type:'PIPE',ep1:p(a),ep2:ep1},{type:f.type,ep1,ep2,record:r.id,key:f.key,...(f.type==='TEE'?{bp:p(f.x,0,r.branchCenterToEnd)}:{})},{type:'PIPE',ep1:ep2,ep2:p(b)});
+  expected.push({type:'PIPE',ep1:p(a),ep2:ep1},{type:f.type,ep1,ep2,key:f.key,...(f.type==='TEE'?{reference:r.id,bp:p(f.x,0,r.branchCenterToEnd)}:{record:r.id})},{type:'PIPE',ep1:ep2,ep2:p(b)});
  }
  if(stage>=18){const z=rows.T1.branchCenterToEnd;if(!(z>0))throw Error('Missing explicit tee branch takeout');expected.push({type:'PIPE',ep1:p(21000,0,z),ep2:p(21000,0,z+1500)},{type:'PIPE',ep1:p(21000,0,z+1500),ep2:p(21000,0,z+3000)});}
  if(stage===20)for(const x of supportStations)expected.push({type:'SUPPORT',origin:p(x),record:rows.S1.id});
@@ -23,7 +23,7 @@ const near=(a,b)=>!!a&&!!b&&[a.x,a.y,a.z,b.x,b.y,b.z].every(Number.isFinite)&&di
 export function inspectOccurrences(expected,actual){
  const remaining=[...actual],matches=[],errors=[],ids=new Set();
  for(const c of actual){if(ids.has(c.id))errors.push('Duplicate identity '+c.id);ids.add(c.id);}
- for(const row of expected){const hits=remaining.filter(c=>c.type===row.type&&(!row.record||c.record===row.record)&&(row.origin?near(row.origin,c.origin):near(row.ep1,c.ep1)&&near(row.ep2,c.ep2))&&(!row.bp||near(row.bp,c.bp)));if(hits.length!==1){errors.push('Expected unique '+JSON.stringify(row)+'; got '+hits.length);continue;}const hit=hits[0];matches.push({expected:row,actual:hit});remaining.splice(remaining.indexOf(hit),1);}
+ for(const row of expected){const hits=remaining.filter(c=>c.type===row.type&&(!row.record||c.record===row.record)&&(!row.reference||c.reference===row.reference&&!c.record)&&(row.origin?near(row.origin,c.origin):near(row.ep1,c.ep1)&&near(row.ep2,c.ep2))&&(!row.bp||near(row.bp,c.bp)));if(hits.length!==1){errors.push('Expected unique '+JSON.stringify(row)+'; got '+hits.length);continue;}const hit=hits[0];matches.push({expected:row,actual:hit});remaining.splice(remaining.indexOf(hit),1);}
  if(remaining.length)errors.push('Unexpected occurrences '+remaining.map(c=>c.id).join(','));
  return {matches,errors};
 }

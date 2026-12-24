@@ -2498,19 +2498,15 @@ body {
   overflow: visible;
 }
 
-/* ── Open button (when HUD is hidden) ── */
+/* ── Reopens the options of the tool in use ── */
 .hud-open-btn {
   background: var(--bg-2);
   border: 1px solid var(--steel);
   border-radius: 3px;
   color: var(--text-secondary);
-  font-family: var(--font-code);
-  font-size: 8.5px;
-  padding: 4px 10px;
+  font: 500 12px/1 var(--font-ui, inherit);
+  padding: 7px 10px;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 4px;
 }
 .hud-open-btn:hover { background: var(--bg-3); }
 
@@ -2763,13 +2759,6 @@ body {
   cursor: pointer;
 }
 .hud-mini-btn:hover { background: var(--bg-4); color: var(--text-primary); border-color: #38bdf8; }
-
-/* ── Idle message ── */
-.hud-idle-msg {
-  padding: 8px;
-  font-size: 10px;
-  color: var(--text-secondary);
-}
 
 /* ── Error block ── */
 .hud-errors {

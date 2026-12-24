@@ -18,6 +18,7 @@ import { DxfEntity } from '../formats/dxf/model/dxf-entity.js';
 import { DxfDocumentParser } from '../formats/dxf/parser/dxf-document-parser.js';
 import { createViewerUiStore } from '../js/ui/viewer-ui-state.js';
 import { initViewerUiBindings } from '../js/ui/viewer-ui-bindings.js';
+import { createWorkModes } from '../js/tabs/work-modes.js';
 import { VIEWER_UI_IDS } from '../js/ui/viewer-ui-contract.js';
 import { buildCadPlanarText } from '../js/renderer/cad-text-builder.js';
 import { File } from 'node:buffer';
@@ -140,14 +141,19 @@ test('Alpha Phase 1: Exact-byte DXF file input, drag-drop, dirty guard, and live
     const opened = [];
     const cursorEvents = [];
     let dirtyFlag = false;
+    let mayClose = true;
     let newCalled = 0;
 
     const store = createViewerUiStore();
+    const cad = { parked: null, hasDocument: () => true, newBlankDocument() { newCalled++; },
+      session: { sourceName: 'drawing.dxf', isDirty: () => dirtyFlag } };
+    const modes = createWorkModes({ cad, engine: () => null, workspace: () => null, beginSourceIntent() {}, status() {},
+      openText: async (payload, name) => { opened.push({ payload, name }); }, mayClose: async () => mayClose });
     const bindings = initViewerUiBindings({
       store,
       isDirty: () => dirtyFlag,
-      onNewDxf: () => { newCalled++; },
-      onOpenTextModel: async (payload, name) => { opened.push({ payload, name }); },
+      onNewDxf: () => modes.newDrawing(),
+      onOpenFile: (file, handle) => modes.openFile(file, handle),
       onPointerMoveCanvas: (ndcX, ndcY) => {
         cursorEvents.push({ ndcX, ndcY });
         bindings.setCursorPoint({ x: ndcX * 1000, y: ndcY * 500, z: 0 });
@@ -198,10 +204,11 @@ test('Alpha Phase 1: Exact-byte DXF file input, drag-drop, dirty guard, and live
     assert.equal(parsed.source.encoding, 'windows-1252');
     assert.equal(parsed.entities[0].attributes.text, 'Café');
 
-    // 3. Dirty guard blocks New 2D when confirm returns false, allows when true
+    // 3. Dirty guard blocks New 2D when the user cancels, allows it after Save or Don't save
     dirtyFlag = true;
+    mayClose = false;
     await elements.get(VIEWER_UI_IDS.newDxf).dispatchEvent({ type: 'click' });
-    assert.equal(newCalled, 0, 'Dirty guard should cancel New 2D when user declines confirm');
+    assert.equal(newCalled, 0, 'Dirty guard should cancel New 2D when user cancels');
 
     let defaultPrevented = false;
     for (const fn of winListeners.get('beforeunload') || []) {
@@ -209,7 +216,7 @@ test('Alpha Phase 1: Exact-byte DXF file input, drag-drop, dirty guard, and live
     }
     assert.equal(defaultPrevented, true, 'beforeunload should prevent unload while dirty');
 
-    globalThis.window.confirm = () => true;
+    mayClose = true;
     await elements.get(VIEWER_UI_IDS.newDxf).dispatchEvent({ type: 'click' });
     assert.equal(newCalled, 1);
 

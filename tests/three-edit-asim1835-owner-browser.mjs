@@ -1,3 +1,4 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {readAsim1835Fixture} from './three-edit-asim-source.mjs';
@@ -5,14 +6,14 @@ import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 const families=[['GASKET'],['ELBOW','BEND'],['OLET','WELDOLET','SOCKOLET','THREADOLET'],['INSTRUMENT'],['VALVE'],['FLANGE','FBLI'],['TEE','EQUAL-TEE','REDUCING-TEE']];
 export async function runAsim1835OwnerBrowser(context,address){
  const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'R03-ASIM1835-owners'),rows=[],errors=[];
- page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  const three=page.locator('#hifi-panel-three-edit'),viewer=page.locator('#hifi-panel-viewer'),scope=page.getByRole('region',{name:'Delete engineering scope'});
- const view=async v=>{await page.locator(v==='3D'?'#hifi-tab-three-edit':'#hifi-tab-viewer').click();if(v==='2.5D'){await page.locator('#hifi-btn-mode-draft2d').click();await page.locator('#hifi-btn-toggle-stick').click();}await page.evaluate(()=>new Promise(requestAnimationFrame));};
+ const view=async v=>{await page.locator(v==='3D'?'#hifi-tab-three-edit':'#hifi-mode-switch [data-source]').click();if(v==='2.5D'){await page.locator('#hifi-btn-mode-draft2d').click();await page.locator('#hifi-btn-toggle-stick').click();}await page.evaluate(()=>new Promise(requestAnimationFrame));};
  const openDelete=async(v,id)=>{if(v==='3D'){await page.evaluate(id=>window.__threeEdit.select(id),id);await three.getByRole('button',{name:'Delete',exact:true}).click();}
  else{await page.evaluate(id=>{const s=window.__viewerShell,c=s.getSceneComponents().find(x=>x.id===id);if(!c)throw Error('Missing source owner '+id);s.selectComponent(c);},id);await viewer.getByLabel('Common geometry commands').getByRole('button',{name:'Delete',exact:true}).click();}
  await scope.waitFor({timeout:15000});};
  const unchanged=()=>page.evaluate(()=>JSON.stringify(window.__viewerShell.getRouteEngine().getState().model)===window.__r03OwnerBaseline);
- const undo=async v=>{if(v==='3D')await three.getByRole('button',{name:'Undo',exact:true}).click();else await viewer.locator('#hifi-btn-undo').click();await page.waitForFunction(()=>JSON.stringify(window.__viewerShell.getRouteEngine().getState().model)===window.__r03OwnerBaseline,null,{timeout:30000});};
+ const undo=async v=>{if(v==='3D')await three.getByRole('button',{name:'Undo',exact:true}).click();else await page.locator('#hifi-btn-undo').click();await page.waitForFunction(()=>JSON.stringify(window.__viewerShell.getRouteEngine().getState().model)===window.__r03OwnerBaseline,null,{timeout:30000});};
  try{
   await page.setViewportSize({width:1440,height:900});await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell&&!!window.__threeEdit);
   await view('3D');const {bytes,receipt}=readAsim1835Fixture();await page.locator('#hifi-three-edit-import').setInputFiles({name:'ASIM-1835.sjson',mimeType:'application/json',buffer:bytes});

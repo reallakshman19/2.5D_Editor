@@ -1,4 +1,5 @@
 import {routeDependencies} from './route-dependencies.js';
+import {steelJoints} from './steel-joints.js';
 // Derived topology projection; canonical routes and explicit links remain the authority.
 export const engineeringNodeKey=(routeId,nodeId)=>JSON.stringify([routeId,nodeId]);
 const roleMap={runIn:'EP1',runOut:'EP2',branch:'BRANCH_OUT',ep1:'EP1',ep2:'EP2',bp:'BRANCH_OUT',EP1:'EP1',EP2:'EP2',BRANCH_OUT:'BRANCH_OUT'};
@@ -23,6 +24,10 @@ export function createContactTopology(model,options){
   const a=l.a,b=l.b;
   if(index.hasNode(a?.routeId,a?.nodeId)&&index.hasNode(b?.routeId,b?.nodeId))connectionPairs.push([engineeringNodeKey(a.routeId,a.nodeId),engineeringNodeKey(b.routeId,b.nodeId)]);
  }
+ // Steel members that meet carry no stored link: their ends are at one point, or one
+ // end is on the line of the other. That is a joint, not a clash.
+ const steel=steelJoints(model?.routes),key=e=>{const {route}=steel.members[e>>1],s=route.segments[0];return engineeringNodeKey(route.id,e&1?s.to:s.from);};
+ for(let i=0;i<steel.members.length;i++){for(const e of [2*i,2*i+1])for(const m of steel.mates(e))if(m>e)connectionPairs.push([key(e),key(m)]);for(const g of steel.guests(i))connectionPairs.push([key(2*i),key(g)]);}
  const keysFor=c=>[...new Set(index.refsFor(c).filter(r=>index.hasNode(r.routeId,r.nodeId)).map(r=>engineeringNodeKey(r.routeId,r.nodeId)))];
  return {keysFor,connectionPairs};
 }

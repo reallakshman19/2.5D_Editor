@@ -152,7 +152,7 @@ export class CadCommandBar {
     if (!this.promptEl) return;
     const clean = String(text || '').trim();
     if (!clean) {
-      this.promptEl.textContent = 'CMD ›';
+      this.promptEl.textContent = '›';
       this.promptEl.title = 'Ready for CAD coordinates or Macro command';
       return;
     }

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {throughMenus} from './menu-clicks.mjs';
 
 async function loadPwTest() {
   for (const spec of ['@playwright/test', 'playwright/test']) {
@@ -27,6 +28,7 @@ async function loadStd98Dxf(page) {
   await page.waitForTimeout(300);
 }
 
+test.beforeEach(({page})=>throughMenus(page));
 test('Chromium 862x698 & 640x520: overlay non-overlap, Space/Left/Middle/Right mouse arbitration, and context menu', async ({ page }) => {
   const errors = [];
   page.on('console', (msg) => {

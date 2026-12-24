@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {throughMenus} from '../menu-clicks.mjs';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 const out=process.env.DWG_EVIDENCE||'reports/dwg-browser';
@@ -11,6 +12,7 @@ const scenarios=[
  ['ELLIPSE','AC1032',{center:{x:12,y:-6,z:0},majorAxis:{x:10,y:3,z:0},ratio:0.5,startParam:0,endParam:Math.PI*2}],
 ];
 
+test.beforeEach(({page})=>throughMenus(page));
 test('Dimension grip recovery stores one shared base and restores the replacement picture',async({page})=>{
  const source=[
   0,'SECTION',2,'HEADER',9,'$ACADVER',1,'AC1015',0,'ENDSEC',
