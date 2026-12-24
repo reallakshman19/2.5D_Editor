@@ -1,0 +1,48 @@
+/* The bar beside the selection and the box with exact values. */
+.edit-bar,.edit-box{position:absolute;z-index:60;background:var(--bg-1);color:var(--text-primary);border:1px solid var(--steel-light);border-radius:12px;box-shadow:0 10px 28px #0006;font-size:13px;pointer-events:auto}
+.edit-bar{display:flex;align-items:center;gap:2px;padding:4px;white-space:nowrap}
+.edit-bar[hidden],.edit-box[hidden],.edit-snap[hidden],.edit-end[hidden],.edit-box [hidden]{display:none}
+.edit-bar>button{display:flex;align-items:center;gap:7px;height:34px;padding:0 11px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;font-weight:500;cursor:pointer}
+.edit-bar>button:hover{background:var(--bg-3)}
+.edit-bar>button:focus-visible,.edit-box :is(input,select,button):focus-visible{outline:2px solid #f59e0b;outline-offset:1px}
+.edit-bar>button[aria-pressed=true],.edit-bar>.edit-primary,.edit-apply{background:#f59e0b;color:#111827}
+.edit-bar>[aria-label=More]>svg{stroke-width:3.2}
+.edit-bar>.edit-primary{margin-left:4px}
+.edit-bar>.edit-primary:hover{background:#fbbf24}
+.edit-bar hr{width:1px;height:20px;margin:0 4px;border:0;background:var(--steel)}
+.edit-why{padding:0 8px;color:var(--text-secondary)}
+.edit-bar hr:last-child{display:none}
+.edit-bar.is-compact>button:not(.edit-primary)>span{display:none}
+.edit-bar.is-compact>button{padding:0 9px}
+.edit-box{margin:0;padding:8px;min-width:0}
+.edit-box.is-following{pointer-events:none}
+.edit-box-row{display:flex;gap:6px;align-items:center}
+.edit-box label{display:flex;align-items:center;gap:6px;height:32px;padding:0 8px;border:1px solid var(--steel);border-radius:7px;background:var(--bg-0)}
+.edit-box label:focus-within{border-color:#f59e0b}
+.edit-box label.is-wrong{border-color:#ef4444}
+.edit-box label span{color:var(--text-secondary);font-size:12px}
+.edit-box input{width:62px;border:0;padding:0;background:transparent;color:inherit;font:600 14px/1 inherit;font-variant-numeric:tabular-nums;text-align:right;outline:none}
+.edit-box label input:focus-visible{outline:none!important}
+.edit-box select{height:32px;border:1px solid var(--steel);border-radius:7px;background:var(--bg-0);color:inherit;font:inherit;padding:0 6px}
+.edit-apply{height:32px;padding:0 12px;border:0;border-radius:7px;font:600 13px/1 inherit;cursor:pointer}
+.edit-box p{margin:6px 2px 0;font-size:11.5px;color:var(--text-secondary);white-space:pre}
+.edit-box p b{color:var(--text-primary);font-weight:600}
+.edit-end,.edit-snap{position:absolute;z-index:59;width:9px;height:9px;margin:-6px 0 0 -6px;border:1.5px solid #fff;border-radius:50%;background:#2563eb;pointer-events:none;box-sizing:content-box}
+.edit-snap{z-index:61;width:11px;height:11px;margin:-8px 0 0 -8px;border:2px solid #22c55e;border-radius:2px;background:transparent}
+.edit-snap[data-kind=MID]{transform:rotate(45deg)}
+.edit-snap:is([data-kind=CEN],[data-kind=QUAD]){border-radius:50%}
+@media(max-width:700px){.edit-box label{padding:0 6px}.edit-box input{width:46px}}
+.edit-to-model{position:absolute;z-index:62;top:52px;right:12px;width:min(320px,calc(100% - 24px));max-height:calc(100% - 64px);overflow:auto;box-sizing:border-box;padding:10px 12px 12px;background:var(--bg-1);color:var(--text-primary);border:1px solid var(--steel-light);border-radius:12px;box-shadow:0 10px 28px #0006;font-size:13px}
+.edit-to-model header{display:flex;gap:4px;margin-bottom:8px}
+.edit-to-model header button{height:32px;padding:0 14px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;font-weight:500;cursor:pointer}
+.edit-to-model header button[aria-pressed=true]{background:var(--bg-3)}
+.edit-to-model header button:last-child{margin-left:auto;padding:0 10px;font-size:18px}
+.edit-to-model p{margin:4px 0 10px;color:var(--text-secondary);line-height:1.45}
+.edit-to-model .engineering-inspector-field{display:grid;grid-template-columns:1fr;gap:4px;margin:0 0 9px}
+.edit-to-model :is(select,input:not([type=checkbox])){width:100%;height:32px;box-sizing:border-box;padding:0 8px;border:1px solid var(--steel);border-radius:7px;background:var(--bg-0);color:inherit;font:inherit}
+.edit-to-model :is(.edit-apply,.cad-inspector-btn){width:100%;height:34px;margin-top:4px;border:0;border-radius:8px;background:#f59e0b;color:#111827;font:600 13px/1 inherit;cursor:pointer}
+.edit-to-model details.steel-conversion{border:0;padding:0;margin:0;background:none}.edit-to-model details.steel-conversion>summary{display:none}
+/* The forms the bar opens for less common work. */
+.shared-engineering-edit-panel.shared-engineering-edit-panel{border-radius:12px;padding:10px 12px;box-shadow:0 10px 28px #0006}
+.shared-engineering-edit-panel.shared-engineering-edit-panel button{width:auto;min-height:30px;margin:4px 6px 4px 0;padding:0 11px;border:1px solid var(--steel);border-radius:7px;background:var(--bg-3);color:inherit;font:500 13px/1.2 inherit;cursor:pointer}
+.shared-engineering-edit-panel.shared-engineering-edit-panel button:hover:not(:disabled){border-color:#f59e0b}

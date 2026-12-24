@@ -15,8 +15,9 @@ export async function verifyWorkspaceCommandLifecycle(page){
   for(const mode of ['piping','toggle-stick']){
    await click('hifi-btn-'+mode);
    for(const id of ['hifi-tool-block','hifi-btn-convert-ocr']){assert.ok(await page.locator('#'+id).evaluate(e=>Boolean(e.closest('[hidden]'))),id+' is not offered for the model');rows.push({width,height,mode,id,offered:false});}
-   // Deliberately float the idle HUD, then confirm the real external command
-   // returns it to its shared dock rather than covering the editor.
+   // Without a tool there is no HUD. Float the one of a tool, then confirm the real external
+   // command returns it to its shared dock rather than covering the editor.
+   assert.equal(await hud.isVisible(),false,'no HUD without a tool');await click('hifi-tool-line');
    const head=hud.locator('[data-drag]');await head.waitFor();const hb=await head.boundingBox();
    await page.mouse.move(hb.x+20,hb.y+10);await page.mouse.down();await page.mouse.move(hb.x+85,hb.y+85,{steps:5});await page.mouse.up();
    for(const [id,key] of [['hifi-tool-dim-linear','DIM_LINEAR'],['hifi-tool-dim-aligned','DIM_ALIGNED'],['hifi-tool-dim-radius','DIM_RADIUS'],['hifi-tool-mtext','MTEXT'],['hifi-tool-leader','LEADER'],['hifi-tool-hatch','HATCH']]){

@@ -2,12 +2,12 @@ import {nativePipingGeometry} from './native-piping-geometry.js';
 import {createEmptyRoute,createRouteNode,createRouteSegment} from '../../../editor/route-contract.js';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite),positive=x=>Number.isFinite(x)&&x>0,dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z),scale=(p,k)=>({x:p.x*k,y:p.y*k,z:p.z*k});
 export function nativeConversionRecord(entity,options){
- const {documentId,revision,sourceName,mmPerUnit,size,odMm,wallThicknessMm,fittingType,ep1,ep2}=options;
+ const {documentId,revision,sourceName,mmPerUnit,size,odMm,wallThicknessMm,fittingType,ep1,ep2,schedule,levelMm=0}=options;
  if(!documentId||!entity?.id||!Number.isFinite(revision)||!positive(mmPerUnit)||!positive(size)||!positive(odMm)||!positive(wallThicknessMm)||wallThicknessMm>=odMm/2)throw Error('Explicit source identity, units and valid physical pipe dimensions required');
- const native=nativePipingGeometry(entity),id='cad-copy:'+encodeURIComponent(documentId)+':'+encodeURIComponent(entity.id),source={documentId,sourceRevision:revision,sourceName:sourceName??null,cadEntityId:entity.id,handle:entity.handle??null,rawType:entity.type,mmPerSourceUnit:mmPerUnit,copyOnly:true};
+ const native=nativePipingGeometry(entity),id='cad-copy:'+encodeURIComponent(documentId)+':'+encodeURIComponent(entity.id),source={documentId,sourceRevision:revision,sourceName:sourceName??null,cadEntityId:entity.id,handle:entity.handle??null,rawType:entity.type,mmPerSourceUnit:mmPerUnit,copyOnly:true,...(levelMm?{levelMm}:{})};
  if(native?.kind==='centreline'&&!native.curved){
-  const points=native.vertices.map(v=>scale(v,mmPerUnit));if(points.length<2||points.some(v=>!finite(v)))throw Error('Invalid source centreline');
-  const route=createEmptyRoute(id,{size:String(size),odMm,wallThicknessMm});route.nativeSource=source;route.nodes=points.map((v,i)=>createRouteNode(id+':n'+i,v.x,v.y,v.z));route.segments=[];
+  const points=native.vertices.map(v=>scale(v,mmPerUnit)).map(v=>levelMm?{...v,z:v.z+levelMm}:v);if(points.length<2||points.some(v=>!finite(v)))throw Error('Invalid source centreline');
+  const route=createEmptyRoute(id,{size:String(size),odMm,wallThicknessMm,...(schedule?{schedule}:{})});route.nativeSource=source;route.nodes=points.map((v,i)=>createRouteNode(id+':n'+i,v.x,v.y,v.z));route.segments=[];
   const count=points.length-(native.closed?0:1);for(let i=0;i<count;i++){const j=(i+1)%points.length,a=points[i],b=points[j];if(!(dist(a,b)>1e-6))throw Error('Degenerate source segment');const orientation=Math.abs(a.z-b.z)<=1e-7?'HORIZONTAL':Math.hypot(a.x-b.x,a.y-b.y)<=1e-7?'VERTICAL':'SLOPED';route.segments.push({...createRouteSegment(id+':s'+i,route.nodes[i].id,route.nodes[j].id,'PIPE',orientation),nativeSource:{...source,segmentIndex:i}});}
   route.nativeSource={...source,originalGeometry:sourceRouteGeometry(route)};
   return {route};
@@ -32,9 +32,10 @@ export function refreshNativePipingRoute(prior,incoming,model){
  if(old.mmPerSourceUnit!==next.mmPerSourceUnit||old.rawType!==next.rawType)throw Error('Source unit or type changed; retain engineering copy and reconcile explicitly');
  const topology=r=>r.segments.map(s=>[s.id,s.from,s.to,s.kind??'PIPE']);
  if(prior.nodes.length!==incoming.nodes.length||JSON.stringify(topology(prior))!==JSON.stringify(topology(incoming)))throw Error('Source topology changed; retain engineering copy and reconcile explicitly');
- const nodes=prior.nodes.map((n,i)=>({...n,x:incoming.nodes[i].x,y:incoming.nodes[i].y,z:incoming.nodes[i].z}));
+ // The copy stays at the level it was given; the drawing itself has none.
+ const lift=(old.levelMm||0)-(next.levelMm||0),nodes=prior.nodes.map((n,i)=>({...n,x:incoming.nodes[i].x,y:incoming.nodes[i].y,z:incoming.nodes[i].z+lift}));
  const segments=prior.segments.map((s,i)=>({...s,orientation:incoming.segments[i].orientation,nativeSource:incoming.segments[i].nativeSource}));
- return {...prior,nodes,segments,nativeSource:next};
+ return {...prior,nodes,segments,nativeSource:lift?{...next,levelMm:old.levelMm,originalGeometry:sourceRouteGeometry({nodes,segments})}:next};
 }
 
 export function refreshNativePipingComponent(prior,incoming){

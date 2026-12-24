@@ -1,0 +1,42 @@
+// Loads the selection bar when something is selected for the first time, and connects it to the
+// 2D / 2.5D canvas. 3D Edit makes its own connection in three-edit-tab.js.
+import {sharedGeometryActions} from './shared-engineering-edit-controller.js';
+export function lazySelectionBar(options){
+ let bar=null,loading=null,gone=false;
+ const load=()=>loading??=import('../edit/index.js').then(m=>{if(!gone)bar=m.createSelectionBar(options);return bar;}).catch(e=>{loading=null;options.status('The selection bar could not be loaded: '+e.message,'error');return null;});
+ const refresh=()=>{if(bar)bar.refresh();else if(options.source()&&!options.busy())void load().then(b=>b?.refresh());};
+ // Until the bar is there, a click or key that selects something is noticed here.
+ const first=()=>{if(bar)for(const e of ['pointerup','keyup'])window.removeEventListener(e,first,true);else requestAnimationFrame(refresh);};for(const e of ['pointerup','keyup'])window.addEventListener(e,first,true);
+ return {refresh,
+  open(kind,draft=null){void load().then(b=>{if(!b)return;b.refresh();requestAnimationFrame(()=>requestAnimationFrame(()=>draft?b.resume(draft):b.open(kind)));});},
+  close(){bar?.close();},isOpen:()=>Boolean(bar?.isOpen()),captureDraft:()=>bar?.captureDraft()??null,
+  destroy(){gone=true;for(const e of ['pointerup','keyup'])window.removeEventListener(e,first,true);bar?.destroy();bar=null;}};
+}
+const DRAWING_MORE=[['Stretch','stretch'],['Scale','scale'],['Array','array'],['Trim','trim'],['Extend','extend'],['Join','join'],['Explode','explode'],['Match properties','matchprop']];
+/** What a selected part offers besides the buttons the bar has itself. */
+export const partActions=(part,run)=>part?sharedGeometryActions(part).filter(([label])=>!['Move','Rotate','Copy','Delete','Stretch'].includes(label)).map(([label,op])=>({label:label==='Edit attachment'?'Position on pipe':label,run:()=>run(part,op)})):[];
+
+export function createViewerSelectionBar({container,renderer,cad,engine,selection,isActive,components,pick,hud,sharedEdit,edit,commitDrawing,selectDrawing,selectNone,status,showModel}){
+ const host=container.parentElement;
+ let watched=null,unwatch=null;
+ const watch=()=>{const m=cad().session?.selectionManager;if(m!==watched){unwatch?.();watched=m;unwatch=m?.subscribe?.(()=>bar.refresh());}};
+ const source=()=>{
+  watch();if(!isActive())return null;
+  if(cad().hasDocument()){const s=cad().session,ids=s.selectionManager?.getIds()||[];return ids.length?{native:true,session:s,owner:s.document,revision:s.document.revision,ids}:null;}
+  const ids=selection();return ids.length&&engine()?{native:false,engine:engine(),owner:engine().getState().model,ids}:null;
+ };
+ const busy=()=>{const h=hud()?.getState?.();return cad().isAnyToolActive()||Boolean(sharedEdit()?.isOpen())||Boolean(h&&!['idle','cad-tool',undefined].includes(h.mode));};
+ const bar=lazySelectionBar({host,container,renderer,source,busy,status,components,commitDrawing,
+  panning:()=>Boolean(cad()._panArbitrator?.isSpacePanning?.()),snapOn:()=>cad().getSnapController()?.isSnapEnabled?.()??true,
+  grip:ev=>cad().hasDocument()&&cad().gripController?.pickScreenGrip?.(ev),pickId:ev=>pick(ev)?.comp?.id,removeModelPart:part=>edit(part,'delete'),clear:selectNone,
+  // In the drawing a press never reaches the selection rectangle, so a plain click is passed on here. In the model the page's own click does it.
+  select:id=>{if(cad().hasDocument())selectDrawing(id);},
+  actions(subject){
+   if(!subject.native)return partActions(subject.part,edit);
+   const tool=id=>()=>{cad().activateModifyTool(id);},list=[{label:'Mirror',icon:'mirror',run:tool('mirror')},{label:'Offset',icon:'offset',run:tool('offset')},...DRAWING_MORE.map(([label,id])=>({label,run:tool(id)}))];
+   if(subject.entities.some(e=>['LINE','POLYLINE','LWPOLYLINE','POINT','CIRCLE','INSERT'].includes(String(e.type).toUpperCase())))list.push({label:'To model',icon:'model',primary:true,run:async()=>{const m=await import('../edit/index.js');m.openToModel(host,{session:subject.session,entities:subject.entities,getEngine:engine,status,showModel});}});
+   return list;
+  }});
+ const off=[cad().session?.subscribe?.(()=>bar.refresh()),engine()?.subscribe?.(()=>bar.refresh())];
+ return {...bar,destroy(){for(const f of off)f?.();unwatch?.();bar.destroy();}};
+}

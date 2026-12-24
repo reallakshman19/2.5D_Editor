@@ -1,0 +1,59 @@
+// "To model" in 2D Draw: the selected lines become pipes or steel in the 2.5D model. The drawing
+// is only read, so it stays as it is and stays open.
+import {createCommand,CommandTypes} from '../../editor/command-types.js';
+import {nativeConversionRecord} from '../../formats/dxf/semantic/native-piping-conversion.js';
+import {nativePipingGeometry} from '../../formats/dxf/semantic/native-piping-geometry.js';
+import {resolveEngineeringUnitPolicy} from '../../formats/dxf/semantic/piping-semantic-projector.js';
+import {pipeSectionChoices} from '../../core/engineering/pipe-section.js';
+import {npsToDn} from '../../core/engineering/nominal-size.js';
+import {appendSteelConversion,steelConversionHost} from '../ui/cad/steel-conversion-panel.js';
+import {el,select,number,readNumber} from '../ui/steel-fields.js';
+const last={},LINES=new Set(['LINE','POLYLINE','LWPOLYLINE']),STEEL=new Set([...LINES,'POINT','CIRCLE','INSERT']);
+export const canGoToModel=entities=>entities.some(e=>STEEL.has(String(e.type).toUpperCase()));
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+
+/** One pipe per line or polyline, in model millimetres. What cannot become a pipe is counted. */
+export function pipesFromDrawing(entities,options,existing=[]){
+ const there=new Set(existing.map(r=>r.id)),routes=[],left={shape:0,done:0};
+ for(const e of entities){
+  const n=LINES.has(String(e.type).toUpperCase())?nativePipingGeometry(e):null;if(n?.kind!=='centreline'||n.curved){left.shape++;continue;}
+  let record=null;try{record=nativeConversionRecord(e,options).route;}catch(error){if(!/source (segment|centreline)/.test(error.message))throw error;left.shape++;continue;}
+  if(there.has(record.id))left.done++;else routes.push(record);
+ }
+ return {routes,left};
+}
+export function openToModel(host,{session,entities,getEngine,status,showModel}){
+ host.querySelector('.edit-to-model')?.remove();const doc=session.document,root=el('section'),head=el('header'),body=el('div'),close=el('button','×');root.className='edit-to-model';root.dataset.geometryControls='true';root.setAttribute('aria-label','To model');
+ for(const e of ['pointerdown','pointerup','click','dblclick','wheel'])root.addEventListener(e,ev=>ev.stopPropagation());
+ close.type='button';close.setAttribute('aria-label','Close');const done=()=>{root.remove();window.removeEventListener('keydown',keys,true);for(const f of off)f?.();};close.onclick=done;
+ const keys=ev=>{if(ev.key==='Escape'&&root.isConnected){ev.stopPropagation();ev.preventDefault();done();}};window.addEventListener('keydown',keys,true);
+ // The form belongs to these lines: another selection, a change to the drawing or another view closes it.
+ const revision=doc.revision,off=[session.selectionManager?.subscribe?.(()=>done()),session.subscribe?.(()=>{if(session.document!==doc||doc.revision!==revision)done();})];
+ const live=()=>session.document===doc&&root.isConnected,tabs=[['pipe','Pipe'],['steel','Steel']].map(([id,label])=>{const b=el('button',label);b.type='button';b.onclick=()=>show(id);b.dataset.kind=id;head.append(b);return b;});head.append(close);root.append(head,body);host.append(root);
+ const finish=(text,node)=>{const see=el('button','Show in 2.5D Model');see.type='button';see.className='edit-apply';see.onclick=()=>{done();showModel();};node.replaceChildren(el('p',text),see);status(text,'ok');};
+ function pipe(){
+  const form=el('form'),unit=resolveEngineeringUnitPolicy(doc),rows=pipeSectionChoices(),message=el('div'),lines=entities.filter(e=>LINES.has(String(e.type).toUpperCase()));message.setAttribute('role','status');
+  body.append(el('p',lines.length?lines.length===1?'The line becomes a pipe along the same path.':lines.length+' lines become pipes along the same path.':'Select lines or polylines to make pipes.'));if(!lines.length)return;
+  const sizes=[...new Set(rows.map(r=>r.nps))],size=rows.length?select(form,'Nominal size',sizes.map(n=>[n,'NPS '+n+(npsToDn(n)?' · DN '+npsToDn(n):'')]),last.nps??(sizes.includes('6')?'6':sizes[0])):null,schedule=size&&select(form,'Schedule',[]);
+  const fill=()=>{const list=rows.filter(r=>r.nps===size.value);schedule.replaceChildren(...list.map(r=>{const o=el('option',r.schedule+' · '+r.odMm+' × '+r.wallThicknessMm+' mm');o.value=r.schedule;return o;}));schedule.value=list.some(r=>r.schedule===last.schedule)?last.schedule:list.some(r=>r.schedule==='40')?'40':list[0]?.schedule;};if(size){size.onchange=fill;fill();}
+  // Without the pipe table the same three values are typed.
+  const dn=size?null:number(form,'Nominal size (DN)'),od=size?null:number(form,'Outside diameter (mm)'),wall=size?null:number(form,'Wall (mm)');
+  const level=number(form,'Level of the drawing plane (mm)',last.level??0),units=unit.isExplicit?null:number(form,'Millimetres per drawing unit',last.units??1),submit=el('button','Create pipes');submit.type='submit';submit.className='edit-apply';form.append(submit,message);body.append(form);
+  form.onsubmit=async ev=>{ev.preventDefault();if(submit.disabled)return;submit.disabled=true;
+   try{
+    if(!live())throw Error('The drawing changed; select the lines again');const row=size&&rows.find(r=>r.nps===size.value&&r.schedule===schedule.value),engine=getEngine();
+    const options={documentId:doc.id,revision:doc.revision,sourceName:session.sourceName,mmPerUnit:units?readNumber(units):unit.mmPerSourceUnit,levelMm:readNumber(level),...(row?{size:npsToDn(row.nps),odMm:row.odMm,wallThicknessMm:row.wallThicknessMm,schedule:row.schedule}:{size:readNumber(dn),odMm:readNumber(od),wallThicknessMm:readNumber(wall)})};
+    const {routes,left}=pipesFromDrawing(entities,options,engine.getState().model.routes),rest=[left.done&&left.done+' already in the model',left.shape&&left.shape+' curved or not a line'].filter(Boolean).join(', ');
+    if(!routes.length)throw Error('Nothing to create: '+rest);
+    if(!await engine.executeAsync(createCommand(CommandTypes.ADD_NATIVE_PIPING,{routes},{source:'drawing-to-model'}),{isCurrent:live}))throw Error('The drawing changed before the pipes were created');
+    Object.assign(last,{nps:size?.value,schedule:schedule?.value,level:readNumber(level),units:units?readNumber(units):last.units});finish(plural(routes.length,'pipe')+' created in the 2.5D model.'+(rest?' Left out: '+rest+'.':''),body);
+   }catch(e){message.textContent=e.message;}finally{submit.disabled=false;}
+  };
+ }
+ function steel(){
+  const inner=steelConversionHost(getEngine);appendSteelConversion(body,entities,session,{...inner,add:async(routes,current)=>{await inner.add(routes,current);queueMicrotask(()=>finish(plural(routes.length,'steel member')+' created in the 2.5D model.',body));}});
+  const panel=body.querySelector('details');if(panel)panel.open=true;else body.append(el('p','Select lines, points, circles or blocks to make steel.'));
+ }
+ function show(kind){last.kind=kind;for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.kind===kind));body.replaceChildren();(kind==='steel'?steel:pipe)();}
+ show(last.kind||'pipe');return done;
+}

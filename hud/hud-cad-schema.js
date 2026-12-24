@@ -136,32 +136,14 @@ export function buildCadToolViewSpec(snap = {}) {
   const sel = snap.selectionCount || 0;
   const macroPreview = formatToolMacroPreview(snap);
 
-  let title = String(tool || 'HUD').toUpperCase().replace(/_/g, ' ');
+  let title = String(tool || 'idle').toUpperCase().replace(/_/g, ' ');
   let stepBadge = snap.stepLabel || '';
   let rows = [];
   let info = [];
   let table = null;
   let actions = [{ label: 'Esc', action: 'cancel', danger: true }];
 
-  if (family === 'idle' || tool === 'idle') {
-    title = 'CAD HUD';
-    stepBadge = `L:${layer}`;
-    rows = [
-      [{ id: 'cmdInput', label: 'CMD / Macro', type: 'text', val: inputs.cmdInput || '', placeholder: 'LINE 0,0 @1000,0 | PG | FILLET', flex: 1 }],
-    ];
-    info = [
-      'Layer', layer,
-      'Selected', String(sel),
-      ...(snap.lastMeasurement ? ['Result', snap.lastMeasurement] : []),
-      'Hint', snap.prompt || 'Select tool or run CMD',
-    ];
-    actions = [
-      { label: 'Run', action: 'cad-cmd-run', primary: true },
-      { label: 'Macro', action: 'cad-toggle-macro' },
-      { label: 'Layers', action: 'cad-toggle-layers' },
-      ...(sel > 0 ? [{ label: 'Clear', action: 'cad-clear-sel', danger: true }] : []),
-    ];
-  } else if (family === 'draft') {
+  if (family === 'draft') {
     const aPt = snap.anchorPoint;
     const pPt = snap.previewPoint;
     if (tool === 'line') {

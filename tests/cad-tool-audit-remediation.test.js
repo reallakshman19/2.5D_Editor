@@ -138,15 +138,14 @@ test('Tool & Context Menu Remediation E2E: Previews, Zoom-to-Sel, MTEXT dblclick
   const frontTop = await page.evaluate(() => Math.abs(window._sceneRenderer._orthoCamera.top - window._sceneRenderer._orthoCamera.bottom));
   expect(frontTop).toBeGreaterThan(0);
 
-  // 5. Context menu right-click on unselected entity + Delete Selected + Command Bar E/B/D/RAY + HUD cad-cmd-run no duplicate
+  // 5. Context menu right-click on unselected entity + Delete Selected + Command Bar E/B/D/RAY + command line runs once
   const countBeforeCmd = await page.evaluate(() => window.__cadSession.document.entities.filter((e) => !e.state?.deleted).length);
-  await page.locator('.hud-open-btn').click();
-  await page.locator('.hud-overlay [data-field="cmdInput"]').fill('LINE 0,0 500,500');
-  await page.locator('.hud-overlay [data-action="cad-cmd-run"]').click();
+  const commandLine = page.locator('#hifi-cad-cmdbar input').first();
+  await commandLine.fill('LINE 0,0 500,500');
+  await commandLine.press('Enter');
   const entityCount=()=>page.evaluate(()=>window.__cadSession.document.entities.filter(e=>!e.state?.deleted).length);
   await expect.poll(entityCount).toBe(countBeforeCmd+1);
-  await expect(page.locator('.hud-overlay [data-field="cmdInput"]')).toHaveValue('');
-  await page.locator('.hud-overlay [data-action="hide"]').click();
+  await expect(commandLine).toHaveValue('');
 
   // LINE HUD Enter inside focused coordInput commits +1 line AND clears input visually in DOM
   const beforeEnterLine = await page.evaluate(() => window.__cadSession.document.entities.filter((e) => !e.state?.deleted).length);

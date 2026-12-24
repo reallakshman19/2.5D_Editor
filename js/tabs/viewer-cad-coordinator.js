@@ -152,7 +152,7 @@ export class ViewerCadCoordinator {
         this.ocrConvertController?.onSelectionChanged();
         renderer?.highlightEntityIds?.(ids);
         this.inspectorController?.renderSelection(entities);
-        setViewerStatus(ids.length ? `Selected ${ids.length} entities` : 'Selection cleared', 'idle');
+        setViewerStatus(ids.length ? `Selected ${ids.length} object${ids.length===1?"":"s"}` : 'Selection cleared', 'idle');
         this._ctx?.syncCadHud?.();
       }, emit,
     });

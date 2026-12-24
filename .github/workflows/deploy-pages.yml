@@ -111,7 +111,7 @@ jobs:
         run: npx playwright test --config tests/dwg/pages.config.js
 
       - name: Compare the packed site with its source, offline visit and update
-        run: node tests/site/packed-site-browser.mjs --source _stage --site _site && node tests/site/everyday-use-browser.mjs --site _site && node tests/site/one-switch-browser.mjs --site _site
+        run: node tests/site/packed-site-browser.mjs --source _stage --site _site && node tests/site/everyday-use-browser.mjs --site _site && node tests/site/one-switch-browser.mjs --site _site && node tests/site/selection-bar-browser.mjs --site _site
 
       - name: Configure GitHub Pages
         if: github.event_name != 'pull_request'

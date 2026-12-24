@@ -58,7 +58,7 @@ export function appendSteelConversion(root,entities,session,host){
      if(!plan.members.length)throw Error('Nothing to create.'+left);
      await host.add(steelRoutesFromPlan(plan,{...values,existing,newId:()=>'steel:'+crypto.randomUUID()}),live);
      last[use]={...values,...levels};remember();
-     status.textContent=plural(plan.members.length,word.toLowerCase())+' created, '+(plan.lengthMm/1000).toFixed(3)+' m in total.'+left+' Open Piping 2.5D to see and edit them (this closes the drawing); Undo there removes them together.';
+     status.textContent=plural(plan.members.length,word.toLowerCase())+' created, '+(plan.lengthMm/1000).toFixed(3)+' m in total.'+left+' They are in the 2.5D model; the drawing stays open. Undo there removes them together.';
     }catch(e){status.textContent=e.message;}finally{submit.disabled=false;}
    };
    form[use]=box;panel.append(box);

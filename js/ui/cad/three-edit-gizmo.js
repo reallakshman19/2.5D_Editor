@@ -4,7 +4,7 @@ import {setPreciseCadRay,projectPreciseCadPoint} from '../../renderer/cad-camera
 import {nearestGizmoTip,nearestGizmoRing} from './gizmo-screen-pick.js';
 const MODES=['X','Y','Z','XY','YZ','XZ'];
 const COLORS={X:0xef4444,Y:0x22c55e,Z:0x60a5fa,XY:0xeab308,YZ:0x22d3ee,XZ:0xe879f9};
-export function attachNativeGizmo({stage,renderer,session,onDelta,onCancel,isActive,resolveSnap,getAnchor,getOperation,onRotation,onDragStart,onDragEnd,axisBasis=null,cadOnly=true}){
+export function attachNativeGizmo({stage,renderer,session,onDelta,onCancel,isActive,resolveSnap,getAnchor,getOperation,onRotation,onDragStart,onDragEnd,axisBasis=null,cadOnly=true,sizePx=96,getModes=null}){
   const T=renderer.getThree(),canvas=renderer._renderer.domElement;
   const axes=axisBasis?Object.fromEntries(Object.entries(axisBasis).map(([k,v])=>[k,new T.Vector3(v.x,v.y,v.z)])):{X:new T.Vector3(1,0,0),Y:new T.Vector3(0,1,0),Z:new T.Vector3(0,0,1)};
   const group=new T.Group(),ray=new T.Raycaster();let drag=null,attached=false,worldSize=0;
@@ -23,9 +23,9 @@ export function attachNativeGizmo({stage,renderer,session,onDelta,onCancel,isAct
     if(box.isEmpty()&&!picked)return;
     const anchor=picked?new T.Vector3(picked.x,picked.y,picked.z):box.getCenter(new T.Vector3()),camera=renderer._camera;
     const height=camera.isOrthographicCamera?Math.abs(camera.top-camera.bottom)/camera.zoom:2*Math.max(anchor.clone().sub(camera.position).dot(camera.getWorldDirection(new T.Vector3())),1e-9)*Math.tan(camera.getEffectiveFOV()*Math.PI/360);
-    const size=height*96/Math.max(canvas.clientHeight,1);if(!Number.isFinite(size)||size<=0)return;
+    const size=height*sizePx/Math.max(canvas.clientHeight,1);if(!Number.isFinite(size)||size<=0)return;
     group.position.copy(anchor);worldSize=size;group.scale.setScalar(size);
-    for(const mode of (getOperation?.()==='rotate'?['RX','RY','RZ']:MODES)){
+    for(const mode of getModes?.()||(getOperation?.()==='rotate'?['RX','RY','RZ']:MODES)){
       let handle;
       if(mode[0]==='R'){
         const axis=axes[mode[1]];handle=new T.Mesh(new T.TorusGeometry(.83,.025,10,96),new T.MeshBasicMaterial({color:COLORS[mode[1]],depthTest:false}));handle.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),axis);
@@ -41,7 +41,7 @@ export function attachNativeGizmo({stage,renderer,session,onDelta,onCancel,isAct
     }
     renderer.addOverlayGroup(group,{cadOnly});attached=true;renderer.invalidatePresentation();
   }
-  function rescale(){if(!attached||drag)return;const c=renderer._camera,depth=group.position.clone().sub(c.position).dot(c.getWorldDirection(new T.Vector3()));const h=c.isOrthographicCamera?Math.abs(c.top-c.bottom)/c.zoom:2*Math.max(depth,1e-9)*Math.tan(c.getEffectiveFOV()*Math.PI/360),size=h*96/Math.max(canvas.clientHeight,1);if(Number.isFinite(size)&&size>0&&Math.abs(size-worldSize)>Math.max(size,worldSize)*1e-10){worldSize=size;group.scale.setScalar(size);renderer.invalidatePresentation();}}
+  function rescale(){if(!attached||drag)return;const c=renderer._camera,depth=group.position.clone().sub(c.position).dot(c.getWorldDirection(new T.Vector3()));const h=c.isOrthographicCamera?Math.abs(c.top-c.bottom)/c.zoom:2*Math.max(depth,1e-9)*Math.tan(c.getEffectiveFOV()*Math.PI/360),size=h*sizePx/Math.max(canvas.clientHeight,1);if(Number.isFinite(size)&&size>0&&Math.abs(size-worldSize)>Math.max(size,worldSize)*1e-10){worldSize=size;group.scale.setScalar(size);renderer.invalidatePresentation();}}
   renderer._controls.addEventListener('change',rescale);
   function context(ev){
     const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return false;
@@ -56,7 +56,7 @@ export function attachNativeGizmo({stage,renderer,session,onDelta,onCancel,isAct
   }
   function mark(ev){ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();}
   function down(ev){
-    if(ev.target!==canvas||ev.button!==0||!attached||!isActive()||!context(ev))return;
+    if(ev.target!==canvas||ev.button!==0||!attached||!isActive(ev)||!context(ev))return;
     group.updateMatrixWorld(true);ray.params.Line.threshold=Math.max(worldSize*.045,1e-9);
     const rect=canvas.getBoundingClientRect(),tips=[];for(const h of group.children){if(!h.cone)continue;const q=h.cone.getWorldPosition(new T.Vector3()),p=cadOnly?projectPreciseCadPoint(T,renderer._camera,q):q.project(renderer._camera);tips.push({mode:h.cone.userData.threeEditHandle,x:rect.left+(p.x+1)*rect.width/2,y:rect.top+(1-p.y)*rect.height/2,z:p.z});}
     const rings=[];if(getOperation?.()==='rotate')for(const h of group.children){const mode=h.userData.threeEditHandle;if(!mode?.startsWith('R'))continue;const points=[];for(let i=0;i<=96;i++){const a=i*Math.PI/48,q=h.localToWorld(new T.Vector3(.83*Math.cos(a),.83*Math.sin(a),0)),p=cadOnly?projectPreciseCadPoint(T,renderer._camera,q):q.project(renderer._camera);points.push({x:rect.left+(p.x+1)*rect.width/2,y:rect.top+(1-p.y)*rect.height/2,z:p.z});}rings.push({mode,points});}

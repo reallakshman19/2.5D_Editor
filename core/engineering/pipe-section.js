@@ -20,6 +20,8 @@ export function registerPipeSectionRows(rows=[]){
  }
  return bySizeSchedule.size;
 }
+/** Every size and schedule in the table, smallest pipe first, as the catalogue lists them. */
+export const pipeSectionChoices=()=>[...bySizeSchedule].map(([key,row])=>{const [nps,schedule]=key.split('|');return {nps,schedule,odMm:row.odMm,wallThicknessMm:row.wallThicknessMm};}).sort((a,b)=>a.odMm-b.odMm||a.wallThicknessMm-b.wallThicknessMm);
 export const pipeSectionTableSize=()=>bySizeSchedule.size;
 // {size|nps|dn, schedule} -> {odMm, wallThicknessMm, source:'PIPE_TABLE', recordId} or null.
 export function resolvePipeSection({size,nps,dn,schedule}={}){

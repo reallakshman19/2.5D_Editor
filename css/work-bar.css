@@ -101,3 +101,5 @@
 #hifi-shell input[type=checkbox]{accent-color:#f59e0b}
 
 #hifi-shell[data-mode=draw] [aria-label="Open shared TopoFix"]{display:none}
+/* A dialog that leaves the page usable must not cover the mode switch. The bar is 52 px high. */
+dialog.engineering-dialog:not(:modal,.engineering-dialog--report,.engineering-dialog--diagnostics){inset:60px 0 0;margin-top:0;max-height:calc(100dvh - 72px)}

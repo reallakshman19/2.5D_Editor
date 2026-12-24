@@ -216,11 +216,10 @@ test('F-HUD-02: Numeric/text HUD inputs commit real DXF entities, sync controlle
   assert.equal(doc.entities[4].type, 'MTEXT');
   assert.equal(doc.entities[4].attributes.text, 'HUD NOTE 01');
 
-  // Verify idle state when user pins open renders CAD HUD cmd bar
+  // Without a tool there are no options: commands go on the command line
   bridge.handleCancel();
   bridge.sync({ forceOpen: true });
-  assert.equal(getHud().visible, true);
-  assert.equal(buildCadToolViewSpec(getHud().cadToolState).title, 'CAD HUD');
+  assert.deepEqual(buildCadToolViewSpec(getHud().cadToolState).rows, []);
 });
 
 test('F-HUD-03: patchHudRoot preserves focused input node identity & caret during live preview updates', () => {
