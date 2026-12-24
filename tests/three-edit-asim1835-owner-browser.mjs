@@ -13,7 +13,7 @@ export async function runAsim1835OwnerBrowser(context,address){
  else{await page.evaluate(id=>{const s=window.__viewerShell,c=s.getSceneComponents().find(x=>x.id===id);if(!c)throw Error('Missing source owner '+id);s.selectComponent(c);},id);await viewer.getByLabel('Common geometry commands').getByRole('button',{name:'Delete',exact:true}).click();}
  await scope.waitFor({timeout:15000});};
  const unchanged=()=>page.evaluate(()=>JSON.stringify(window.__viewerShell.getRouteEngine().getState().model)===window.__r03OwnerBaseline);
- const undo=async v=>{if(v==='3D')await three.getByRole('button',{name:'Undo',exact:true}).click();else await viewer.locator('#hifi-btn-undo').click();await page.waitForFunction(()=>JSON.stringify(window.__viewerShell.getRouteEngine().getState().model)===window.__r03OwnerBaseline,null,{timeout:30000});};
+ const undo=async v=>{if(v==='3D')await three.getByRole('button',{name:'Undo',exact:true}).click();else await page.locator('#hifi-btn-undo').click();await page.waitForFunction(()=>JSON.stringify(window.__viewerShell.getRouteEngine().getState().model)===window.__r03OwnerBaseline,null,{timeout:30000});};
  try{
   await page.setViewportSize({width:1440,height:900});await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell&&!!window.__threeEdit);
   await view('3D');const {bytes,receipt}=readAsim1835Fixture();await page.locator('#hifi-three-edit-import').setInputFiles({name:'ASIM-1835.sjson',mimeType:'application/json',buffer:bytes});

@@ -71,6 +71,11 @@ async function modelling(width,three){
   await until(()=>model(page),m=>{const s=shifts(before,m)[id];assert.ok(s,'moved');assert.deepEqual(s[0],s[1]);assert.ok(s[0][0]>200&&!s[0][1]&&!s[0][2],JSON.stringify(s));},id+' arrow');
   await page.keyboard.press('Control+z');await until(()=>model(page),m=>assert.deepEqual(m,before),id+' undo');
  }
+ // With something selected the 2.5D canvas still thins its labels and rests; the arrows ask for their own redraws.
+ if(!three){const r=await page.evaluate(async()=>{const r=window.__viewerShell.renderer,wait=ms=>new Promise(f=>setTimeout(f,ms));await wait(300);const n=r._engineeringFrames;await wait(500);return {arrows:r._externalOverlays.size,busy:r.hasPipingOverlays(),thinned:r._labelPublication.policy.dedicated,drawn:r._engineeringFrames-n};});assert.ok(r.arrows>0,'arrows shown');assert.deepEqual({busy:r.busy,thinned:r.thinned,drawn:r.drawn},{busy:false,thinned:true,drawn:0});}
+ // An arrow that is pressed but not pulled is a plain click on the part behind it.
+ {const mid=[1500,2000,4500];await pick(page,await where(mid));await tip(page,'X',three);const before=await model(page),seen=()=>page.evaluate(()=>[window.__threeEdit.getLastPick()?.sequence||0,window.__viewerShell.getSharedSelection().length]),[picks]=await seen(),p=await where([mid[0]+60,mid[1],mid[2]]);
+ await page.mouse.click(p.x,p.y);await until(seen,([n,chosen])=>{assert.equal(chosen,1);if(three)assert.ok(n>picks,'the click picks');},'click on an arrow');assert.deepEqual(await model(page),before);}
  // A joined beam takes the member ends that meet it along; a column stays plumb.
  const beam=[3000,4000,4500];await pick(page,await where(beam));const before=await model(page);await apply(page,'Move',['0','-500']);await until(()=>model(page),m=>{const s=shifts(before,m);assert.deepEqual(s[steel.L2],both([0,-500,0]));assert.deepEqual(s[steel.C2],both([0,-500,0]));assert.equal(s[steel.C1],undefined);},'frame follows');
  await page.keyboard.press('Control+z');await until(()=>model(page),m=>assert.deepEqual(m,before),'frame undo');

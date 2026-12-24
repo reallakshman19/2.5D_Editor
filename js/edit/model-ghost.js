@@ -11,7 +11,7 @@ export function createModelGhost(renderer){
    mesh.traverse(o=>{o.raycast=()=>{};if(o.material){for(const m of [o.material].flat())m.dispose?.();o.material=new T.MeshBasicMaterial({color:COLOR,transparent:true,opacity:.35,depthWrite:false});}});g.add(mesh);}return g;}
  const parts=list=>{const g=new T.Group(),l=lines(list);if(l)g.add(l);if(list.length<=SOLIDS&&renderer._visualProfile==='3d')g.add(solids(list));return g;};
  const free=o=>{o?.traverse(n=>{n.geometry?.dispose?.();for(const m of [n.material].flat())m?.dispose?.();});o?.parent?.remove(o);};
- function open(){if(root)return;root=new T.Group();root.name='Selection preview';renderer.addOverlayGroup(root);}
+ function open(){if(root)return;root=new T.Group();root.name='Selection preview';renderer.addOverlayGroup(root,{quiet:true});}
  function clear(){if(!root)return;free(moving);free(fixed);moving=fixed=null;renderer.removeOverlayGroup(root);root=null;}
  return {clear,
   show(list,intent,pivot){

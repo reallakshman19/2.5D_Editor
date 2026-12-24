@@ -39,7 +39,7 @@ export function attachNativeGizmo({stage,renderer,session,onDelta,onCancel,isAct
       handle.traverse(o=>{o.userData.threeEditHandle=mode;if(o.material)o.material.depthTest=false;o.renderOrder=1000;});
       group.add(handle);
     }
-    renderer.addOverlayGroup(group,{cadOnly});attached=true;renderer.invalidatePresentation();
+    renderer.addOverlayGroup(group,{cadOnly,quiet:true});attached=true;renderer.invalidatePresentation();
   }
   function rescale(){if(!attached||drag)return;const c=renderer._camera,depth=group.position.clone().sub(c.position).dot(c.getWorldDirection(new T.Vector3()));const h=c.isOrthographicCamera?Math.abs(c.top-c.bottom)/c.zoom:2*Math.max(depth,1e-9)*Math.tan(c.getEffectiveFOV()*Math.PI/360),size=h*sizePx/Math.max(canvas.clientHeight,1);if(Number.isFinite(size)&&size>0&&Math.abs(size-worldSize)>Math.max(size,worldSize)*1e-10){worldSize=size;group.scale.setScalar(size);renderer.invalidatePresentation();}}
   renderer._controls.addEventListener('change',rescale);

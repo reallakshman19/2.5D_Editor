@@ -13,7 +13,7 @@ const START_PX=4,END_PX=11,zero=()=>({x:0,y:0,z:0}),AXES=['X','Y','Z'];
 export function createSelectionBar(options){
  const {host,renderer,container,source,busy,panning=()=>false,snapOn=()=>true,status,select=()=>{}}=options,canvas=renderer._renderer.domElement;
  let subject=null,key=null,owner=null,frame=null,gizmo=null,mode=null,drag=null,running=false,swallow=false,queued=false,destroyed=false;
- const mods={free:false,one:false},view=buildBar(host,{open:kind=>open(kind),remove,run:action=>{cancel();action.run();}}),box=buildBox(host,{changed:typed,apply:()=>void commit(),cancel});
+ let clicked=options.clicked||null;const mods={free:false,one:false},view=buildBar(host,{open:kind=>open(kind),remove,run:action=>{cancel();action.run();}}),box=buildBox(host,{changed:typed,apply:()=>void commit(),cancel});
  const live=()=>Boolean(subject)&&!running&&!busy();
 
  /* ---- what is selected ---- */
@@ -39,7 +39,7 @@ export function createSelectionBar(options){
   if(!pts.length)return null;return {left:Math.min(...pts.map(p=>p.x)),right:Math.max(...pts.map(p=>p.x)),top:Math.min(...pts.map(p=>p.y)),bottom:Math.max(...pts.map(p=>p.y)),canvas:r,anchor:frame.screen(subject.anchor,r)};
  }
  function place(){
-  if(!subject||!frame)return;const a=area();view.place(a,subject.ends?.map(p=>frame.screen(p,a?.canvas))||[]);if(mode&&!drag?.moved)box.place(a?.anchor&&{x:a.anchor.x,y:a.anchor.y},a?.canvas);
+  if(!subject||!frame)return;const a=area();view.place(a,subject.ends?.map(p=>frame.screen(p,a?.canvas))||[],clicked);if(mode&&!drag?.moved)box.place(a?.anchor&&{x:a.anchor.x,y:a.anchor.y},a?.canvas);
  }
 
  /* ---- arrows and rings ---- */
@@ -98,7 +98,7 @@ export function createSelectionBar(options){
  }
  function turn(axis,degrees){mode.axis=axis;mode.angle=mods.free?degrees:Math.round(degrees/5)*5;if(!drag.shown){drag.shown=true;view.show(false);box.open(mode,{note:note(),axes:AXES,following:true});}show2(null);}
  function show2(point){box.show(mode,note());box.follow(pointer,frame.rect());view.mark(point,drag.hit?.kind);preview();if(drag.arrow&&mode.kind!=='rotate')gizmo.moveAnchor(frame.vector(add(drag.origin,mode.delta)));}
- function finish(){view.mark(null);const moved=drag?.moved;drag=null;swallow=true;if(moved&&changed())void commit();else{end();show();}}
+ function finish(){view.mark(null);if(!drag)return show();const {moved}=drag;drag=null;swallow=true;if(moved&&changed())void commit();else{end();show();}}
  const own=ev=>{ev.stopPropagation();ev.stopImmediatePropagation();};
  let pointer={x:0,y:0};
  function endAt(ev){const e=subject.can.stretch&&subject.ends?.map(p=>frame.screen(p));if(!e||e.some(p=>!p)||Math.hypot(e[0].x-e[1].x,e[0].y-e[1].y)<END_PX*3)return -1;return e.findIndex(p=>Math.hypot(p.x-ev.clientX,p.y-ev.clientY)<=END_PX);}
@@ -119,7 +119,9 @@ export function createSelectionBar(options){
   const at=q=>{const d=minus(q,turnPoint());return drag.axis==='Z'?Math.atan2(d.y,d.x):drag.axis==='X'?Math.atan2(d.z,d.y):Math.atan2(d.x,d.z);};let step=(at(p)-at(drag.last))*180/Math.PI;step-=360*Math.round(step/360);drag.last=p;turnBy(step);
  }
  function turnBy(step){drag.total=(drag.total||0)+step;turn(drag.axis,drag.total);}
- function up(ev){if(!drag||drag.arrow||ev.pointerId!==drag.pointerId)return;own(ev);const {moved,id}=drag;if(moved)return finish();drag=null;select(id);show();}
+ function up(ev){if(!drag||drag.arrow||ev.pointerId!==drag.pointerId)return;own(ev);const {moved,id}=drag;if(moved)return finish();drag=null;tap(ev,id);show();}
+ /** A press that was not pulled is a click on whatever is there. */
+ function tap(ev,id){if(options.click)options.click(ev);else select(id);}
  /* ---- keys, and what the rest of the page must not see ---- */
  let clearable=false;
  const field=t=>/^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName||'')||t?.isContentEditable;
@@ -138,13 +140,13 @@ export function createSelectionBar(options){
  // Esc with nothing else to stop lets go of a selected part, as it does in the drawing.
  const letGo=ev=>{if(clearable&&ev.key==='Escape'){clearable=false;options.clear?.();}};
  function modifiers(ev){const was=mods.free+'|'+mods.one;mods.free=ev.ctrlKey||ev.metaKey;mods.one=ev.shiftKey;return was!==mods.free+'|'+mods.one;}
- const track=ev=>{if(ev.type==='pointerdown')swallow=false;pointer={x:ev.clientX,y:ev.clientY};modifiers(ev);};
- // An arrow that was pressed but not pulled leaves everything as it was.
- const lifted=()=>{queueMicrotask(()=>{if(drag?.arrow&&!drag.moved){const {fresh}=drag;drag=null;if(fresh)end();}});later();};
+ const track=ev=>{if(ev.type==='pointerdown'){swallow=false;if(ev.target===canvas)clicked={x:ev.clientX,y:ev.clientY};}pointer={x:ev.clientX,y:ev.clientY};modifiers(ev);};
+ // An arrow that was pressed but not pulled is a click on the part behind it; over empty canvas nothing changes.
+ const lifted=ev=>{queueMicrotask(()=>{if(!drag?.arrow||drag.moved)return;const {fresh}=drag;drag=null;swallow=true;if(!fresh)return;end();const id=subject?.native?subject.hit(ev):options.pickId?.(ev);if(id==null)return;tap(ev,id);swallow=Boolean(options.click||subject?.native);});later();};
  const release=ev=>{if(swallow&&ev.type==='click'){swallow=false;if(ev.target===canvas){ev.stopPropagation();ev.preventDefault();}}later();};
  const listeners=[[host,'pointerdown',down],[host,'pointermove',move],[host,'pointerup',up],[host,'pointercancel',()=>drag&&cancel()],[window,'pointermove',track],[window,'pointerdown',track],[window,'keydown',keys],[window,'keyup',ev=>{modifiers(ev);later();}],[window,'click',release],[window,'pointerup',lifted]];
  for(const [t,n,f] of listeners)t.addEventListener(n,f,true);window.addEventListener('keydown',letGo);
- let moving=false;const follow=()=>{if(moving||!subject)return;moving=true;requestAnimationFrame(()=>{moving=false;if(!destroyed&&subject&&!view.hidden())place();});};
+ let moving=false;const follow=()=>{clicked=null;if(moving||!subject)return;moving=true;requestAnimationFrame(()=>{moving=false;if(!destroyed&&subject&&!view.hidden())place();});};
  renderer._controls.addEventListener('change',follow);const resized=new ResizeObserver(follow);resized.observe(host);
  return {refresh:later,open,close:()=>{if(!running){end();show();}},isOpen:()=>Boolean(mode||drag),
   captureDraft(){if(!mode||running||!subject?.native)return null;const s=source();return {engine:s.session,model:s.session.document,revision:s.session.document.revision,componentId:s.ids.at(-1),selectionIds:[...s.ids],intent:draftOf(mode,turnPoint())};},

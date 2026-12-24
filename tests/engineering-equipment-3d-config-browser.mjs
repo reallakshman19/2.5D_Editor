@@ -6,7 +6,7 @@ export async function runEquipment3dConfigurations(context,address){
  for(const [i,type] of ['radial','inclined','multiple'].entries()){
   const page=await context.newPage();try{
    await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell?.getRouteEngine?.(),{},{timeout:60000});
-   await page.locator('#hifi-btn-equipment-3d').click();const d=page.getByRole('dialog',{name:'Equipment 3D modeller'});await d.waitFor();
+   await page.locator('#hifi-btn-piping').click();await page.locator('#hifi-btn-equipment-3d').click();const d=page.getByRole('dialog',{name:'Equipment 3D modeller'});await d.waitFor();
    const fill=async values=>{for(const [name,value] of Object.entries(values))await d.getByLabel(name,{exact:true}).fill(String(value));};
    if(i===0)for(const [width,height] of [[1100,800],[390,844]])for(const theme of ['DraftLight','DraftDark']){
     await page.setViewportSize({width,height});await page.locator('#hifi-select-theme').evaluate((s,value)=>{s.value=value;s.dispatchEvent(new Event('change',{bubbles:true}));},theme);

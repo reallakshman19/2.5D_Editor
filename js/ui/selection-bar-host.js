@@ -2,11 +2,11 @@
 // 2D / 2.5D canvas. 3D Edit makes its own connection in three-edit-tab.js.
 import {sharedGeometryActions} from './shared-engineering-edit-controller.js';
 export function lazySelectionBar(options){
- let bar=null,loading=null,gone=false;
- const load=()=>loading??=import('../edit/index.js').then(m=>{if(!gone)bar=m.createSelectionBar(options);return bar;}).catch(e=>{loading=null;options.status('The selection bar could not be loaded: '+e.message,'error');return null;});
+ let bar=null,loading=null,gone=false,clicked=null;
+ const load=()=>loading??=import('../edit/index.js').then(m=>{if(!gone)bar=m.createSelectionBar({...options,clicked});return bar;}).catch(e=>{loading=null;options.status('The selection bar could not be loaded: '+e.message,'error');return null;});
  const refresh=()=>{if(bar)bar.refresh();else if(options.source()&&!options.busy())void load().then(b=>b?.refresh());};
  // Until the bar is there, a click or key that selects something is noticed here.
- const first=()=>{if(bar)for(const e of ['pointerup','keyup'])window.removeEventListener(e,first,true);else requestAnimationFrame(refresh);};for(const e of ['pointerup','keyup'])window.addEventListener(e,first,true);
+ const first=e=>{if(e.type==='pointerup')clicked={x:e.clientX,y:e.clientY};if(bar)for(const n of ['pointerup','keyup'])window.removeEventListener(n,first,true);else requestAnimationFrame(refresh);};for(const e of ['pointerup','keyup'])window.addEventListener(e,first,true);
  return {refresh,
   open(kind,draft=null){void load().then(b=>{if(!b)return;b.refresh();requestAnimationFrame(()=>requestAnimationFrame(()=>draft?b.resume(draft):b.open(kind)));});},
   close(){bar?.close();},isOpen:()=>Boolean(bar?.isOpen()),captureDraft:()=>bar?.captureDraft()??null,

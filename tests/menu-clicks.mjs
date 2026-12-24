@@ -1,6 +1,6 @@
 // A person opens a menu before using a button inside it. After throughMenus() Playwright does the
 // same: when the target sits in a closed menu or a closed <details>, its opener is clicked first,
-// with a real click. A target that is hidden for another reason still fails as before.
+// with a real click. On a narrow screen the tools and the inspector are such a menu too. A target that is hidden for another reason still fails as before.
 // The browser's own file dialogs cannot be answered from a test, so saving is a download here, as
 // in browsers without them; newContext({filePickers:true}) keeps them.
 const noFilePickers=()=>{delete window.showOpenFilePicker;delete window.showSaveFilePicker;};
@@ -11,6 +11,7 @@ async function openPath(frame,selector,click){
   if(!els.length||els.some(e=>e.checkVisibility()))return null;
   const out=[];for(let e=els[0];e;e=e.parentElement){
    if(e.matches('[popover]:not(:popover-open)')){const by=document.querySelector(`[popovertarget="${e.id}"]`);if(by?.id)out.unshift('#'+by.id);else if(by)out.unshift(`[popovertarget="${e.id}"]`);}
+   if(e.id&&!e.checkVisibility()){const by=document.querySelector(`#hifi-mobile-rail-controls [aria-controls="${e.id}"]`);if(by?.checkVisibility())out.unshift(`#hifi-mobile-rail-controls [aria-controls="${e.id}"]`);}
    const closed=e.parentElement?.closest('details:not([open])');if(closed&&e.parentElement===closed&&e.localName!=='summary'){closed.dataset.testOpens||=String(Math.random()).slice(2);out.unshift(`details[data-test-opens="${closed.dataset.testOpens}"]>summary`);}
   }
   return out;

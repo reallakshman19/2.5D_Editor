@@ -96,7 +96,7 @@ export class SceneRenderer {
     this._lastCadModel = null;
     this._activeHeatmapField = 'none';
     this._selectedEntityIds = [];
-    this._previewOwner = 'hud';this._renderDirty=true;this._lastHudPreviewState=null;this._externalOverlays=new Set();this._cadOnlyOverlays=new Set();this._cadOverlayRoot=new THREE.Group();this._cadOverlayRoot.visible=false;this._scene.add(this._cadOverlayRoot);this._engineeringFrames=0;this._cameraRevision=new EngineeringCameraRevision();
+    this._previewOwner = 'hud';this._renderDirty=true;this._lastHudPreviewState=null;this._externalOverlays=new Set();this._cadOnlyOverlays=new Set();this._quietOverlays=new WeakSet();this._cadOverlayRoot=new THREE.Group();this._cadOverlayRoot.visible=false;this._scene.add(this._cadOverlayRoot);this._engineeringFrames=0;this._cameraRevision=new EngineeringCameraRevision();
     this._contextLost = false; this._lastViewportW = 0; this._lastViewportH = 0;
     this._cadTextAtlas = new CadTextAtlas(THREE, { maxTextureSize: this._renderer?.capabilities?.maxTextureSize || 4096 });
     this._detachContextRecovery = attachWebGLContextRecovery(this._renderer.domElement, {
@@ -553,11 +553,11 @@ export class SceneRenderer {
   setGridVisible(visible) { this._renderDirty=true;this._grid.setVisible(visible); }
   getLastCadModel() { return this._lastCadModel; }
   getThree() { return THREE; }
-  // CAD-owned WebGL overlays do not require continuous piping frames or CSS label traversal.
-  addOverlayGroup(group,{cadOnly=false}={}) {if(group?.isObject3D){this._externalOverlays.add(group);if(cadOnly){this._cadOnlyOverlays.add(group);this._cadOverlayRoot.add(group);}else{this._cadOnlyOverlays.delete(group);this._scene.add(group);}this.invalidatePresentation();}}
+  // CAD-owned WebGL overlays do not require continuous piping frames or CSS label traversal; nor do quiet ones, which hold no labels and ask for each redraw.
+  addOverlayGroup(group,{cadOnly=false,quiet=false}={}) {if(group?.isObject3D){this._externalOverlays.add(group);this._quietOverlays[quiet?'add':'delete'](group);if(cadOnly){this._cadOnlyOverlays.add(group);this._cadOverlayRoot.add(group);}else{this._cadOnlyOverlays.delete(group);this._scene.add(group);}this.invalidatePresentation();}}
   removeOverlayGroup(group) {if(group?.isObject3D){this._externalOverlays.delete(group);this._cadOnlyOverlays.delete(group);group.parent?.remove(group);this.invalidatePresentation();}}
   _syncCadOverlays(){this._cadOverlayRoot.visible=this._isCadMode;}
-  hasPipingOverlays(){return this._externalOverlays.size>this._cadOnlyOverlays.size;}
+  hasPipingOverlays(){for(const g of this._externalOverlays)if(!this._cadOnlyOverlays.has(g)&&!this._quietOverlays.has(g))return true;return false;}
   invalidatePresentation(){this._renderDirty=true;this._labelPublication.invalidate();}
 
   updateHudPreview(hudState) {

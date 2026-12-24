@@ -34,13 +34,15 @@ export function buildBar(host,{open,remove,run}){
   press(kind){for(const [k,b] of buttons)b.setAttribute('aria-pressed',String(k===kind));},
   show(on){bar.hidden=!on;if(!on){for(const d of dots)d.hidden=true;if(menu?.matches(':popover-open'))menu.hidePopover();}},
   hidden:()=>bar.hidden,
-  /** Above the selection, below it when there is no room, always inside the canvas. */
-  place(area,ends){
+  /** Above the selection, below it when there is no room, always inside the canvas, and never on the
+   *  spot that was just clicked: the next click there is meant for the model. */
+  place(area,ends,clicked){
    if(!area||bar.hidden)return;const h=host.getBoundingClientRect(),c=area.canvas;bar.classList.toggle('is-compact',c.width<620);
    const w=bar.offsetWidth,t=bar.offsetHeight,off=area.right<c.left||area.left>c.right||area.bottom<c.top||area.top>c.bottom;bar.style.visibility=off?'hidden':'';
    const mid=(Math.max(area.left,c.left)+Math.min(area.right,c.right))/2,up=Math.min(area.top,(area.anchor?.y??area.top)-84)-GAP-t,down=Math.max(area.bottom,(area.anchor?.y??area.bottom)+20)+GAP;
-   const y=up>=c.top+44?up:down+t<=c.bottom-EDGE?down:c.top+44;
-   const spot=free({x:clamp(mid-w/2,c.left+EDGE,c.right-w-EDGE),y},w,t,c);bar.style.left=spot.x-h.left+'px';bar.style.top=spot.y-h.top+'px';
+   let y=up>=c.top+44?up:down+t<=c.bottom-EDGE?down:c.top+44;const x=clamp(mid-w/2,c.left+EDGE,c.right-w-EDGE);
+   if(clicked&&clicked.x>x-GAP&&clicked.x<x+w+GAP&&clicked.y>y-GAP&&clicked.y<y+t+GAP){const over=clicked.y-GAP*2-t;y=over>=c.top+44?over:clicked.y+GAP*2;}
+   const spot=free({x,y},w,t,c);bar.style.left=spot.x-h.left+'px';bar.style.top=spot.y-h.top+'px';
    dots.forEach((d,i)=>{const p=ends[i];d.hidden=!p;if(p){d.style.left=p.x-h.left+'px';d.style.top=p.y-h.top+'px';}});
   },
   mark(p,kind){mark.hidden=!p;if(p){const h=host.getBoundingClientRect();mark.style.left=p.x-h.left+'px';mark.style.top=p.y-h.top+'px';mark.dataset.kind=kind||'';}},
