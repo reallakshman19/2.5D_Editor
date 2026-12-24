@@ -21,7 +21,7 @@ test('the staged Pages build opens the AC1024 line drawing as editable geometry'
   await page.waitForFunction(() => Boolean(window.__cadCoordinator?.session));
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: 'Open PCF/DXF/DWG', exact: true }).click(),
+    page.locator('#hifi-btn-open-pcf').click(),
   ]);
   await chooser.setFiles(fixture);
 
