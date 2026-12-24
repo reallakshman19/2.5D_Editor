@@ -11,7 +11,8 @@ import {createRouteEngine} from '../editor/route-engine.js';
 import {createCommand,CommandTypes} from '../editor/command-types.js';
 import {EngineeringInventory} from '../core/engineering/inventory.js';
 import {TRAY_BASIS} from '../formats/engineering/export-steel-mto.js';
-import {inventoryXlsx} from '../formats/engineering/export-mto-xlsx.js';
+import {inventorySheets} from '../formats/engineering/export-mto-xlsx.js';
+import {writeXlsx} from '../formats/engineering/xlsx-writer.js';
 import {steelExportMembers} from '../core/engineering/steel-export-members.js';
 import {buildSteelAnalysisModel} from '../formats/engineering/export-steel-analysis.js';
 import {serializeEngineeringUxml} from '../formats/engineering/export-uxml.js';
@@ -40,7 +41,7 @@ test('material list: trays have their own table and are not in the steel weight'
  const r=report(mixed()),steelOnly=report(model(mixed().routes.slice(0,2)));assert.deepEqual(r.steel,steelOnly.steel);assert.equal(steelOnly.trays,undefined);
  assert.equal(r.trays.totals.count,2);assert.ok(Math.abs(r.trays.totals.massKg-8*steelSection(T).massKgM)<1e-6);assert.match(steelSummaryText(r.trays,'tray'),/^2 cable trays · 8\.0 m tray · 37\.4 kg tray$/);
  assert.equal(report(model(mixed().routes.slice(2))).steel,undefined);
- const book=Buffer.from(await new Blob([inventoryXlsx(r)]).arrayBuffer()).toString('latin1');assert.ok(book.includes('Cable tray pieces'));assert.ok(TRAY_BASIS.includes('7850'));
+ const book=Buffer.from(await new Blob([writeXlsx(inventorySheets(r))]).arrayBuffer()).toString('latin1');assert.ok(book.includes('Cable tray pieces'));assert.ok(TRAY_BASIS.includes('7850'));
 });
 test('the IFC file and the analysis model leave trays out',()=>{
  const m=mixed();assert.deepEqual(steelExportMembers(m).members.map(x=>x.id),['C1','B1']);assert.equal(steelExportMembers(model(m.routes.slice(2))).members.length,0);

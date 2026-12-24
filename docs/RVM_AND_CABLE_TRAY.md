@@ -11,6 +11,8 @@ programs. It runs in the page; no server or second program is needed.
 - Straight pipes, true bends and reducers are the round shapes of the format, solid to the outside diameter. Everything
   else keeps its true shape as whole flat faces with their holes: an I-beam with its root fillets is 46 faces, not 172
   triangles.
+- The file holds a bend as a true arc. How finely it is drawn is up to the review program. Where round shapes look
+  angular in Navisworks, raise the Faceting Factor under Options > File Readers > RVM.
 - A flange, valve or reducer without complete dimensions, for example from an imported file, has the body that Solid 3D
   shows for it. The GLB export does the same.
 - Every name is used once in a file. A part without a tag or mark gets its kind, size and a number, such as
@@ -51,6 +53,9 @@ views and the files for review show a bend there:
   of two sizes from separate runs.
 - **Unchanged:** the model. Lengths, lists, checks, PCF and UXML go by the corner as before, so PCF has no elbow there
   and the checks still ask for one. In the ATT file the bend has a note, and its pipes have both lengths.
+- **Placing the elbow:** click the bend, then Place elbow. It takes the one elbow of the catalogue that fits the size,
+  schedule and angle of the run: long radius with ends for welding, unless the piping class or the project defaults
+  name another type. If none fits, nothing is placed and the status line says what is missing.
 
 The rule is `core/engineering/shown-corners.js`. The scene follows every change with it, and `shownParts` applies it to
 the files.

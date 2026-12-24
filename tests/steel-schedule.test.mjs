@@ -4,7 +4,8 @@ import {EngineeringInventory} from '../core/engineering/inventory.js';
 import {createSteelMemberRoute} from '../core/engineering/steel-member.js';
 import {createRouteEngine} from '../editor/route-engine.js';
 import {STEEL_COLUMNS,STEEL_MEMBER_COLUMNS,steelCsv,steelSheets,steelTotalRow} from '../formats/engineering/export-steel-mto.js';
-import {inventoryXlsx} from '../formats/engineering/export-mto-xlsx.js';
+import {inventorySheets} from '../formats/engineering/export-mto-xlsx.js';
+import {writeXlsx} from '../formats/engineering/xlsx-writer.js';
 import {inventoryCsv,OCCURRENCE_COLUMNS} from '../formats/engineering/export-mto-csv.js';
 
 const P=(x,y,z)=>({x,y,z}),UB='UB 254x146x31',UC='UC 203x203x46';
@@ -63,6 +64,6 @@ test('CSV and Excel carry the same rows, a total and the weight basis',()=>{
  assert.equal(byI.rows.length,4);assert.equal(byI.rows.at(-1)[0],'Total');assert.equal(members.rows.length,4);assert.equal(csv.trim().split('\n').length,5);
  assert.ok(members.columns.length===members.rows[0].length);assert.deepEqual(members.rows[0].slice(11,17),[0,0,0,3000,4000,0]);
  assert.equal(steelCsv(STEEL_MEMBER_COLUMNS,result.steel.members).split('\n')[1].startsWith('"B2","UB 254x146x31","S275","5","0","0","5","31.1"'),true);
- const text=new TextDecoder().decode(inventoryXlsx(result));assert.match(text,/Steel members/);assert.match(text,/less the end cut-backs\. Plates, bolts/);
- assert.doesNotMatch(new TextDecoder().decode(inventoryXlsx(inventory([pipe]).result())),/[Ss]teel/);
+ const text=new TextDecoder().decode(writeXlsx(inventorySheets(result)));assert.match(text,/Steel members/);assert.match(text,/less the end cut-backs\. Plates, bolts/);
+ assert.doesNotMatch(new TextDecoder().decode(writeXlsx(inventorySheets(inventory([pipe]).result()))),/[Ss]teel/);
 });

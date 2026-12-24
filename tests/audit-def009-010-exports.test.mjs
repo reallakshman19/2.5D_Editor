@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {createRouteEngine} from '../editor/route-engine.js';
 import {EngineeringInventory} from '../core/engineering/inventory.js';
 import {MTO_COLUMNS} from '../formats/engineering/export-mto-csv.js';
-import {inventoryXlsx} from '../formats/engineering/export-mto-xlsx.js';
+import {inventorySheets} from '../formats/engineering/export-mto-xlsx.js';
 import {columnName,writeXlsx} from '../formats/engineering/xlsx-writer.js';
 import {serializeEngineeringPcf} from '../formats/engineering/export-pcf.js';
 // Independent reader: walks the central directory, so offsets, sizes and names are all checked.
@@ -32,7 +32,7 @@ test('DEF-010 MTO workbook carries the same rows and totals as the inventory',t=
  const e=createRouteEngine();
  try{
   e.createPolyline([{x:0,y:0,z:0},{x:3000,y:0,z:0},{x:3000,y:2000,z:0}],{size:'100',odMm:114.3,wallThicknessMm:6.02,materialGrade:'A106-B'});
-  const inv=new EngineeringInventory();for(const r of e.getRoutes())inv.updateRoute(r);const result=inv.result({includeOccurrences:true}),bytes=inventoryXlsx(result),files=unzip(bytes);
+  const inv=new EngineeringInventory();for(const r of e.getRoutes())inv.updateRoute(r);const result=inv.result({includeOccurrences:true}),bytes=writeXlsx(inventorySheets(result)),files=unzip(bytes);
   assert.match(files['xl/workbook.xml'],/name="MTO".*name="Occurrences".*name="Basis"/);
   const rows=files['xl/worksheets/sheet1.xml'].match(/<row /g).length;assert.equal(rows,result.physicalRows.length+1);
   // openpyxl, when present, is a second opinion from a real spreadsheet reader.

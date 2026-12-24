@@ -1,4 +1,7 @@
 import {circularBend,bendDimensions} from './circular-bend.js';
+import {nominalSizeLabel} from './nominal-size.js';
+// "NPS8", "8\"", "DN 200" and the 200 of the catalogue are one size. The catalogue writes NPS 2-1/2 with a plus.
+const nominal=size=>nominalSizeLabel(String(size).replace('+','-'));
 // Source-backed auto-bend must not silently shorten tangent dimensions.
 export function sourceBendWarning(route,candidate,resolved,payload,model){
  const nodes=new Map(route.nodes.map(n=>[n.id,n])),prev=candidate.prevSeg,next=candidate.nextSeg;
@@ -9,6 +12,6 @@ export function sourceBendWarning(route,candidate,resolved,payload,model){
  const linked=(model.connections||[]).some(x=>[x.a,x.b].some(p=>p?.routeId===route.id&&p.nodeId===b.id));
  const external=(model.components||[]).some(x=>Object.values(x.metadata?.portRefs||{}).some(p=>p?.routeId===route.id&&p.nodeId===b.id));
  if(attached||linked||external||route.segments.filter(s=>s.from===b.id||s.to===b.id).length!==2)return 'Source elbow corner has other authored connections; original corner retained';
- for(const s of [prev,next]){const size=s.properties?.size??route.spec?.size;if(size&&resolved.size&&String(size).replace(/^DN\s*/i,'')!==String(resolved.size))return 'Source elbow nominal size conflicts with adjacent pipe';}
+ for(const s of [prev,next]){const size=s.properties?.size??route.spec?.size;if(size&&resolved.size&&nominal(size)!==nominal(resolved.size))return 'Source elbow nominal size conflicts with adjacent pipe';}
  return null;
 }

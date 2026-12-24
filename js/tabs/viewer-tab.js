@@ -317,8 +317,10 @@ function routeOpCtx() {
     components: _components, setComponents, masterDbResolver: _masterDbResolver, refreshScene, selectComponent, emit, setViewerStatus,
   };
 }
-function autoBendRoute(meta={}){return autoBendRouteOp(routeOpCtx(),meta).catch(e=>{setViewerStatus(e.message,'error');return null;});}
-function autoTeeRoute(meta={}){return autoTeeRouteOp(routeOpCtx(),meta).catch(e=>{setViewerStatus(e.message,'error');return null;});}
+// `meta.view` is what 3D Edit brings along: its own selected part and status line.
+function convertRoute(op,meta){const ctx={...routeOpCtx(),...meta.view};return op(ctx,meta).catch(e=>{ctx.setViewerStatus(e.message,'error');return null;});}
+function autoBendRoute(meta={}){return convertRoute(autoBendRouteOp,meta);}
+function autoTeeRoute(meta={}){return convertRoute(autoTeeRouteOp,meta);}
 function deleteSelectedRouteComponent() {
   return deleteSelectedRouteComponentOp(routeOpCtx(),{getSelection:sharedSelection.read,openScope:openCommonGeometryEdit,isCurrent:engine=>_routeEngine===engine&&_viewerActive});
 }

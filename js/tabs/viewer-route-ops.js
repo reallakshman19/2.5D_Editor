@@ -9,6 +9,8 @@ import { emit as emitBus } from '../../core/event-bus.js';
 import {resolveEngineeringEditOwner,standaloneSupportOwner} from '../../editor/engineering-edit-owner.js';
 import { readStagedSjson } from '../../formats/sjson/staged-sjson-import.js';
 import {isVisualRouteCorner,NO_ELBOW_TO_DELETE} from '../../core/engineering/visual-route-corner.js';
+import {applyCatalogueClassRule} from '../../core/engineering/catalogue-class-rules.js';
+import {nominalSizeLabel,nominalSizeToDn} from '../../core/engineering/nominal-size.js';
 
 
 export function getSelectedRouteRef(selectedComponent, routeEngine) {
@@ -36,6 +38,20 @@ function resolveAutoBendCandidate(routeEngine, selectedComponent) {
   return routeEngine.getAutoBendCandidate?.(route.id, null);
 }
 
+/**
+ * The elbow to look for in the catalogue. The run, its piping class and the project decide. Where none of them names
+ * a type, it is the one that the views show at a corner: long radius, with ends for welding.
+ */
+export function elbowQuery(route, candidate, defaults = {}) {
+  const own = candidate.prevSeg?.properties, spec = { ...route?.spec, ...own };
+  const { fields } = applyCatalogueClassRule(route?.spec, { component: 'ELBOW', subtype: spec.elbowSubtype || defaults.elbowSubtype, endType: defaults.elbowEndType, size: spec.size || candidate.size || '', schedule: spec.schedule || '', rating: spec.rating || candidate.rating || '', angle: candidate.angle }, { ...route?.specOverrides, ...own });
+  return { ...fields, subtype: fields.subtype || 'LR', endType: fields.endType || 'BW', size: String(nominalSizeToDn(fields.size) ?? fields.size) };
+}
+
+// A run starts without these, and 3D Edit has no field for them. The status line of 2.5D cuts a long message, so the point comes first.
+const needs = (what) => `it needs a ${what}, see Advanced engineering properties of a pipe in 2.5D Model`;
+
+/** `meta.source` is 'corner' for Place elbow. */
 export async function autoBendRouteOp(ctx, meta = {}) {
   const { cad, routeEngine, selectedComponent, masterDbResolver, refreshScene, selectComponent, emit, setViewerStatus } = ctx;
   if (cad?.hasDocument?.()) return cad.activateModifyTool('AUTO_BEND', meta);
@@ -43,9 +59,14 @@ export async function autoBendRouteOp(ctx, meta = {}) {
   const candidate = resolveAutoBendCandidate(routeEngine, selectedComponent);
   if (!candidate) {setViewerStatus?.('AUTO BEND: Open/create a 2D drawing or select a route bend candidate first','idle');return null;}
   const route = routeEngine.getRoutes?.().find((item) => item.id === candidate.routeId) || routeEngine.getActiveRoute?.() || null;
-  const query = { component: 'ELBOW', subtype: route?.spec?.elbowSubtype||routeEngine.getProjectDefaults?.()?.elbowSubtype||'', schedule:route?.spec?.schedule||'',endType:routeEngine.getProjectDefaults?.()?.elbowEndType||'', size: candidate.size || route?.spec?.size || '', rating: candidate.rating || route?.spec?.rating || '', angle: candidate.angle };
-  try { await masterDbResolver?.prepare?.(query.component); } catch(error) { setViewerStatus('Catalogue unavailable; using manual dimensions: '+error.message,'active'); }
-  const result = masterDbResolver?.resolveComponent?.(query) || null;
+  const query = elbowQuery(route, candidate, routeEngine.getProjectDefaults?.());
+  let unread = '';
+  try { await masterDbResolver?.prepare?.(query.component); } catch(error) { unread = 'the catalogue is not available (' + error.message + ')'; }
+  const result = masterDbResolver?.resolveComponent?.(query) || null, corner = meta.source === 'corner';
+  const elbow = `${Math.round(query.angle * 10) / 10}° elbow (${query.subtype}, ${query.endType}) for ${nominalSizeLabel(query.size)}, schedule ${query.schedule}`;
+  const missing = result?.ok ? '' : !query.size ? needs('pipe size') : !query.schedule ? needs('schedule') : unread || 'the catalogue has no single ' + elbow;
+  // The views show the bend at a corner anyway. An elbow without dimensions would add nothing to it.
+  if (missing && corner) { setViewerStatus('No elbow yet: ' + missing, 'active'); return null; }
   const payload = {
     routeId: candidate.routeId, nodeId: candidate.nodeId,
     resolved: result?.resolved || {}, provenance: result?.source || 'manual', matchKey: result?.matchKey || '',
@@ -56,10 +77,10 @@ export async function autoBendRouteOp(ctx, meta = {}) {
   else{list=routeEngine.autoBend(payload,command.meta);refreshScene('auto-bend',{sourceName:'viewer-auto-bend',sourceType:'route'});}
   const inserted = Array.isArray(list) ? list.find((item) => item.id === `route:${candidate.routeId}:auto-bend:${candidate.nodeId}`) : null;
   const warnings=routeEngine.getState?.().diagnostics?.networkWarnings||[];
-  if(!inserted&&warnings.length){setViewerStatus(warnings.join('; '),'active');return null;}
+  if(!inserted&&warnings.length){setViewerStatus((corner?'No elbow yet: ':'')+warnings.join('; '),'active');return null;}
   if (inserted) selectComponent(inserted, null, 'auto-bend');
   emit('debug:trace', { scope: 'viewer', event: 'AUTO_BEND', ok: true, timestamp: Date.now(), details: { candidate, result } });
-  setViewerStatus(result?.ok?'Auto Bend converted':'Auto Bend: catalogue dimensions unresolved; review manual geometry',result?.ok?'ok':'active');
+  setViewerStatus(missing ? 'Elbow placed without dimensions: ' + missing : 'Placed a ' + elbow, missing ? 'active' : 'ok');
   return inserted;
 }
 

@@ -95,14 +95,14 @@ function canvas(page){
  // The brightest pixel near each point, 0 to 765. The background has about 80, a selected pipe 255 and more.
  const seen=(points,owner='__viewerShell')=>page.evaluate(([points,owner])=>{const r=window[owner].renderer,w=r._renderer,c=w.domElement,gl=w.getContext(),px=new Uint8Array(100);w.render(r._scene,r._camera);
   return points.map(([x,y,z])=>{const n=r.projectWorldToNdc(x/1000,z/1000,-y/1000);gl.readPixels(Math.round((n.x+1)/2*c.width)-2,Math.round((n.y+1)/2*c.height)-2,5,5,gl.RGBA,gl.UNSIGNED_BYTE,px);let best=0;for(let i=0;i<100;i+=4)best=Math.max(best,px[i]+px[i+1]+px[i+2]);return best;});},[points,owner]);
- const at=p=>page.evaluate(([x,y,z])=>{const r=window.__viewerShell.renderer,n=r.projectWorldToNdc(x/1000,z/1000,-y/1000),b=r._renderer.domElement.getBoundingClientRect();return {x:b.x+(n.x+1)/2*b.width,y:b.y+(1-n.y)/2*b.height};},p);
+ const at=(p,owner='__viewerShell')=>page.evaluate(([[x,y,z],owner])=>{const r=window[owner].renderer,n=r.projectWorldToNdc(x/1000,z/1000,-y/1000),b=r._renderer.domElement.getBoundingClientRect();return {x:b.x+(n.x+1)/2*b.width,y:b.y+(1-n.y)/2*b.height};},[p,owner]);
  const chosen=()=>page.evaluate(()=>window.__viewerShell.getSharedSelection().map(id=>window.__viewerShell.renderer._compIndex.get(id).type+' '+id).join());
  return {
   chosen,
   /** Esc belongs to the bar, which is loaded with the first selection. */
   lets:async()=>{await page.locator('.edit-bar:visible').first().waitFor();await page.keyboard.press('Escape');await until(chosen,v=>assert.equal(v,''),'Esc lets go');},
   drawn:(lit,dark,what,owner)=>until(()=>seen([...lit,...dark],owner),v=>assert.ok(v.slice(0,lit.length).every(x=>x>210)&&v.slice(lit.length).every(x=>x<170),v.join(' ')),what),
-  click:async p=>{const q=await at(p);await page.mouse.click(q.x,q.y);},
+  click:async(p,owner)=>{const q=await at(p,owner);await page.mouse.click(q.x,q.y);},
   look:async(id,view)=>{await page.click('#hifi-menu-display-button');await page.click('#'+id);if(await page.locator('#hifi-menu-display:popover-open').count())await page.keyboard.press('Escape');if(!await page.locator(`[data-view="${view}"]`).first().isVisible())await page.click('#hifi-right-viewbar-toggle');await page.locator(`[data-view="${view}"]`).first().click();},
  };
 }
@@ -116,7 +116,7 @@ async function review(page){
 }
 /** A run that was drawn without elbows. */
 async function corners(){
- const P=[[0,0,0],[2500,0,0],[2500,2000,0],[2500,2000,1800]],line={id:'L-9',spec:{pipeline:'L-9',size:'NPS8',odMm:OD,wallThicknessMm:8.18},nodes:P.map(([x,y,z],i)=>({id:'N'+i,x,y,z})),segments:[0,1,2].map(i=>({id:'S'+i,from:'N'+i,to:'N'+(i+1),kind:'PIPE'}))};
+ const P=[[0,0,0],[2500,0,0],[2500,2000,0],[2500,2000,1800]],line={id:'L-9',spec:{pipeline:'L-9',size:'NPS8',schedule:'40',odMm:OD,wallThicknessMm:8.18},nodes:P.map(([x,y,z],i)=>({id:'N'+i,x,y,z})),segments:[0,1,2].map(i=>({id:'S'+i,from:'N'+i,to:'N'+(i+1),kind:'PIPE'}))};
  const e=await start(),{page}=e;await openProject(page,{name:'Run.eng25d',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(createProject({model:{routes:[line],components:[],guides:[]},selection:{ids:[]}},'Run')))},1);
  const {drawn,click,look,chosen,lets}=canvas(page),first='ELBOW route:L-9:elbow:S0:S1';
  await look('hifi-btn-mode-draft2d','plan');await drawn([on(R+half),on(R-half),[1000,half,0],[1000,-half,0]],[on(R+half*.5),sharp],'Draft 2D shows a bend');await click(on(R));await until(chosen,v=>assert.equal(v,first),'a click on the bend');await shot(page,'corner-draft');
@@ -128,14 +128,27 @@ async function corners(){
  const count=()=>page.evaluate(()=>{const m=window.__viewerShell.getRouteEngine().getState().model;return m.routes[0].segments.length+' pipes, '+m.components.length+' parts';}),panel=page.locator('.designer-properties');
  await panel.getByRole('heading',{name:'CORNER WITHOUT ELBOW'}).waitFor();await panel.getByText('The views show a bend here. The model has no elbow yet.').waitFor();
  await page.keyboard.press('Delete');await until(()=>page.locator('#hifi-status-text').innerText(),v=>assert.equal(v,'There is no elbow here yet to delete. To remove a pipe, select the pipe.'),'the message');assert.equal(await count(),'3 pipes, 0 parts');
- const bar=page.getByRole('toolbar',{name:'Corner without elbow selected'});await bar.getByText('The views show a bend here. The model has no elbow yet.').waitFor();await bar.getByRole('button',{name:'Place elbow',exact:true}).click();await until(count,v=>assert.equal(v,'3 pipes, 1 parts'),'the elbow');await drawn([on(R),on(R+half*.8)],[sharp],'an elbow without dimensions');await page.keyboard.press('Control+z');await until(count,v=>assert.equal(v,'3 pipes, 0 parts'),'undo');await drawn([on(R),on(R+half*.8)],[sharp],'the corner after undo');
+ const bar=page.getByRole('toolbar',{name:'Corner without elbow selected'}),status=()=>page.locator('#hifi-status-text').innerText(),undo=async()=>{await page.keyboard.press('Control+z');await until(count,v=>assert.equal(v,'3 pipes, 0 parts'),'undo');await drawn([on(R),on(R+half*.8)],[sharp],'the corner after undo');};
+ await bar.getByText('The views show a bend here. The model has no elbow yet.').waitFor();assert.ok(await bar.getByRole('button',{name:'Place elbow',exact:true}).isVisible(),'Place elbow is in the bar itself, not behind its dots');
+ await page.evaluate(()=>{const e=window.__viewerShell.getRouteEngine();return e.executeAsync({type:'AUTO_BEND',payload:{routeId:'L-9',nodeId:'N1',resolved:{}}});});await until(count,v=>assert.equal(v,'3 pipes, 1 parts'),'the elbow without dimensions');await drawn([on(R),on(R+half*.8)],[sharp],'an elbow without dimensions');await undo();
+ // Place elbow takes the long radius elbow of the catalogue, and the picture stays the same. Its centre to end is 305 mm.
+ await click(on(R));await until(chosen,v=>assert.equal(v,first),'the corner again');await bar.getByRole('button',{name:'Place elbow',exact:true}).click();
+ const stocked=await page.evaluate(()=>fetch('data/catalogue/snapshot/fitting.json').then(r=>r.ok));
+ if(stocked){
+  await until(status,v=>assert.equal(v,'Placed a 90° elbow (LR, BW) for NPS 8 (DN 200), schedule 40'),'the message');assert.equal(await count(),'3 pipes, 1 parts');await drawn([on(R),on(R+half*.8)],[sharp],'an elbow from the catalogue');
+  assert.deepEqual(await page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model.components.map(c=>[c.type,c.geometry.ep1.x,c.geometry.ep2.y])),[['ELBOW',2195,305]]);await undo();
+ }else{await until(status,v=>assert.match(v,/^No elbow yet: the catalogue is not available/),'the message');assert.equal(await count(),'3 pipes, 0 parts');}
  // Files for review hold the bends, and lists and PCF still have a corner without an elbow.
  const leaves=await review(page),bends=leaves.filter(l=>l.solids[0].kind==='torus');assert.equal(leaves.length,5);
  assert.deepEqual(bends.map(l=>[Math.round(l.solids[0].bend*10)/10,Math.round(l.solids[0].angle*1800/Math.PI)/10,l.attributes.NOTE]),Array(2).fill([R,90,'Shown as a bend of 304.8 mm radius. The model has no elbow here yet.']));
  const glb=readGlb((await download(page,'hifi-btn-export-glb')).bytes).json,elbows=glb.nodes.filter(n=>/^Elbow/.test(n.name)&&n.mesh!==undefined).map(n=>glb.accessors[glb.meshes[n.mesh].primitives[0].attributes.POSITION]);
  assert.equal(elbows.length,2);assert.deepEqual([...elbows[0].min,...elbows[0].max].map(v=>Math.round(v*100)/100+0),[2.2,-.11,-.3,2.61,.11,.11],'the bend lies between its pipes');
  const pcf=(await download(page,'hifi-btn-export-pcf')).bytes.toString();assert.equal(pcf.split(/\r?\n/).filter(l=>l==='ELBOW').length,0);assert.equal(pcf.split(/\r?\n/).filter(l=>l==='PIPE').length,3);
- await page.click('#hifi-tab-three-edit');await page.waitForFunction(()=>window.__threeEdit?.renderer?._compIndex.size>4);await page.locator('.three-edit-views').getByRole('button',{name:'Top',exact:true}).click();await drawn([on(R),on(R+half*.8)],[sharp],'3D Edit shows a bend','__threeEdit');await shot(page,'corner-3d-edit');
+ await page.keyboard.press('Escape');await until(chosen,v=>assert.equal(v,''),'nothing selected');await page.click('#hifi-tab-three-edit');await page.waitForFunction(()=>window.__threeEdit?.renderer?._compIndex.size>4);await page.locator('.three-edit-views').getByRole('button',{name:'Top',exact:true}).click();await drawn([on(R),on(R+half*.8)],[sharp],'3D Edit shows a bend','__threeEdit');await shot(page,'corner-3d-edit');
+ // Place elbow works there as well. It goes by what is selected there, tells it there, and selects the new elbow.
+ const picked=()=>page.evaluate(()=>window.__viewerShell.getSharedSelection().join());await click(on(R),'__threeEdit');await until(picked,v=>assert.equal(v,first.slice(6)),'a click on the bend in 3D Edit');await bar.getByRole('button',{name:'Place elbow',exact:true}).click();
+ await until(()=>page.locator('.three-edit-operation-status').innerText(),v=>assert.match(v,stocked?/^Placed a 90° elbow/:/^No elbow yet: the catalogue is not available/),'the message in 3D Edit');await until(picked,v=>assert.equal(v,stocked?'route:L-9:auto-bend:N1':first.slice(6)),'the elbow in 3D Edit');assert.equal(await count(),'3 pipes, '+(stocked?1:0)+' parts');
+ if(stocked)await page.locator('.edit-bar:visible').getByText('It is connected. Move the pipe it belongs to.').waitFor();
  await end(e,'a corner without an elbow is a bend in every view, in RVM and in GLB; the model and PCF keep the corner');
 }
 /** Each line of a drawing becomes a pipe of its own. Where two of them meet the model has no part at all. */
