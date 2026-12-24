@@ -28,7 +28,7 @@ export function renderDesignerProperties(container,component,engine,{isCurrent,o
  root.append(el('h3',component.type||'Component'),el('small',component.label||component.id));
  const general=el('dl');general.className='designer-property-summary';
  const steel=component.type==='STEEL-MEMBER'?[...STEEL_PROPERTY_ROWS.map(([label,key])=>[label,a[key]]),['Warning',a['ENGINEERING-WARNING']]]:[];
- const summary=[['Line',a['PIPELINE-REFERENCE']],...steel,['Nominal size',(v=>v==null||v===''?v:nominalSizeLabel(v))(a.SIZE??t?.route.spec?.size)],['Schedule',a.SCHEDULE??t?.route.spec?.schedule],['Rating',a.RATING],['Actual OD (mm)',g.odMm??a.odMm??a['OUTSIDE-DIAMETER']],['Elevation authority',a['ENGINEERING-ELEVATION-STATUS']==='UNRESOLVED'?'Unresolved datum (provisional XYZ)':null],['Source',a['CATALOGUE-SOURCE']??t?.record.payload?.catalogueSource]];
+ const summary=[['Line',a['PIPELINE-REFERENCE']],...steel,...(steel.length?[]:[['Nominal size',(v=>v==null||v===''?v:nominalSizeLabel(v))(a.SIZE??t?.route.spec?.size)],['Schedule',a.SCHEDULE??t?.route.spec?.schedule],['Rating',a.RATING],['Actual OD (mm)',g.odMm??a.odMm??a['OUTSIDE-DIAMETER']]]),['Elevation authority',a['ENGINEERING-ELEVATION-STATUS']==='UNRESOLVED'?'Unresolved datum (provisional XYZ)':null],['Source',a['CATALOGUE-SOURCE']??t?.record.payload?.catalogueSource]];
  if(t?.record.kind==='PIPE'&&t.record.from&&t.record.to){
   const p=routeNode(t.route,t.record.from),q=routeNode(t.route,t.record.to);
   if(p&&q&&[p.x,p.y,p.z,q.x,q.y,q.z].every(Number.isFinite)){
@@ -47,7 +47,7 @@ export function renderDesignerProperties(container,component,engine,{isCurrent,o
  if(t?.record.kind==='PIPE'&&engine?.executePrepared){appendEndpointElevationEditor(root,t,engine,{isCurrent,onChange});if(engine.executeNetwork)appendDesignerTerminalActions(root,t,engine,{isCurrent,onChange,prepareCatalogue,resolveComponent,onStatus,onViewPreset});}
  if(t&&engine?.executePrepared){
   const form=el('form'),fields=[],local={...t.record.payload,...t.record.properties},spec=t.route.spec||{};
-  for(const [key,label] of basic){
+  for(const [key,label] of steel.length?basic.filter(([key])=>key==='isonote'):basic){
    const wrap=el('label'),input=el('input');input.setAttribute('aria-label','Component '+label);input.value=String(local[key]??spec[key]??'');const original=input.value;
    wrap.append(el('span',label),input,el('small',Object.hasOwn(local,key)?'Local value':spec[key]!=null?'Inherited':'Unspecified'));
    fields.push({key,input,original});form.append(wrap);
@@ -68,6 +68,6 @@ export function renderDesignerProperties(container,component,engine,{isCurrent,o
   };
   root.append(form);
  }
- const browse=el('button','Find in catalogue');browse.type='button';browse.onclick=()=>onCatalogue?.(component.type);root.append(browse);if(a.ENGINEERING_ATTACHMENT_ID&&['VALVE','FLANGE','TEE','REDUCER'].includes(component.type)){const replace=el('button','Replace from catalogue');replace.type='button';replace.onclick=()=>onCatalogue?.(component.type,'replace');root.append(replace);}container.append(root);
+ if(!steel.length){const browse=el('button','Find in catalogue');browse.type='button';browse.onclick=()=>onCatalogue?.(component.type);root.append(browse);}if(a.ENGINEERING_ATTACHMENT_ID&&['VALVE','FLANGE','TEE','REDUCER'].includes(component.type)){const replace=el('button','Replace from catalogue');replace.type='button';replace.onclick=()=>onCatalogue?.(component.type,'replace');root.append(replace);}container.append(root);
 }
 export function propertyDetails(label){const root=el('details');root.className='designer-details';root.append(el('summary',label));return root;}

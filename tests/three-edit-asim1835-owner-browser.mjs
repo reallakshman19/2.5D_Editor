@@ -1,3 +1,4 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {readAsim1835Fixture} from './three-edit-asim-source.mjs';
@@ -5,7 +6,7 @@ import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 const families=[['GASKET'],['ELBOW','BEND'],['OLET','WELDOLET','SOCKOLET','THREADOLET'],['INSTRUMENT'],['VALVE'],['FLANGE','FBLI'],['TEE','EQUAL-TEE','REDUCING-TEE']];
 export async function runAsim1835OwnerBrowser(context,address){
  const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'R03-ASIM1835-owners'),rows=[],errors=[];
- page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  const three=page.locator('#hifi-panel-three-edit'),viewer=page.locator('#hifi-panel-viewer'),scope=page.getByRole('region',{name:'Delete engineering scope'});
  const view=async v=>{await page.locator(v==='3D'?'#hifi-tab-three-edit':'#hifi-tab-viewer').click();if(v==='2.5D'){await page.locator('#hifi-btn-mode-draft2d').click();await page.locator('#hifi-btn-toggle-stick').click();}await page.evaluate(()=>new Promise(requestAnimationFrame));};
  const openDelete=async(v,id)=>{if(v==='3D'){await page.evaluate(id=>window.__threeEdit.select(id),id);await three.getByRole('button',{name:'Delete',exact:true}).click();}

@@ -207,6 +207,8 @@ export function initViewerUiBindings(config) {
     onAutoTee,
     onOcrConvert,
     isDirty,
+    isDrawingDirty,
+    mayCloseDrawing,
     onPointerMoveCanvas,
   } = config || {};
 
@@ -214,12 +216,10 @@ export function initViewerUiBindings(config) {
 
   const unsubs = [];
 
-  const confirmDiscardIfDirty = () => {
-    if (!isDirty?.()) return true;
-    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-      return window.confirm('You have unsaved DXF changes. Discard them and continue?');
-    }
-    return true;
+  // Nothing unsaved runs at once, so a file chooser still opens from the click itself.
+  const afterDrawing = (run) => {
+    if (!isDrawingDirty?.()) return run();
+    return mayCloseDrawing().then((ok) => ok ? run() : undefined);
   };
 
   const pcfInput = byId(VIEWER_UI_IDS.pcfInput);
@@ -244,16 +244,14 @@ export function initViewerUiBindings(config) {
   };
 
   bindClick(VIEWER_UI_IDS.newDxf, () => {
-    if (!confirmDiscardIfDirty()) return;
-    return onNewDxf?.();
+    return afterDrawing(() => onNewDxf?.());
   }, unsubs);
   bindClick(VIEWER_UI_IDS.openPcf, () => {
-    if (!confirmDiscardIfDirty()) return;
-    pcfInput?.click();
+    return afterDrawing(() => pcfInput?.click());
   }, unsubs);
   bindClick(VIEWER_UI_IDS.openGlb, () => {
-    if (!canOpenGlb() || !confirmDiscardIfDirty()) return;
-    glbInput?.click();
+    if (!canOpenGlb()) return;
+    return afterDrawing(() => glbInput?.click());
   }, unsubs);
   bindClick(VIEWER_UI_IDS.undo, () => onUndo?.(), unsubs);
   bindClick(VIEWER_UI_IDS.redo, () => onRedo?.(), unsubs);
@@ -293,7 +291,7 @@ export function initViewerUiBindings(config) {
       const file = ev.dataTransfer?.files?.[0];
       if (!file) return;
       ev.preventDefault();
-      if (!confirmDiscardIfDirty()) return;
+      if (isDrawingDirty?.() && !await mayCloseDrawing()) return;
       const lower = String(file.name || '').toLowerCase();
       if (lower.endsWith('.glb') || lower.endsWith('.gltf')) {
         await importGlb(file);

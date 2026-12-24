@@ -1,3 +1,4 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {readRawSjsonFixture} from './three-edit-asim-source.mjs';
@@ -9,7 +10,7 @@ export async function runRawSjsonSupportBrowser(context,address){
  for(const entry of ['3D','2.5D']){
   const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'A42-raw-'+entry),row={entry,status:'FAIL'};
   try{
-   page.on('dialog',d=>d.accept());
+   page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
    await page.setViewportSize({width:1440,height:900});await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>!!window.__viewerShell&&!!window.__threeEdit);
    await page.locator(entry==='3D'?'#hifi-tab-three-edit':'#hifi-tab-viewer').click();

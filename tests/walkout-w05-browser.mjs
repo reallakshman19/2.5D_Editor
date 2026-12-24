@@ -1,9 +1,10 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 export async function runWalkoutBatchThree(context,address){
  const page=await context.newPage(),rows=[],errors=[],dir='artifacts/three-edit';await mkdir(dir,{recursive:true});const ev=await attachThreeEditEvidence(page,'walkout-batch3');
- page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await page.setViewportSize({width:1440,height:900});
+ page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);await page.setViewportSize({width:1440,height:900});
  const persist=()=>writeFile(dir+'/W05-browser.json',JSON.stringify({rows,errors},null,2));
  const run=async(name,fn)=>{try{const n=errors.length,observed=await fn();assert.equal(errors.length,n);rows.push({name,status:'PASS',observed});}catch(e){rows.push({name,status:'FAIL',error:e.message,stack:e.stack});await ev.capture('W05-FAIL-'+name.replace(/[^a-z0-9_-]/gi,'-')).catch(()=>{});}finally{console.log('WALKOUT_BATCH3 '+JSON.stringify(rows.at(-1)));await persist();}};
  const status=page.locator('#hifi-viewer-status'),click=id=>page.locator(id).click();

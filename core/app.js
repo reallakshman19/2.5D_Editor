@@ -19,7 +19,7 @@ import { TAB_IDS, PANEL_IDS } from '../js/ui/viewer-ui-contract.js';
 
 window.capabilities = capabilities;
 
-const TABS = ['viewer', 'threeEdit', 'debug', 'design'];
+const TABS = ['viewer', 'threeEdit', 'debug'];
 let threeEdit=null;const editTransfer=createEditTransfer();
 const BM1_DASHBOARD_TOGGLE_ID = 'hifi-btn-bm1-dashboard';
 
@@ -28,7 +28,6 @@ let _destroyFn = null;
 let _bm1DashboardApi = null;
 
 function switchTab(target) {
-  if (target === 'design') return;
   if (target === _activeTab) return;
   const outgoing=_activeTab==='viewer'?window.__viewerShell:_activeTab==='threeEdit'?threeEdit:null;
   if(outgoing)editTransfer.capture(_activeTab,outgoing.captureGeometryDraft?.(),window.__viewerShell?.getGeometryDraftContext?.());
@@ -66,12 +65,6 @@ function initTabRouter() {
   });
 
   window.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!ev.defaultPrevented&&workspaceOverlays.closeFocused(activeWorkspace(),ev.target)){ev.preventDefault();ev.stopImmediatePropagation();}},true);
-  const designBtn = document.getElementById(TAB_IDS.design);
-  if (designBtn) {
-    designBtn.classList.add('disabled');
-    designBtn.setAttribute('aria-disabled', 'true');
-    designBtn.setAttribute('title', 'Design tab is disabled in this release');
-  }
 }
 
 function initTheme() {

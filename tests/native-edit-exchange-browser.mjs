@@ -1,10 +1,11 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 import {makeNativeLineFixture,nativeEditCases,expectedNativeLines,readNativeLines,verifyNativeLines,sourceForCase,targetIndices} from './native-edit-exchange-witness.mjs';
 export async function runNativeEditExchanges(context,address){
  const results=[];let page=null,evidence=null;
- const start=async()=>{page=await context.newPage();page.on('dialog',d=>d.accept());evidence=await attachThreeEditEvidence(page,'native-edit-exchange');await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell?.getCadSession?.());};
+ const start=async()=>{page=await context.newPage();page.on('dialog',d=>d.accept());await discardUnsavedWork(page);evidence=await attachThreeEditEvidence(page,'native-edit-exchange');await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell?.getCadSession?.());};
  // Do not re-click an already active workspace: a same-tab click can
  // restart its initialization without representing a cross-view transfer.
  const tab=async view=>{const id=view==='3D'?'#hifi-tab-three-edit':'#hifi-tab-viewer',button=page.locator(id);await button.waitFor({state:'visible'});if(!await button.evaluate(b=>b.classList.contains('active')))await button.click();await page.waitForFunction(id=>document.querySelector(id)?.classList.contains('active'),id);};

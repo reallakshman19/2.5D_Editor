@@ -1,9 +1,10 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {WCS_SCENE_DIRECTION} from './wcs-scene-directions.mjs';
 import {runRotationRingGestures} from './three-edit-ring-browser-journey.mjs';
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 export async function runConnectedThreeEditBrowser(context,address){
- const page=await context.newPage(),results=[],failures=[],evidence=await attachThreeEditEvidence(page,'connected-r12');page.on('dialog',d=>d.accept());
+ const page=await context.newPage(),results=[],failures=[],evidence=await attachThreeEditEvidence(page,'connected-r12');page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  try{
   await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell&&!!window.__threeEdit);await page.locator('#hifi-tab-three-edit').click();await page.getByLabel('Command strip layout').selectOption('expanded');const panel=page.locator('#hifi-panel-three-edit');
   const fixture=await page.evaluate(async()=>{const e=window.__viewerShell.getRouteEngine(),p=x=>({x,y:0,z:0}),spec={size:'100',odMm:114.3,wallThicknessMm:6.02},a=e.createPolyline([p(0),p(1000)],spec),b=e.createPolyline([p(1000),p(2000)],spec),[r,s]=e.getRoutes();await e.executeNetwork({type:'routeToPort',routeId:a,a:{routeId:a,nodeId:r.nodes.at(-1).id},b:{routeId:b,nodeId:s.nodes[0].id},offsetAngle:''});return {a,b};});

@@ -1,9 +1,10 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import {readAsimFixture} from './three-edit-asim-source.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 export async function runIndependentThreeEdit(context,address){
- const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'independent'),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'independent'),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  try{
   await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell&&!!window.__threeEdit);
   await page.locator('#hifi-tab-three-edit').click();await page.waitForFunction(()=>!!window.__threeEdit.renderer);await page.getByLabel('Command strip layout').selectOption('expanded');await evidence.capture('R05-00-independent-empty');

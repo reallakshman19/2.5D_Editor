@@ -1,3 +1,4 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import {verifyPaletteMatrix} from './workspace-palette-matrix-browser.mjs';
 import {verifyWorkspaceOverlays} from './workspace-overlay-browser.mjs';
 import {verifyWorkspaceCommandLifecycle} from './workspace-command-lifecycle-browser.mjs';
@@ -10,7 +11,7 @@ const overlap=(a,b)=>Math.max(0,Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b
 export async function runWalkoutBatchTwo(context,address){
  const page=await context.newPage(),rows=[],errors=[],dir='artifacts/three-edit';
  await mkdir(dir,{recursive:true});const evidence=await attachThreeEditEvidence(page,'walkout-batch2');
- page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  const frames=()=>page.evaluate(async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);});
  const read=()=>page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model);
  const persist=()=>writeFile(dir+'/W03-W04-browser.json',JSON.stringify({rows,errors},null,2));

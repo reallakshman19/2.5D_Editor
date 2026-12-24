@@ -1,3 +1,4 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {writeFile,readFile} from 'node:fs/promises';
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
@@ -6,7 +7,7 @@ import {points,fittings,supportStations,expectedOccurrences,inspectOccurrences,i
 export async function runStaged20(context,address){
  if(process.env.STAGED20_COMPACT==='1'){const {runCompact20}=await import('./compact20-browser.mjs');return runCompact20(context,address);}
  if(process.env.STAGED20_REPLAY){const {replayStaged20Views}=await import('./staged20-views-browser.mjs');return replayStaged20Views(context,address,process.env.STAGED20_REPLAY);}
- const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'R19-staged20'),receipt={stages:[],actions:[],errors:[]};page.on('pageerror',e=>receipt.errors.push(e.message));page.on('dialog',d=>d.accept());
+ const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'R19-staged20'),receipt={stages:[],actions:[],errors:[]};page.on('pageerror',e=>receipt.errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  const output='artifacts/three-edit/',persist=()=>writeFile(output+'R19-staged20-receipt.json',JSON.stringify(receipt,null,2));
  const read=async()=>withoutUndefined(await page.evaluate(()=>{const s=window.__viewerShell,e=s.getRouteEngine();return {model:e.getState().model,profile:s.renderer._visualProfile,components:e.getDerivedComponents().map(c=>({id:c.id,type:c.type,record:c.attributes?.['CATALOGUE-RECORD-ID']??null,reference:c.metadata?.teeCatalogueReference?.recordId??null,routeId:c.attributes?.ROUTE_ID,segmentId:c.attributes?.SEGMENT_ID,ep1:c.geometry?.ep1,ep2:c.geometry?.ep2,bp:c.geometry?.bp,origin:c.geometry?.origin,odMm:c.geometry?.odMm,smallOdMm:c.geometry?.reducerSmallOdMm,wall:c.geometry?.wallThicknessMm,placement:c.attributes?.['ENGINEERING-PLACEMENT-STATUS']}))};}));
  const count=async n=>{await page.waitForFunction(n=>window.__viewerShell.getRouteEngine().getDerivedComponents().length===n,n,{timeout:20000});};

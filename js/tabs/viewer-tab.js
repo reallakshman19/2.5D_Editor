@@ -1,4 +1,4 @@
-import {pickCursorModelPoint} from '../renderer/cad-camera-fit.js';
+import {pickCursorModelPoint} from '../renderer/cad-camera-fit.js'; import {mayCloseDrawing} from '../ui/unsaved-work-dialog.js'; import {historyShortcut} from '../ui/history-shortcuts.js';
 import {createViewerSourceOpen,chooseDwgSave} from './viewer-cad-source.js';
 import {engineeringDraftRevision} from '../../editor/catalogue-source-custody.js';
 import {chooseNativeDxfVersion} from '../ui/cad/native-dxf-version-editor.js';
@@ -218,6 +218,7 @@ function buildViewerUiBindingsConfig() {
     onNewDxf: () => {beginSourceIntent();return _cad.newBlankDocument('drawing-2d.dxf');},
     onUndo: () => _cad.hasDocument()?_cad.undo():_routeEngine?.undoAsync().catch(e=>setViewerStatus(e.message,'error')),
     onRedo: () => _cad.hasDocument()?_cad.redo():_routeEngine?.redoAsync().catch(e=>setViewerStatus(e.message,'error')),
+    isDrawingDirty: () => Boolean(_cad.session?.isDirty?.()), mayCloseDrawing: () => mayCloseDrawing(_cad),
     isDirty: () => Boolean(_cad.session?.isDirty?.() || _engineeringWorkspace?.hasUnsavedRecovery?.()),
     onPointerMoveCanvas: (ndcX, ndcY) => {
       const snapPt = _cad.isAnyToolActive()?_cad.getSnapController?.()?.lastCandidate?.point:null;
@@ -247,8 +248,8 @@ function buildViewerUiBindingsConfig() {
     onThemeChange: (theme) => _sceneRenderer?.setTheme?.(theme || 'NavisDark'),
     onExportGlb: async () => {
       setViewerStatus('Preparing GLB export...', 'active');
-      const res = await _sceneRenderer?.exportGLB?.(!_cad.hasDocument()&&(_routeEngine?.getRoutes().length||_routeEngine?.getInlineComponents().length||_routeEngine?.getState().model.guides?.length||_routeEngine?.getState().model.reference)?_routeEngine.getState():null,_engineeringWorkspace?.encodeGlbProject);
-      if (res?.ok) setViewerStatus('GLB download requested (scene.glb)'+(res.warnings?.length?' — '+res.warnings.slice(0,3).join('; '):''),res.warnings?.length?'active':'ok');
+      const name=(_cad.hasDocument()?_cad.session.sourceName:_engineeringWorkspace?.projectName())||'model',res = await _sceneRenderer?.exportGLB?.(!_cad.hasDocument()&&(_routeEngine?.getRoutes().length||_routeEngine?.getInlineComponents().length||_routeEngine?.getState().model.guides?.length||_routeEngine?.getState().model.reference)?_routeEngine.getState():null,_engineeringWorkspace?.encodeGlbProject,{name:name.replace(/\.[a-z0-9]{2,6}$/i,''),components:_cad.hasDocument()?null:getSceneComponents(),buildMesh:getDomain()?.buildMesh});
+      if (res?.ok) setViewerStatus(`GLB download requested (${res.fileName})`+(res.warnings?.length?' — '+res.warnings.slice(0,3).join('; '):''),res.warnings?.length?'active':'ok');
       else setViewerStatus(`GLB export failed: ${res?.error || 'no 3D geometry'}`, 'error');
     },
     onDxfVersion:()=>{if(!_cad.hasDocument()){setViewerStatus('Open native DXF to choose a source-compatible version','active');return;}chooseNativeDxfVersion({session:_cad.session,save:(name,options)=>_cad.saveDxf(name,options),status:m=>setViewerStatus(m,'active')});},
@@ -326,11 +327,12 @@ function deleteSelectedRouteComponent() {
 }
 function onNonCadKeyDown(ev) {
  if(!_viewerActive||ev.defaultPrevented)return;
+ const step=!_cad.hasDocument()&&historyShortcut(ev);if(step){ev.preventDefault();byId(VIEWER_UI_IDS[step])?.click();return;}
  if(ev.key==='Escape'&&(_sharedEdit?.isOpen?.()||_nativeTransform?.isOpen?.())){ev.preventDefault();_sharedEdit?.close();_nativeTransform?.close();if(_cad.hasDocument())_cad.retireCommand();else _hudApi?.cancel?.();_viewerUiStore?.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool:null});setViewerStatus('Geometry edit cancelled; source retained','idle');return;}
  handleNonCadDeleteKey(ev, _cad.hasDocument(), deleteSelectedRouteComponent);
 }
 function destroyViewerTab() {
-  sourceIntent.invalidate();glbImport.invalidate();
+  beginSourceIntent();glbImport.invalidate();
   if (typeof window !== 'undefined') window.removeEventListener('keydown', onNonCadKeyDown);
   const container = byId(VIEWER_UI_IDS.canvas);const topo=container?.parentElement?.querySelector('[aria-label="Open shared TopoFix"]');topo?.dispatchEvent(new Event('geometry-dispose'));topo?.remove();
   _sharedEdit?.destroy();_sharedEdit=null;_nativeTransform?.destroy();_nativeTransform=null;sharedSelection.clearEngineering();_disposeDesignerInteractions?.();_disposeDesignerInteractions=null;_designerCatalogue?.destroy();_designerCatalogue=null;
@@ -348,9 +350,7 @@ function destroyViewerTab() {
   _masterDbStore = null;
   _routeSpatial?.dispose(); _routeSpatial = null;
   _disposeFittingPolicy?.();_disposeFittingPolicy=null;_engineeringWorkspace?.dispose(); _engineeringWorkspace=null; _routeEngine?.dispose?.(); _routeEngine = null; _engineeringGeometry?.dispose();_engineeringGeometry=null;_engineeringScheduler?.dispose(); _engineeringScheduler=null;
-  _sceneRenderer?.dispose?.();
-  _sceneRenderer = null;
-  _cad.destroy();
+  _sceneRenderer?.dispose?.(); _sceneRenderer = null; _cad.destroy();
   _cegGraph = null;sceneSnapshots.clear();_lastLoadMeta=null;
   _autoFitEnabled = false;
   _routeRenderSnapshot = new RouteGroupReconciler();
@@ -502,7 +502,7 @@ export function initViewerTab() {
   _engineeringGeometry=new EngineeringGeometryClient({scheduler:_engineeringScheduler,settings:runtimeSettings});
   _sceneRenderer.setEngineeringGeometryClient(_engineeringGeometry,runtimeSettings);
   _routeEngine = createRouteEngine({preparation:{scheduler:_engineeringScheduler,settings:runtimeSettings},liveAuthority:{scheduler:_engineeringScheduler,settings:runtimeSettings}});
-  _engineeringWorkspace=attachEngineeringWorkspace({engine:_routeEngine,relinkReference:openGLBFile,onPipingPlanView:()=>{_sceneRenderer?.setView?.('plan');_viewerUiBindings?.setActiveViewPreset?.('plan');_cad.viewCube?.setActivePreset?.('plan');},onRecoverNative:(current=()=>true)=>current()&&_cad.showNativeRecovery(beginSourceIntent),subscribeCad:listener=>_cad.session.subscribe(listener),onSourceIntent:beginSourceIntent,getSelectedId:()=>_selectedComponentId,onEquipmentView:()=>setViewerMode(VIEWER_UI_MODES.mode3d),onEquipmentSelect:id=>{const c=getSceneComponents().find(row=>row.id===id);if(!c||_cad.hasDocument())return false;selectComponent(c,null,'equipment-3d');showInspector();return true;},onEquipmentFit:()=>_sceneRenderer?.fitAll?.(),onSelectContactSource:id=>{const matches=getSceneComponents().filter(c=>c.id===id);if(matches.length!==1)return false;selectComponent(matches[0],null,'engineering-contact-finding');return true;},runtimeSettings,getSolidSnapshot:(isCurrent,session,pairIds,includeReference)=>{const model=_routeEngine.getState().model,domain=getDomain(),root=includeReference?_sceneRenderer._glbReference.root:null,options={isCurrent,geometryClient:_engineeringGeometry,policy:runtimeSettings.get(),engineeringModel:model};return pairIds?captureSolidPairCandidates(getSceneComponents(),domain,root,pairIds,options):session?session.captureModel(_components,model,getSceneComponents,domain,root,options):captureSolidContactSnapshot(getSceneComponents(),domain,root,options);},restoreReference:async(ref,current=()=>true)=>{if(!current())return;_sceneRenderer.clearReferenceGLB();_components=ref?.components||[];_cegGraph=ref?.graph||null;if(typeof window!=='undefined')window.__cegGraph=_cegGraph;if(ref?.kind==='glb')await _sceneRenderer.loadReferenceGLB(ref,{isCurrent:current});},getExportSnapshot:()=>({sourceGraph:_cegGraph,sourceComponents:_components,model:_routeEngine.getState().model}),scheduler:_engineeringScheduler,isCadActive:()=>_cad.hasDocument(),status:setViewerStatus,activate:()=>{if(_cad.session?.isDirty?.()&&!globalThis.confirm('Switch from current CAD drawing? Save DXF first if needed.'))return false;_cad.retireCommand();_cad.session?.clear?.();_hudApi?.cancel?.();refreshScene('piping-workspace');return !_cad.hasDocument();},onRestore:(warnings,meta)=>{selectComponent(null);if(['uxml','pcf'].includes(meta?.sourceType)){setViewerMode(VIEWER_UI_MODES.draft2d);refreshScene('file-import',meta);}else refreshScene('engineering-project');setViewerStatus(warnings.length?(meta?.sourceType==='sjson'?warnings.length+' source warnings — open 3D Edit warnings':warnings.join('; ')):'Engineering project restored',warnings.length?'active':'ok');}});
+  _engineeringWorkspace=attachEngineeringWorkspace({engine:_routeEngine,relinkReference:openGLBFile,onPipingPlanView:()=>{_sceneRenderer?.setView?.('plan');_viewerUiBindings?.setActiveViewPreset?.('plan');_cad.viewCube?.setActivePreset?.('plan');},onRecoverNative:(current=()=>true)=>current()&&_cad.showNativeRecovery(beginSourceIntent),subscribeCad:listener=>_cad.session.subscribe(listener),onSourceIntent:beginSourceIntent,getSelectedId:()=>_selectedComponentId,onEquipmentView:()=>setViewerMode(VIEWER_UI_MODES.mode3d),onEquipmentSelect:id=>{const c=getSceneComponents().find(row=>row.id===id);if(!c||_cad.hasDocument())return false;selectComponent(c,null,'equipment-3d');showInspector();return true;},onEquipmentFit:()=>_sceneRenderer?.fitAll?.(),onSelectContactSource:id=>{const matches=getSceneComponents().filter(c=>c.id===id);if(matches.length!==1)return false;selectComponent(matches[0],null,'engineering-contact-finding');return true;},runtimeSettings,getSolidSnapshot:(isCurrent,session,pairIds,includeReference)=>{const model=_routeEngine.getState().model,domain=getDomain(),root=includeReference?_sceneRenderer._glbReference.root:null,options={isCurrent,geometryClient:_engineeringGeometry,policy:runtimeSettings.get(),engineeringModel:model};return pairIds?captureSolidPairCandidates(getSceneComponents(),domain,root,pairIds,options):session?session.captureModel(_components,model,getSceneComponents,domain,root,options):captureSolidContactSnapshot(getSceneComponents(),domain,root,options);},restoreReference:async(ref,current=()=>true)=>{if(!current())return;_sceneRenderer.clearReferenceGLB();_components=ref?.components||[];_cegGraph=ref?.graph||null;if(typeof window!=='undefined')window.__cegGraph=_cegGraph;if(ref?.kind==='glb')await _sceneRenderer.loadReferenceGLB(ref,{isCurrent:current});},getExportSnapshot:()=>({sourceGraph:_cegGraph,sourceComponents:_components,model:_routeEngine.getState().model}),scheduler:_engineeringScheduler,isCadActive:()=>_cad.hasDocument(),status:setViewerStatus,activate:()=>{if(_cad.session?.isDirty?.()&&!globalThis.confirm('Switch from current CAD drawing? Save DXF first if needed.'))return false;_cad.retireCommand();_cad.session?.clear?.();selectComponent(null,null,'piping-workspace');_hudApi?.cancel?.();refreshScene('piping-workspace');return !_cad.hasDocument();},onRestore:(warnings,meta)=>{selectComponent(null);if(['uxml','pcf'].includes(meta?.sourceType)){setViewerMode(VIEWER_UI_MODES.draft2d);refreshScene('file-import',meta);}else refreshScene('engineering-project');setViewerStatus(warnings.length?(meta?.sourceType==='sjson'?warnings.length+' source warnings — open 3D Edit warnings':warnings.join('; ')):'Engineering project restored',warnings.length?'active':'ok');}});
   _routeSpatial = new RouteSpatialClient({deferUpdates:true,scheduler:_engineeringScheduler,settings:runtimeSettings,onWarning: message => appLogger.warn('ROUTE_SPATIAL_WORKER', {message})});
   _masterDbStore = createMasterDbStore();
   _masterDbResolver = createDesignerCatalogueResolver(_masterDbStore,preloadPipeSections(createCatalogueLibrary()));

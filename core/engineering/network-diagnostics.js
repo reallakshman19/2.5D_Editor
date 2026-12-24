@@ -1,3 +1,4 @@
+import {STEEL_MEMBER} from './steel-member.js';
 import {finitePipeEnvelope,sharedNodeCorner} from './finite-pipe-envelope.js';
 import {explicitOutsideDiameter} from './physical-dimensions.js';
 const axes=['x','y','z'],key=(r,n)=>JSON.stringify([r,n]),finite=p=>p&&axes.every(k=>Number.isFinite(p[k]));
@@ -20,7 +21,8 @@ const radiusOf=(route,segment)=>{
 };
 export class EngineeringDiagnostics{
  constructor(){this.routes=new Map();this.connections=[];this.inline=[];}
- updateRoute(route){this.routes.set(route.id,route);}
+ // Pipe connectivity: a steel member has no open ends to cap and no flow to connect.
+ updateRoute(route){if((route.segments||[]).some(s=>s.kind===STEEL_MEMBER))this.routes.delete(route.id);else this.routes.set(route.id,route);}
  removeRoute(id){this.routes.delete(id);}
  updateInline(c){this.inline=c;}
  updateConnections(c){this.connections=c;}

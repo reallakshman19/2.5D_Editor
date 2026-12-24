@@ -1,9 +1,10 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 export async function replayStaged20Views(context,address,file){
- const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'R21-views'),receipt={views:[],errors:[]};page.on('pageerror',e=>receipt.errors.push(e.message));page.on('dialog',d=>d.accept());
+ const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'R21-views'),receipt={views:[],errors:[]};page.on('pageerror',e=>receipt.errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  const bytes=await readFile(file);receipt.sourceSha256=createHash('sha256').update(bytes).digest('hex');
  const persist=()=>writeFile('artifacts/three-edit/R21-views-receipt.json',JSON.stringify(receipt,null,2));
  try{

@@ -1,6 +1,7 @@
 import {attachExportReview} from './engineering-export-review.js';
 import {hasUnsavedEngineeringRecovery} from './engineering-recovery-dirty.js';
 import {ownWorkspaceDialog,workspaceOverlays,activeWorkspace} from './workspace-overlay-lifecycle.js';
+import {mayCloseWork} from './unsaved-work-dialog.js';
 import {attachEquipmentWorkspace} from './equipment-3d-workspace.js';
 import {attachLafeaExport} from './engineering-lafea-export-dialog.js';
 import {addSteelExport} from './steel-export-dialog.js';
@@ -30,7 +31,9 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
  summary.addEventListener('click',()=>{if(!settings.open)claimSettings();});
  settings.addEventListener('toggle',()=>{if(!settings.open||activeWorkspace()!=='viewer'){settings.open=false;releaseSettings?.();releaseSettings=null;}else claimSettings();});
  const disposePropertySchema=attachPropertySchema(anchor,engine,status,runtimeSettings),disposeMaterials=attachMaterialRegistry(anchor,engine,status);
- let active=false,closed=false,epoch=0,opened=engine.getState();
+ let active=false,closed=false,epoch=0,opened=engine.getState(),filed=opened.model;
+ // Changed since the last project file: opened, saved, or an empty start.
+ const isModelDirty=()=>{const m=engine.getState().model;return m!==filed&&Boolean(m.routes?.length||m.components?.length||m.guides?.length);};
  const relink=document.createElement('button'),relinkFile=document.createElement('input');
  relink.type='button';relink.id='hifi-btn-relink-glb';relink.className='hifi-btn';relink.textContent='Relink GLB';relink.hidden=true;
  relinkFile.type='file';relinkFile.accept='.glb';relinkFile.hidden=true;relinkFile.id='hifi-input-relink-glb';
@@ -83,13 +86,12 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
  const restore=async({project,warnings=[],recovery,takeUxmlSourceOwnership=false,takeFreshUxmlModelOwnership=false,restoreMeta=null,sourceCurrent},resume=false)=>{
   const current=sourceCurrent||onSourceIntent?.()||(()=>true);
   if(closed||!current())return false;
-  const model=engine.getState().model;
-  if((model.routes?.length||model.components?.length||model.guides?.length)&&!globalThis.confirm('Replace current authored engineering model? Save a project copy first if needed.'))return false;
+  if(isModelDirty()&&!await mayCloseWork({name:client.name,save:saveProject}))return false;if(closed||!current())return false;
   if(!switchPiping(current)||!current())return false;
   const restoring=++epoch;
   if(resume&&recovery)client.resume({project,recovery});else client.fork(project.name,recovery);
   engine.replaceProject(project,{takeUxmlSourceOwnership,takeFreshUxmlModelOwnership:takeFreshUxmlModelOwnership&&!resume});
-  opened=engine.getState();
+  opened=engine.getState();filed=opened.model;
   client.sync(engine.getState());
   syncRelink();
   const notes=[...warnings];
@@ -101,7 +103,8 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
   return true;
  };
  on(piping,'click',()=>{if(switchPiping()){onPipingPlanView?.();status('Piping 2.5D mode — Plan view; plan input creates engineering pipes','ok');}});
- on(save,'click',async()=>{try{const text=await client.serialize(engine.getState());if(!closed)download(text,'piping-project.eng25d');client.retry();}catch(e){status(e.message,'error');}});
+ const saveProject=async()=>{try{const state=engine.getState(),text=await client.serialize(state);if(closed)return false;download(text,'piping-project.eng25d');filed=state.model;client.retry();return true;}catch(e){status(e.message,'error');return false;}};
+ on(save,'click',saveProject);
  on(open,'click',()=>file.click());
  on(file,'change',async()=>{const f=file.files?.[0],id=++epoch;file.value='';if(!f)return;const current=onSourceIntent?.()||(()=>true);try{const text=await f.text(),result=/\.dxf$/i.test(f.name)?readEngineeringDxfProject(text):await client.parse(text);if(!closed&&id===epoch&&current()){if(result.project)await restore({...result,sourceCurrent:current});else status(result.warnings.join('; '),'active');}}catch(e){if(current())status(e.message,'error');}});
  let retireRecovery;
@@ -156,5 +159,5 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
  const disposeDiagnostics=attachDiagnosticsPanel(document.getElementById('hifi-btn-engineering-diagnostics'),engine,scheduler,getSolidSnapshot,runtimeSettings,onSelectContactSource);
  const disposeInventory=attachInventoryPanel(document.getElementById('hifi-btn-engineering-inventory'),engine,scheduler,status,runtimeSettings);
  const unsubscribe=engine.subscribe(state=>{if(state.model.routes?.length||state.model.components?.length||state.model.guides?.length||state.model.reference||state.model.projectDefaults||state.model.propertySchema||state.model.materials||active||client.latest)client.sync(state);});
- return {hasUnsavedRecovery:()=>!closed&&hasUnsavedEngineeringRecovery(engine.getState(),client.saved,opened),restoreProject:restore,encodeGlbProject:(buffer,state)=>client.embedGlb(buffer,state),readGlbProject:buffer=>client.readGlb(buffer),isPiping:()=>active&&!isCadActive(),export:exportNative,dispose(){closed=true;epoch++;unsubscribe();listeners.forEach(fn=>fn());disposeProjectDefaults();disposePropertySchema();disposeMaterials();releaseSettings?.();settings.remove();disposeSettings();disposeInventory();disposeDiagnostics();client.dispose();}};
+ return {projectName:()=>client.name,isModelDirty,hasUnsavedRecovery:()=>!closed&&hasUnsavedEngineeringRecovery(engine.getState(),client.saved,opened),restoreProject:restore,encodeGlbProject:(buffer,state)=>client.embedGlb(buffer,state),readGlbProject:buffer=>client.readGlb(buffer),isPiping:()=>active&&!isCadActive(),export:exportNative,dispose(){closed=true;epoch++;unsubscribe();listeners.forEach(fn=>fn());disposeProjectDefaults();disposePropertySchema();disposeMaterials();releaseSettings?.();settings.remove();disposeSettings();disposeInventory();disposeDiagnostics();client.dispose();}};
 }

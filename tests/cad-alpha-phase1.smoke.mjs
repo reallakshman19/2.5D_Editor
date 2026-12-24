@@ -140,12 +140,15 @@ test('Alpha Phase 1: Exact-byte DXF file input, drag-drop, dirty guard, and live
     const opened = [];
     const cursorEvents = [];
     let dirtyFlag = false;
+    let mayClose = true;
     let newCalled = 0;
 
     const store = createViewerUiStore();
     const bindings = initViewerUiBindings({
       store,
       isDirty: () => dirtyFlag,
+      isDrawingDirty: () => dirtyFlag,
+      mayCloseDrawing: async () => mayClose,
       onNewDxf: () => { newCalled++; },
       onOpenTextModel: async (payload, name) => { opened.push({ payload, name }); },
       onPointerMoveCanvas: (ndcX, ndcY) => {
@@ -198,10 +201,11 @@ test('Alpha Phase 1: Exact-byte DXF file input, drag-drop, dirty guard, and live
     assert.equal(parsed.source.encoding, 'windows-1252');
     assert.equal(parsed.entities[0].attributes.text, 'Café');
 
-    // 3. Dirty guard blocks New 2D when confirm returns false, allows when true
+    // 3. Dirty guard blocks New 2D when the user cancels, allows it after Save or Don't save
     dirtyFlag = true;
+    mayClose = false;
     await elements.get(VIEWER_UI_IDS.newDxf).dispatchEvent({ type: 'click' });
-    assert.equal(newCalled, 0, 'Dirty guard should cancel New 2D when user declines confirm');
+    assert.equal(newCalled, 0, 'Dirty guard should cancel New 2D when user cancels');
 
     let defaultPrevented = false;
     for (const fn of winListeners.get('beforeunload') || []) {
@@ -209,7 +213,7 @@ test('Alpha Phase 1: Exact-byte DXF file input, drag-drop, dirty guard, and live
     }
     assert.equal(defaultPrevented, true, 'beforeunload should prevent unload while dirty');
 
-    globalThis.window.confirm = () => true;
+    mayClose = true;
     await elements.get(VIEWER_UI_IDS.newDxf).dispatchEvent({ type: 'click' });
     assert.equal(newCalled, 1);
 

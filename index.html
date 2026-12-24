@@ -564,17 +564,6 @@
       font-family: var(--font-code, monospace);
     }
 
-    #hifi-panel-design {
-      align-items: center;
-      justify-content: center;
-      background: var(--bg-0, #0d0f12);
-      color: var(--text-muted, #64748b);
-      font-family: var(--font-code, 'JetBrains Mono', monospace);
-      font-size: 12px;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-    }
-
     #hifi-statusbar {
       height: 24px;
       border-top: 1px solid var(--steel, #3a4255);
@@ -873,7 +862,6 @@
       <button class="hifi-nav-tab active" id="hifi-tab-viewer" role="tab">2.5D Viewer</button>
       <button class="hifi-nav-tab" id="hifi-tab-three-edit" role="tab" aria-controls="hifi-panel-three-edit">3D Edit</button>
       <button class="hifi-nav-tab" id="hifi-tab-debug" role="tab">Debug</button>
-      <button class="hifi-nav-tab" id="hifi-tab-design" role="tab">Design</button>
       <div class="hifi-topbar-spacer"></div>
       <span id="hifi-active-file-pill" title="No DXF loaded" style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-family:var(--font-code,monospace);color:var(--text-secondary,#94a3b8);padding:2px 8px;border:1px solid var(--steel,#3a4255);border-radius:4px;background:var(--bg-2,#1c2030);">No DXF</span>
       <button class="hifi-icon-btn" id="hifi-theme-toggle" title="Toggle light/dark">THEME</button>
@@ -1111,9 +1099,6 @@
         </div>
       </section>
 
-      <section id="hifi-panel-design" class="hifi-tab-panel" role="tabpanel">
-        Design Tab Disabled
-      </section>
     </main>
 
     <footer id="hifi-statusbar">

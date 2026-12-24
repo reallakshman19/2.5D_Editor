@@ -1,8 +1,9 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 // Exercise the actual Open project file input rather than only parsing modules.
 export async function runIntelligentDxfBrowser(context,address){
  const page=await context.newPage(),out=[];
  try{
-  page.on('dialog',d=>d.accept());
+  page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
   await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>Boolean(window.__viewerShell?.getRouteEngine?.()),{},{timeout:60000});
   const fixtures=await page.evaluate(async()=>{

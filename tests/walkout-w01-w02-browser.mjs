@@ -1,3 +1,4 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {WCS_SCENE_DIRECTION} from './wcs-scene-directions.mjs';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
@@ -9,7 +10,7 @@ const xyz=p=>({x:p.x,y:p.y,z:p.z});
 export async function runWalkoutBatchOne(context,address){
  const page=await context.newPage(),rows=[],errors=[],dir='artifacts/three-edit';
  await mkdir(dir,{recursive:true});const evidence=await attachThreeEditEvidence(page,'walkout-batch1');
- page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  await page.setViewportSize({width:1440,height:900});
  const read=()=>page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model);
  const frames=()=>page.evaluate(async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);});

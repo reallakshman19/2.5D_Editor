@@ -2,6 +2,7 @@
 // 500-component frame-rate and selection-lag measurement (DS-07).
 // The budget (30 FPS, 150 ms) depends on the GPU. It is reported here and enforced only with
 // --enforce-budget, because CI and headless runs draw with a software renderer.
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,relative,isAbsolute,extname} from 'node:path';
@@ -23,7 +24,7 @@ const percentile=(values,p)=>[...values].sort((a,b)=>a-b)[Math.min(values.length
 let browser;
 try{
  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.CHROMIUM_EXECUTABLE_PATH}:{}),args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
- const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>Boolean(window.__viewerShell?.getRouteEngine?.()),{},{timeout:60000});
  await page.locator('#hifi-btn-piping').click();

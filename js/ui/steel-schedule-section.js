@@ -4,9 +4,11 @@ import {engineeringTableViewport,engineeringDisclosure} from './engineering-ui-l
 import {engineeringTablePages} from './engineering-table-pages.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const decimals=label=>/\(m\)/.test(label)?3:/\((kg|mm)\)/.test(label)?1:null;
-const show=(label,v)=>v===null?'Unknown':typeof v==='number'&&decimals(label)!==null?v.toFixed(decimals(label)):String(v);
+// One rounding for the summary and the tables. A sum such as 887.0499999999998 is 887.05, so it shows as 887.1.
+const fixed=(v,n)=>(v+1e-7).toFixed(n);
+const show=(label,v)=>v===null?'Unknown':typeof v==='number'&&decimals(label)!==null?fixed(v,decimals(label)):String(v);
 export function steelSummaryText({totals:t}){
- const part=(v,known,unit)=>v===null?'':' · '+v.toFixed(1)+' '+unit+(known<t.count?' ('+known+' of '+t.count+' members)':'');
+ const part=(v,known,unit)=>v===null?'':' · '+fixed(v,1)+' '+unit+(known<t.count?' ('+known+' of '+t.count+' members)':'');
  return t.count+' steel member'+(t.count===1?'':'s')+part(t.cutLengthMm===null?null:t.cutLengthMm/1000,t.cutLengthKnown,'m steel')+part(t.massKg,t.massKnown,'kg steel')+(t.warnings?' · '+t.warnings+' steel warning'+(t.warnings===1?'':'s'):'');
 }
 function pagedTable(columns,rows,{label,title,pageSize,last}){

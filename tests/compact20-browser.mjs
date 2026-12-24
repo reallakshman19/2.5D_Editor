@@ -1,3 +1,4 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {writeFile,readFile} from 'node:fs/promises';
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
@@ -7,7 +8,7 @@ import {runCompactGraphicalEdits} from './compact20-graphical-browser.mjs';
 import {captureCompactExchange,verifyEditedExchange,reopenCompactExchange} from './compact20-edited-exchange.mjs';
 import {runCompactCameraMatrix} from './compact20-camera-matrix.mjs';
 export async function runCompact20(context,address){
- const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'R22-staged20'),receipt={stages:[],actions:[],graphical:[],history:[],errors:[]};page.on('pageerror',e=>receipt.errors.push(e.message));page.on('dialog',d=>d.accept());
+ const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'R22-staged20'),receipt={stages:[],actions:[],graphical:[],history:[],errors:[]};page.on('pageerror',e=>receipt.errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  const output='artifacts/three-edit/',persist=()=>writeFile(output+'R22-staged20-receipt.json',JSON.stringify(receipt,null,2));
  const read=async()=>withoutUndefined(await page.evaluate(()=>{const s=window.__viewerShell,e=s.getRouteEngine();return {model:e.getState().model,profile:s.renderer._visualProfile,components:e.getDerivedComponents().map(c=>({id:c.id,type:c.type,record:c.attributes?.['CATALOGUE-RECORD-ID']??null,reference:c.metadata?.teeCatalogueReference?.recordId??null,routeId:c.attributes?.ROUTE_ID,segmentId:c.attributes?.SEGMENT_ID,ep1:c.geometry?.ep1,ep2:c.geometry?.ep2,bp:c.geometry?.bp,origin:c.geometry?.origin,odMm:c.geometry?.odMm,smallOdMm:c.geometry?.reducerSmallOdMm,wall:c.geometry?.wallThicknessMm,flangeProfile:c.type==='FLANGE'?Object.fromEntries(['flangeOdMm','flangeThicknessMm','flangeBoreMm','flangeBoltCircleMm','flangeBoltCount','flangeBoltHoleMm','flangeHubBaseOdMm','flangeHubEndOdMm','flangeHubLengthMm','flangeBoltClockDeg','flangeMatingFace'].map(k=>[k,c.geometry?.[k]])):undefined,placement:c.attributes?.['ENGINEERING-PLACEMENT-STATUS']}))};}));
  const count=async n=>{await page.waitForFunction(n=>window.__viewerShell.getRouteEngine().getDerivedComponents().length===n,n,{timeout:20000});};

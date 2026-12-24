@@ -1,3 +1,4 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {readFile,rename,mkdtemp,rm,mkdir,writeFile} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
@@ -10,7 +11,7 @@ async function boot(page,address){await page.goto(address.replace('/__engineerin
 export async function runPr45R02(context,address){
  const rows=[],dir='artifacts/three-edit';await mkdir(dir,{recursive:true});
  const run=async(name,fn)=>{try{rows.push({name,status:'PASS',observed:await fn()});}catch(e){rows.push({name,status:'FAIL',error:e.stack||e.message});}console.log('PR45_R02_CASE '+JSON.stringify(rows.at(-1)));await writeFile(join(dir,'pr45-r02.json'),JSON.stringify(rows,null,2));};
- const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  const snapshot=resolve('data/catalogue/snapshot'),temp=await mkdtemp(resolve('data/catalogue/.pr45-catalogue-')),backup=join(temp,'snapshot');let parked=false;
  try{
   // Use actual pinned prepared files, then temporarily remove them from the HTTP server's real filesystem.

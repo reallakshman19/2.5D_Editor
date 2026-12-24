@@ -1,7 +1,8 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 export async function runThreeEditCatalogueBrowser(context,address){
- const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'catalogue-r11'),results=[],failures=[];page.on('dialog',d=>d.accept());
+ const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'catalogue-r11'),results=[],failures=[];page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  try{
   await page.goto(address.replace('/__engineering-test','/index.html'));await page.waitForFunction(()=>!!window.__viewerShell&&!!window.__threeEdit);
   await page.locator('#hifi-tab-three-edit').click();const panel=page.locator('#hifi-panel-three-edit');

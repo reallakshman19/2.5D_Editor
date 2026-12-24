@@ -43,7 +43,8 @@ export function initBm1DashboardPanel({ host: stageHost, shellApi, setStatus, on
     if (!updatingAuto) autoCollapsed = false;
     panel.classList.toggle('collapsed', Boolean(collapsed));
     panel.querySelector('[data-bm1-panel-toggle]')?.setAttribute('aria-expanded', String(!collapsed));
-    setStatus?.(collapsed ? 'idle' : 'active', collapsed ? 'BM1 dashboard collapsed' : 'BM1 dashboard expanded');
+    // Drafting tools collapse the dashboard each time they start; say so only when it is on screen.
+    if (!panel.classList.contains('hidden')) setStatus?.(collapsed ? 'idle' : 'active', collapsed ? 'BM1 dashboard collapsed' : 'BM1 dashboard expanded');
     notifyVisibility();
   };
   const syncCompactWidth = () => {

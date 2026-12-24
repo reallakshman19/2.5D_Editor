@@ -1,7 +1,10 @@
+import {isVisualRouteCorner} from './visual-route-corner.js';
+// A corner that is only drawn is not an elbow to buy; it stays visible as open work.
+export const CORNER_WITHOUT_FITTING='CORNER WITHOUT ELBOW';
 const num=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?Number(v):null;
 export function nominalInventoryGroup(c){
  const a=c.attributes||{},g=c.geometry||{};
- return {type:String(c.type||'UNKNOWN'),size:a.SIZE??a.BORE??g.bore??'',schedule:a.SCHEDULE??'',pipingClass:a['PIPING-CLASS']??'',material:a['MATERIAL-GRADE']??a.MATERIAL??'',insulation:a['INSULATION-SPEC']??'',preset:a['SUPPORT-KIND']??a.SUBTYPE??''};
+ return {type:isVisualRouteCorner(c)?CORNER_WITHOUT_FITTING:String(c.type||'UNKNOWN'),size:a.SIZE??a.BORE??g.bore??'',schedule:a.SCHEDULE??'',pipingClass:a['PIPING-CLASS']??'',material:a['MATERIAL-GRADE']??a.MATERIAL??'',insulation:a['INSULATION-SPEC']??'',preset:a['SUPPORT-KIND']??a.SUBTYPE??''};
 }
 export const PHYSICAL_GROUP_FIELDS=['materialSpecification','materialSpecificationEdition','materialGrade','materialProductForm','materialCondition','materialAuthority','materialSource','materialLocator','rating','facing','endType','catalogueRecordId','catalogueRevision','placementStatus','actualOdMm','actualWallMm','outletOdMm','outletWallMm','materialDensityKgM3','fluid','fluidDensityKgM3','fillFraction','fillBasis','insulationThicknessMm','insulationDensityKgM3'];
 export function physicalInventoryGroup(c){

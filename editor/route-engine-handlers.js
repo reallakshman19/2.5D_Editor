@@ -39,7 +39,7 @@ import { getCommandHandler, registerCommandHandler } from './command-handlers.js
 import {
   buildAutoBendPayload, buildAutoTeePayload, buildDiagnostics, classifySegmentOrientation, clone, createRouteNode, createRouteSegment,
   ensureRouteFlags, getRouteOrThrow, isSamePoint, normalizeAxisDelta, normalizeInlineComponent, normalizePoint, patchStateWithRoute,
-  pointsEqual, resolveTargetPoint, routeBendCandidate, routeNodeIndex, routeTeeCandidate, routeAttachmentToComponent, uid,
+  pointsEqual, resolveTargetPoint, routeBendCandidate, routeNodeIndex, routeTeeCandidate, routeAttachmentToComponent, uid, isSteel,
 } from './route-engine-utils.js';
 
 const defaultHandlersRegistered = () => !!getCommandHandler(CommandTypes.ROUTE_START);
@@ -241,6 +241,7 @@ export function registerDefaultRouteHandlers() {
     const { index, route } = getRouteOrThrow(state, command.payload.routeId), nextRoutes = [...(state.model.routes || [])];let nextRoute = ensureRouteFlags(clone(route));
     const candidate = command.payload.candidate || routeTeeCandidate(state.model?.routes || [], nextRoute, command.payload.nodeId);
     if (!candidate) throw new Error('No eligible tee conversion candidate found');
+    if (isSteel(route) || isSteel((state.model.routes || []).find((r) => r.id === candidate.branchRouteId))) throw new Error('A pipe tee cannot join steel members');
     let targetNodeId = candidate.nodeId;
     if (candidate.isMidSegmentSplit) {
       const segIndex=nextRoute.segments.findIndex(seg=>seg.id===candidate.intersectedSegment?.id);

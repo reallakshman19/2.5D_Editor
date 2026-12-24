@@ -1,7 +1,8 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 export async function runPr45P2C(context,address){
- const page=await context.newPage(),rows=[],errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ const page=await context.newPage(),rows=[],errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  const dir='artifacts/three-edit';await mkdir(dir,{recursive:true});let observed;
  const ready=()=>page.waitForFunction(()=>!!window.__viewerShell&&!!window.__cadSession);
  const snap=()=>page.evaluate(async()=>{const s=window.__cadSession,{nativeSourceWitness}=await import('/tests/native-source-witness.mjs');return {witness:await nativeSourceWitness(s),history:s.commandHistory.undoCount,redo:s.commandHistory.redoCount,dirty:s.isDirty(),key:s.recoveryRecordKey,sourceName:s.sourceName};});

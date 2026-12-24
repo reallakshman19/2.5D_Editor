@@ -1,8 +1,9 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {DxfDocumentParser as P} from '../formats/dxf/parser/dxf-document-parser.js';
 export async function runPr45P3A(context,address){
- const page=await context.newPage(),rows=[],errors=[];let observed;page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ const page=await context.newPage(),rows=[],errors=[];let observed;page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  const dir='artifacts/three-edit';await mkdir(dir,{recursive:true});
  const state=()=>page.evaluate(()=>{const s=window.__cadSession;return {doc:s.document.id,revision:s.document.revision,history:s.commandHistory.undoCount,entities:s.document.entities.map(e=>({id:e.id,handle:e.handle,type:e.type,geometry:e.geometry,blockName:e.attributes?.blockName,text:e.attributes?.text}))};});
  const input=page.locator('#hifi-cad-cmd-input'),send=async raw=>{await input.fill(raw);await input.press('Enter');};

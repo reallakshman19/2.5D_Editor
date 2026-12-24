@@ -1,3 +1,4 @@
+import {discardUnsavedWork} from './unsaved-work-answer.mjs';
 import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {findNativeLinePick} from './compact20-desktop-native-transforms.mjs';
@@ -6,7 +7,7 @@ const dir='artifacts/three-edit',file='benchmark-piping-rack.dxf';
 export async function runReleaseInspectorHatch(context,address){
  const page=await context.newPage(),rows=[],errors=[];await mkdir(dir,{recursive:true});
  const evidence=await attachThreeEditEvidence(page,'release-inspector-hatch');
- page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  const run=async(name,fn)=>{try{const observed=await fn();rows.push({name,status:'PASS',observed});}catch(e){const transaction=await page.evaluate(()=>window.__viewerShell?.getCadSession()?.getTransactionStatus()).catch(()=>null);rows.push({name,status:'FAIL',error:e.stack||e.message,transaction});await evidence.capture('release-fail-'+name.split(' ')[0]).catch(()=>{});}finally{await writeFile(dir+'/release-inspector-hatch.json',JSON.stringify({rows,errors},null,2));console.log('RELEASE_FIX '+JSON.stringify(rows.at(-1)));}};
  const click=id=>page.locator('#'+id).click(),frame=()=>page.evaluate(()=>new Promise(requestAnimationFrame));
  const witness=()=>page.evaluate(async()=>{const s=window.__viewerShell.getCadSession();return (await import('/tests/native-source-witness.mjs')).nativeSourceWitness(s);});
