@@ -104,6 +104,16 @@ async function editing(){
  await page.keyboard.press('Control+z');await until(()=>parts(page),v=>assert.equal(v[1].geometry.origin.x,5000),'undone in 3D');
  assert.deepEqual(errors,[]);assert.deepEqual(dialogs,[]);await context.close();done('walls, openings and outlines are drawn, changed, scaled, coloured and undone in 2.5D and 3D');
 }
+async function views(){
+ const {page,context,errors}=await start();await page.click('#hifi-btn-piping');await general(page);await page.click('#hifi-tool-wall');for(const p of ['0,0','@5000,0','@0,4000','@-5000,0','@0,-4000'])await typed(page,p);await count(page,4);await page.keyboard.press('Escape');
+ const press=q=>page.evaluate(q=>document.querySelector(q).click(),q);await press('#hifi-btn-mode-3d');
+ for(const [view,x] of [['iso-sw',1000],['front',1000]]){
+  await press(`[data-view="${view}"]`);await page.waitForTimeout(400);await page.click('#hifi-btn-fit-main');await page.waitForTimeout(300);await page.click('#hifi-tool-opening');await panel(page).getByLabel('Kind').selectOption('WINDOW');
+  const p=await at(page,[x,0,1500]);await page.mouse.move(...p,{steps:3});await page.mouse.click(...p);const wall=await until(()=>named(page,'Wall'),w=>assert.equal(w.geometry.openings.length,1),'a window in view '+view);assert.ok(Math.abs(wall.geometry.openings.at(-1).alongMm+750-x)<=25,view+' '+wall.geometry.openings.at(-1).alongMm);await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+z');await until(()=>named(page,'Wall'),w=>assert.equal(w.geometry.openings?.length||0,0),'the window undone');
+ }
+ assert.deepEqual(errors,[]);await context.close();done('windows are placed where the wall is clicked, in a slanted and in a front view');
+}
 async function files(){
  const {page,context,errors}=await start();await page.click('#hifi-btn-piping');await general(page);await page.click('#hifi-tool-object');const form=panel(page),input=form.locator('input[type=file]');
  await input.setInputFiles({name:'broken.glb',mimeType:'model/gltf-binary',buffer:Buffer.from('not a model')});await form.getByRole('alert').filter({hasText:/broken\.glb: The file could not be read/}).waitFor();
@@ -115,4 +125,4 @@ async function files(){
  assert.deepEqual(errors,[]);await context.close();done('unreadable files are refused with a reason; a file is stored once');
 }
 const only=process.argv.indexOf('--only');
-try{for(const run of [plan,editing,files])if(only<0||process.argv[only+1]===run.name)await run();}finally{await browser.close();site.close();}
+try{for(const run of [plan,editing,views,files])if(only<0||process.argv[only+1]===run.name)await run();}finally{await browser.close();site.close();}
