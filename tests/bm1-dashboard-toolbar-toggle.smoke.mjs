@@ -16,7 +16,7 @@ test('BM1 dashboard toolbar toggle is injected by app bootstrap', () => {
   assert.match(appSource, /BM1_DASHBOARD_TOGGLE_ID = 'hifi-btn-bm1-dashboard'/);
   assert.match(appSource, /initBm1DashboardToolbarToggle\(shellApi\)/);
   assert.match(appSource, /document\.createElement\('button'\)/);
-  assert.match(appSource, /button\.textContent = 'BM1'/);
+  assert.match(appSource, /button\.textContent = 'BM1 benchmark'/);
   assert.match(appSource, /_bm1DashboardApi\?\.toggle\?\.\(\)/);
   assert.match(appSource, /insertAdjacentElement\('afterend', button\)/);
 });

@@ -165,7 +165,8 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
   clearFacets.onclick=()=>{size.value=search.value=subtype.value='';for(const {sel} of facetInputs.values())sel.value='';compatToggle.checked=false;page=0;source.replaceChildren();selected=null;previewQueue.clear();render();};
   prev.onclick=()=>{page--;render();};next.onclick=()=>{page++;render();};
   const footer=node('div');footer.className='designer-catalogue-footer';footer.append(overrides,closeButton,node('span','Esc closes'));
-  d.append(title,note,controls,facets,status,cols,pager,footer);document.body.append(d);d.addEventListener('close',()=>{if(dialog===d)close();});ownWorkspaceDialog(d,close);d.showModal();load();
+  const corner=node('button','×');corner.type='button';corner.className='designer-catalogue-corner';corner.setAttribute('aria-label','Close catalogue');corner.onclick=close;
+  d.append(title,corner,note,controls,facets,status,cols,pager,footer);document.body.append(d);d.addEventListener('close',()=>{if(dialog===d)close();});ownWorkspaceDialog(d,close);d.showModal();load();
  }
  return {open,close,isOpen:()=>Boolean(dialog?.open),destroy:close};
 }

@@ -4,7 +4,6 @@
  */
 
 export const TAB_IDS = Object.freeze({
-  viewer: 'hifi-tab-viewer',
   threeEdit: 'hifi-tab-three-edit',
   debug: 'hifi-tab-debug',
 });

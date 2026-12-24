@@ -23,7 +23,8 @@ export async function runPr45R02(context,address){
    const before=await source(page);assert.equal(before.native,false);assert.equal(JSON.parse(before.model).routes.length,0);
    assert.equal(await page.locator('#hifi-btn-piping').getAttribute('aria-pressed'),'false');
    await click(page,'hifi-btn-toggle-stick');assert.ok(await page.locator('#hifi-btn-toggle-stick').evaluate(n=>n.classList.contains('active')));
-   for(const id of ['hifi-tool-block','hifi-btn-convert-ocr']){await click(page,id);await idle(page);assert.deepEqual(await source(page),before);}
+   await click(page,'hifi-btn-piping');assert.ok(await page.locator('#hifi-btn-toggle-stick').evaluate(n=>n.classList.contains('active')));
+   for(const id of ['hifi-tool-block','hifi-btn-convert-ocr'])assert.ok(await page.locator('#'+id).evaluate(n=>Boolean(n.closest('[hidden]'))),id+' is not offered for the model');
    await click(page,'hifi-tool-line');await page.waitForFunction(()=>window.__hudApi.getState().mode==='line-draw');assert.deepEqual(await active(page),['line']);await page.keyboard.press('Escape');await idle(page);assert.deepEqual(await source(page),before);return {refused:2,engineeringLine:true,sourceUnchanged:true};
   });
   await run('CF2 actual unavailable catalogue persists warning through filtering',async()=>{
@@ -40,9 +41,9 @@ export async function runPr45R02(context,address){
   await run('CF4 direct FL to CH engineering pick transition (no intermediate Escape)',async()=>{
    const before=await source(page);await click(page,'hifi-tool-fillet');await page.waitForFunction(()=>window.__hudApi.getState().activeTool==='FILLET');assert.deepEqual(await active(page),['fillet']);await click(page,'hifi-tool-chamfer');await page.waitForFunction(()=>window.__hudApi.getState().activeTool==='CHAMFER');assert.deepEqual(await active(page),['chamfer']);await page.keyboard.press('Escape');await idle(page);assert.deepEqual(await source(page),before);return {transition:'FL→CH',sourceUnchanged:true};
   });
-  await run('CF5 actual loaded rack view/sync layout at three widths',async()=>{
+  await run('CF5 actual loaded rack view, macro and sync controls at three widths',async()=>{
    const name='benchmark-piping-rack.dxf',bytes=await readFile('test/'+name);await page.locator('#hifi-input-pcf').setInputFiles({name,mimeType:'application/dxf',buffer:bytes});await page.waitForFunction(n=>window.__viewerShell.getCadSession().hasDocument()&&window.__viewerShell.getCadSession().sourceName===n,name);const before=await source(page);assert.ok(before.drawing.count>0);
-   const observations=[];for(const width of [1440,1100,390]){await page.setViewportSize({width,height:900});await frame(page);const group=page.getByLabel('View and sync tools',{exact:true});const bounds=[];for(const id of ['hifi-btn-fit-main','hifi-btn-macro-toggle','hifi-btn-incremental-sync']){const b=group.locator('#'+id);await b.scrollIntoViewIfNeeded();const r=await b.boundingBox();assert.ok(r&&r.width>0);bounds.push(r);assert.ok(await b.evaluate(n=>{const r=n.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return hit===n||n.contains(hit);}));}assert.ok(Math.max(...bounds.map(b=>b.y))-Math.min(...bounds.map(b=>b.y))<=1);observations.push({width,controls:3,sameRow:true});}assert.deepEqual(await source(page),before);return observations;
+   const observations=[];for(const width of [1440,1100,390]){await page.setViewportSize({width,height:900});await frame(page);for(const id of ['hifi-btn-fit-main','hifi-btn-macro-toggle','hifi-btn-incremental-sync']){const b=page.locator('#'+id);await b.scrollIntoViewIfNeeded();const r=await b.boundingBox();assert.ok(r&&r.width>0&&r.x>=0&&r.x+r.width<=width&&r.y>=0&&r.y+r.height<=900,id+' '+JSON.stringify(r));assert.ok(await b.evaluate(n=>{const r=n.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return hit===n||n.contains(hit);}));}await page.keyboard.press('Escape');observations.push({width,controls:3,onScreen:true});}assert.deepEqual(await source(page),before);return observations;
   });
   await run('GF1 native FL to CH without stale highlight or source changes',async()=>{
    await page.setViewportSize({width:1440,height:900});const before=await source(page);assert.equal(before.native,true);
@@ -50,7 +51,7 @@ export async function runPr45R02(context,address){
    await click(page,'hifi-tool-chamfer');await page.waitForFunction(()=>String(window.__hudApi.getState().cadToolState?.tool).toLowerCase()==='chamfer');assert.deepEqual(await active(page),['chamfer']);await page.keyboard.press('Escape');await idle(page);assert.deepEqual(await source(page),before);return {native:true,transition:'FL→CH'};
   });
   await run('GF2 prepared catalogue family browsing and no page exceptions',async()=>{
-   const before=await source(page);await click(page,'hifi-btn-masterdb');const d=page.getByRole('dialog',{name:'Component catalogue'}),observations=[];
+   await click(page,'hifi-btn-piping');const before=await source(page);await click(page,'hifi-btn-masterdb');const d=page.getByRole('dialog',{name:'Component catalogue'}),observations=[];
    for(const family of ['PIPE','VALVE','FLANGE']){await d.getByLabel('Catalogue family').selectOption(family);const layout=manifest.layoutReferences,count=manifest.families.find(f=>f.family===family).rowCount+(layout?.family===family?layout.rowCount:0);await page.waitForFunction(({family,count})=>{const d=document.querySelector('dialog.designer-catalogue');return d?.dataset.catalogueState==='ready'&&d.querySelector('[aria-label="Catalogue family"]').value===family&&d.querySelector('[aria-live="polite"]').textContent.includes(count+' source rows loaded');},{family,count});observations.push({family,count});}
    await d.getByRole('button',{name:'Close',exact:true}).click();assert.deepEqual(await source(page),before);assert.deepEqual(errors,[]);return observations;
   });

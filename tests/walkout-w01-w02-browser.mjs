@@ -73,7 +73,7 @@ export async function runWalkoutBatchOne(context,address){
   await panel.getByRole('button',{name:'Undo',exact:true}).click();await page.waitForFunction(id=>window.__viewerShell.getRouteEngine().getState().model.components.find(c=>c.id===id)?.geometry.origin.x===2000,original.id);assert.deepEqual((await read()).components.find(c=>c.id===original.id),original);return {id:original.id,origin:xyz(moved.geometry.origin),undo:true};
  });
  await run('F3 actual native rack XYZ inspector edit undo and redo',async()=>{
-  await page.locator('#hifi-tab-viewer').click();const name='benchmark-piping-rack.dxf',bytes=await readFile('test/'+name);
+  await page.locator('#hifi-mode-switch [data-source]').click();const name='benchmark-piping-rack.dxf',bytes=await readFile('test/'+name);
   await page.locator('#hifi-input-pcf').setInputFiles({name,mimeType:'application/dxf',buffer:bytes});
   await page.waitForFunction(n=>window.__viewerShell.getCadSession().hasDocument()&&window.__viewerShell.getCadSession().sourceName===n,name);await page.locator('#hifi-btn-mode-draft2d').click();await page.locator('[data-view="plan"]').click();await frames();
   const target=await findNativeLinePick(page);assert.ok(target,'No unambiguous rack LINE');await page.mouse.click(target.x,target.y);await frames();

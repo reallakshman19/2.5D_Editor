@@ -18,6 +18,7 @@ import { DxfEntity } from '../formats/dxf/model/dxf-entity.js';
 import { DxfDocumentParser } from '../formats/dxf/parser/dxf-document-parser.js';
 import { createViewerUiStore } from '../js/ui/viewer-ui-state.js';
 import { initViewerUiBindings } from '../js/ui/viewer-ui-bindings.js';
+import { createWorkModes } from '../js/tabs/work-modes.js';
 import { VIEWER_UI_IDS } from '../js/ui/viewer-ui-contract.js';
 import { buildCadPlanarText } from '../js/renderer/cad-text-builder.js';
 import { File } from 'node:buffer';
@@ -144,13 +145,15 @@ test('Alpha Phase 1: Exact-byte DXF file input, drag-drop, dirty guard, and live
     let newCalled = 0;
 
     const store = createViewerUiStore();
+    const cad = { parked: null, hasDocument: () => true, newBlankDocument() { newCalled++; },
+      session: { sourceName: 'drawing.dxf', isDirty: () => dirtyFlag } };
+    const modes = createWorkModes({ cad, engine: () => null, workspace: () => null, beginSourceIntent() {}, status() {},
+      openText: async (payload, name) => { opened.push({ payload, name }); }, mayClose: async () => mayClose });
     const bindings = initViewerUiBindings({
       store,
       isDirty: () => dirtyFlag,
-      isDrawingDirty: () => dirtyFlag,
-      mayCloseDrawing: async () => mayClose,
-      onNewDxf: () => { newCalled++; },
-      onOpenTextModel: async (payload, name) => { opened.push({ payload, name }); },
+      onNewDxf: () => modes.newDrawing(),
+      onOpenFile: (file, handle) => modes.openFile(file, handle),
       onPointerMoveCanvas: (ndcX, ndcY) => {
         cursorEvents.push({ ndcX, ndcY });
         bindings.setCursorPoint({ x: ndcX * 1000, y: ndcY * 500, z: 0 });

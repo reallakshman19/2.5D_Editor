@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {throughMenus} from './menu-clicks.mjs';
 
 async function loadPwTest() {
   for (const spec of ['@playwright/test', 'playwright/test']) {
@@ -13,6 +14,7 @@ async function loadPwTest() {
 const { test, expect } = await loadPwTest();
 const SHOT_DIR = path.resolve('reports/ocr-remediation');
 
+test.beforeEach(({page})=>throughMenus(page));
 test('Browser E2E: MTEXT Font/Data Isolation, Unified Escape Priority + 2-Step Toggle, and P132 OCR Conversion', async ({ page }) => {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   const errors = [];

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {throughMenus} from './menu-clicks.mjs';
 
 async function loadPwTest() {
   for (const spec of ['@playwright/test', 'playwright/test']) {
@@ -17,6 +18,7 @@ async function openFresh2D(page) {
   await page.waitForFunction(() => Boolean(window.__cadCoordinator?.hasDocument?.()), null, { timeout: 10000 });
 }
 
+test.beforeEach(({page})=>throughMenus(page));
 test('Tool & Context Menu Remediation E2E: Previews, Zoom-to-Sel, MTEXT dblclick, Delete, HUD/Macro, Route/STD-98', async ({ page }) => {
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`console.error: ${m.text()}`); });
@@ -63,6 +65,7 @@ test('Tool & Context Menu Remediation E2E: Previews, Zoom-to-Sel, MTEXT dblclick
   await expect.poll(()=>page.evaluate(()=>window.__viewerShell.getComponents().length)).toBe(0);
 
   // Stale non-CAD modify-tool clears cleanly upon clicking New 2D
+  await page.click('#hifi-btn-piping');
   await page.click('#hifi-tool-move');
   expect(await page.evaluate(() => window.__hudApi.getState().mode)).toBe('modify-tool');
   await openFresh2D(page);

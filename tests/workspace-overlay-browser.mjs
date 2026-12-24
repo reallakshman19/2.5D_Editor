@@ -8,7 +8,7 @@ export async function verifyWorkspaceOverlays(page){
  for(const [id,selector] of [['hifi-btn-equipment-3d','dialog.equipment-3d-dialog[open]'],['hifi-btn-masterdb','dialog.designer-catalogue[open]'],['hifi-btn-engineering-inventory','dialog.engineering-dialog--report[open]'],['hifi-btn-engineering-diagnostics','dialog.engineering-dialog--diagnostics[open]']]){
   const l=page.locator(selector);await click(id);await l.waitFor();await l.locator('button').filter({hasText:'Close'}).last().click();await l.waitFor({state:'detached'});rows.push({id,transition:'explicit-close'});
   await click(id);await l.waitFor();await l.locator('button').first().focus();await page.keyboard.press('Escape');await l.waitFor({state:'detached'});rows.push({id,transition:'escape'});
-  await click(id);await l.waitFor();if(id==='hifi-btn-masterdb'){await page.keyboard.press('Escape');await l.waitFor({state:'detached'});rows.push({id,transition:'modal-native-dismiss'});}else{await click('hifi-tab-three-edit');await l.waitFor({state:'detached'});await click('hifi-tab-viewer');rows.push({id,transition:'workspace-switch'});}
+  await click(id);await l.waitFor();if(id==='hifi-btn-masterdb'){await page.keyboard.press('Escape');await l.waitFor({state:'detached'});rows.push({id,transition:'modal-native-dismiss'});}else{await click('hifi-tab-three-edit');await l.waitFor({state:'detached'});await page.locator('#hifi-mode-switch [data-source]').click();rows.push({id,transition:'workspace-switch'});}
   await click(id);await l.waitFor();await l.locator('button').filter({hasText:'Close'}).last().click();await l.waitFor({state:'detached'});rows.push({id,transition:'reopen'});
  }
  const settings=page.locator('.designer-project-settings'),summary=settings.locator('summary');
@@ -16,7 +16,7 @@ export async function verifyWorkspaceOverlays(page){
  const settingsClosed=()=>page.waitForFunction(()=>!document.querySelector('.designer-project-settings')?.open);
  await settingsOpen();await summary.click();await settingsClosed();rows.push({id:'settings',transition:'explicit-close'});
  await settingsOpen();await summary.focus();await page.keyboard.press('Escape');await settingsClosed();rows.push({id:'settings',transition:'escape'});
- await settingsOpen();await click('hifi-tab-three-edit');await click('hifi-tab-viewer');await settingsClosed();rows.push({id:'settings',transition:'workspace-switch'});
+ await settingsOpen();await click('hifi-tab-three-edit');await page.locator('#hifi-mode-switch [data-source]').click();await settingsClosed();rows.push({id:'settings',transition:'workspace-switch'});
  await settingsOpen();await summary.click();await settingsClosed();rows.push({id:'settings',transition:'reopen'});
  for(const [name,heading,inMenu] of [['Runtime settings','Engineering runtime settings',false],['Project defaults','Project engineering defaults',false],['Property definitions','Project property definitions',true],['Materials','Project material registry',true]]){
   const dialog=page.locator('dialog.engineering-dialog[open]').filter({has:page.getByRole('heading',{name:heading,exact:true})});
@@ -24,7 +24,7 @@ export async function verifyWorkspaceOverlays(page){
   const close=async()=>{await dialog.getByRole('button',{name:'Close',exact:true}).click();await dialog.waitFor({state:'detached'});};
   await open();await close();rows.push({id:name,transition:'explicit-close'});
   await open();await dialog.locator('button').first().focus();await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});rows.push({id:name,transition:'escape'});
-  await open();await click('hifi-tab-three-edit');await dialog.waitFor({state:'detached'});await click('hifi-tab-viewer');rows.push({id:name,transition:'workspace-switch'});
+  await open();await click('hifi-tab-three-edit');await dialog.waitFor({state:'detached'});await page.locator('#hifi-mode-switch [data-source]').click();rows.push({id:name,transition:'workspace-switch'});
   await open();await close();rows.push({id:name,transition:'reopen'});
  }
  assert.equal(rows.length,36);

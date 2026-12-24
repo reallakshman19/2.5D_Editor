@@ -6,7 +6,7 @@ export async function runPr45P2B(context,address){
  const page=await context.newPage(),errors=[],rows=[],saves=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  const dir='artifacts/three-edit';await mkdir(dir,{recursive:true});
  const snapshot=()=>page.evaluate(()=>{const s=window.__cadSession;return {revision:s.document.revision,doc:s.document.id,rows:s.document.entities.map(e=>({handle:e.handle,type:e.type,geometry:e.geometry})),history:s.commandHistory.undoCount};});
- const tab=async view=>{const t=page.locator(view==='3D'?'#hifi-tab-three-edit':'#hifi-tab-viewer');if(!await t.evaluate(e=>e.classList.contains('active')))await t.click();};
+ const tab=async view=>{const t=page.locator(view==='3D'?'#hifi-tab-three-edit':'#hifi-mode-switch [data-source]');if(!await t.evaluate(e=>e.classList.contains('active')))await t.click();};
  try{
   await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell&&!!window.__threeEdit);
   const bytes=await readFile('test/benchmark-piping-rack.dxf');await page.locator('#hifi-input-pcf').setInputFiles({name:'benchmark-piping-rack.dxf',mimeType:'application/dxf',buffer:bytes});await page.waitForFunction(()=>window.__cadSession.sourceName==='benchmark-piping-rack.dxf'&&window.__viewerShell.renderer.getLastCadModel()?.sourceDocument?.documentId===window.__cadSession.document?.id);

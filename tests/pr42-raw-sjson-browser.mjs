@@ -13,12 +13,12 @@ export async function runRawSjsonSupportBrowser(context,address){
    page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
    await page.setViewportSize({width:1440,height:900});await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>!!window.__viewerShell&&!!window.__threeEdit);
-   await page.locator(entry==='3D'?'#hifi-tab-three-edit':'#hifi-tab-viewer').click();
+   await page.locator(entry==='3D'?'#hifi-tab-three-edit':'#hifi-mode-switch [data-source]').click();
    await page.locator(entry==='3D'?'#hifi-three-edit-import':'#hifi-input-pcf').setInputFiles({name:'Sjson.json',mimeType:'application/json',buffer:bytes});
    await page.waitForFunction(()=>window.__viewerShell.getRouteEngine().getState().model.uxmlSource?.graph?.document?.sjsonInventory?.rows?.length===279,null,{timeout:90000});
    row.views=[];
    for(const v of ['3D','2.5D']){
-    await page.locator(v==='3D'?'#hifi-tab-three-edit':'#hifi-tab-viewer').click();
+    await page.locator(v==='3D'?'#hifi-tab-three-edit':'#hifi-mode-switch [data-source]').click();
     if(v==='2.5D'){await page.locator('#hifi-btn-mode-draft2d').click();await page.locator('#hifi-btn-toggle-stick').click();}
     await page.waitForFunction(v=>{const s=v==='3D'?window.__threeEdit.getComponents():window.__viewerShell.getSceneComponents();return s.filter(c=>c.type==='SUPPORT').length===139;},v,{timeout:30000});
     const witness=await page.evaluate(async v=>{

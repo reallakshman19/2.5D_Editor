@@ -1,8 +1,10 @@
 import {test,expect} from '@playwright/test';
+import {throughMenus} from '../menu-clicks.mjs';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 
 let server,origin;
+test.beforeEach(({page})=>throughMenus(page));
 test.beforeAll(async()=>{
   server=createServer(async(req,res)=>{
     if(req.url==='/'){

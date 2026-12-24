@@ -1,6 +1,7 @@
 // Actual production app, browser worker, HUD controls, native session and DXF
 // roundtrip. Synthetic fixtures only; private P132 stays off public CI.
 import {createServer} from 'node:http';
+import {throughMenus} from './menu-clicks.mjs';
 import {readFile} from 'node:fs/promises';
 import {resolve,join,extname,relative,isAbsolute} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -52,7 +53,7 @@ async function sourceWitness(page){return page.evaluate(async()=>{const {nativeS
 async function retired(page){await page.waitForFunction(()=>{const c=window.__cadCoordinator.ocrConvertController,h=window.__hudApi.getState();return !c.isToolActive()&&!c.plan&&!c.busy&&!c.pendingAnalysis&&!c.applyPending&&c.analysisClient?.worker===null&&!c.options.textTranscription&&h.mode==='cad-tool'&&h.cadToolState?.family==='idle'&&!document.querySelector('#hifi-btn-convert-ocr.active');});}
 let browser,failures=[];
 try{
- browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.CHROMIUM_EXECUTABLE_PATH}:{}),args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ browser=await throughMenus(chromium).launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.CHROMIUM_EXECUTABLE_PATH}:{}),args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  for(const profile of [{name:'desktop',viewport:{width:1280,height:800}},{name:'mobile',viewport:{width:390,height:844},isMobile:true,hasTouch:true}]){
   const context=await browser.newContext({...profile.viewport?{viewport:profile.viewport}:{},isMobile:!!profile.isMobile,hasTouch:!!profile.hasTouch,acceptDownloads:true});
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));

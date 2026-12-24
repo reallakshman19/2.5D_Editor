@@ -115,6 +115,7 @@ export class CadGridBuilder {
         transparent: true,
         opacity: colors.opacity,
         depthWrite: false,
+        depthFunc: THREE.LessDepth, // a drawn line on a grid line stays on top
       });
       this._minorMesh = new THREE.LineSegments(minorGeom, minorMat);
       this._minorMesh.position.copy(origin);this._minorMesh.renderOrder = -2;
@@ -128,6 +129,7 @@ export class CadGridBuilder {
         transparent: true,
         opacity: Math.min(colors.opacity * 1.5, 1.0),
         depthWrite: false,
+        depthFunc: THREE.LessDepth,
       });
       this._majorMesh = new THREE.LineSegments(majorGeom, majorMat);
       this._majorMesh.position.copy(origin);this._majorMesh.renderOrder = -1;

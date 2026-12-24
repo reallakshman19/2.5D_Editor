@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {throughMenus} from './menu-clicks.mjs';
 
 async function loadPwTest() {
   for (const spec of ['@playwright/test', 'playwright/test']) {
@@ -13,6 +14,7 @@ async function loadPwTest() {
 const { test, expect } = await loadPwTest();
 const SHOT_DIR = path.resolve('reports/hud-dynamic');
 
+test.beforeEach(({page})=>throughMenus(page));
 test('Dynamic CAD HUD: interactive tool switching, typing focus survival, preview persistence, geometry commit, and Macro integration', async ({ page }) => {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   const errors = [];

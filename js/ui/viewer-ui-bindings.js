@@ -1,5 +1,6 @@
 import {paletteToolId} from './palette-activation.js';
 import {COMMON_PALETTE,dispatchPaletteIntent} from './shared-palette-intents.js';
+import {ACCEPTED} from './work-files.js';
 import {workspaceOverlays} from './workspace-overlay-lifecycle.js';
 import {
   VIEWER_UI_IDS,
@@ -84,19 +85,15 @@ function updateMacroTray(state) {
 
 function updatePanelChrome(state) {
   const leftOpen = state.panelVisibility?.leftPalette !== false;
-  const rightOpen = state.panelVisibility?.rightViewbar !== false;
   const inspectorOpen = state.panelVisibility?.inspector !== false;
 
   byId(VIEWER_UI_IDS.leftPalette)?.classList.toggle('collapsed', !leftOpen);
-  byId(VIEWER_UI_IDS.rightViewbar)?.classList.toggle('collapsed', !rightOpen);
   byId(VIEWER_UI_IDS.inspectorShell)?.classList.toggle('collapsed', !inspectorOpen);
 
   const leftToggle = byId(VIEWER_UI_IDS.leftPaletteToggle);
-  const rightToggle = byId(VIEWER_UI_IDS.rightViewbarToggle);
   const inspectorToggle = byId(VIEWER_UI_IDS.inspectorToggle);
 
   if (leftToggle) leftToggle.innerHTML = leftOpen ? '&lsaquo;' : '&rsaquo;';
-  if (rightToggle) rightToggle.innerHTML = rightOpen ? '&rsaquo;' : '&lsaquo;';
   if (inspectorToggle) inspectorToggle.innerHTML = inspectorOpen ? '&rsaquo;' : '&lsaquo;';
 }
 
@@ -117,6 +114,7 @@ function updateCanvasOverlays(state) {
 
   if (activeToolPill) {
     activeToolPill.textContent = `Tool: ${toolLabel}`;
+    activeToolPill.hidden = !state.activeTool;
   }
 
   if (viewBadge) {
@@ -128,13 +126,13 @@ function updateCanvasOverlays(state) {
   }
 
   if (snapMode) {
-    snapMode.textContent = `OSNAP: ${state.snapEnabled ? 'On' : 'Off'}`;
+    snapMode.textContent = `Snap`;
     snapMode.classList?.toggle?.('active', Boolean(state.snapEnabled));
     snapMode.setAttribute?.('aria-pressed',String(Boolean(state.snapEnabled)));
   }
 
   if (orthoMode) {
-    orthoMode.textContent = `ORTHO: ${state.orthoEnabled ? 'On' : 'Off'}`;
+    orthoMode.textContent = `Ortho`;
     orthoMode.classList?.toggle?.('active', Boolean(state.orthoEnabled));
     orthoMode.setAttribute?.('aria-pressed',String(Boolean(state.orthoEnabled)));
   }
@@ -170,7 +168,8 @@ export function initViewerUiBindings(config) {
     onCameraAction,
     onSelect,
     onPanelChange,
-    onOpenTextModel,
+    onOpen,
+    onOpenFile,
     onOpenGlbFile,
     onThemeChange,
     onHeatmapChange,
@@ -207,20 +206,12 @@ export function initViewerUiBindings(config) {
     onAutoTee,
     onOcrConvert,
     isDirty,
-    isDrawingDirty,
-    mayCloseDrawing,
     onPointerMoveCanvas,
   } = config || {};
 
   if (!store) throw new Error('Viewer UI bindings require a store');
 
   const unsubs = [];
-
-  // Nothing unsaved runs at once, so a file chooser still opens from the click itself.
-  const afterDrawing = (run) => {
-    if (!isDrawingDirty?.()) return run();
-    return mayCloseDrawing().then((ok) => ok ? run() : undefined);
-  };
 
   const pcfInput = byId(VIEWER_UI_IDS.pcfInput);
   const glbInput = byId(VIEWER_UI_IDS.glbInput);
@@ -243,15 +234,11 @@ export function initViewerUiBindings(config) {
     try { await onOpenGlbFile?.(file, referenceScale()); } catch { /* The importer publishes the error status. */ }
   };
 
-  bindClick(VIEWER_UI_IDS.newDxf, () => {
-    return afterDrawing(() => onNewDxf?.());
-  }, unsubs);
-  bindClick(VIEWER_UI_IDS.openPcf, () => {
-    return afterDrawing(() => pcfInput?.click());
-  }, unsubs);
+  bindClick(VIEWER_UI_IDS.newDxf, () => onNewDxf?.(), unsubs);
+  bindClick(VIEWER_UI_IDS.openPcf, () => onOpen?.(), unsubs);
   bindClick(VIEWER_UI_IDS.openGlb, () => {
     if (!canOpenGlb()) return;
-    return afterDrawing(() => glbInput?.click());
+    glbInput?.click();
   }, unsubs);
   bindClick(VIEWER_UI_IDS.undo, () => onUndo?.(), unsubs);
   bindClick(VIEWER_UI_IDS.redo, () => onRedo?.(), unsubs);
@@ -260,7 +247,7 @@ export function initViewerUiBindings(config) {
     const file = event.target?.files?.[0];
     if (!file) return;
     event.target.value = '';
-    await onOpenTextModel?.(file, file.name);
+    await onOpenFile?.(file);
   }, unsubs);
 
   bindChange(VIEWER_UI_IDS.glbInput, async (event) => {
@@ -291,13 +278,9 @@ export function initViewerUiBindings(config) {
       const file = ev.dataTransfer?.files?.[0];
       if (!file) return;
       ev.preventDefault();
-      if (isDrawingDirty?.() && !await mayCloseDrawing()) return;
-      const lower = String(file.name || '').toLowerCase();
-      if (lower.endsWith('.glb') || lower.endsWith('.gltf')) {
-        await importGlb(file);
-      } else if (/\.(dwg|dxf|pcf|pcfx|uxml|xml|json|sjson)$/.test(lower)) {
-        await onOpenTextModel?.(file, file.name);
-      }
+      // The handle must be asked for while the drop is still being handled.
+      const handle = ev.dataTransfer.items?.[0]?.getAsFileSystemHandle?.();
+      if (ACCEPTED.split(',').some((type) => file.name.toLowerCase().endsWith(type))) await onOpenFile?.(file, await handle);
     };
     canvasEl.addEventListener('dragover', onDragOver);
     canvasEl.addEventListener('drop', onDrop);
@@ -422,7 +405,6 @@ export function initViewerUiBindings(config) {
   for(const d of COMMON_PALETTE){
     const button=byId(d.elementId);
     if(button&&d.aliases.length){
-      button.textContent=d.aliases[0];
       button.title=`${String(button.title||'').replace(/\s*\([^)]*\)$/,'')} (${d.aliases[0]})`;
     }
     bindClick(d.elementId,()=>activatePalette(d.id),unsubs);
@@ -472,14 +454,6 @@ export function initViewerUiBindings(config) {
       if (typeof window !== 'undefined') window.removeEventListener('resize', syncMoreLabel);
     });
   }
-
-  bindClick(VIEWER_UI_IDS.rightViewbarToggle, () => {
-    const current = store.getState();
-    const currentlyOpen = current.panelVisibility?.rightViewbar !== false;
-    const nextOpen = !currentlyOpen;
-    store.dispatch({ type: VIEWER_UI_ACTIONS.setPanelVisibility, panelKey: 'rightViewbar', open: nextOpen });
-    onPanelChange?.('rightViewbar', nextOpen);
-  }, unsubs);
 
   bindClick(VIEWER_UI_IDS.inspectorToggle, () => {
     const current = store.getState();
@@ -532,6 +506,7 @@ export function initViewerUiBindings(config) {
 
   return {
     activatePalette,
+    importGlb,
     setSelectedComponent(componentId) {
       store.dispatch({ type: VIEWER_UI_ACTIONS.setSelectedComponentId, componentId });
       onSelect?.(componentId || null);

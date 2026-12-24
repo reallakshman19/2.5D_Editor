@@ -19,7 +19,7 @@ export async function runPr45R03Runtime(context,address){
   });
   await run('GF1 actual cross-workspace publication matches source revision after rack import',async()=>{
    const before=await page.evaluate(()=>({id:window.__cadSession.document.id,revision:window.__cadSession.document.revision,count:window.__cadSession.document.entities.length}));
-   for(let i=0;i<3;i++){await page.locator('#hifi-tab-three-edit').click();await page.waitForFunction(()=>window.__threeEdit.getPublishedRevision()===window.__cadSession.document.revision);await page.locator('#hifi-tab-viewer').click();}
+   for(let i=0;i<3;i++){await page.locator('#hifi-tab-three-edit').click();await page.waitForFunction(()=>window.__threeEdit.getPublishedRevision()===window.__cadSession.document.revision);await page.locator('#hifi-mode-switch [data-source]').click();}
    const after=await page.evaluate(()=>({id:window.__cadSession.document.id,revision:window.__cadSession.document.revision,count:window.__cadSession.document.entities.length}));assert.deepEqual(after,before);assert.deepEqual(errors,[]);return {transfers:6,...after};
   });
  }finally{await page.close();}

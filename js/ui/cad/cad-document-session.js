@@ -61,6 +61,8 @@ const MINIMAL_BLANK_DXF = [
   '',
 ].join('\n');
 
+// Everything that belongs to one open drawing. The rest of the session is shared.
+const PARK_FIELDS=['authority','document','renderModel','spatialIndex','commandHistory','selectionManager','sourceName','dwgBinding','recoveryRecordKey','activeLayer','dirty','_savedContentStateId','_lastBlockCount','_lastLayerCount'];
 export class CadDocumentSession {
   constructor({transactionWorkerFactory,runtimeSettings}={}) {
     this.transactionLease=new NativeTransactionLease(transactionWorkerFactory);
@@ -157,13 +159,14 @@ export class CadDocumentSession {
     return {changeSet:result.changeSet,renderModel:this.renderModel,document:this.document,execution:'worker-lease',publication:output.publication,changedCount:output.changedCount,checkpointPublication:output.checkpointPublication,checkpointNodes:output.checkpointNodes,transferredNodes:output.transferredNodes,spatialPublication:output.spatialPublication,phaseMs:output.phaseMs};
   }
   submitSave(fileName,options={}){const captured=snapshotSubmission(options);return this._enqueueLocal(()=>this._submitNativeSave(fileName,captured));}
-  async _submitNativeSave(fileName,options){
+  async _submitNativeSave(fileName,submitted){
+    const {toFile,...options}=submitted;
     const authority=this.authority,doc=this.document,revision=doc.revision,generation=this._generation;
     const current=()=>this.authority===authority&&this.document===doc&&doc.revision===revision&&this._generation===generation;
     const result=await this.transactionLease.save(authority,options,{isCurrent:current,onWarning:warning=>{appLogger.warn('CAD_SAVE_WORKER_FALLBACK',{warning});this._notify('worker-warning',{warning});}});
     if(!current())throw Object.assign(Error('CAD save superseded'),{code:'CAD_TRANSACTION_SUPERSEDED'});
-    if(!result)return {...this.saveDxf(fileName,options),execution:'local'};
-    return {...this._deliverNativeSave(result,fileName,options,doc),execution:'worker-lease'};
+    if(!result)return {...this._deliverNativeSave(authority.save(options),fileName,submitted,doc),execution:'local'};
+    return {...this._deliverNativeSave(result,fileName,submitted,doc),execution:'worker-lease'};
   }
   whenIdle(){return this._editTail;}
   getTransactionStatus(){return {documentId:this.document?.id??null,revision:this.document?.revision??null,pending:this._pendingEdits,...this.transactionLease.getStatus(),lastAcknowledgement:this._lastNativeAcknowledgement?.documentId===this.document?.id&&this._lastNativeAcknowledgement?structuredClone(this._lastNativeAcknowledgement):null};}
@@ -287,6 +290,7 @@ export class CadDocumentSession {
   _deliverNativeSave(save,fileName,options,sourceDocument){
     const name = fileName || (this.dwgBinding?this.sourceName.replace(/\.dwg$/i,'.dxf'):this.sourceName) || 'document.dxf';
     const checkpoint=sourceDocument.contentStateId,bytes=save.bytes;
+    if(options.toFile)return {bytes,fileName:name,checkpoint,document:sourceDocument,format:options.format||sourceDocument.source?.format||'ascii'};
     let delivery='bytes-returned', error=null;
     if(typeof window!=='undefined' && typeof document!=='undefined' && typeof document.createElement==='function'){
       let url=null;
@@ -312,6 +316,12 @@ export class CadDocumentSession {
     this._syncDirtyFlag();
     this._notify('save',{fileName:name,dirty:this.dirty,delivery,error});
     return {bytes,fileName:name,delivery,error,dirty:this.dirty,format:options.format||sourceDocument.source?.format||'ascii',...(save.versionReport?{versionReport:save.versionReport}:{})};
+  }
+
+  /** The bytes of a save with toFile have reached the file. */
+  markSaved({document,checkpoint},fileName){
+    if(this.document===document&&!this.dwgBinding){this._savedContentStateId=checkpoint;this.sourceName=fileName;}
+    this._syncDirtyFlag();this._notify('save',{fileName,dirty:this.dirty,delivery:'file'});
   }
 
   executeCommand(command) {
@@ -371,6 +381,19 @@ export class CadDocumentSession {
     ) || null;
   }
 
+  /** Set the open drawing aside with its history, unsaved state and selection. */
+  park(){
+    if(!this.document)return null;
+    this.transactionLease.retire();this.cancelPendingLoad();
+    const kept=Object.fromEntries(PARK_FIELDS.map(k=>[k,this[k]]));
+    this.authority=new DocumentAuthority();this.clear();return kept;
+  }
+  resume(kept){
+    this.transactionLease.retire();this.cancelPendingLoad();
+    const old=this.authority;Object.assign(this,kept);if(old!==this.authority)old.close();
+    this._generation++;this._editTail=Promise.resolve();this._pendingEdits=0;this._lastNativeAcknowledgement=null;
+    this._notify('load',{fileName:this.sourceName,dirty:this.dirty,resumed:true});
+  }
   clear() {
     this.transactionLease.retire();
     this.cancelPendingLoad();

@@ -1,6 +1,7 @@
 // Exact owner-supplied source only. Run from D: on Windows when available,
 // or a Linux Chromium/Playwright checkout. No fixture substitution.
 import {discardUnsavedWork} from './unsaved-work-answer.mjs';
+import {throughMenus} from './menu-clicks.mjs';
 import {createServer} from 'node:http';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {resolve,join,extname,relative,isAbsolute,basename} from 'node:path';
@@ -27,7 +28,7 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const output='artifacts/pefs-b02';await mkdir(output,{recursive:true});
 let browser,page;const errors=[],receipt={source:basename(source),sha,platform:process.platform,workspace:root,started:new Date().toISOString(),errors};
 try{
- browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ browser=await throughMenus(chromium).launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  page=await browser.newPage({viewport:{width:1440,height:900}});page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  await page.goto('http://127.0.0.1:'+server.address().port+'/index.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>!!window.__viewerShell?.getCadSession?.(),{},{timeout:120000});

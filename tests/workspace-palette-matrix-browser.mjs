@@ -28,7 +28,7 @@ export async function verifyPaletteMatrix(page,{native,loaded,onReceipt=async()=
  const rows=[],clickTimeout=15000,click=id=>page.locator('#'+id).click({timeout:clickTimeout});
  const errors=[];const listener=e=>errors.push(e.message);page.on('pageerror',listener);
  try{
- await page.locator('#hifi-tab-viewer').click({timeout:clickTimeout});
+ await page.locator('#hifi-mode-switch [data-source]').click({timeout:clickTimeout});
  await page.setViewportSize({width:1440,height:900});
  for(const mode of native?['draft2d','3d']:['piping','line-diagram']){
   await click('hifi-btn-mode-draft2d');
@@ -42,14 +42,16 @@ export async function verifyPaletteMatrix(page,{native,loaded,onReceipt=async()=
    const receipt={native,loaded,mode,command:d.id};let before;
    try{
     before=await read(page);assert.equal(before.native,native);
-    const b=page.locator('#'+d.elementId);await b.scrollIntoViewIfNeeded();await frame(page);receipt.hit=await b.evaluate(n=>{const r=n.getBoundingClientRect(),p=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {reachable:p===n||n.contains(p),hitId:p?.id||null};});assert.ok(receipt.hit.reachable,'Palette command centre obscured');const clickedAt=performance.now();await b.click({timeout:clickTimeout});receipt.clickMs=Math.round(performance.now()-clickedAt);
+    const b=page.locator('#'+d.elementId);
+    // A tool that cannot work in this mode is not offered at all, neither on the rail nor in a menu.
+    if(!native&&['block','ocr'].includes(d.id)){assert.ok(await b.evaluate(n=>Boolean(n.closest('[hidden]'))&&!n.closest('[popover]')),'Unsupported native-only command offered');rows.push({...receipt,status:'PASS',active:null,offered:false,sourceUnchanged:true});await onReceipt({native,loaded,rows,errors,passed:rows.filter(x=>x.status==='PASS').length,failed:rows.filter(x=>x.status==='FAIL').length});continue;}
+    await b.scrollIntoViewIfNeeded();await frame(page);receipt.hit=await b.evaluate(n=>{const r=n.getBoundingClientRect(),p=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {reachable:p===n||n.contains(p),hitId:p?.id||null};});assert.ok(receipt.hit.reachable,'Palette command centre obscured');const clickedAt=performance.now();await b.click({timeout:clickTimeout});receipt.clickMs=Math.round(performance.now()-clickedAt);
     await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-busy')!=='true',d.elementId,{timeout:10000});
     await frame(page);const after=await read(page),active=activeOf(after),expected=paletteToolId(d.id);
     assert.equal(after.native,native);
     assert.equal(after.pills.length,active?1:0,'Actual controller/active palette mismatch');
     if(active){assert.equal(active,expected,'Wrong command activated');assert.equal(paletteToolId(after.pills[0]),active);assert.deepEqual(after.icons,[hudIconKey(active)]);assert.equal(await b.getAttribute('aria-pressed'),'true');}
     if(draw.has(d.id)||annotations.has(d.id)||(!native&&['valve','flange','tee','support'].includes(d.id)))assert.equal(active,expected,'Required drafting/annotation intent not active');
-    if(!native&&['block','ocr'].includes(d.id))assert.equal(active,null,'Unsupported native-only command remained active');
     if(after.chooser){assert.equal(d.id,'block');await page.getByRole('dialog',{name:'Insert named block'}).getByRole('button',{name:'Cancel',exact:true}).click();}
     if(active){await page.keyboard.press('Escape');await frame(page);}
     const retired=await read(page);assert.equal(activeOf(retired),null);assert.equal(retired.pills.length,0);assert.equal(retired.form,false);

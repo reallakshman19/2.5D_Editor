@@ -14,7 +14,7 @@ export async function verifyWorkspaceCommandLifecycle(page){
   await page.setViewportSize({width,height});await click('hifi-btn-piping');
   for(const mode of ['piping','toggle-stick']){
    await click('hifi-btn-'+mode);
-   for(const id of ['hifi-tool-block','hifi-btn-convert-ocr']){await click(id);await idle();rows.push({width,height,mode,id,accepted:false});}
+   for(const id of ['hifi-tool-block','hifi-btn-convert-ocr']){assert.ok(await page.locator('#'+id).evaluate(e=>Boolean(e.closest('[hidden]'))),id+' is not offered for the model');rows.push({width,height,mode,id,offered:false});}
    // Deliberately float the idle HUD, then confirm the real external command
    // returns it to its shared dock rather than covering the editor.
    const head=hud.locator('[data-drag]');await head.waitFor();const hb=await head.boundingBox();
