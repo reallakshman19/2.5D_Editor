@@ -34,14 +34,14 @@ import { capabilities } from '../capabilities/capability-registry.js';
 import { SCALE as SCENE_SCALE } from '../../geometry/pipe-geometry.js';
 import { CadGridBuilder } from './cad-grid-builder.js';
 import { CadSnapOverlay } from './cad-snap-overlay.js';
-import { buildHudPreviewObject } from './hud-preview-builder.js';
+import { buildHudPreviewObject } from './hud-preview-builder.js'; import { PresentationActivity } from './presentation-activity.js';
 
 const PRESET_ALIASES = { ne: 'iso-ne', nw: 'iso-nw', se: 'iso-se', sw: 'iso-sw', t: 'plan', top: 'plan', f: 'front', r: 'right', l: 'left', b: 'back' };
 const resolvePreset = (p) => PRESET_ALIASES[String(p || '').trim().toLowerCase()] || String(p || '').trim().toLowerCase();
 
 export class SceneRenderer {
   constructor(container,{independent=false,presentationActive=true}={}) {
-    this._independentViewport=independent;this._presentationActive=Boolean(presentationActive);this._disposed=false;this._presentationDocument=container.ownerDocument;
+    this._independentViewport=independent;this._presentationActive=Boolean(presentationActive);this._disposed=false;this._presentationDocument=container.ownerDocument;this._activity=new PresentationActivity(container.ownerDocument?.defaultView);
     this._container = container;
     this._renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this._renderer.setClearColor(0x0f172a);
@@ -538,7 +538,7 @@ export class SceneRenderer {
   }
 
   dispose() {
-    this._disposed=true;this._presentationDocument?.removeEventListener('visibilitychange',this._visibilityChanged);this._stopPresentationFrame();
+    this._disposed=true;this._activity.dispose();this._presentationDocument?.removeEventListener('visibilitychange',this._visibilityChanged);this._stopPresentationFrame();
     this._liveFittings?.dispose();
     this._detachContextRecovery?.(); this._cadTextAtlas?.dispose?.();
     this._controls.dispose(); this._renderer.dispose();
@@ -587,9 +587,9 @@ export class SceneRenderer {
     if (this._previewOwner !== 'cad-draft' && !(this._isCadMode && hudState?.mode === 'cad-tool') && hudState && ((hudState.visible && hudState.mode && hudState.mode !== 'idle') || this._previewGroup.children.length > 0)) {
       this.updateHudPreview(hudState);
     }
-    // Independent native overlays explicitly invalidate on interaction. Keep the main CAD loop unchanged.
+    // Independent and pipe views draw only when marked changed. The rest also follow recent input, then rest.
     const demandDriven=(this._independentViewport&&this._previewOwner!=='cad-draft')||(!this._isCadMode&&this._pipeBatches.size>0&&!this.hasPipingOverlays()&&this._previewOwner!=='cad-draft');
-    if(!demandDriven||this._renderDirty||cameraChanged)this.renderNow();
+    if((!demandDriven&&this._activity.awake(this))||this._renderDirty||cameraChanged)this.renderNow();
   }
 }
 

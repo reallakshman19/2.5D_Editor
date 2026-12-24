@@ -37,6 +37,9 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Install the pinned packing and test tools
+        run: npm ci --no-audit --no-fund
+
       - name: Check out the tested LibreDWG source
         uses: actions/checkout@v4
         with:
@@ -45,7 +48,17 @@ jobs:
           path: .pages-libredwg
           persist-credentials: false
 
+      # The codec only changes with its bridge, its build scripts, LibreDWG or
+      # Emscripten. The kept copy includes its licences and source download.
+      - name: Reuse the built DWG codec
+        id: codec
+        uses: actions/cache@v4
+        with:
+          path: _codec
+          key: dwg-codec-v1-libredwg-97c7225596c17430b82fd0161e7eff6beb5b1034-emsdk-4.0.23-${{ hashFiles('formats/dwg/bridge/**', 'tools/dwg/**') }}
+
       - name: Check out the Emscripten SDK installer
+        if: steps.codec.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
         with:
           repository: emscripten-core/emsdk
@@ -53,45 +66,52 @@ jobs:
           path: .pages-emsdk
           persist-credentials: false
 
-      - name: Stage browser runtime only
+      - name: Collect the browser source
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p _site
-          cp index.html capabilities-status.json design-canvas.state.json _site/
+          mkdir -p _stage
+          cp index.html capabilities-status.json design-canvas.state.json _stage/
           for dir in assets core css data domains editor formats geometry hud integration js macro runtime vendor; do
             test -d "$dir"
-            cp -R "$dir" "_site/$dir"
+            cp -R "$dir" "_stage/$dir"
           done
           # The production BM1 dashboard imports browser modules and sample data
           # from benchmarks/. Publish its JavaScript, not CAD or report artifacts.
-          mkdir -p _site/benchmarks
-          cp benchmarks/*.js _site/benchmarks/
-          touch _site/.nojekyll
+          mkdir -p _stage/benchmarks
+          cp benchmarks/*.js _stage/benchmarks/
 
       - name: Prepare source-backed browser runtime
-        run: node tools/prepare-browser-runtime.mjs --source .pcd-upstream --target _site
+        run: node tools/prepare-browser-runtime.mjs --source .pcd-upstream --target _stage
 
       - name: Build and package DWG codec and corresponding source
+        if: steps.codec.outputs.cache-hit != 'true'
         shell: bash
         env:
-          DWG_BUILD_JOBS: '2'
+          DWG_BUILD_JOBS: '4'
         run: |
           .pages-emsdk/emsdk install 4.0.23
           .pages-emsdk/emsdk activate 4.0.23
           source .pages-emsdk/emsdk_env.sh
-          DWG_LIBREDWG_SOURCE="$PWD/.pages-libredwg" bash tools/dwg/package-pages-codec.sh _site
+          DWG_LIBREDWG_SOURCE="$PWD/.pages-libredwg" bash tools/dwg/package-pages-codec.sh _codec
 
-      - name: Validate deployable site and excluded fixtures
+      - name: Add the DWG codec, its licences and its source
+        run: bash tools/dwg/add-pages-codec.sh _codec _stage
+
+      - name: Pack the site
+        run: node tools/build-site.mjs --source _stage --out _site
+
+      - name: Validate deployable site and its start budget
         run: node tools/verify-pages-site.mjs _site
 
-      - name: Install Chromium for the Pages smoke test
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
+      - name: Install Chromium for the packed site tests
+        run: npx playwright install --with-deps chromium
 
-      - name: Open an AC1024 DWG from the staged Pages site
+      - name: Open an AC1024 DWG from the packed site
         run: npx playwright test --config tests/dwg/pages.config.js
+
+      - name: Compare the packed site with its source, offline visit and update
+        run: node tests/site/packed-site-browser.mjs --source _stage --site _site
 
       - name: Configure GitHub Pages
         if: github.event_name != 'pull_request'

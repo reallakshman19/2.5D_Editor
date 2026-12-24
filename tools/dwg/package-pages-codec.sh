@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
-SITE="$(cd "${1:?Specify the staged Pages directory}" && pwd -P)"
+DEST="${1:?Specify an output folder for the codec}"
+mkdir -p "$DEST"
+DEST="$(cd "$DEST" && pwd -P)"
 UPSTREAM="${DWG_LIBREDWG_SOURCE:?Specify the pinned LibreDWG checkout}"
 EMSCRIPTEN="${EMSDK:?Activate Emscripten 4.0.23 first}/upstream/emscripten"
 PIN="$(git -C "$UPSTREAM" rev-parse HEAD)"
@@ -41,9 +43,4 @@ DWG_LIBREDWG_SOURCE="$LIB" DWG_CODEC_OUTPUT="$BUNDLE" bash "$SOURCE/tools/dwg/bu
   sha256sum codec.mjs codec.wasm codec-source.tar.gz > SHA256SUMS
 )
 
-DEST="$SITE/runtime/dwg/generated"
-mkdir -p "$DEST"
 cp "$BUNDLE/"* "$DEST/"
-sed 's|<!-- Pages DWG codec notice -->|<a class="hifi-dwg-license" href="runtime/dwg/generated/index.html">DWG license and source</a>|' \
-  "$SITE/index.html" > "$WORK/index.html"
-cp "$WORK/index.html" "$SITE/index.html"
