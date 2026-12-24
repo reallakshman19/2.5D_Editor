@@ -18,5 +18,5 @@ export function sectionPicker(parent,label,initial){
  const show=()=>{const s=steelSection(section.value);detail.textContent=s?'Depth '+s.D+' mm'+(s.B&&s.shape!=='TUBE'?' · width '+s.B+' mm':'')+' · '+s.massKgM+' kg/m':'';};
  const fill=value=>{section.replaceChildren(...[['','Choose section'],...steelSections().filter(s=>s.family===family.value).map(s=>[s.id,s.id])].map(([v,t])=>{const o=el('option',t);o.value=v;return o;}));section.value=value??'';show();};
  family.onchange=()=>{fill('');section.dispatchEvent(new Event('change',{bubbles:true}));};section.addEventListener('change',show);fill(current?.id);
- return {family,section,read(){if(!section.value)throw Error('Choose a steel section');return section.value;}};
+ return {family,section,set(id){family.value=steelSection(id)?.family??'';fill(id);},read(){if(!section.value)throw Error('Choose a steel section');return section.value;}};
 }

@@ -40,6 +40,7 @@ export function createWorkModes({cad,engine,workspace,beginSourceIntent,hasShown
  return {hasDrawing:()=>cad.hasDocument(),restoreModelView,forgetModelView(){modelView=null;},showModel,showDrawing,newDrawing,newModel,open,openFile,save,changed,
   // 'draw' or 'model'; 3D Edit shows whichever of the two was on screen.
   current:()=>drawingActive()?'draw':'model',isPiping:()=>Boolean(workspace()?.isPiping()),
+  workspace:()=>workspace()?.workspace(),setWorkspace(id){workspace()?.setWorkspace(id);changed();},isEmpty:modelEmpty,
   document:()=>drawingActive()?{name:cad.session.sourceName||'New drawing',dirty:cad.session.isDirty()}:{name:fileName('model')||workspace()?.projectName()||'New model',dirty:Boolean(workspace()?.isModelDirty())},
   otherDirty:()=>drawingActive()?Boolean(workspace()?.isModelDirty()):drawingDirty(cad),
   subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);}};

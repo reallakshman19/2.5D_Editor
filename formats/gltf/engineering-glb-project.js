@@ -22,7 +22,7 @@ function read(buffer){
  return {bytes,end,chunks,json:JSON.parse(decoder.decode(bytes.subarray(20,end)))};
 }
 export function embedEngineeringProject(buffer,state,{compact=false}={}){
- const {chunks,json}=read(buffer);let project=createProject(state),asset=null;if(project.history)project={...project,history:portableProjectHistory(project.history)};
+ const {chunks,json}=read(buffer);let project=createProject(state,undefined,state.workspace),asset=null;if(project.history)project={...project,history:portableProjectHistory(project.history)};
  if(project.model.reference?.kind==='glb'){const ref=project.model.reference;asset=glbReferenceBytes(ref);project={...project,model:{...project.model,reference:{kind:'glb',name:ref.name,metresPerUnit:ref.metresPerUnit,chunk:'EREF',byteLength:asset.byteLength}}};}
  // Persist the authored project and its independent source reference record.
  json.asset||={version:'2.0'};json.asset.extras={...json.asset.extras,engineeringProject:compact?packPortableProject(project):project};

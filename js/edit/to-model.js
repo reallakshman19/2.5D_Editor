@@ -8,6 +8,7 @@ import {pipeSectionChoices} from '../../core/engineering/pipe-section.js';
 import {npsToDn} from '../../core/engineering/nominal-size.js';
 import {appendSteelConversion,steelConversionHost} from '../ui/cad/steel-conversion-panel.js';
 import {el,select,number,readNumber} from '../ui/steel-fields.js';
+import {activeSettings} from '../../core/workspaces/index.js';
 const last={},LINES=new Set(['LINE','POLYLINE','LWPOLYLINE']),STEEL=new Set([...LINES,'POINT','CIRCLE','INSERT']);
 export const canGoToModel=entities=>entities.some(e=>STEEL.has(String(e.type).toUpperCase()));
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
@@ -29,7 +30,7 @@ export function openToModel(host,{session,entities,getEngine,status,showModel}){
  const keys=ev=>{if(ev.key==='Escape'&&root.isConnected){ev.stopPropagation();ev.preventDefault();done();}};window.addEventListener('keydown',keys,true);
  // The form belongs to these lines: another selection, a change to the drawing or another view closes it.
  const revision=doc.revision,off=[session.selectionManager?.subscribe?.(()=>done()),session.subscribe?.(()=>{if(session.document!==doc||doc.revision!==revision)done();})];
- const live=()=>session.document===doc&&root.isConnected,tabs=[['pipe','Pipe'],['steel','Steel']].map(([id,label])=>{const b=el('button',label);b.type='button';b.onclick=()=>show(id);b.dataset.kind=id;head.append(b);return b;});head.append(close);root.append(head,body);host.append(root);
+ const live=()=>session.document===doc&&root.isConnected,kinds=activeSettings().toModel,tabs=[['pipe','Pipe'],['steel',kinds.length>1?'Steel':'Profile']].filter(([id])=>kinds.includes(id)).map(([id,label])=>{const b=el('button',label);b.type='button';b.onclick=()=>show(id);b.dataset.kind=id;head.append(b);return b;});head.append(close);root.append(head,body);host.append(root);
  const finish=(text,node)=>{const see=el('button','Show in 2.5D Model');see.type='button';see.className='edit-apply';see.onclick=()=>{done();showModel();};node.replaceChildren(el('p',text),see);status(text,'ok');};
  function pipe(){
   const form=el('form'),unit=resolveEngineeringUnitPolicy(doc),rows=pipeSectionChoices(),message=el('div'),lines=entities.filter(e=>LINES.has(String(e.type).toUpperCase()));message.setAttribute('role','status');
@@ -55,5 +56,5 @@ export function openToModel(host,{session,entities,getEngine,status,showModel}){
   const panel=body.querySelector('details');if(panel)panel.open=true;else body.append(el('p','Select lines, points, circles or blocks to make steel.'));
  }
  function show(kind){last.kind=kind;for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.kind===kind));body.replaceChildren();(kind==='steel'?steel:pipe)();}
- show(last.kind||'pipe');return done;
+ show(kinds.includes(last.kind)?last.kind:kinds[0]);return done;
 }

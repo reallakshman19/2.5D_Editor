@@ -62,11 +62,13 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   const store = createHudStore({ ...clone(initialHudState), visible: false, mode: 'idle', errors: [], lastLengthMm: null });
   const patchDraft = (draft) => store.patch({ draft, draftPoints: draft.points || [], currentPreviewPoint: draft.previewPoint || null, errors: draft.errors || [] });
   // The last drawn point fixes the depth of a side-view pick; before it, only an elevation is known.
-  const pickReference=(basePt,state)=>Number.isFinite(basePt?.z)?basePt:(Number(state.draft?.startElevationMm)||0);
+  const pickReference=(basePt,state)=>Number.isFinite(basePt?.z)?basePt:pathOwner(state)?.level()??(Number(state.draft?.startElevationMm)||0);
   const pickPlane = (ev, z = 0) => {
     const ndc=cadPointerNdc(ev,shellApi.renderer,container);
     return ndc?shellApi.renderer?.pickPlane?.(ndc.x,ndc.y,z):null;
   };
+  // A tool of its own can ask for points: it is told every change and makes what the points mean.
+  const pathOwner=state=>state.mode==='planar-guide'&&state.pathOwner||null;
   const isPlanarMode=s=>['circle-draw','arc-draw','planar-guide'].includes(s.mode)&&!['LINE','POLYLINE'].includes(s.guideType);
   const guidePlaneFields=()=>({guidePlane:shellApi.renderer?.constructionPlaneForView?.()||'XY',guidePlaneOffset:'0'});
   const pickForState=(ev,state,z)=>{if(!isPlanarMode(state))return pickPlane(ev,z);const ndc=cadPointerNdc(ev,shellApi.renderer,container),offset=String(state.guidePlaneOffset??'').trim();return ndc&&offset?shellApi.renderer?.pickConstructionPlane?.(ndc.x,ndc.y,state.guidePlane,Number(offset)):null;};
@@ -90,6 +92,18 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
       if(current())store.patch({draftPoints:[],currentPreviewPoint:null,errors:[]});
       emitHudTrace(type+'_COMMIT',{points,guideId:command.payload.id},true);return true;
     }finally{if(guideCommit===ticket)guideCommit=null;}
+  };
+  let pathBusy=false,pathEnds=false;
+  const commitPath=async(state,points)=>{
+    const engine=shellApi.getRouteEngine?.(),owner=state.pathOwner;if(!engine||pathBusy)return false;
+    const current=()=>pathOwner(store.getState())===owner&&shellApi.getRouteEngine?.()===engine&&!_isCadActive?.();
+    pathBusy=true;pathEnds=false;
+    try{if(!await owner.commit(points,current)||!current())return false;store.patch({draftPoints:pathEnds?[]:owner.next(points),currentPreviewPoint:null,errors:[]});return true;}
+    finally{pathBusy=false;}
+  };
+  const addPathPoint=async(state,point)=>{
+    const points=[...(state.draftPoints||[]),point];if(points.length<state.pathOwner.points()){store.patch({draftPoints:points,currentPreviewPoint:point,errors:[]});return true;}
+    try{return await commitPath(state,points);}catch(err){store.patch({errors:[errMsg(err)]});return false;}
   };
   const autoCollapseBm1 = () => {
     try { shellApi?.bm1Dashboard?.collapse?.(); } catch (_) {}
@@ -127,7 +141,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     store.patch({ visible: true, mode: 'arc-draw', guideType:'ARC',...guidePlaneFields(),draft:null,draftPoints: [],currentPreviewPoint:null, errors: [] });
     emitHudTrace('ARC_MODE_OPEN');
   };
-  const activatePlanarGuide=type=>{autoCollapseBm1();store.patch({visible:true,mode:'planar-guide',guideType:type,...guidePlaneFields(),guideSides:'',draft:null,draftPoints:[],currentPreviewPoint:null,errors:[]});};
+  const activatePlanarGuide=(type,owner=null)=>{autoCollapseBm1();store.patch({visible:true,mode:'planar-guide',guideType:type,pathOwner:owner,...guidePlaneFields(),guideSides:'',draft:null,draftPoints:[],currentPreviewPoint:null,errors:[]});};
   let catalogueEpoch=0;
   const activateInsert = (component,record=null) => {
     const ticket=++catalogueEpoch;
@@ -330,10 +344,11 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   });
 
   const placement=createPlacementPreview({store,shellApi,isCadActive:()=>_isCadActive?.()});
-  let priorMode=store.getState().mode,priorPalette=null;
+  let priorMode=store.getState().mode,priorPalette=null,priorOwner=null;
   const unsubscribeRender = store.subscribe((state) => {
     const leavingExternal=priorMode==='external-edit'&&state.mode!=='external-edit';
     if(state.mode!==priorMode){lineGeneration++;priorMode=state.mode;}
+    const owner=pathOwner(state);if(owner!==priorOwner){priorOwner?.closed();priorOwner=owner;}owner?.update(state);
     if(leavingExternal)shellApi?.closeExternalEdit?.();
     if(!_isCadActive?.()){
       const active=engineeringHudIntent(state);
@@ -408,7 +423,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     if (state.mode === 'polyline-draw') { if (worldPt) { const draft = addPolylineAbsolutePoint(state.draft || {}, worldPt); patchDraft(draft); emitHudTrace('POLYLINE_POINT_ADDED', { points: draft.points?.length || 0, segments: draft.segments?.length || 0 }, !(draft.errors || []).length); } return; }
     if (state.mode === 'spline-draw') { if (worldPt) { const draft = addSplineAbsolutePoint(state.draft || {}, worldPt); patchDraft(draft); emitHudTrace('SPLINE_POINT_ADDED', { points: draft.points?.length || 0 }, !(draft.errors || []).length); } return; }
     if(state.mode==='planar-guide'){
-      if(!worldPt)return;
+      if(!worldPt)return;if(state.pathOwner){await addPathPoint(state,worldPt);return;}
       const pts=[...(state.draftPoints||[]),worldPt],type=state.guideType;
       if(type==='POLYLINE'||pts.length<(type==='ELLIPSE'?3:2)){store.patch({draftPoints:pts,currentPreviewPoint:worldPt,errors:[]});return;}
       try{await commitConic(state,type,pts);}catch(err){store.patch({errors:[errMsg(err)]});}return;
@@ -452,6 +467,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     if (!state.visible || state.mode === 'cad-tool' || _isCadActive?.()) return;
     if (state.mode === 'polyline-draw') overlay.root.querySelector('[data-action="poly-finish"]')?.click();
     else if (state.mode === 'spline-draw') overlay.root.querySelector('[data-action="spline-finish"]')?.click();
+    else if (pathOwner(state)) { if (pathBusy) pathEnds = true; else store.patch({ draftPoints: [], currentPreviewPoint: null, errors: [] }); }
   };
   const onPointerMove = (ev) => {
     const state = store.getState();
@@ -512,6 +528,10 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   // WT-01 SP-11: a typed x,y,z or @dx,dy,dz is the next Line point, the same as a click there.
   const submitTypedPoint = (text) => {
     const state = store.getState();
+    if (pathOwner(state) && !_isCadActive?.()) {
+      const typed = parseTypedPoint(text, state.draftPoints?.at(-1) || null, state.pathOwner.level());if (!typed || typed.error) return typed && { ok: false, error: typed.error };
+      return addPathPoint(state, typed.point).then(ok => ({ ok, mode: 'path-point', point: typed.point, error: ok ? undefined : store.getState().errors?.[0] }));
+    }
     if (state.mode !== 'line-draw' || _isCadActive?.()) return null;
     const anchor = state.awaitingAnchorClick ? null : state.draft?.anchorPoint || null;
     const parsed = parseTypedPoint(text, anchor, Number(state.draft?.startElevationMm) || 0);
@@ -532,7 +552,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     submitTypedPoint,
     cancel: () => (_isCadActive?.() && _cadBridge ? _cadBridge.handleCancel() : cancelHud()),
     getState: () => store.getState(), showExternalEdit:tool=>store.patch({visible:true,mode:'external-edit',activeTool:tool,errors:[]}), showLineMode: activateLine, showPolylineMode: activatePolyline, showSplineMode: activateSpline,
-    showCircleMode: activateCircle, showArcMode: activateArc,showRectangleMode:()=>activatePlanarGuide('RECTANGLE'),showPolygonMode:()=>activatePlanarGuide('POLYGON'),showEllipseMode:()=>activatePlanarGuide('ELLIPSE'), activateModifyTool, showInsertMode: (component = 'VALVE',record=null) => activateInsert(component,record),
+    showCircleMode: activateCircle, showArcMode: activateArc,showRectangleMode:()=>activatePlanarGuide('RECTANGLE'),showPolygonMode:()=>activatePlanarGuide('POLYGON'),showEllipseMode:()=>activatePlanarGuide('ELLIPSE'),showPathMode:owner=>activatePlanarGuide('LINE',owner), activateModifyTool, showInsertMode: (component = 'VALVE',record=null) => activateInsert(component,record),
     getSnapController: () => snapController,
     setCadBridge: (bridge, cadCheckFn = null) => {
       _cadBridge = bridge || null;

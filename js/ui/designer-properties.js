@@ -70,4 +70,4 @@ export function renderDesignerProperties(container,component,engine,{isCurrent,o
  }
  if(!steel.length){const browse=el('button','Find in catalogue');browse.type='button';browse.onclick=()=>onCatalogue?.(component.type);root.append(browse);}if(a.ENGINEERING_ATTACHMENT_ID&&['VALVE','FLANGE','TEE','REDUCER'].includes(component.type)){const replace=el('button','Replace from catalogue');replace.type='button';replace.onclick=()=>onCatalogue?.(component.type,'replace');root.append(replace);}container.append(root);
 }
-export function propertyDetails(label){const root=el('details');root.className='designer-details';root.append(el('summary',label));return root;}
+export function propertyDetails(label){const root=el('details');root.className='designer-details';root.dataset.section=label.toLowerCase().replaceAll(' ','-');root.append(el('summary',label));return root;}

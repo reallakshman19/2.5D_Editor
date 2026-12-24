@@ -60,7 +60,7 @@ export async function persistProjectDelta(db,message){
    else recordStore.put({projectId:message.projectId,...c});
   }
   for(const [id,count] of assetCounts){if(count<=0){assets.delete([message.projectId,id]);assetCounts.delete(id);}else if(!(previous?.meshAssetCounts?.[id]>0)){const bytes=packed.assets.get(id);if(!bytes)throw Error('Missing new mesh asset');assets.put({projectId:message.projectId,id,bytes});}}
-  const meta={meshAssetCounts:Object.fromEntries(assetCounts),id:message.projectId,revision:message.revision,name:message.name,order:message.order,extra:message.extra,selection:message.selection,historyManifest:message.historyManifest,referenceOmitted:message.referenceOmitted??null,recoveryLineage:message.recoveryLineage??previous?.recoveryLineage??null,updatedAt:Date.now()};
+  const meta={meshAssetCounts:Object.fromEntries(assetCounts),id:message.projectId,revision:message.revision,name:message.name,...(message.workspace?{workspace:message.workspace}:{}),order:message.order,extra:message.extra,selection:message.selection,historyManifest:message.historyManifest,referenceOmitted:message.referenceOmitted??null,recoveryLineage:message.recoveryLineage??previous?.recoveryLineage??null,updatedAt:Date.now()};
   meta.referenceRelink=message.referenceRelink??null;
   metaStore.put(meta);
   journal.put({projectId:message.projectId,revision:message.revision,baseRevision:message.baseRevision,at:meta.updatedAt,changes:changes.map(({kind,id,value})=>({kind,id,removed:value===null}))});

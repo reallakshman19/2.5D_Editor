@@ -16,6 +16,7 @@ import {createThreeEditTab} from '../js/tabs/three-edit-tab.js';
 import { initDebugTab } from '../js/tabs/debug-tab.js';
 import { initBm1DashboardPanel } from '../js/ui/bm1-dashboard-panel.js';
 import {createWorkBar} from '../js/ui/work-bar.js';
+import {createMemberTools} from '../js/ui/member-tools.js';
 import { TAB_IDS, PANEL_IDS } from '../js/ui/viewer-ui-contract.js';
 
 window.capabilities = capabilities;
@@ -142,7 +143,7 @@ async function boot() {
     window.__threeEdit=threeEdit;
     initDebugTab(getViewerShellApi);
     const shell=getViewerShellApi();
-    workBar=createWorkBar({modes:shell.workModes,showViewer:()=>switchTab('viewer'),cancelTool:()=>shell.cancelTool()});shell.onToolChange(()=>workBar.syncTools());
+    workBar=createWorkBar({modes:shell.workModes,showViewer:()=>switchTab('viewer'),cancelTool:()=>shell.cancelTool(),...createMemberTools(shell)});shell.onToolChange(()=>workBar.syncTools());
 
     appLogger.info('APP_BOOT_COMPLETE');
     console.info(`[${APP_NAME}] Boot complete.`);

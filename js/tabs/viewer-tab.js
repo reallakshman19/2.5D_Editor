@@ -32,7 +32,7 @@ import { createHudOrchestrator } from '../../hud/hud-orchestrator.js';
 import { createHudCadBridge } from '../../hud/hud-cad-bridge.js';
 import { createMasterDbStore } from '../../data/masterdb-store.js';
 import {createDesignerCatalogue} from '../ui/designer-catalogue.js'; import {canStageCatalogueInsertion} from '../ui/three-edit-catalogue-insert.js';
-import {renderDesignerProperties,propertyDetails} from '../ui/designer-properties.js';import {steelConversionHost} from '../ui/cad/steel-conversion-panel.js';
+import {renderDesignerProperties,propertyDetails} from '../ui/designer-properties.js';import {steelConversionHost} from '../ui/cad/steel-conversion-panel.js';import {belongsElsewhere} from '../../core/workspaces/index.js';
 import {installDesignerInteractions} from '../ui/designer-interaction.js';
 import { createCatalogueLibrary, createDesignerCatalogueResolver, preloadPipeSections } from '../../data/catalogue/library.js';
 import { createMasterDbPopup } from '../../data/masterdb-popup.js';
@@ -407,7 +407,7 @@ export function getViewerShellApi() {
     createEditorCommand: (type, payload = {}, meta = {}) => createCommand(type, payload, meta),
     fitAll: () => _sceneRenderer?.fitAll?.(),
     setView: (preset) => _sceneRenderer?.setView?.(preset),
-    getHudState: () => _hudApi?.getState?.() || null,
+    getHudApi:()=>_hudApi,getHudState: () => _hudApi?.getState?.() || null,
     showHudLineMode: () => _hudApi?.showLineMode?.(),
     showHudPolylineMode: () => _hudApi?.showPolylineMode?.(),
     showHudSplineMode: () => _hudApi?.showSplineMode?.(),
@@ -439,7 +439,7 @@ export function initViewerTab() {
     setViewerStatus,
     emit,
     setViewerMode,getViewerMode:()=>_viewerUiStore?.getState().activeMode,
-    launchPaletteTool: id=>_viewerUiBindings?.activatePalette(id)??false,
+    launchPaletteTool: id=>{const other=belongsElsewhere(id,_cad.hasDocument()?'draw':'model');if(other){setViewerStatus(id+' is a tool of the '+other.label+' workspace','error');return false;}return _viewerUiBindings?.activatePalette(id)??false;},
     steelHost:steelConversionHost(()=>_routeEngine),onConvertNative:async(record,isCurrent)=>{const engine=_routeEngine;if(!engine)throw Error('Piping workspace unavailable');const result=await engine.executeAsync(createCommand(CommandTypes.ADD_NATIVE_PIPING,record,{source:'native-cad-conversion'}),{isCurrent:()=>_routeEngine===engine&&isCurrent()});if(!result)throw Error('Source changed before conversion');return result;},
     resetNonCadModel: () => setReference(null),
     emitModelLoaded: (reason, meta) => {

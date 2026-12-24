@@ -20,7 +20,7 @@ export function embedEngineeringDxfProject(dxf,snapshot,occurrences=[]){
   const components=snapshot.sourceComponents?.length?snapshot.sourceComponents:graphToGenericComponents(graph);
   model.reference={kind:'dxf',name:'Engineering DXF source',components,graph};
  }
- const project=serializeProject(createProject({model},'Engineering DXF'),{compact:true});
+ const project=serializeProject(createProject({model},'Engineering DXF',snapshot.workspace),{compact:true});
  const envelope=ascii(JSON.stringify({schema:SCHEMA,drawing:witness(drawing),nativeGeometry:witnessGeneratedDrawing(drawing,occurrences),...(occurrences.length?{occurrences,occurrenceWitness:witness(JSON.stringify(occurrences))}:{}),payload:project,payloadWitness:witness(project)})),parts=[];
  // ASCII strings below the native DXF string length limit.
  for(let i=0;i<envelope.length;i+=240)parts.push('1\n'+envelope.slice(i,i+240)+'\n');

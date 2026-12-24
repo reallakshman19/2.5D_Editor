@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import plant from '../core/workspaces/plant.js';
 
 const html = fs.readFileSync('index.html', 'utf8');
 const contract = fs.readFileSync('js/ui/viewer-ui-contract.js', 'utf8');
-const rail = fs.readFileSync('js/ui/tool-rail.js', 'utf8');
 const bindings = fs.readFileSync('js/ui/viewer-ui-bindings.js', 'utf8');
 
 function mustContain(source, text, label = text) {
@@ -33,7 +33,8 @@ function mustContain(source, text, label = text) {
 
 ['hifi-mode-draw', 'hifi-btn-piping', 'hifi-tab-three-edit'].forEach((id) => mustContain(html, `id="${id}"`, `mode ${id}`));
 ['Shapes', 'Insert', 'Modify', 'Convert', 'Fitting', 'Guide'].forEach((label) => {
-  mustContain(rail, `group('${label}'`, `left palette group ${label}`);
+  const group = [...plant.tools.draw.items, ...plant.tools.model.items].find((item) => item.name === label);
+  assert.ok(group?.items.length, `Missing left palette group ${label}`);
 });
 
 [
