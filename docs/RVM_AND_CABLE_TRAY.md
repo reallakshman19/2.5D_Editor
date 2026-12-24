@@ -11,6 +11,8 @@ programs. It runs in the page; no server or second program is needed.
 - Straight pipes, true bends and reducers are the round shapes of the format, solid to the outside diameter. Everything
   else keeps its true shape as whole flat faces with their holes: an I-beam with its root fillets is 46 faces, not 172
   triangles.
+- A flange, valve or reducer without complete dimensions, for example from an imported file, has the body that Solid 3D
+  shows for it. The GLB export does the same.
 - Every name is used once in a file. A part without a tag or mark gets its kind, size and a number, such as
   `Ball valve DN65 1`. Such numbers follow the order in the model, so they can change after an edit. `SOURCE_UID`
   in the ATT file is the lasting identity.
@@ -29,7 +31,7 @@ The writer is `formats/rvm`, and it runs in a worker:
 | `review-files.js` | the tree, the names, and which shape each part gets |
 | `exact-shapes.js` | pipes, bends and reducers as round shapes, checked against the finished solid |
 | `faces.js` | everything else as whole faces |
-| `mark-shapes.js` | the marks of overlays |
+| `mark-shapes.js` | the marks of overlays, and fittings without complete dimensions |
 | `rvm-file.js`, `att-file.js` | the bytes, laid out as AVEVA's own programs write them |
 | `standard-colours.js` | what each colour number looks like |
 

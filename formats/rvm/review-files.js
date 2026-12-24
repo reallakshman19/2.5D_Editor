@@ -5,7 +5,7 @@
 import {OVERLAYS} from '../../core/overlays/index.js';
 import {cross,exactShape} from './exact-shapes.js';
 import {wholeFaces} from './faces.js';
-import {markShapes} from './mark-shapes.js';
+import {bodyShapes,markShapes} from './mark-shapes.js';
 import {writeAtt} from './att-file.js';
 import {writeRvm} from './rvm-file.js';
 import {standardColour} from './standard-colours.js';
@@ -28,6 +28,7 @@ function namesOnce(){
 
 /** The shapes of one part. `faces` turns a geometry and its stretch into whole faces. */
 function shapesOf(entity,geometries,source,faces){
+ const body=bodyShapes(entity.primitives);if(body?.length)return {shapes:body,closed:true};
  if(source){
   const points=entity.parts.flatMap(({geometry,matrix})=>{const p=geometries[geometry].positions,out=[];for(let i=0;i<p.length;i+=3)out.push(place(matrix,p[i],p[i+1],p[i+2]));return out;}),exact=exactShape(source,points);
   if(exact)return {shapes:[exact],closed:true};
@@ -50,7 +51,8 @@ function sharedFaces(geometries,parts){
 }
 /**
  * @param {Object} input {name, geometries, files:[{name, parts:[{entity, review, source}], overlays:[{id, parts:[{c, review}]}]}]}
- *  `source` is the part in the model, for kinds that can be round shapes; `c` is the part a mark explains.
+ *  `source` is the part in the model, for kinds that can be round shapes; `c` is the part a mark explains. An entity with
+ *  `primitives` is a fitting without complete dimensions, drawn from general shapes as in the 3D view.
  * @returns {Promise<{files:Object[], left:string[], open:number, coarseMm:number, marked:string[]}>} `left` names parts without a
  *  shape, `open` counts parts whose surface is not closed, `coarseMm` is the largest rounding of a position when it is worth
  *  a warning, `marked` lists the IDs of parts that have marks.

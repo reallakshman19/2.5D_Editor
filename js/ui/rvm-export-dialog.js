@@ -35,11 +35,11 @@ export function openRvmExport({getComponents,getSolidSnapshot,projectName,downlo
  async function run(){
   const wanted=chosen(),drawn=marked().map(o=>({id:o.id,title:o.title,parts:o.parts.map(({c,review})=>({c:{id:c.id,type:c.type,geometry:c.geometry,attributes:c.attributes,metadata:c.metadata},review}))})),each=files.value==='EACH'&&wanted.size+drawn.length>1;
   for(const c of [files,...all,go])c.disabled=true;summary.textContent='Collecting the finished solids…';
-  const byId=new Map(parts.map(p=>[p.c.id,p])),snapshot=await getSolidSnapshot(()=>!closed,null,null,false);if(closed)return;
+  const byId=new Map(parts.map(p=>[p.c.id,p])),snapshot=await getSolidSnapshot(()=>!closed,null,null,false,true);if(closed)return;
   const rows=[],without=[],solid=new Set(snapshot.entities.map(e=>e.id));let covers=0;
   for(const entity of snapshot.entities){
    const own=byId.get(entity.id),owner=byId.get(entity.ownerId),review=own?own.review:owner?reviewInsulation(owner):null;
-   if(review&&wanted.has(review.discipline))rows.push({entity:{id:entity.id,type:entity.type,parts:entity.parts},review,source:own?roundSource(own.c):null});
+   if(review&&wanted.has(review.discipline))rows.push({entity:{id:entity.id,type:entity.type,parts:entity.parts,primitives:entity.primitives},review,source:own?roundSource(own.c):null});
   }
   // A part with a solid can still miss its insulation, when the shape of that is not known.
   for(const x of snapshot.excluded){const p=byId.get(x.id);if(!p||!wanted.has(p.review.discipline))continue;if(solid.has(x.id))covers++;else without.push([x.id,p.review.name+(x.reason==='No solid builder'?'':' ('+x.reason+')')]);}

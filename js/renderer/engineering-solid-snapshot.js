@@ -10,7 +10,8 @@ import {pipeShapeKey,unitPipeGeometry} from '../../geometry/hollow-pipe-geometry
 import {canBatchPipe,pipeInstanceMatrix} from './engineering-pipe-batches.js';
 // Collect detached, actual production solid geometry only when analysis is
 // explicitly requested. Copy live GLB attributes; never transfer live buffers.
-export async function captureSolidContactSnapshot(components,domain,referenceRoot,{isCurrent=()=>true,geometryClient=null,policy={},engineeringModel=null,sharedTopology=null,insulationIds=null,referenceIds=null}={}){
+// `asShown` is for files that people look at: a fitting without complete dimensions gets the body of the 3D view.
+export async function captureSolidContactSnapshot(components,domain,referenceRoot,{isCurrent=()=>true,geometryClient=null,policy={},engineeringModel=null,sharedTopology=null,insulationIds=null,referenceIds=null,asShown=false}={}){
  const topology=sharedTopology||createContactTopology(engineeringModel);
  const geometries=[],entities=[],excluded=[],geometryIds=new WeakMap(),jacketCache=new Map(),usedIds=new Set(components.map(c=>c.id));
  const referenceParts=[];
@@ -32,7 +33,8 @@ export async function captureSolidContactSnapshot(components,domain,referenceRoo
    if(node.isSkinnedMesh||node.isInstancedMesh||node.morphTargetInfluences?.some(v=>v!==0)){excluded.push({id,reason:'Animated or instanced reference geometry not evaluated'});return;}
    const geometry=recordGeometry(node.geometry);if(geometry!==null){parts.push({geometry,matrix:node.matrixWorld.elements.slice()});physical&&=node.geometry.userData.physicalWall===true||node.geometry.userData.physicalSolid===true;if(node.geometry.userData.geometryBasis)bases.add(node.geometry.userData.geometryBasis);}
   });
-  if(parts.length)entities.push({id,type,routeId,ports,portNodeKeys,parts,...evidence,volumeEligible:physical&&!evidence.unresolvedJoint,geometryBasis:evidence.unresolvedJoint?'Unresolved authored equipment opening; retained display geometry':bases.size?[...bases].join('; '):physical?'dimensioned physical geometry':'schematic display envelope'});else excluded.push({id,reason:'No static solid triangles'});
+  const drawn=root.userData.graphicMapping?.items;
+  if(parts.length)entities.push({id,type,routeId,ports,portNodeKeys,parts,...(drawn?{primitives:drawn.flatMap(x=>x.primitives)}:{}),...evidence,volumeEligible:physical&&!evidence.unresolvedJoint,geometryBasis:evidence.unresolvedJoint?'Unresolved authored equipment opening; retained display geometry':bases.size?[...bases].join('; '):physical?'dimensioned physical geometry':'schematic display envelope'});else excluded.push({id,reason:'No static solid triangles'});
  }
  const pipeIds=new Map();
  function pipeId(c){const key=pipeShapeKey(c);if(!pipeIds.has(key)){const g=unitPipeGeometry(c,policy.solidContactPipeRadialSegments??16);try{pipeIds.set(key,recordGeometry(g));}finally{g.dispose();}}return pipeIds.get(key);}
@@ -41,7 +43,7 @@ export async function captureSolidContactSnapshot(components,domain,referenceRoo
  const deferred=[],warnings=[];
  function evidence(c){const g=c.geometry||{},joints=(g.equipmentJoints??(g.equipmentJoint?[g.equipmentJoint]:[])).map(validEquipmentJoint).filter(Boolean),equipmentJointPeers=joints.flatMap(j=>j.shellId===c.id?[j.nozzleId]:j.nozzleId===c.id?[j.shellId]:[]);return {equipmentJointPeers,unresolvedJoint:c.metadata?.equipmentQuantityStatus==='UNRESOLVED_OPENINGS'||c.attributes?.['ENGINEERING-QUANTITY-STATUS']==='UNRESOLVED_OPENINGS'};}
  function describe(c){const g=c.geometry||{};return {...evidence(c),id:c.id,type:c.type,routeId:c.attributes?.ROUTE_ID||c.metadata?.routeId||null,ports:[g.ep1,g.ep2,g.bp].filter(p=>p&&[p.x,p.y,p.z].every(Number.isFinite)),portNodeKeys:topology.keysFor(c)};}
- function local(c){const {id,type,routeId,ports,portNodeKeys}=describe(c);let root;try{root=domain.buildMesh(c,'NavisDark',{visualProfile:'3d'});if(root)collect(root,id,type,routeId,ports,portNodeKeys,evidence(c));else excluded.push({id,reason:'No solid builder'});}catch(e){excluded.push({id,reason:e.message});}finally{root?.traverse(n=>{n.geometry?.dispose?.();if(Array.isArray(n.material))n.material.forEach(m=>m.dispose?.());else n.material?.dispose?.();});}}
+ function local(c){const {id,type,routeId,ports,portNodeKeys}=describe(c);let root;try{root=domain.buildMesh(c,'NavisDark',{visualProfile:'3d',presentation:asShown});if(root)collect(root,id,type,routeId,ports,portNodeKeys,evidence(c));else excluded.push({id,reason:'No solid builder'});}catch(e){excluded.push({id,reason:e.message});}finally{root?.traverse(n=>{n.geometry?.dispose?.();if(Array.isArray(n.material))n.material.forEach(m=>m.dispose?.());else n.material?.dispose?.();});}}
  try{
   for(let i=0;i<components.length;i++){
    if(!isCurrent())throw Error('Solid contact analysis cancelled');

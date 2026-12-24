@@ -20,7 +20,7 @@ import {readAtt,readRvm} from './rvm-read-back.mjs';
 const file=p=>new URL(p,import.meta.url),frame=JSON.parse(readFileSync(file('fixtures/steel/portal-frame.eng25d'))).model,piping=JSON.parse(gunzipSync(readFileSync(file('fixtures/pr41-benchmark/R22-final.eng25d.gz')))).model;
 const P=(x,y,z)=>({x,y,z}),list=p=>[p.x,p.y,p.z],far=(a,b)=>Math.hypot(...a.map((v,k)=>v-b[k])),tray=(id,a,b)=>createSteelMemberRoute({id,section:'TRAY 300x50x1.5',start:a,end:b,grade:'Galvanised steel',insertionPoint:'BOTTOM-CENTRE'});
 async function write(model,{each=false,shift=0,marks=false,date}={}){
- const components=[...routeModelToComponents(model.routes||[],model.guides||[]),...(model.components||[])],snap=await captureSolidContactSnapshot(components,{name:'piping',buildMesh},null,{engineeringModel:model});
+ const components=[...routeModelToComponents(model.routes||[],model.guides||[]),...(model.components||[])],snap=await captureSolidContactSnapshot(components,{name:'piping',buildMesh},null,{engineeringModel:model,asShown:true});
  if(shift)for(const e of snap.entities)for(const p of e.parts)p.matrix[12]+=shift;
  const parts=reviewParts(components,{namedMaterial}),by=new Map(parts.map(p=>[p.c.id,p])),rows=snap.entities.map(entity=>{const p=by.get(entity.id);return {entity,review:p?p.review:reviewInsulation(by.get(entity.ownerId)),source:p?roundSource(p.c):null};});
  const overlays=marks?OVERLAYS.map(o=>({id:o.id,parts:parts.filter(p=>o.appliesTo(p.c))})):[];
@@ -46,8 +46,9 @@ function compare(result){
   const leaf=leaves.find(l=>l.attributes.SOURCE_UID===entity.id);assert.ok(leaf,review.name);const want=truth(entity,result.snap.geometries),got=together(leaf.solids),[first]=leaf.solids;
   assert.deepEqual(leaf.path.slice(1,-1),review.groups);assert.equal(leaf.colour,standardColour(review.color));for(let k=0;k<3;k++)assert.ok(leaf.origin[k]>=want.min[k]-1&&leaf.origin[k]<=want.max[k]+1,'the reference point is in the part');
   for(const s of leaf.solids){assert.ok(s.slack<=.01+1e-6*Math.max(...s.max.map(Math.abs)),`${review.name}: box off by ${s.slack}`);if(s.kind==='faces')assert.ok(s.flat<=.01&&s.lean>.84,`${review.name}: ${s.flat} mm off its plane, normal ${s.lean}`);}
-  const isRound=first.kind!=='faces',g=source?.geometry;let off=.5;
-  if(isRound){
+  const g=source?.geometry;let off=.5;
+  if(entity.primitives){assert.ok(leaf.solids.every(s=>s.kind!=='faces'),review.name);off+=Math.max(...want.max.map((v,k)=>v-want.min[k]))*.02;}
+  else if(first.kind!=='faces'){
    // Round shapes run from end point to end point of the model and are solid to the outside diameter.
    round.add(first.kind);assert.equal(leaf.solids.length,1);assert.equal(first.kind,source.type==='PIPE'?'cylinder':/REDUCER/.test(source.type)?'cone':'torus',review.name);assert.ok(far(first.ends[0][0],list(g.ep1))<.05&&far(first.ends[1][0],list(g.ep2))<.05,review.name+' ends');
    const od=componentOutsideDiameter(source);if(od&&first.radius)assert.ok(Math.abs(first.radius-od/2)<.001,`${review.name}: ${first.radius} / ${od/2}`);
@@ -82,6 +83,15 @@ test('bends of every angle and size, and a bend that no circle fits',async()=>{
  const r=await write({routes:[],components:[...bends,odd]}),{leaves,round}=compare(r);assert.deepEqual([...round],['torus']);assert.equal(leaves.filter(l=>l.solids[0].kind==='torus').length,bends.length);
  for(const [i,[angle,radius]] of [[11.25,1000],[45,152.4],[90,304.8],[90,38.1],[135,762],[90,1828.8]].entries()){const {angle:a,bend:R}=leaves.find(l=>l.attributes.SOURCE_UID===bends[i].id).solids[0];assert.ok(Math.abs(a*180/Math.PI-angle)<1e-3&&Math.abs(R-radius)<.01,`${a} ${R}`);}
  assert.equal(leaves.find(l=>l.attributes.SOURCE_UID==='Odd').solids[0].kind,'faces');
+});
+test('a flange, valve or reducer without complete dimensions has the body of the 3D view, from end to end',async()=>{
+ const part=(id,type,from,to,rest)=>({id,type,geometry:{origin:P((from+to)/2,0,0),ep1:P(from,0,0),ep2:P(to,0,0),bore:200,...rest},attributes:{NAME:id}}),parts=[part('R1','REDUCER',0,152,{reducerSmallOdMm:168.3}),part('F1','FLANGE',1000,1100,{odMm:219.1}),part('V1','VALVE',2000,2292,{odMm:219.1})];
+ const r=await write({routes:[],components:parts}),{leaves}=compare(r),of=id=>leaves.find(l=>l.attributes.SOURCE_UID===id).solids;assert.equal(r.open,0);
+ for(const {id,geometry:{ep1,ep2}} of parts){const {min,max}=together(of(id));assert.ok(min[0]<=ep1.x+.01&&max[0]>=ep2.x-.01,`${id}: ${min[0]} to ${max[0]}`);}
+ const [cone,...rest]=of('R1');assert.equal(rest.length,0);assert.deepEqual([cone.kind,cone.from,cone.to,cone.length].map(v=>typeof v==='number'?Math.round(v*100)/100:v),['cone',100,84.15,152]);assert.ok(far(cone.ends[0][0],[0,0,0])<.01&&far(cone.ends[1][0],[152,0,0])<.01);
+ // A shape that this file format or this writer cannot hold leaves the part as faces.
+ const {snap,rows}=await write({routes:[],components:parts}),odd=rows.map(x=>({...x,entity:{...x.entity,primitives:[...x.entity.primitives,{kind:'something new'}]}})),out=await writeReviewFiles({name:'T',geometries:snap.geometries,files:[{name:'T',parts:odd}]});
+ const solids=readRvm(out.files[0].rvm).nodes.flatMap(n=>n.solids);assert.equal(out.files[0].parts,3);assert.ok(solids.length>3&&solids.every(s=>s.kind==='faces'&&s.closed));
 });
 test('insulation, equipment and walls have their own groups; a window is a hole; a mirrored part is not inside out',async()=>{
  const pipe={id:'L-7',spec:{pipeline:'L-7',size:150,odMm:168.3,wallThicknessMm:7.11,insulationThickness:50},nodes:[{id:'A',...P(0,3000,0)},{id:'B',...P(2000,3000,900)}],segments:[{id:'S',from:'A',to:'B',kind:'PIPE'}]};

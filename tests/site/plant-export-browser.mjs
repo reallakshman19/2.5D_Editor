@@ -44,8 +44,10 @@ async function drawing(){
 /** The files of a ZIP archive without compression. */
 function unzip(b){const out=new Map();for(let at=0;b.readUInt32LE(at)===0x04034b50;){const size=b.readUInt32LE(at+18),name=b.readUInt16LE(at+26),from=at+30+name;out.set(b.subarray(at+30,from).toString(),b.subarray(from,from+size));at=from+size;}return out;}
 async function files(){
- const e=await start(),{page}=e,steel=JSON.parse(readFileSync(frame)).model,pipe=JSON.parse(gunzipSync(readFileSync(repo+'tests/fixtures/pr41-benchmark/R22-final.eng25d.gz'))).model;
- await openProject(page,{name:'Unit 12.eng25d',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(createProject({model:{...steel,routes:[...steel.routes,...pipe.routes]},selection:{ids:[]}},'Unit 12')))},12);
+ const e=await start(),{page}=e,steel=JSON.parse(readFileSync(frame)).model,pipe=JSON.parse(gunzipSync(readFileSync(repo+'tests/fixtures/pr41-benchmark/R22-final.eng25d.gz'))).model,P=(x,y,z)=>({x,y,z});
+ // Its large end has no outside diameter, so the canvas draws it from the nominal size.
+ const loose={id:'RED-9',type:'REDUCER',geometry:{origin:P(9076,0,0),ep1:P(9000,0,0),ep2:P(9152,0,0),bore:200,reducerSmallOdMm:168.3},attributes:{NAME:'RED-9'}};
+ await openProject(page,{name:'Unit 12.eng25d',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(createProject({model:{...steel,routes:[...steel.routes,...pipe.routes],components:[...(steel.components||[]),loose]},selection:{ids:[]}},'Unit 12')))},12);
  await page.click('#hifi-tool-tray');const form=panel(page);await form.waitFor();await form.getByLabel('Size',{exact:true}).selectOption(T);await typed(page,'0,1000,4700');await typed(page,'@6000,0,0');await trays(page,1);await page.keyboard.press('Escape');
  const loaded=()=>page.evaluate(()=>[...new Set(performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.endsWith('.js')))]),before=await loaded(),got=[];page.on('download',d=>got.push(d));const dialog=page.locator('.rvm-export-dialog'),open=async()=>{await page.click('#hifi-btn-export-rvm');await dialog.waitFor();};
  const collect=async n=>{await until(async()=>got.length,v=>assert.equal(v,n),'downloads');const out=new Map();for(const d of got.splice(0))out.set(d.suggestedFilename(),readFileSync(await d.path()));return out;};
@@ -53,6 +55,7 @@ async function files(){
  const rvm=readRvm(one.get('Unit 12.rvm')),att=readAtt(one.get('Unit 12.att').toString()),leaves=rvm.nodes.filter(n=>n.solids.length),tree=rvm.nodes.map(n=>n.path.join('/'));assert.deepEqual([...att.keys()],tree,'the ATT file has the same tree');
  assert.deepEqual(rvm.nodes.filter(n=>n.path.length===2).map(n=>n.name).sort(),['Cable tray','Overlays','Piping','Steel','Supports']);
  const count=d=>leaves.filter(l=>l.path[1]===d).length;assert.equal(count('Steel'),11);assert.equal(count('Cable tray'),1);assert.equal(count('Supports'),2);assert.ok(count('Overlays')>=2);assert.ok(leaves.filter(l=>l.path[1]==='Overlays').every(l=>att.get(l.path.join('/')).Type==='MARK'));assert.ok(count('Piping')>=16);
+ const [cone,...others]=leaves.find(l=>att.get(l.path.join('/')).SOURCE_UID==='RED-9').solids;assert.equal(others.length,0);assert.deepEqual([cone.kind,cone.min[0],cone.max[0]].map(v=>typeof v==='number'?Math.round(v):v),['cone',9000,9152],'as on the canvas');
  // Steel weight from the shapes in the file against the catalogue weight of the members.
  const mass=leaves.filter(l=>l.path[1]==='Steel').reduce((s,l)=>s+l.solids[0].volume*7850/1e9,0),table=leaves.filter(l=>l.path[1]==='Steel').reduce((s,l)=>s+att.get(l.path.join('/')).WEIGHT_KG,0);assert.ok(Math.abs(mass/table-1)<.005,mass+' / '+table);
  const [shelf]=leaves.filter(l=>l.path[1]==='Cable tray');assert.deepEqual([...shelf.solids[0].min,...shelf.solids[0].max].map(v=>Math.round(v)+0),[0,850,4700,6000,1150,4750]);

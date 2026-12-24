@@ -1,5 +1,6 @@
 // Finished solids for GLB, whatever the canvas shows: one named object per part,
 // grouped by discipline and line, with shared geometry and named materials.
+// A fitting without complete dimensions gets the body of the 3D view.
 import * as THREE from 'three';
 import {canBatchPipe,pipeInstanceMatrix} from '../renderer/engineering-pipe-batches.js';
 import {pipeShapeKey,unitPipeGeometry} from '../../geometry/hollow-pipe-geometry.js';
@@ -34,7 +35,7 @@ export async function buildExportScene(components,buildMesh,{name='Model',pipeSe
     const key=pipeShapeKey(c);let g=pipes.get(key);if(!g){g=unitPipeGeometry(c,pipeSegments);pipes.set(key,g);geometries.add(g);}
     node=new THREE.Mesh(g,material(pipeColor,'Pipe'));node.matrix.copy(pipeInstanceMatrix(c));node.matrix.decompose(node.position,node.quaternion,node.scale);
    }else{
-    const built=buildMesh(c,THEME,{visualProfile:'3d'}),found=[];if(!built){missing.push(c.id);continue;}if(built.userData.awaitingFile)boxes.push(c.id);
+    const built=buildMesh(c,THEME,{visualProfile:'3d',presentation:true}),found=[];if(!built){missing.push(c.id);continue;}if(built.userData.awaitingFile)boxes.push(c.id);
     built.updateMatrixWorld(true);built.traverse(o=>{if(o.isMesh&&o.geometry?.getAttribute('position')?.count)found.push(o);else o.geometry?.dispose?.();});
     const old=new Set();
     const meshes=found.map(o=>{for(const m of [o.material].flat())old.add(m);const mesh=new THREE.Mesh(o.geometry,Array.isArray(o.material)?o.material.map(m=>material(m,materialLabel(c))):material(o.material,materialLabel(c)));o.matrixWorld.decompose(mesh.position,mesh.quaternion,mesh.scale);geometries.add(o.geometry);if(o.userData.partName)partNames.set(mesh,o.userData.partName);return mesh;});

@@ -1,6 +1,7 @@
-// The marks of an overlay (core/overlays) as shapes of a review file. Marks use the drawing vocabulary of
-// vendor/graphic-mapping, which the screen draws too: arrow, coil, cylinder, frustum, sphere, torus_ring,
-// arc_elbow, warning_badge and axis_cue, in mm with Z up.
+// The marks of an overlay (core/overlays) as shapes of a review file, and the bodies that the 3D view draws
+// for fittings without complete dimensions. Both use the drawing vocabulary of vendor/graphic-mapping, which
+// the screen draws too: arrow, coil, cylinder, frustum, sphere, torus_ring, arc_elbow, warning_badge and
+// axis_cue, in mm with Z up.
 import {along,bar,bend,cross,square,sub,unit} from './exact-shapes.js';
 
 const half=(at,x,z,bendRadius,radius)=>({kind:'torus',bend:bendRadius,radius,angle:Math.PI,at,x,z});
@@ -28,3 +29,5 @@ const SHAPES={
 };
 /** @param {Object[]} primitives @returns {Object[]} shapes for rvm-file.js */
 export const markShapes=primitives=>primitives.flatMap(p=>SHAPES[p.kind]?.(p)??[]).filter(Boolean);
+/** The same for the body of a part; null when there is none or not every shape of it can be written. */
+export const bodyShapes=primitives=>primitives?.length&&primitives.every(p=>SHAPES[p.kind]&&!p.offsetXMm&&!p.offsetYMm)?markShapes(primitives):null;
