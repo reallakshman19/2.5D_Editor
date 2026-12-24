@@ -61,6 +61,23 @@ function validHoleRings(outer,holes){
  }
  return true;
 }
+// With holes in line, such as two windows at one sill height, the triangulation runs one edge past a
+// ring corner that lies on it, or adds a triangle without area. The first is split there and the second
+// is left out, so that every ring edge is in the cap again.
+function conformCap(indices,points,rings){
+ const key=(a,b)=>Math.min(a,b)+':'+Math.max(a,b),used=new Set();for(let i=0;i<indices.length;i+=3)for(let k=0;k<3;k++)used.add(key(indices[i+k],indices[i+(k+1)%3]));
+ const span=points.reduce((m,p)=>Math.max(m,Math.abs(p[0]-points[0][0]),Math.abs(p[1]-points[0][1])),1),tol=span*span*1e-10,flat=t=>Math.abs(orient(...t.map(i=>points[i])))<=tol,done=[],todo=[];
+ for(let i=0;i<indices.length;i+=3)todo.push(indices.slice(i,i+3));
+ if(!todo.some(flat)&&rings.every(r=>r.every((a,i)=>used.has(key(a,r[(i+1)%r.length])))))return indices;
+ while(todo.length){
+  const t=todo.pop();if(flat(t))continue;
+  let split=null;
+  for(let k=0;k<3&&!split;k++){const a=t[k],b=t[(k+1)%3],p=points[a],q=points[b],d=[q[0]-p[0],q[1]-p[1]],l=d[0]*d[0]+d[1]*d[1];
+   const on=points.findIndex((c,i)=>{if(t.includes(i)||Math.abs(orient(p,q,c))>tol)return false;const u=((c[0]-p[0])*d[0]+(c[1]-p[1])*d[1])/l;return u>1e-9&&u<1-1e-9;});if(on>=0)split=[[a,on,t[(k+2)%3]],[on,b,t[(k+2)%3]]];}
+  if(split)todo.push(...split);else done.push(...t);
+ }
+ return done;
+}
 export function perforatedPolygonSection(outline,holeText){
  const outer=polygonSection(outline);if(!outer)return null;
  if(holeText===undefined||holeText===null||holeText==='')return outer;
@@ -68,7 +85,7 @@ export function perforatedPolygonSection(outline,holeText){
  const holes=holeText.split('|').map(polygonSection);if(holes.some(h=>!h)||!validHoleRings(outer.points,holes.map(h=>h.points)))return null;
  const points=outer.points.slice(),rings=[outer.points.map((_,i)=>i)],starts=[];
  for(const h of holes){const start=points.length;starts.push(start);const ring=h.points.slice().reverse();points.push(...ring);rings.push(ring.map((_,i)=>start+i));}
- const indices=Earcut.triangulate(points.flat(),starts,2),faces=[],area=outer.area-holes.reduce((s,h)=>s+h.area,0),perimeter=outer.perimeter+holes.reduce((s,h)=>s+h.perimeter,0);
+ const indices=conformCap(Earcut.triangulate(points.flat(),starts,2),points,rings),faces=[],area=outer.area-holes.reduce((s,h)=>s+h.area,0),perimeter=outer.perimeter+holes.reduce((s,h)=>s+h.perimeter,0);
  if(!(area>0)||!indices.length||indices.length%3)return null;
  let actual=0;for(let i=0;i<indices.length;i+=3){const tri=indices.slice(i,i+3),v=orient(...tri.map(j=>points[j]))/2;if(!Number.isFinite(v)||v===0)return null;if(v<0)tri.reverse();actual+=Math.abs(v);faces.push(tri);}
  if(Math.abs(actual-area)>Math.max(1e-9,area*1e-9))return null;

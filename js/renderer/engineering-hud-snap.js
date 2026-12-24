@@ -2,6 +2,7 @@ import {isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js
 // Engineering points are PCF WCS millimetres, never native DXF planar vertices.
 import {SCENE_PER_MM, sceneXYZ} from '../../core/engineering/scene-axes.js';
 import {nominalSizeToDn} from '../../core/engineering/nominal-size.js';
+import {solidPoints} from '../../core/engineering/solid-outline.js';
 import {worldPerCssPixel} from './engineering-screen-pick-policy.js';
 
 const xyz=['x','y','z'];
@@ -81,6 +82,7 @@ export function resolveEngineeringSnap({engine,renderer,rawPoint,basePoint,modes
     if(isVisualRouteCorner(c))continue;
     const g=c.geometry||c,id=c.id;
     if(!id)continue;
+    const solid=solidPoints(c);if(solid){for(const p of solid.ends)add('END',p,id);for(const p of solid.middles)add('MID',p,id);for(const p of solid.centres)add('CEN',p,id);continue;}
     const a=g.ep1,b=g.ep2,bp=g.bp;
     add('END',a,id,a?.bore??g.bore??c.attributes?.SIZE);
     add('END',b,id,b?.bore??g.outletBore??g.bore??c.attributes?.SIZE);

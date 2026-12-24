@@ -11,6 +11,7 @@ import {routeAppendChange} from './route-append-change.js';
 import {localRouteChange} from './route-dependencies.js';
 import {routeRecordDelta} from './route-record-delta.js';
 import {assembleStoredHistory} from './history-storage.js';
+import {OBJECT_FILE_KIND,portableObjectModel,checkedObjectModel,binaryObjectFile} from './object-files.js';
 export const PROJECT_FORMAT='engineering-2.5d-project';
 export const PROJECT_VERSION=1;
 const kinds=['routes','components','guides'];
@@ -28,6 +29,7 @@ export function validateProject(project){
  for(const k of kinds)unique(model[k]||[],k);
  const warnings=[];
  if(model.reference&&!(validGlbReference(model.reference)||(Array.isArray(model.reference.components)&&['pcf','uxml','dxf'].includes(model.reference.kind)))){warnings.push('Unsupported imported reference record; authored model retained');project={...project,model:{...model}};delete project.model.reference;}
+ {const checked=checkedObjectModel(project.model,warnings);if(checked!==project.model)project={...project,model:checked};}
  for(const c of model.components||[])if(c.type==='DERIVED-SOLID'&&!derivedMeshRecord(c.geometry?.solidMesh))warnings.push('Derived solid '+c.id+': mesh unavailable or malformed; authored record retained');
  const nodeIndex=new Map();
  const specs=unique(model.specifications||[],'specification');
@@ -69,11 +71,11 @@ export function portableProjectHistory(history){
  return {...history,...Object.fromEntries(['undoStack','redoStack'].map(k=>[k,history[k].map(r=>{const change=r.patch?.values?.reference;if(!change)return r;return {...r,patch:{...r.patch,values:{...r.patch.values,reference:{before:portableGlbReference(change.before),after:portableGlbReference(change.after)}}}};})]))};
 }
 export function serializeProject(project,{compact=false}={}){
- const {project:valid}=validateProject(project),reference=portableGlbReference(valid.model.reference),history=portableProjectHistory(valid.history),portable={...valid,model:{...valid.model,reference},...(history?{history}:{})};
+ const {project:valid}=validateProject(project),reference=portableGlbReference(valid.model.reference),history=portableProjectHistory(valid.history),portable={...valid,model:{...portableObjectModel(valid.model,valid.history),reference},...(history?{history}:{})};
  return JSON.stringify(compact?packPortableProject(portable):portable);
 }
 export function parseProject(text){const decoded=unpackPortableProject(JSON.parse(text)),result=validateProject(decoded.project);result.warnings.push(...decoded.warnings);return result;}
-export function useBinaryProjectReference(project){const ref=project.model.reference;if(ref?.kind!=='glb'||ref.bytes instanceof ArrayBuffer)return project;return {...project,model:{...project.model,reference:binaryGlbReference(ref.name,glbReferenceBytes(ref),ref.metresPerUnit)}};}
+export function useBinaryProjectReference(project){if(project.model.objectFiles?.some(f=>!(f.bytes instanceof ArrayBuffer)))project={...project,model:{...project.model,objectFiles:project.model.objectFiles.map(binaryObjectFile)}};const ref=project.model.reference;if(ref?.kind!=='glb'||ref.bytes instanceof ArrayBuffer)return project;return {...project,model:{...project.model,reference:binaryGlbReference(ref.name,glbReferenceBytes(ref),ref.metresPerUnit)}};}
 export function projectChangeSet(previous,next,{compact=false}={}){
  const changes=[];
  for(const kind of kinds){
@@ -85,14 +87,16 @@ export function projectChangeSet(previous,next,{compact=false}={}){
  }
  const order=Object.fromEntries(kinds.map(k=>[k,recoveryCollectionOrder(next[k]||[])]));
  if(previous?.reference!==next.reference)changes.push({kind:'reference',id:'source',value:next.reference??null});
+ if(previous?.objectFiles!==next.objectFiles)visitRecoveryCollectionChanges(previous?.objectFiles||[],next.objectFiles||[],(id,old,value)=>changes.push({kind:OBJECT_FILE_KIND,id,value}));
  changes.push(...uxmlSourceChanges(previous?.uxmlSource,next.uxmlSource));
- const extra=Object.fromEntries(Object.entries(next).filter(([k])=>!kinds.includes(k)&&k!=='reference'&&k!=='uxmlSource'));
+ const extra=Object.fromEntries(Object.entries(next).filter(([k])=>!kinds.includes(k)&&k!=='reference'&&k!=='uxmlSource'&&k!=='objectFiles'));
  return {changes,order,extra};
 }
 export function assembleProject(meta,records){
  const model={...meta.extra},byKind=new Map(kinds.map(k=>[k,new Map()]));
  const reference=records.find(r=>r.kind==='reference'&&r.id==='source');if(reference?.value)model.reference=reference.value;
  for(const r of records)byKind.get(r.kind)?.set(r.id,r.value);
+ const objectFiles=records.filter(r=>r.kind===OBJECT_FILE_KIND&&r.value).map(r=>r.value);if(objectFiles.length)model.objectFiles=objectFiles;
  for(const k of kinds)model[k]=(meta.order[k]||[]).map(id=>{
   const value=byKind.get(k).get(id);if(!value)throw Error('Missing stored '+k+' record: '+id);return value;
  });

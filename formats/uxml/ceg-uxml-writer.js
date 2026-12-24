@@ -1,4 +1,5 @@
 // Pure CEG publication path; no import, catalogue or renderer dependencies.
+import {isSolidType} from '../../core/engineering/shape-solid.js';
 import {indexedNativeAdapter} from './indexed-native-adapter.js';
 import {compactNativeEnvelope} from './compact-native-envelope.js';
 import {nativeXmlBlob,nativeXmlChunks} from './native-xml-stream.js';
@@ -44,7 +45,7 @@ export function prepareNativeUxmlAdapter(ceg) {
       for(const key of ['guideConic','guidePlanar','guidePath','guideAnnotation','guideCoordinateUnit','guideBasisVersion'])if(original.derived?.[key]!=null)c.derived[key]=structuredClone(original.derived[key]);
       // Preserve unit/basis declarations from authored authority or retained source.
     }
-    if(original?.type==='DERIVED-SOLID')c.derived={...c.derived,engineeringOriginalType:original.type};
+    if(isSolidType(original?.type))c.derived={...c.derived,engineeringOriginalType:original.type};
     if(c.derived?.engineeringTopologyLinks||linksByOwner.has(c.id)){
       c.derived={...c.derived};delete c.derived.engineeringTopologyLinks;
       if(linksByOwner.has(c.id))c.derived.engineeringTopologyLinks=linksByOwner.get(c.id);

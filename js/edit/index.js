@@ -3,3 +3,8 @@ export {createSelectionBar} from './selection-bar.js';
 export {openToModel} from './to-model.js';
 export {openProfileTool} from './profile-tool.js';
 export {openSectionCatalogue} from './section-catalogue.js';
+export {openShapeTool} from './shape-tool.js';
+export {openObjectTool} from './object-tool.js';
+export {openArrayPanel} from './array-panel.js';
+export {openMaterialPanel} from './material-panel.js';
+export {appendShapeEditor} from './shape-editor.js';

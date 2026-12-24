@@ -1,5 +1,7 @@
 // The selected parts of the 2.5D model, in the form the selection bar works with. Every change goes
 // through the same engine commands as the forms: joined steel follows, connected pipes move along.
+import {createSolidSubject} from './solid-subject.js';
+import {isSolidRecord} from '../../core/engineering/solid-edit.js';
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
 import {uid,routeModelToComponents} from '../../editor/route-engine-utils.js';
 import {engineeringEditCapabilities} from '../../editor/engineering-edit-capabilities.js';
@@ -14,7 +16,8 @@ const pointsOf=c=>[c.geometry?.ep1,c.geometry?.ep2,c.geometry?.origin,...(c.type
 
 export function createModelSubject({engine,ids,components,renderer,pickId,remove}){
  const model=engine.getState().model,byId=new Map(components.map(c=>[c.id,c])),parts=ids.map(id=>byId.get(id)).filter(Boolean);if(!parts.length)return null;
- const part=parts.at(-1),owners=parts.map(c=>engineeringEditCapabilities(model,c)),{owner,placement,equipment}=owners.at(-1);if(!owner)return null;
+ if(parts.every(isSolidRecord))return createSolidSubject({engine,parts,components,renderer,pickId});
+ const part=parts.at(-1),owners=parts.map(c=>isSolidRecord(c)?{owner:{kind:'solid'}}:engineeringEditCapabilities(model,c)),{owner,placement,equipment}=owners.at(-1);if(!owner)return null;
  const steel=owners.every(o=>o.owner?.kind==='steel'),one=parts.length===1,kind=steel?'steel':one?owner.kind:'mixed';
  const chosen=new Set(ids),extent=parts.flatMap(pointsOf);if(!extent.length)return null;
  const min={},max={};for(const k of ['x','y','z']){min[k]=Math.min(...extent.map(p=>p[k]));max[k]=Math.max(...extent.map(p=>p[k]));}

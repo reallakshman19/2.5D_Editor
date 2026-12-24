@@ -9,7 +9,9 @@ const shortId=id=>{const tail=String(id??'').split(':').pop();return /^[0-9a-f]{
 const readableName=v=>shortId(v);
 
 export function componentTreeLabel(c){
- const a=c?.attributes||{},g=c?.geometry||{},name=a.NAME||a['SUPPORT-NAME']||a['STEEL-MARK']||a['SOURCE-ID']||a.TAG;
+ const a=c?.attributes||{},g=c?.geometry||{};
+ if(c?.type==='SHAPE'||c?.type==='PLACED-OBJECT')return [a.NAME||c.label,g.kind==='WALL'?Math.round(g.lengthMm)+' mm':g.sizeMm?.map((v,i)=>Math.round(v*(g.scale?.[i]??1))).join(' × ')].filter(Boolean).join(' · ');
+ const name=a.NAME||a['SUPPORT-NAME']||a['STEEL-MARK']||a['SOURCE-ID']||a.TAG;
  const size=a.SIZE??a.size,parts=[c?.type||'PART',...(name?[readableName(name)]:a['STEEL-SECTION']?[]:[shortId(c?.id)])];
  if(size!=null&&size!=='')parts.push(nominalSizeLabel(size));
  if(a['STEEL-SECTION'])parts.push(a['STEEL-SECTION']);

@@ -1,3 +1,4 @@
+import {isSolidType} from '../../core/engineering/shape-solid.js';
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
 import {editableInlinePortRoles,inlinePortCandidates} from '../../core/engineering/explicit-inline-port-edit.js';
 import {engineeringPropertiesFromAttributes} from '../../core/engineering/engineering-properties.js';
@@ -7,7 +8,7 @@ const el=(t,s)=>{const n=document.createElement(t);if(s!==undefined)n.textConten
 const xyz=['x','y','z'];
 export function appendInlineEditor(root,component,engine,{isCurrent,onChange,onStatus}){
  const model=engine.getState().model,c=model.components?.find(x=>x.id===component.id);
- if(!c||['DERIVED-SOLID','EQUIPMENT-SHELL','NOZZLE','GUIDE'].includes(c.type))return;
+ if(!c||isSolidType(c.type)||['EQUIPMENT-SHELL','NOZZLE','GUIDE'].includes(c.type))return;
  const refs=Object.values(c.metadata?.portRefs||{}),rid=refs.find(r=>r?.routeId)?.routeId;
  const detail=el('details'),status=el('p');detail.append(el('summary','Edit component properties and placement'));status.setAttribute('aria-live','polite');
  const {values}=engineeringPropertiesFromAttributes(c.attributes),fields=[];

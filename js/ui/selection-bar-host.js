@@ -1,5 +1,6 @@
 // Loads the selection bar when something is selected for the first time, and connects it to the
 // 2D / 2.5D canvas. 3D Edit makes its own connection in three-edit-tab.js.
+import {isRoomPart} from '../../core/engineering/shape-solid.js';
 import {sharedGeometryActions} from './shared-engineering-edit-controller.js';
 export function lazySelectionBar(options){
  let bar=null,loading=null,gone=false,clicked=null;
@@ -9,14 +10,24 @@ export function lazySelectionBar(options){
  const first=e=>{if(e.type==='pointerup')clicked={x:e.clientX,y:e.clientY};if(bar)for(const n of ['pointerup','keyup'])window.removeEventListener(n,first,true);else requestAnimationFrame(refresh);};for(const e of ['pointerup','keyup'])window.addEventListener(e,first,true);
  return {refresh,
   open(kind,draft=null){void load().then(b=>{if(!b)return;b.refresh();requestAnimationFrame(()=>requestAnimationFrame(()=>draft?b.resume(draft):b.open(kind)));});},
+  /** One operation of a wall, slab or object: in the bar itself, or in a small form of its own. */
+  solid(op){
+   if(['move','rotate','copy','stretch','scale','delete'].includes(op))return this.open(op);
+   const s=options.source();void import('../edit/index.js').then(m=>{
+    if(op==='opening')return options.openTool?.('opening');if(!s||s.native)return;
+    if(op==='array')m.openArrayPanel({host:options.host,renderer:options.renderer,getEngine:()=>s.engine,ids:s.ids,status:options.status});
+    else if(op==='material')m.openMaterialPanel({host:options.host,getEngine:()=>s.engine,selection:()=>options.source()?.ids||[],status:options.status});
+   }).catch(e=>options.status('This tool could not be loaded: '+e.message,'error'));
+  },
   close(){bar?.close();},isOpen:()=>Boolean(bar?.isOpen()),captureDraft:()=>bar?.captureDraft()??null,
   destroy(){gone=true;for(const e of ['pointerup','keyup'])window.removeEventListener(e,first,true);bar?.destroy();bar=null;}};
 }
 const DRAWING_MORE=[['Stretch','stretch'],['Scale','scale'],['Array','array'],['Trim','trim'],['Extend','extend'],['Join','join'],['Explode','explode'],['Match properties','matchprop']];
+const SOLID_ICONS={opening:'opening',array:'array',material:'material'};
 /** What a selected part offers besides the buttons the bar has itself. */
-export const partActions=(part,run)=>part?sharedGeometryActions(part).filter(([label])=>!['Move','Rotate','Copy','Delete','Stretch'].includes(label)).map(([label,op])=>({label:label==='Edit attachment'?'Position on pipe':label,run:()=>run(part,op)})):[];
+export const partActions=(part,run)=>part?sharedGeometryActions(part).filter(([label])=>!['Move','Rotate','Copy','Delete','Stretch'].includes(label)).map(([label,op])=>({label:label==='Edit attachment'?'Position on pipe':label,run:()=>run(part,op),...(SOLID_ICONS[op]&&isRoomPart(part)?{icon:SOLID_ICONS[op]}:{})})):[];
 
-export function createViewerSelectionBar({container,renderer,cad,engine,selection,isActive,components,pick,hud,sharedEdit,edit,commitDrawing,selectDrawing,selectNone,status,showModel}){
+export function createViewerSelectionBar({container,renderer,cad,engine,selection,isActive,components,pick,hud,sharedEdit,edit,commitDrawing,selectDrawing,selectNone,status,showModel,openTool}){
  const host=container.parentElement;
  let watched=null,unwatch=null;
  const watch=()=>{const m=cad().session?.selectionManager;if(m!==watched){unwatch?.();watched=m;unwatch=m?.subscribe?.(()=>bar.refresh());}};
@@ -26,7 +37,7 @@ export function createViewerSelectionBar({container,renderer,cad,engine,selectio
   const ids=selection();return ids.length&&engine()?{native:false,engine:engine(),owner:engine().getState().model,ids}:null;
  };
  const busy=()=>{const h=hud()?.getState?.();return cad().isAnyToolActive()||Boolean(sharedEdit()?.isOpen())||Boolean(h&&!['idle','cad-tool',undefined].includes(h.mode));};
- const bar=lazySelectionBar({host,container,renderer,source,busy,status,components,commitDrawing,
+ const bar=lazySelectionBar({host,container,renderer,source,busy,status,components,commitDrawing,openTool,
   panning:()=>Boolean(cad()._panArbitrator?.isSpacePanning?.()),snapOn:()=>cad().getSnapController()?.isSnapEnabled?.()??true,
   grip:ev=>cad().hasDocument()&&cad().gripController?.pickScreenGrip?.(ev),pickId:ev=>pick(ev)?.comp?.id,removeModelPart:part=>edit(part,'delete'),clear:selectNone,
   // In the drawing a press never reaches the selection rectangle, so a plain click is passed on here. In the model the page's own click does it.

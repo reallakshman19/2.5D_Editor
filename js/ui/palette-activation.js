@@ -8,7 +8,7 @@ export function engineeringHudIntent(state){
  if(state.mode==='external-edit')return paletteToolId(state.activeTool);
  if(state.mode==='modify-tool')return paletteToolId(state.activeTool);
  if(state.mode==='insert-component')return paletteToolId(state.insertContext?.component);
- if(state.mode==='planar-guide')return state.pathOwner?'profile':paletteToolId(state.guideType);
+ if(state.mode==='planar-guide')return state.pathOwner?state.pathOwner.tool||'profile':paletteToolId(state.guideType);
  return {'line-draw':'line','polyline-draw':'polyline','spline-draw':'spline','circle-draw':'circle','arc-draw':'arc'}[state.mode]||null;
 }
 export function activatePaletteCommand(tool,run,{isNative,hudState,sharedOpen,showExternal,clear,set}){

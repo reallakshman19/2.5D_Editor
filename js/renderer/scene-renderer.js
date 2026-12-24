@@ -510,12 +510,12 @@ export class SceneRenderer {
   async exportGLB(engineeringState=null,encode=null,{name='scene',components=null,buildMesh=null}={}) {
     let solids=null;try {
       this._liveFittings?.flushLocal();const fileName=name+'.glb',policy=this._engineeringSettings?.get(),reference=this._glbReference?.visible?this._glbReference.root:null;
-      if(components?.length&&buildMesh){const {buildExportScene}=await import('../glb/engineering-export-scene.js');solids=buildExportScene(components,buildMesh,{name});if(!solids.parts){solids.dispose();solids=null;}}
+      if(components?.length&&buildMesh){const {buildExportScene}=await import('../glb/engineering-export-scene.js');solids=await buildExportScene(components,buildMesh,{name});if(!solids.parts){solids.dispose();solids=null;}}
       const cadExport=(this._cadLinePages||this._cadPlanarPages)?buildCadScene(this._lastCadModel,THREE,{theme:this._theme,labelsVisible:this._labelsVisible}):null;
       const detached=cadExport?{group:cadExport,dispose:()=>this._disposeObjectTree(cadExport)}:!solids&&this._pipeBatches.size?this._pipeBatches.exportGroup():null;
       const insulation=!this._isCadMode&&policy?.exportPhysicalInsulation!==0?buildInsulationExport(components||this._lastComponents||[],policy):null;if(insulation)insulation.group.name='Insulation';
       const targets=[...(solids?[solids.root,reference]:[detached?.group||this._meshGroup,this._symbolGroup]),insulation?.group].filter(g=>g?.children?.length>0);
-      const ioWarnings=solids?.missing.length?[solids.missing.length+' part'+(solids.missing.length===1?'':'s')+' without a solid shape left out: '+solids.missing.slice(0,3).join(', ')]:[];const blob=await exportSceneToGLB(targets.length?targets:this._scene,engineeringState,{encode,compact:policy?.compactPortableProjects===1,onWarning:w=>ioWarnings.push(w)}).finally(()=>{detached?.dispose();insulation?.dispose();});
+      const ioWarnings=solids?.boxes?.length?[solids.boxes.length+' placed object'+(solids.boxes.length===1?'':'s')+' written as a box: the GLB file is missing']:[];if(solids?.missing.length)ioWarnings.push(...[solids.missing.length+' part'+(solids.missing.length===1?'':'s')+' without a solid shape left out: '+solids.missing.slice(0,3).join(', ')]);const blob=await exportSceneToGLB(targets.length?targets:this._scene,engineeringState,{encode,compact:policy?.compactPortableProjects===1,onWarning:w=>ioWarnings.push(w)}).finally(()=>{detached?.dispose();insulation?.dispose();});
       triggerSafeBlobDownload(blob, fileName);return { ok: true, fileName, size: blob?.size || 0, parts: solids?.parts, warnings:[...(insulation?.warnings||[]),...ioWarnings] };
     } catch (err) {
       appLogger.error('GLB_EXPORT_FAIL', { message: err.message });return { ok: false, error: err?.message || String(err) };

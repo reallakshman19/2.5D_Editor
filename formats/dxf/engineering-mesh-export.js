@@ -1,3 +1,6 @@
+import {isSolidType} from '../../core/engineering/shape-solid.js';
+import {shapeSolid} from '../../core/engineering/shape-solid.js';
+import {placedCorners} from '../../core/engineering/placed-object.js';
 import {scenePoint,modelPoint} from '../../core/engineering/scene-axes.js';
 import {radialEquipmentWallBuffers} from '../../geometry/radial-equipment-wall.js';
 import {derivedMeshRecord} from '../../core/engineering/derived-solid.js';
@@ -24,6 +27,8 @@ export function physicalDxfMesh(component,graph,policy){
   for(let i=0;i<m.positionsMm.length;i+=3)vertices.push({x:g.origin.x+m.positionsMm[i],y:g.origin.y+m.positionsMm[i+1],z:g.origin.z+m.positionsMm[i+2]});
   return {vertices,indices:m.indices};
  }
+ if(c.type==='SHAPE'){const s=shapeSolid(c);if(!s)return null;const vertices=[];for(let i=0;i<s.positions.length;i+=3)vertices.push({x:s.origin.x+s.positions[i],y:s.origin.y+s.positions[i+1],z:s.origin.z+s.positions[i+2]});return {vertices,indices:s.indices};}
+ if(c.type==='PLACED-OBJECT'){const vertices=placedCorners(c);return vertices&&{vertices,indices:[0,2,1,0,3,2,4,5,6,4,6,7,...[0,1,2,3].flatMap(i=>{const j=(i+1)%4;return [i,j,j+4,i,j+4,i+4];})],warning:'placed GLB object written as a box of its size'};}
  if(c.type==='SUPPORT'){
   if(g.supportProfile==='SOLID_ASSEMBLY'){const b=supportSolidAssembly(c,{mesh:true,precision:Float64Array});return b&&fromBuffers(b,b.origin);}
   if(g.supportProfile==='POLYGON_PRISM'){const b=supportPrism(c,{mesh:true});return b&&fromBuffers(b,b.origin);}
@@ -46,7 +51,7 @@ export function physicalDxfMesh(component,graph,policy){
  return fromBuffers(componentWallBuffers(copy,policy),o);
 }
 export function wantsPhysicalDxfMesh(c,policy){
- if(c.type==='DERIVED-SOLID')return true;
+ if(isSolidType(c.type))return true;
  if(['PIPE','NOZZLE','EQUIPMENT-SHELL'].includes(c.type))return policy.exportDxfPipeMeshes===1;
  // The export dispatcher receives canonical graph records, not renderer components.
  return policy.exportDxfFittingMeshes===1&&(c.type==='SUPPORT'||c.type==='OLET'||workerGeometryType(c));
