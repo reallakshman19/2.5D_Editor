@@ -44,8 +44,8 @@ symbols are the first overlay: rest, guide, line stop, anchor, spring, and a sig
 - **On screen:** a switch in the display menu, the same in 2.5D Model and 3D Edit. The body of a support, such as a
   shoe, is a part and stays.
 - **In the RVM file:** the group `Overlays/Support symbols/Rest` and so on, so one click in the review program hides
-  them. The ATT file says what each one holds, in which direction, with its gap, load and stiffness. On an insulated line the
-  marks stand on the outside of the insulation.
+  them. The ATT file says what each one holds, in which direction, with its gap, load and stiffness. A support without a
+  body of its own, such as a plain rest, shows only here. On an insulated line the marks stand outside the insulation.
 
 To add an overlay for other objects, add one entry to `OVERLAYS` in `core/overlays/index.js`. It names the objects it
 applies to and a function that turns one object into marks. The switches, the drawing on the canvas, the box in the

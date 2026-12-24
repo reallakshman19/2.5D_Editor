@@ -61,7 +61,8 @@ async function files(){
  assert.deepEqual([...inside.keys()],['Piping','Steel','Cable tray','Support symbols'].flatMap(d=>['Unit 12 '+d+'.rvm','Unit 12 '+d+'.att']));const parts=n=>readRvm(inside.get('Unit 12 '+n+'.rvm')).nodes.filter(x=>x.solids.length).length;assert.deepEqual([parts('Piping'),parts('Steel'),parts('Cable tray'),parts('Support symbols')],[count('Piping'),11,1,count('Overlays')]);
  // Nothing chosen gives no file; Esc leaves the model as it is.
  await open();for(const b of await dialog.getByRole('checkbox').all())await b.uncheck();assert.equal(await dialog.getByRole('button',{name:'Export',exact:true}).isDisabled(),true);await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
- await page.click('#hifi-workspace-button');await page.click('[data-workspace="general-3d"]');await page.waitForFunction(()=>document.getElementById('hifi-shell').dataset.workspace==='general-3d');assert.equal(await page.evaluate(()=>['hifi-btn-export-rvm','hifi-tool-tray'].filter(id=>getComputedStyle(document.getElementById(id)).display!=='none'&&document.getElementById(id).checkVisibility()).length),0);
+ await page.click('#hifi-workspace-button');await page.click('[data-workspace="general-3d"]');await page.waitForFunction(()=>document.getElementById('hifi-shell').dataset.workspace==='general-3d');assert.equal(await page.locator('#hifi-tool-tray').isVisible(),false);
+ for(const s of ['#hifi-btn-export-rvm','#hifi-menu-display [data-overlay=support-symbols]'])assert.equal(await page.locator(s).evaluate(x=>getComputedStyle(x).display),'none',s);
  await end(e,`${leaves.length} parts of steel, piping, supports and tray come back from the RVM and ATT files in place, with names and groups`);
 }
 /** Supports without a body of their own: what a review file shows of them is the overlay. */
