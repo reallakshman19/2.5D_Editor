@@ -54,15 +54,15 @@ export async function planPartChange(model,{parts=[],scope='PARTS',to={},keep='C
  for(const p of plan.pieces.values())pieceRecord(plan,p);
  if(plan.to.size)joints(plan);
  supports(plan);
- const command={...base,edits:plan.edits,adds:plan.adds,drops:plan.drops,supports:plan.supports.filter(s=>s.size).map(({routeId,id,size})=>({routeId,id,size})),...(specOf(plan)),notes:[]};
+ const command={...base,edits:plan.edits,adds:plan.adds,drops:plan.drops,supports:plan.supports.filter(s=>s.size).map(({routeId,id,size})=>({routeId,id,size})),...(specOf(plan)),...(keep==='BOTTOM'?bottomShift(plan):{}),notes:[]};
  const geometry=changePartsGeometry({...capture,command:structuredClone(command)}),rows=[...changeRows(plan,geometry),...problemRows(plan,geometry)];
  command.notes=rows.filter(r=>r.note).map(r=>r.note);
  const waits=rows.some(r=>r.status==='ASK'&&!r.answer)||geometry.problems.length>0,nothing=!command.edits.length&&!command.adds.length&&!command.drops.length&&!command.spec;
- return {rows,command,moved:geometry.moved,problems:geometry.problems,blocked:waits||nothing,nothing,totals:totals(plan,geometry)};
+ return {rows,command,moved:geometry.moved,problems:geometry.problems,blocked:waits||nothing,nothing,totals:totals(plan,geometry),after:(geometry.after||[]).filter(r=>plan.net.records.get(r.id)!==r),components:geometry.components||[],lines:lines.map(r=>r.id)};
 }
 
 /** Every pipe and fitting that the scope covers. */
-function collect(plan,parts){
+export function collect(plan,parts){
  const {net,lines,scope,to}=plan,picked=new Set(parts.map(p=>partKey(p.routeId||'',p.id))),spans=[],pieces=new Set();
  for(const route of lines){
   for(const s of route.segments)if(isPipe(s))spans.push({route,segment:s,key:partKey(route.id,s.id)});
@@ -82,7 +82,7 @@ function collect(plan,parts){
  for(const s of chosenSpans)plan.pipes.set(s.key,{...s,size:spanSize(s)});
  for(const p of chosen)plan.pieces.set(p,info(p));
 }
-const spanSize=s=>dnText(effectivePipeSpecification(s.route,s.segment).size);
+export const spanSize=s=>dnText(effectivePipeSpecification(s.route,s.segment).size);
 /** The nominal size at every end of a fitting, from its record or from the pipe beside it. */
 function endSizes({net,records},piece){
  const beside=g=>{const s=net.spans(g).find(x=>isPipe(x.segment));return s?dnText(effectivePipeSpecification(s.route,s.segment).size):'';},q=identity(piece.type==='SET'||piece.type==='BLIND_SET'?piece.rows[piece.middle]:piece.record,records),end=(i,size)=>({i,group:piece.groups[i],size:size||beside(piece.groups[i])});
@@ -159,7 +159,7 @@ function wanted(plan,v,e,route,member){
  const resized=ends.some(x=>x.next!==x.size);
  if(BW.includes(type)&&(to.schedule||resized||spec)&&present(schedule)){q.schedule=schedule;if(type==='REDUCER')q.smallSchedule=schedule;}
  if(to.rating&&['VALVE','FLANGE','GASKET','LINE_BLANK'].includes(type)&&q.rating!=='RTJ')q.rating=String(to.rating);
- if(to.subtype&&type==='VALVE'){q.subtype=to.subtype;if(to.endType)q.endType=to.endType;}
+ if(to.subtype&&type===(to.component||'VALVE')){q.subtype=to.subtype;if(to.endType)q.endType=to.endType;}
  const values=classOf(plan,route);let warnings=[];
  if(values&&(spec||resized)){const rule=classFields(values,q,null),fields={...rule.fields};warnings=rule.warnings;if(to.schedule){delete fields.schedule;delete fields.smallSchedule;}if(to.rating)delete fields.rating;if(q.rating==='RTJ')delete fields.rating;if(to.subtype)delete fields.subtype;Object.assign(q,fields);if(fields.schedule&&type==='REDUCER'&&!fields.smallSchedule)q.smallSchedule=fields.schedule;}
  return {q,warnings};
@@ -240,6 +240,12 @@ function supports(plan){
    plan.supports.push({routeId:p.route.id,id:e.id,size:(plan.answers[key]??'KEEP')==='KEEP'?made:p.next});
   }
  }
+}
+/** The bottom of the pipe stays: everything that changes goes up by half of what the diameter gains. */
+function bottomShift(plan){
+ const rises=new Set([...plan.pipes.values()].filter(p=>p.changed).map(p=>Math.round((p.row.odMm-p.old.odMm)*50)/100));if(!rises.size||rises.size===1&&rises.has(0))return {};
+ if(rises.size>1)throw Error('The picked pipes have different sizes. Keep the centreline, or change one size at a time');
+ const [z]=rises;plan.rise=z;return {shift:{x:0,y:0,z},shiftParts:[...plan.pieces.values()].map(v=>({routeId:v.piece.routeId,id:v.piece.id})),shiftPipes:[...plan.pipes.values()].map(p=>({routeId:p.route.id,id:p.segment.id}))};
 }
 /** A line whose pipes all change gets the new size itself, so that what is drawn next has it too. */
 function specOf(plan){

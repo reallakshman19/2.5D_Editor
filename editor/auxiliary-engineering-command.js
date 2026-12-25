@@ -1,3 +1,4 @@
+import {withChangeRecord} from '../core/engineering/change-record.js';
 import {advisoryOnly} from '../core/engineering/advisory-support-association.js';
 import {boundElbowRouteScope} from '../core/engineering/bound-elbow-edit.js';
 import {equipmentEditScope} from '../core/engineering/equipment-edit.js';
@@ -92,5 +93,5 @@ export function mergeAuxiliaryCommand(state,capture,result){
   model[k]=order.map(id=>index.get(id));
  }
  const diagnostics={...state.diagnostics,...((fittings.has(capture.request.command.type)||[CommandTypes.EDIT_AUTHORED_EQUIPMENT,CommandTypes.ROUTE_DELETE,CommandTypes.EDIT_INLINE_COMPONENT,CommandTypes.EDIT_STEEL_MEMBERS].includes(capture.request.command.type))?{networkWarnings:result.diagnostics?.networkWarnings||[]}:{}),...(capture.request.command.type===CommandTypes.RECOVER_LEGACY_FITTINGS?{legacyFittingRecovery:result.diagnostics?.legacyFittingRecovery??0,networkWarnings:result.diagnostics?.networkWarnings||[]}:{}),metrics:{...state.diagnostics?.metrics,lastRouteId:result.diagnostics?.metrics?.lastRouteId??state.selection?.activeRouteId,lastCommandType:capture.request.command.type}};
- return {model,selection:result.selection||state.selection,diagnostics};
+ return withChangeRecord({model,selection:result.selection||state.selection,diagnostics},state.model,capture.request.command.payload?.record);
 }

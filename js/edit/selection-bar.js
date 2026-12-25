@@ -8,23 +8,25 @@ import {createDrawingSubject} from './drawing-subject.js';
 import {constrainedDelta} from '../ui/cad/three-edit-intent.js';
 import {createModelSubject} from './model-subject.js';
 import {buildBar,buildBox} from './selection-bar-view.js';
+import {createChangeTools} from './change-tools.js';
 const START_PX=4,END_PX=11,zero=()=>({x:0,y:0,z:0}),AXES=['X','Y','Z'];
 
 export function createSelectionBar(options){
  const {host,renderer,container,source,busy,panning=()=>false,snapOn=()=>true,status,select=()=>{}}=options,canvas=renderer._renderer.domElement;
  let subject=null,key=null,owner=null,frame=null,gizmo=null,mode=null,drag=null,running=false,swallow=false,queued=false,destroyed=false;
  let clicked=options.clicked||null;const mods={free:false,one:false},view=buildBar(host,{open:kind=>open(kind),remove,run:action=>{cancel();action.run();}}),box=buildBox(host,{changed:typed,apply:()=>void commit(),cancel});
- const live=()=>Boolean(subject)&&!running&&!busy();
+ const changer=createChangeTools({host,renderer,source,components:options.components,resolver:options.resolver,choose:options.choose||(()=>{}),status,pickId:options.pickId,canvas,changed:()=>later()});
+ const live=()=>Boolean(subject)&&!running&&!busy()&&!changer.isOpen();
 
  /* ---- what is selected ---- */
  function refresh(){
   if(destroyed)return;const s=source(),next=s&&[s.native,s.owner?.id??'',s.revision??'',...s.ids].join('|');
   if(!s||next!==key||s.owner!==owner){
-   if(drag||running)return;end();subject?.destroy();subject=null;key=next||null;owner=s?.owner;
+   if(drag||running)return;if(next?.split('|').slice(3).join('|')!==key?.split('|').slice(3).join('|'))changer.close();end();subject?.destroy();subject=null;key=next||null;owner=s?.owner;
    if(s){
     frame=createViewFrame(renderer,s.native);
     try{subject=s.native?createDrawingSubject({session:s.session,ids:s.ids,renderer,container,commit:options.commitDrawing}):createModelSubject({engine:s.engine,ids:s.ids,components:options.components(),renderer,pickId:options.pickId,remove:options.removeModelPart});}catch(e){status(e.message,'error');}
-    if(subject){arrows(s.native);view.fill(subject,options.actions(subject));}
+    if(subject){arrows(s.native);view.fill(subject,[...changer.actions(subject),...options.actions(subject)]);}
    }
   }
   if(mode&&!live()&&!running)end();show();
@@ -46,7 +48,7 @@ export function createSelectionBar(options){
  function arrows(native){
   if(gizmo?.native===native)return;gizmo?.destroy();
   const session={get document(){return native?source()?.session?.document:source()?.engine?.getState().model;},hasDocument:()=>Boolean(subject),selectionManager:{getIds:()=>subject?['selection']:[]}};
-  const visible=()=>{const f=frame.facing(),turning=mode?.kind==='rotate';return AXES.filter(k=>turning?f[k]>.3:f[k]<.94).map(k=>turning?'R'+k:k);};
+  const visible=()=>{const f=frame.facing(),turning=mode?.kind==='rotate';const way=subject?.along?.axis;return AXES.filter(k=>turning?f[k]>.3:f[k]<.94&&(!way||Math.abs(way[k.toLowerCase()])>.999)).map(k=>turning?'R'+k:k);};
   // One element above the canvas host, so an arrow is seen before a selection rectangle can start.
   gizmo=attachNativeGizmo({stage:host.parentElement,renderer,session,cadOnly:native,axisBasis:frame.basis,sizePx:78,getModes:visible,getOperation:()=>mode?.kind==='rotate'?'rotate':'move',
    isActive:ev=>live()&&mode?.kind!=='scale'&&(mode?.kind==='rotate'?subject.can.rotate:mode?.kind==='stretch'||subject.can.move)&&!(ev&&(panning()||options.grip?.(ev))),getAnchor:()=>frame.vector(origin()),
@@ -62,15 +64,17 @@ export function createSelectionBar(options){
  const note=()=>mode?.about?'about '+KEYS.map(k=>Math.round(mode.about[k]*1000)/1000).join(', '):subject.note;
 
  /* ---- one change, whichever way it is entered ---- */
- function begin(kind,more={}){mode={kind,delta:zero(),axis:kind==='rotate'?AXES.reduce((a,b)=>frame.facing()[b]>frame.facing()[a]?b:a):null,angle:0,end:1,factor:1,typed:false,...more};subject.start?.(kind);view.press(kind);}
+ function begin(kind,more={}){mode={kind,delta:zero(),along:0,axis:kind==='rotate'?AXES.reduce((a,b)=>frame.facing()[b]>frame.facing()[a]?b:a):null,angle:0,end:1,factor:1,typed:false,...more};subject.start?.(kind);view.press(kind);}
  function intent(){const {kind,delta,axis,angle,end}=mode;return kind==='scale'?{kind,factor:mode.factor}:kind==='rotate'?{kind,axis,angle,pivot:turnPoint()}:{kind,delta,...(kind==='stretch'?{end}:{})};}
  const changed=()=>mode.kind==='scale'?mode.factor>0&&Math.abs(mode.factor-1)>1e-9:mode.kind==='rotate'?Math.abs(mode.angle)>1e-9:size(mode.delta)>1e-9;
+ /** Along the pipe there is one number, not three. */
+ const along=mm=>{const a=subject.along.axis;mode.along=mm;return Object.fromEntries(KEYS.map(k=>[k,a[k]*mm]));},onPipe=()=>Boolean(subject?.along&&mode?.kind==='move');
  function preview(){try{if(changed())subject.preview(intent());else subject.clear();}catch(e){status(e.message,'error');}renderer.invalidatePresentation();}
  function open(kind,values=null){
   if(!live())return;if(kind==='delete')return remove();if(!subject.can[kind])return status('Select one part that can do this','active');if(mode)subject.clear();begin(kind,values||{});
-  box.open(mode,{ends:subject.ends,note:note(),axes:AXES});gizmo?.refresh();place();if(values)preview();box.focus();
+  box.open(mode,{ends:subject.ends,note:note(),axes:AXES,along:onPipe()});gizmo?.refresh();place();if(values)preview();box.focus();
  }
- function typed(values){if(!mode)return;const end=mode.end;Object.assign(mode,values,{typed:true});if(mode.kind==='stretch'&&mode.end!==end)gizmo?.refresh();preview();}
+ function typed(values){if(!mode)return;const end=mode.end;Object.assign(mode,values,{typed:true});if(values.along!==undefined)mode.delta=along(values.along);if(mode.kind==='stretch'&&mode.end!==end)gizmo?.refresh();preview();}
  function end(){if(!mode&&!drag)return;mode=null;drag=null;subject?.clear();box.close();view.press(null);}
  function cancel(){if(running)return;const was=Boolean(mode||drag);if(drag)swallow=true;end();show();if(was)status('Cancelled; nothing changed','idle');}
  async function commit(){
@@ -90,13 +94,14 @@ export function createSelectionBar(options){
   drag.snap=mode.kind!=='rotate'&&snapOn()?createDragSnap(frame,own,subject.targets()):null;drag.pointer={...pointer};
  }
  function slide(raw,axis=null){
-  if(!drag.shown){drag.shown=true;view.show(false);if(!drag.arrow)gizmo?.hide();box.open(mode,{ends:subject.ends,note:note(),axes:AXES,following:true});}
+  if(!drag.shown){drag.shown=true;view.show(false);if(!drag.arrow)gizmo?.hide();box.open(mode,{ends:subject.ends,note:note(),axes:AXES,along:onPipe(),following:true});}
+  if(onPipe()){const a=subject.along.axis,mm=raw.x*a.x+raw.y*a.y+raw.z*a.z;mode.delta=along(mods.free?mm:roundTo(mm,drag.step));drag.hit=null;return show2(null);}
   if(mods.one&&!axis){const k=KEYS.reduce((a,b)=>Math.abs(raw[b])>Math.abs(raw[a])?b:a);raw={...zero(),[k]:raw[k]};axis=k;}
   const hit=mods.free?null:drag.snap?.find(raw,axis);
   mode.delta=hit?hit.delta:Object.fromEntries(KEYS.map(k=>[k,mods.free?raw[k]:roundTo(raw[k],drag.step)]));
   drag.hit=hit;show2(hit&&frame.screen(hit.point));
  }
- function turn(axis,degrees){mode.axis=axis;mode.angle=mods.free?degrees:Math.round(degrees/5)*5;if(!drag.shown){drag.shown=true;view.show(false);box.open(mode,{note:note(),axes:AXES,following:true});}show2(null);}
+ function turn(axis,degrees){mode.axis=axis;mode.angle=mods.free?degrees:Math.round(degrees/5)*5;if(!drag.shown){drag.shown=true;view.show(false);box.open(mode,{note:note(),axes:AXES,along:onPipe(),following:true});}show2(null);}
  function show2(point){box.show(mode,note());box.follow(pointer,frame.rect());view.mark(point,drag.hit?.kind);preview();if(drag.arrow&&mode.kind!=='rotate')gizmo.moveAnchor(frame.vector(add(drag.origin,mode.delta)));}
  function finish(){view.mark(null);if(!drag)return show();const {moved}=drag;drag=null;swallow=true;if(moved&&changed())void commit();else{end();show();}}
  const own=ev=>{ev.stopPropagation();ev.stopImmediatePropagation();};
@@ -126,15 +131,16 @@ export function createSelectionBar(options){
  let clearable=false;
  const field=t=>/^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName||'')||t?.isContentEditable;
  function keys(ev){
+  if(!mode&&!drag&&live()&&changer.can(subject)&&changer.keys(ev))return own(ev);
   modifiers(ev);clearable=ev.key==='Escape'&&!mode&&!drag&&!subject?.native&&live()&&!field(ev.target)&&!document.querySelector(':popover-open,dialog[open]');if(!mode&&!drag)return;const inside=box.contains(ev.target);
   if(ev.key==='Escape'){own(ev);ev.preventDefault();return cancel();}
   if(field(ev.target)&&!inside)return;
   if(ev.key==='Enter'&&!ev.target.closest?.('button')){own(ev);ev.preventDefault();swallow=Boolean(drag);drag=null;return void commit();}
   if(!inside&&/^[-+.,\d]$/.test(ev.key)&&!ev.ctrlKey&&!ev.metaKey&&mode){
    // Typing while dragging: the drag gives the direction, the keys give the distance.
-   own(ev);ev.preventDefault();const k=mode.kind==='scale'?'factor':mode.kind==='rotate'?'angle':KEYS.reduce((a,b)=>Math.abs(mode.delta[b])>Math.abs(mode.delta[a])?b:a),back=(k==='angle'?mode.angle:k==='factor'?1:mode.delta[k])<0;
-   if(drag){swallow=true;drag=null;view.mark(null);gizmo?.refresh();if(k!=='angle')mode.delta={...zero(),[k]:mode.delta[k]};}
-   box.open(mode,{ends:subject.ends,note:note(),axes:AXES});box.type(k,(back&&/[\d.,]/.test(ev.key)?'-':'')+ev.key);
+   own(ev);ev.preventDefault();const k=onPipe()?'along':mode.kind==='scale'?'factor':mode.kind==='rotate'?'angle':KEYS.reduce((a,b)=>Math.abs(mode.delta[b])>Math.abs(mode.delta[a])?b:a),back=(k==='angle'?mode.angle:k==='factor'?1:k==='along'?mode.along:mode.delta[k])<0;
+   if(drag){swallow=true;drag=null;view.mark(null);gizmo?.refresh();if(!['angle','along'].includes(k))mode.delta={...zero(),[k]:mode.delta[k]};}
+   box.open(mode,{ends:subject.ends,note:note(),axes:AXES,along:onPipe()});box.type(k,(back&&/[\d.,]/.test(ev.key)?'-':'')+ev.key);
   }
  }
  // Esc with nothing else to stop lets go of a selected part, as it does in the drawing.
@@ -148,7 +154,7 @@ export function createSelectionBar(options){
  for(const [t,n,f] of listeners)t.addEventListener(n,f,true);window.addEventListener('keydown',letGo);
  let moving=false;const follow=()=>{clicked=null;if(moving||!subject)return;moving=true;requestAnimationFrame(()=>{moving=false;if(!destroyed&&subject&&!view.hidden())place();});};
  renderer._controls.addEventListener('change',follow);const resized=new ResizeObserver(follow);resized.observe(host);
- return {refresh:later,open,close:()=>{if(!running){end();show();}},isOpen:()=>Boolean(mode||drag),
+ return {refresh:later,open,change:want=>changer.open(want),match:()=>changer.match(),close:()=>{changer.close();if(!running){end();show();}},isOpen:()=>Boolean(mode||drag||changer.isOpen()),
   captureDraft(){if(!mode||running||!subject?.native)return null;const s=source();return {engine:s.session,model:s.session.document,revision:s.session.document.revision,componentId:s.ids.at(-1),selectionIds:[...s.ids],intent:draftOf(mode,turnPoint())};},
   /** Goes on with a change begun in the numeric panel of 3D Edit, with the same point, axis lock and grid. */
   resume(d){
@@ -157,7 +163,7 @@ export function createSelectionBar(options){
    const about=KEYS.every(k=>String(d.pivot?.[k]??'').trim()&&Number.isFinite(Number(d.pivot[k])))?Object.fromEntries(KEYS.map(k=>[k,Number(d.pivot[k])])):null,middle=!about||size(minus(about,subject.anchor))<1e-6;
    open('rotate',{axis:d.axis||'Z',angle:Number(d.angle)||0,...(middle?{}:{about})});
   },
-  destroy(){destroyed=true;mode=null;drag=null;for(const [t,n,f] of listeners)t.removeEventListener(n,f,true);window.removeEventListener('keydown',letGo);renderer._controls.removeEventListener('change',follow);resized.disconnect();subject?.destroy();gizmo?.destroy();view.destroy();box.destroy();}};
+  destroy(){changer.close();destroyed=true;mode=null;drag=null;for(const [t,n,f] of listeners)t.removeEventListener(n,f,true);window.removeEventListener('keydown',letGo);renderer._controls.removeEventListener('change',follow);resized.disconnect();subject?.destroy();gizmo?.destroy();view.destroy();box.destroy();}};
 }
 // The form the numeric panel of 3D Edit reads, so an unfinished move goes along to the other view.
 function draftOf(mode,anchor){

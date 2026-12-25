@@ -39,7 +39,7 @@ const SOLID_ICONS={opening:'opening',array:'array',material:'material'};
 /** What a selected part offers besides the buttons the bar has itself. */
 export const partActions=(part,run)=>part?sharedGeometryActions(part).filter(([label])=>!['Move','Rotate','Copy','Delete','Stretch'].includes(label)).map(([label,op])=>({label:label==='Edit attachment'?'Position on pipe':label,run:()=>run(part,op),...(op==='elbow'?{icon:'fillet',primary:true}:SOLID_ICONS[op]&&isRoomPart(part)?{icon:SOLID_ICONS[op]}:{})})):[];
 
-export function createViewerSelectionBar({container,renderer,cad,engine,selection,isActive,components,pick,hud,sharedEdit,edit,commitDrawing,selectDrawing,selectNone,status,showModel,openTool,canPick,selectMany}){
+export function createViewerSelectionBar({container,renderer,cad,engine,selection,isActive,components,pick,hud,sharedEdit,edit,commitDrawing,selectDrawing,selectNone,status,showModel,openTool,canPick,selectMany,resolver}){
  const host=container.parentElement;
  let watched=null,unwatch=null;
  const watch=()=>{const m=cad().session?.selectionManager;if(m!==watched){unwatch?.();watched=m;unwatch=m?.subscribe?.(()=>bar.refresh());}};
@@ -49,7 +49,7 @@ export function createViewerSelectionBar({container,renderer,cad,engine,selectio
   const ids=selection();return ids.length&&engine()?{native:false,engine:engine(),owner:engine().getState().model,ids}:null;
  };
  const busy=()=>{const h=hud()?.getState?.();return cad().isAnyToolActive()||Boolean(sharedEdit()?.isOpen())||Boolean(h&&!['idle','cad-tool',undefined].includes(h.mode));};
- const bar=lazySelectionBar({host,container,renderer,source,busy,status,components,commitDrawing,openTool,
+ const bar=lazySelectionBar({host,container,renderer,source,busy,status,components,commitDrawing,openTool,resolver,choose:selectMany,
   panning:()=>Boolean(cad()._panArbitrator?.isSpacePanning?.()),snapOn:()=>cad().getSnapController()?.isSnapEnabled?.()??true,
   grip:ev=>cad().hasDocument()&&cad().gripController?.pickScreenGrip?.(ev),pickId:ev=>pick(ev)?.comp?.id,removeModelPart:part=>edit(part,'delete'),clear:selectNone,
   // In the drawing a press never reaches the selection rectangle, so a plain click is passed on here. In the model the page's own click does it.

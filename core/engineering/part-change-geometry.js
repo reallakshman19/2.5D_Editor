@@ -146,10 +146,17 @@ export function changePartsGeometry(capture){
   if(piece.type==='TEE'){const s=net.spans(piece.groups[2]).find(x=>isPipe(x.segment));piece.branchWay=s?unit(sub(net.point(s.route.id,s.segment.from===s.nodeId?s.segment.to:s.segment.from),net.point(s.route.id,s.nodeId))):null;}
  }
  for(const [rid,list] of byRoute){const r=net.records.get(rid),d=routeDependencies(r);for(const sid of list.keys())for(const id of d.bySegment.get(sid)||[]){const e=r.engineering[d.attachments.get(id)];if(e.type==='OLET'){const piece=net.pieceOf(rid,id);if(piece&&!changed.includes(piece))changed.push(piece);}}}
+ const slides=[];for(const p of command.moveParts||[]){const piece=net.pieceOf(p.routeId||'',p.id);if(!piece||piece.locked){problems.push({parts:[p],kind:piece?'locked':'ports',text:piece?'it is locked':'it is not joined to a pipe'});continue;}slides.push(piece.key);if(!changed.includes(piece))changed.push(piece);}
  for(const piece of changed)offsetsOf(piece);
- const shift=command.shift,shifted=new Set((command.shiftParts||[]).map(p=>partKey(p.routeId||'',p.id))),shiftOf=piece=>shift&&shifted.has(piece.key)?shift:ZERO;
+ const shift=command.shift,shifted=new Set([...slides,...(command.shiftParts||[]).map(p=>partKey(p.routeId||'',p.id))]),shiftOf=piece=>shift&&shifted.has(piece.key)?shift:ZERO;
  let {next,conflicts}=place(net,changed,offsetsOf,shiftOf),moved=false;
  if(conflicts.length&&!problems.length){const solved=solve(net,{originals,components,links},changed,offsetsOf,command.routeId);if(solved.next){next=solved.next;moved=true;}else problems.push({parts:conflicts.slice(0,3).map(partRef),kind:'room',text:solved.reason});}
+ if(shift){
+  // Ends of the pipe with nothing on them go along. A pipe in the direction of the shift takes it up in its length.
+  const own=new Set((command.shiftPipes||[]).map(p=>partKey(p.routeId,p.id))),along=unit(shift),upright=(r,s)=>Math.abs(dot(unit(sub(net.point(r.id,s.to),net.point(r.id,s.from)))||ZERO,along))>.9999;
+  for(const p of command.shiftPipes||[]){const r=net.records.get(p.routeId),s=r?.segments.find(x=>x.id===p.id);if(!s||upright(r,s))continue;
+   for(const nid of [s.from,s.to]){const g=net.at(r.id,nid);if(next.has(g.id)||net.piecesAt(g).length||net.spans(g).some(x=>!own.has(partKey(x.route.id,x.segment.id))&&!upright(x.route,x.segment)))continue;next.set(g.id,add(net.point(r.id,nid),shift));}}
+ }
  for(const [id,p] of [...next])if(mag(sub(p,net.point(...JSON.parse(id))))<=1e-9)next.delete(id);
  // Every pipe must keep its direction and some length.
  const touched=new Map(),spans=new Map(),where=(rid,nid)=>next.get(net.at(rid,nid).id)??net.point(rid,nid);

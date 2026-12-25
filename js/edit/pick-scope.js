@@ -11,11 +11,13 @@ import {kindName,routeName} from '../../core/engineering/part-names.js';
 const routeIdOf=c=>c.attributes?.ROUTE_ID||c.metadata?.source?.routeId||fittingRefs(c)[0]?.routeId||null;
 const ends=r=>({route:r,a:r.nodes[0],b:r.nodes.at(-1)});
 /** The record of the model behind a part of the view: a pipe or fitting of a line, or a fitting beside it. */
-export function partRefs(model,components){
- const routes=routeRecords(model.routes),beside=new Set((model.components||[]).map(c=>c.id)),out=[];
+export const partRefs=(model,components)=>[...partIndex(model,components).values()];
+/** The same for many parts: the id in the view and its record. */
+export function partIndex(model,components){
+ const routes=routeRecords(model.routes),beside=new Set((model.components||[]).map(c=>c.id)),out=new Map();
  for(const c of components){
   if(isVisualRouteCorner(c)||c.type==='GUIDE'||isRoomPart(c))continue;const r=routes.get(routeIdOf(c)),seg=c.attributes?.SEGMENT_ID,own=c.attributes?.ENGINEERING_ATTACHMENT_ID||c.id;
-  if(r?.engineering?.some(e=>e.id===own))out.push({routeId:r.id,id:own});else if(r&&r.segments.some(s=>s.id===seg)&&!beside.has(c.id))out.push({routeId:r.id,id:seg});else if(beside.has(c.id))out.push({id:c.id});
+  if(r?.engineering?.some(e=>e.id===own))out.set(c.id,{routeId:r.id,id:own});else if(r&&r.segments.some(s=>s.id===seg)&&!beside.has(c.id))out.set(c.id,{routeId:r.id,id:seg});else if(beside.has(c.id))out.set(c.id,{id:c.id});
  }
  return out;
 }

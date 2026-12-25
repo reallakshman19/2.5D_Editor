@@ -24,6 +24,9 @@ export function buildBar(host,{open,remove,run}){
   fill(subject,actions){
    bar.replaceChildren();buttons.clear();bar.setAttribute('aria-label',subject.name+' selected');
    for(const [kind,image,label] of TOOLS)if(subject.can[kind])buttons.set(kind,button(image,label,()=>open(kind)));
+   // Why a part can't be moved stands before the buttons. A count of parts is long and already in the status row:
+   // beside buttons it would only cover the model.
+   if(!buttons.size&&subject.why&&subject.kind!=='mixed')bar.append(el('span','edit-why',subject.why));
    for(const a of actions.filter(a=>a.icon&&!a.primary))button(a.icon,a.label,()=>run(a));
    if(!bar.children.length&&subject.why)bar.append(el('span','edit-why',subject.why));
    if(bar.children.length)bar.append(el('hr'));
@@ -58,26 +61,28 @@ export function buildBox(host,{changed,apply,cancel}){
  root.onsubmit=e=>{e.preventDefault();apply();};
  function read(){
   if(kind==='rotate')return {angle:parse(fields.angle.value),axis:choice.value};if(kind==='scale')return {factor:parse(fields.factor.value)};
+  if(fields.along)return {along:parse(fields.along.value)};
   return {delta:{x:parse(fields.x.value),y:parse(fields.y.value),z:parse(fields.z.value)},...(choice?{end:Number(choice.value)}:{})};
  }
  const edited=()=>{for(const f of Object.values(fields))f.parentElement.classList.toggle('is-wrong',!Number.isFinite(parse(f.value)));if(!problem())changed(read());};
  const problem=()=>root.hidden||Object.values(fields).every(f=>Number.isFinite(parse(f.value)))?'':'Enter a number';
  function field(key,label,unit){const w=el('label'),i=el('input');i.type='text';i.inputMode='decimal';i.autocomplete='off';i.spellcheck=false;i.setAttribute('aria-label',label);i.title=label+' in '+unit;i.value='0';i.oninput=edited;i.onfocus=()=>{if(!free)i.select();};w.append(el('span','',label),i);row.append(w);fields[key]=i;}
  function pick(label,choices,value){choice=el('select');choice.setAttribute('aria-label',label);for(const [v,t] of choices){const o=el('option','',t);o.value=v;choice.append(o);}choice.value=String(value);choice.onchange=edited;row.append(choice);}
- function open(mode,{ends,note,axes,following=false}){
+ function open(mode,{ends,note,axes,along=false,following=false}){
   kind=mode.kind;fields={};choice=null;row.replaceChildren();root.dataset.kind=kind;root.classList.toggle('is-following',following);
   if(kind==='scale')field('factor','Scale','times the size now');
   else if(kind==='rotate'){field('angle','Angle','degrees');pick('Turn about',axes.map(a=>[a,'about '+a]),mode.axis);}
+  else if(along)field('along','Along pipe','mm');
   else{if(kind==='stretch'&&ends)pick('End to move',[['0','Start'],['1','End']],mode.end);for(const k of ['x','y','z'])field(k,'Δ'+k.toUpperCase(),'mm');}
   const keys=following?[['Shift','one axis'],['Ctrl','free'],['Esc','cancel']]:[['Tab','next'],['Enter',kind==='copy'?'copy':'apply'],['Esc','cancel']];hint.replaceChildren(...keys.flatMap(([k,t])=>[el('b','',k),' '+t+'  ']));
   if(!following){const ok=el('button','edit-apply',kind==='copy'?'Copy':'Apply');ok.type='submit';row.append(ok);}
   root.hidden=false;show(mode,note);
  }
- function show(mode,note){if(root.hidden)return;if(mode.kind==='scale')fields.factor.value=tidy(mode.factor);else if(mode.kind==='rotate'){fields.angle.value=tidy(mode.angle);choice.value=mode.axis;}else for(const k of ['x','y','z'])fields[k].value=tidy(mode.delta[k]);extra.textContent=note||'';extra.hidden=!note;}
+ function show(mode,note){if(root.hidden)return;if(mode.kind==='scale')fields.factor.value=tidy(mode.factor);else if(mode.kind==='rotate'){fields.angle.value=tidy(mode.angle);choice.value=mode.axis;}else if(fields.along)fields.along.value=tidy(mode.along);else for(const k of ['x','y','z'])fields[k].value=tidy(mode.delta[k]);extra.textContent=note||'';extra.hidden=!note;}
  function at(x,y,c){const h=host.getBoundingClientRect(),w=root.offsetWidth,t=root.offsetHeight;root.style.left=clamp(x,c.left+EDGE,c.right-w-EDGE)-h.left+'px';root.style.top=clamp(y,c.top+EDGE,c.bottom-t-EDGE)-h.top+'px';}
  return {open,show,problem,contains:n=>root.contains(n),close(){if(root.hidden)return;const had=root.contains(document.activeElement);root.hidden=true;if(had)document.activeElement.blur();row.replaceChildren();},
   place(p,c){if(!root.hidden&&p&&c)at(p.x+26,p.y+30,c);},follow(p,c){at(p.x+22,p.y+24,c);},
-  focus(){(fields.angle||fields.factor||fields.x)?.focus();},
+  focus(){(fields.angle||fields.factor||fields.along||fields.x)?.focus();},
   type(key,text){const f=fields[key];if(!f)return;free=true;f.focus();free=false;f.value=text;f.setSelectionRange(text.length,text.length);edited();},
   destroy(){root.remove();}};
 }

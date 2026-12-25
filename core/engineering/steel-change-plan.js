@@ -43,10 +43,11 @@ const listed=names=>{const list=[...new Set(names)];return list.slice(0,5).join(
 /** Applies the new cut-backs to routes that have already changed. */
 export function withCuts(routes,values){return routes.map(r=>{const v=values.get(r.id);if(!v)return r;const next=assignSteel(r,v);checkSteelLength(next,nameOf(r));return next;});}
 
-export function planSteelChange(routes,{routeIds,values,recut=true,hand,uncut,answers}={}){
+export function planSteelChange(routes,{routeIds,values,recut=true,hand,uncut,answers,keep}={}){
  const {ids}=checkSteelValues(routeIds,values),before=steelJoints(routes),rows=[...ids].map(id=>before.position.get(id));
  if(rows.some(i=>i===undefined))throw Error([...ids].some(id=>routes.some(r=>r.id===id&&!isSteelRoute(r)))?'Not a steel member: '+[...ids].find(id=>!before.position.has(id)):'A selected steel member no longer exists');
  let changed=before.members.filter(m=>ids.has(m.route.id)).map(m=>{const next=assignSteel(m.route,values),{problems}=recordOf(next);if(problems.length)throw Error(problems.join('; '));return next;});
+ if(keep==='TOP')changed=keepTop(before,changed,rows);
  const swap=new Map(changed.map(r=>[r.id,r])),shapes=['section','rollDeg','insertionPoint'].some(k=>Object.hasOwn(values,k));
  let ends={rows:[],values:new Map(),unknown:new Set(),sharp:new Set()};const all=routes.map(r=>swap.get(r.id)??r);
  if(recut&&shapes){
@@ -62,6 +63,18 @@ export function planSteelChange(routes,{routeIds,values,recut=true,hand,uncut,an
  return {routes:changed,removedRouteIds:[],warnings,notes:[ids.size+' member'+(ids.size===1?'':'s')+' changed'+(followed.size?', '+followed.size+' cut again':'')],ends:ends.rows,after,before,ids};
 }
 
+/** Top of steel stays: a level beam that is drawn on its centre goes down by half of what the depth gains. The braces that
+ *  meet it go along with that end; columns and other beams stay. The numbers of the members that moved are added to rows. */
+function keepTop(before,changed,rows){
+ const next=new Map(changed.map(r=>[r.id,r])),down=new Map();
+ for(const i of [...rows]){
+  const m=before.members[i],was=recordOf(m.route),is=recordOf(next.get(m.route.id)),d=((is.section?.D??0)-(was.section?.D??0))/2;if(!isLevel(m.a,m.b)||!d||(is.insertionPoint||'CENTROID')!=='CENTROID'||Math.abs((is.rollDeg||0)%180)>1e-6)continue;
+  down.set(2*i,d);down.set(2*i+1,d);
+  for(const e of [...before.mates(2*i),...before.mates(2*i+1),...before.guests(i)]){const x=before.members[e>>1];if(!next.has(x.route.id)&&!isPlumb(x.a,x.b)&&!isLevel(x.a,x.b)||down.has(e))down.set(e,Math.max(d,down.get(e)??-Infinity));}
+ }
+ for(const [e,d] of down){const i=e>>1,m=before.members[i],node=(e&1?m.b:m.a).id,r=next.get(m.route.id)??m.route;next.set(r.id,{...r,nodes:r.nodes.map(n=>n.id===node?{...n,z:n.z-d}:n)});if(!rows.includes(i))rows.push(i);}
+ return [...next.values()];
+}
 const plural=(n,word)=>n===1?word:word==='Brace'?'Braces':word+'s';
 /** The rows of the before/after list. */
 export function steelChangeRows(plan){
@@ -72,16 +85,16 @@ export function steelChangeRows(plan){
   g.parts.push(id);g.oldKg+=steelMass(m);g.newKg+=steelMass(next);
  }
  for(const g of groups.values()){g.change=g.from===g.to?'same section':(g.from??'?')+' → '+(g.to??'?')+' kg/m';g.effect=Math.round(g.oldKg)+' → '+Math.round(g.newKg)+' kg';rows.push(g);}
- groups.clear();const shorter=new Map();
- for(const r of ends)if(r.set)shorter.set(r.routeId,(shorter.get(r.routeId)||0)+r.next-r.now);
+ groups.clear();const shorter=new Map(),long=(route,a,b)=>steelBody(a,b,recordOf(route))?.lengthMm??0;
+ for(const r of ends)if(r.set&&after.has(r.routeId)&&!shorter.has(r.routeId)){const m=before.members[before.position.get(r.routeId)],now=after.get(r.routeId),n=id=>now.nodes.find(x=>x.id===id);shorter.set(r.routeId,long(m.route,m.a,m.b)-long(now,n(m.a.id),n(m.b.id)));}
  for(const r of ends){
-  if(r.kind==='FITS'||r.kind==='FOLLOWS'&&Math.abs(r.next-r.now)<=SAME)continue;
+  if(r.kind==='FITS'||r.kind==='FOLLOWS'&&mm(r.next)===mm(r.now))continue;
   const m=before.members[before.position.get(r.routeId)],kind=steelKind(m),where=kind==='Brace'||r.side==='other'?'':' on '+r.side;
-  if(r.kind==='FOLLOWS'){const g=put(['F',kind,r.side,mm(r.now),mm(r.next)].join('|'),{status:'OK',what:kind+' end'+where,change:'cut '+mm(r.now)+' → '+mm(r.next)+' mm',lengths:new Set()});g.parts.push(r.routeId);g.lengths.add(mm(shorter.get(r.routeId)));}
+  if(r.kind==='FOLLOWS'){const g=put(['F',kind,r.side].join('|'),{status:'OK',what:kind+' end'+where,now:new Set(),next:new Set(),lengths:new Set()});g.parts.push(r.routeId);g.now.add(mm(r.now));g.next.add(mm(r.next));g.lengths.add(mm(shorter.get(r.routeId)));}
   else{const g=put([r.kind,kind,mm(r.now),r.answer].join('|'),{status:'ASK',what:kind+' end'+(r.kind==='HAND'?', cut by hand':', never cut'),change:r.kind==='HAND'?'cut '+mm(r.now)+', calculated '+mm(r.next)+' mm':'calculated '+mm(r.next)+' mm',choices:r.kind==='HAND'?[['KEEP','keep'],['CUT','cut again']]:[['LEAVE','leave'],['CUT','cut back']],answer:r.answer,ends:[]});g.parts.push(r.routeId);g.ends.push(r.routeId+':'+r.key);}
  }
  for(const g of groups.values()){
-  if(g.lengths){const [d]=g.lengths;g.effect=g.lengths.size===1&&d?Math.abs(d)+' mm '+(d>0?'shorter':'longer'):'';delete g.lengths;}
+  if(g.lengths){const [d]=g.lengths,span=s=>{const v=[...s];return v.length===1?String(v[0]):Math.min(...v)+' to '+Math.max(...v);};g.change='cut '+span(g.now)+' → '+span(g.next)+' mm';g.effect=g.lengths.size===1&&d?Math.abs(d)+' mm '+(d>0?'shorter':'longer'):'';for(const k of ['lengths','now','next'])delete g[k];}
   g.parts=[...new Set(g.parts)];rows.push(g);
  }
  return rows.map(({from,to,unit,oldKg,newKg,...r})=>({...r,what:r.count>1&&!/ end/.test(r.what)?plural(r.count,r.what):r.what,...(oldKg===undefined?{}:{oldKg,newKg})}));

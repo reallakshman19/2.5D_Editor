@@ -12,6 +12,7 @@ export function pieceName(v){
 }
 const ORDER=['PIPE','ELBOW','SET','BLIND_SET','VALVE','FLANGE','GASKET','END','TEE','OLET','REDUCER','DROP','ADD'],both=g=>{const a=list(g.was),b=list(g.is);return a===b?a:a+' → '+b;};
 export function changeRows(plan,geometry){
+ const rise=plan.rise?mm(Math.abs(plan.rise))+' mm '+(plan.rise>0?'up':'down'):'';
  const rows=[],groups=new Map(),next=new Map((geometry.after||[]).map(r=>[r.id,r])),put=(key,seed)=>{let g=groups.get(key);if(!g){g={key,status:'OK',count:0,parts:[],was:new Set(),is:new Set(),...seed};groups.set(key,g);rows.push(g);}g.count++;return g;};
  for(const p of plan.pipes.values()){
   if(!p.changed)continue;const from='DN '+(p.size||'?')+' '+sch(p.old.schedule),to='DN '+p.row.size+' '+sch(p.row.schedule),g=put('PIPE:'+from+':'+to,{what:'Pipe',change:from+' → '+to,mm:0,left:0});
@@ -20,12 +21,12 @@ export function changeRows(plan,geometry){
  for(const v of plan.pieces.values()){
   if(!v.changed)continue;const {piece}=v,name=pieceName(v),sizes=v.ends.map(e=>e.size).join('x')+':'+v.ends.map(e=>e.next).join('x');
   if(piece.type==='ELBOW'){
-   const angle=piece.record.payload.angle??90,from=sch(piece.identity.schedule),to=sch(v.row.schedule),plain=sizes.split(':'),g=put('ELBOW:'+sizes+from+to,{what:'Elbow',angles:new Set(),effect:geometry.moved?'corners move':'corners stay'});
+   const angle=piece.record.payload.angle??90,from=sch(piece.identity.schedule),to=sch(v.row.schedule),plain=sizes.split(':'),g=put('ELBOW:'+sizes+from+to,{what:'Elbow',angles:new Set(),effect:rise||(geometry.moved?'corners move':'corners stay')});
    g.angles.add(Math.round(angle)+'°');g.was.add(mm(dist(piece.pts[0],piece.pts[2])));g.is.add(mm(elbowTangent(v.row,angle)));g.parts.push(partRef(piece));g.what='Elbow '+list(g.angles);g.change=(plain[0]===plain[1]&&from!==to?from+' → '+to+', ':'')+both(g)+' mm';continue;
   }
   if(['SET','BLIND_SET','VALVE','FLANGE','GASKET','END'].includes(piece.type)){
    const isSet=Boolean(v.assembly),e=isSet?piece.rows[piece.middle]:piece.record,row=isSet?v.assembly.valve||v.assembly.lineBlank||v.assembly.blind||v.assembly.flange:v.row,text=recordText(e.type,{...e.payload,size:v.ends[0].size,branchSize:'',schedule:''})+' → '+recordText(e.type,{...row,branchSize:'',schedule:''});
-   const g=put(piece.type+':'+name+':'+text,{what:row.subtype&&e.payload.subtype&&row.subtype!==e.payload.subtype?name+' → '+kindName(e.type,row).toLowerCase():name,effect:geometry.moved?'moved':piece.type==='FLANGE'||piece.type==='BLIND_SET'?'gasket faces stay':piece.type==='END'?'the pipe end stays':'centres stay'}),old=isSet?setLength({...v.assembly,...oldRows(piece)}):piece.pts[1]?dist(piece.pts[0],piece.pts[1]):Number(e.payload.length)||0;
+   const g=put(piece.type+':'+name+':'+text,{what:row.subtype&&e.payload.subtype&&row.subtype!==e.payload.subtype?name+' → '+kindName(e.type,row).toLowerCase():name,effect:rise||geometry.moved?rise||'moved':piece.type==='FLANGE'||piece.type==='BLIND_SET'?'gasket faces stay':piece.type==='END'?'the pipe end stays':'centres stay'}),old=isSet?setLength({...v.assembly,...oldRows(piece)}):piece.pts[1]?dist(piece.pts[0],piece.pts[1]):Number(e.payload.length)||0;
    const own=e.type==='VALVE'&&row.length?[Number(e.payload.length),Number(row.length)]:null;if(own){(g.own||={was:new Set(),is:new Set()}).was.add(mm(own[0]));g.own.is.add(mm(own[1]));}
    g.was.add(mm(old));g.is.add(mm(isSet?setLength(v.assembly):piece.type==='GASKET'?old:Number(row.length??row.endFittingLengthMm??row.flangeThicknessMm)||0));g.parts.push(partRef(piece));g.change=piece.type==='GASKET'?text:both(g)+' mm long';if(g.own)g.detail='valve '+list(g.own.was)+' → '+list(g.own.is)+' mm';continue;
   }

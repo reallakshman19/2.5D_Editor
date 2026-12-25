@@ -1,3 +1,4 @@
+import {withChangeRecord} from './change-record.js';
 import {reconcileAdvisorySupports} from './advisory-support-association.js';
 import {openElbowCorner,prepareInlineOwnerDeletion} from './delete-inline-owner.js';
 import {prepareTopoFix} from './topofix-repair.js';
@@ -209,7 +210,8 @@ function prepareNetworkOperation(capture){
  return {kind:'network',routes,components:components.map(c=>moveLegacyComponent(c,d)),connections,warnings:[]};
 }
 /** The model after a prepared operation. Its messages name parts as people do. */
-export function mergeNetworkTransaction(state,capture,result){
+export const mergeNetworkTransaction=(state,capture,result)=>withChangeRecord(mergeNetwork(state,capture,result),state.model,capture.command.record);
+function mergeNetwork(state,capture,result){
  const patch=mergePrepared(state,capture,result),said=patch.diagnostics?.networkWarnings;if(!said?.length)return patch;
  const model=patch.model||state.model;return {...patch,diagnostics:{...patch.diagnostics,networkWarnings:said.map(text=>readableMessage(text,model.routes,model.components))}};
 }

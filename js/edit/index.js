@@ -10,4 +10,5 @@ export {openMaterialPanel} from './material-panel.js';
 export {createModelMarquee} from './model-marquee.js';
 export {wholeScope,alikeScope,pickText} from './pick-scope.js';
 export {appendShapeEditor} from './shape-editor.js';
+export {openChangeRecord} from './change-record.js';
 export {partsAgree,newFindings} from '../../core/engineering/parts-agree.js';

@@ -42,15 +42,17 @@ export async function buildSite({source,out}){
     const target=path.resolve(path.dirname(a.path),match[2]),name=match[2].endsWith('/')?rel(target)+'/':await worker(target);
     text=text.replace(match[0],`new URL('./${name}',${SITE})`);
    }
+   // Commands cross to the document worker by class name, so our own classes keep their names.
+   text=text.replace(/\bclass\s+([A-Z]\w*)(\s+extends\s+[\w.]+)?\s*\{/g,(m,name)=>`${m}static{Object.defineProperty(this,'name',{value:'${name}'})}`);
    // The DWG codec keeps its own files, licences and source download.
    text=text.replace(/import\((['"])(\.\/generated\/[^'"]+\.mjs)\1\)/g,(m,q,name)=>`import(new URL('./runtime/dwg/${name.slice(2)}',${SITE}).href)`);
    if(/\bimport\.meta\.url\b/.test(text))throw Error('Unpacked import.meta.url in '+file);
    return {contents:text,loader:'js',resolveDir:path.dirname(a.path)};
   });
  }};
- // Commands cross to the document worker by class name, so names must survive.
+ // Class names survive (see above). The names of functions are read by nothing and would cost 60 KB at the start.
  const pack=async(entry,dir)=>{
-  const result=await esbuild.build({absWorkingDir:source,entryPoints:[entry],bundle:true,splitting:true,format:'esm',platform:'browser',target:'es2022',minify:true,keepNames:true,legalComments:'eof',write:false,metafile:true,logLevel:'silent',outdir:path.join(out,dir),entryNames:'[name]-[hash]',chunkNames:'c-[hash]',plugins:[plugin]});
+  const result=await esbuild.build({absWorkingDir:source,entryPoints:[entry],bundle:true,splitting:true,format:'esm',platform:'browser',target:'es2022',minify:true,legalComments:'eof',write:false,metafile:true,logLevel:'silent',outdir:path.join(out,dir),entryNames:'[name]-[hash]',chunkNames:'c-[hash]',plugins:[plugin]});
   for(const f of result.outputFiles)put(posix(path.relative(out,f.path)),f.contents);
   const outputs=result.metafile.outputs,name=k=>posix(path.relative(out,path.resolve(source,k)));
   const main=Object.keys(outputs).find(k=>outputs[k].entryPoint&&path.resolve(source,outputs[k].entryPoint)===path.resolve(source,entry));

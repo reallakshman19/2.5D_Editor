@@ -1,3 +1,4 @@
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createThreeEditCommandPlane} from '../js/ui/three-edit-command-plane.js';
 import {resolveViewportEndpoints} from '../editor/viewport-endpoint-intent.js';
@@ -73,3 +74,10 @@ const sites08=indexCoincidentSupports([{id:'a',type:'SUPPORT',geometry:{origin:{
 
 import {readSupportPlacement,changedSupportRoutes} from '../js/ui/support-placement-intent.js';
 const input10={routeId:'r',segmentId:'s',station:'0',placement:'MOVE_TO_STATION'};assert.equal(readSupportPlacement(input10).stationMm,0);assert.throws(()=>readSupportPlacement({...input10,station:''}));assert.throws(()=>readSupportPlacement({...input10,station:'-1'}));assert.throws(()=>readSupportPlacement({...input10,placement:'MOVE_WITH_OFFSET',offsets:['0','','2']}));assert.deepEqual(readSupportPlacement({...input10,placement:'MOVE_WITH_OFFSET',offsets:['0','-3.2','4']}).offsetMm,{x:0,y:-3.2,z:4});const oldRoute10={id:'r'};assert.equal(changedSupportRoutes({routes:[oldRoute10]},{routes:[oldRoute10]}).length,0);
+test('Quick presses of undo and redo all count, one after the other; other commands still run once',async()=>{
+ const done=[],plane=createThreeEditCommandPlane(()=>{}),wait=ms=>new Promise(r=>setTimeout(r,ms));let busy=0;
+ for(const id of ['3d.undo','3d.redo'])plane.register(id,async()=>{assert.equal(++busy,1);await wait(3);busy--;done.push(id);});
+ plane.register('3d.copy',async()=>{await wait(3);done.push('3d.copy');});
+ const rows=await Promise.all(['3d.undo','3d.undo','3d.undo','3d.redo','3d.copy','3d.copy'].map(id=>plane.dispatch(id)));
+ assert.deepEqual(done.filter(x=>x!=='3d.copy'),['3d.undo','3d.undo','3d.undo','3d.redo']);assert.equal(done.filter(x=>x==='3d.copy').length,1);assert.match(rows.at(-1).message,/already running/);
+});

@@ -34,3 +34,9 @@ export function withinPickClip(camera,depth){
 export function matchesPickFamily(component,family){
  return Boolean(component)&&(family===''||component.type===family);
 }
+/** Bodies are only a few pixels wide from far away: with nothing right under the pointer, look around it, up to 6 px. */
+export function pickAround(pick,x,y,options){
+ let hit=pick(x,y,options);const reach=Math.min(6,options.pixelTolerance||0);
+ for(let r=3;!hit&&r<=reach;r+=3)for(let i=0;!hit&&i<8;i++)hit=pick(x+r*Math.cos(i*Math.PI/4),y+r*Math.sin(i*Math.PI/4),options);
+ return hit;
+}

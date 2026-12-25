@@ -20,5 +20,6 @@ export function createMemberTools(shell){
  const room=Object.fromEntries([['wall','WALL'],['slab','SLAB'],['extrude','EXTRUSION'],['opening','OPENING']].map(([id,kind])=>[id,start(m=>m.openShapeTool({kind,...common()}))]));
  room.object=start(m=>m.openObjectTool({...common(),readFile:readObjectFile}));room.material=start(m=>m.openMaterialPanel({...common(),selection:()=>shell.getSharedSelection()}));
  room.tray=()=>openProfile(null,true);
+ const record=document.getElementById('hifi-btn-change-record');if(record)record.onclick=()=>load().then(m=>m.openChangeRecord({model:shell.getRouteEngine().getState().model,name:document.querySelector('#hifi-document>:first-child')?.textContent})).catch(failed);
  return {openProfile:()=>openProfile(),openSections,room,status};
 }
