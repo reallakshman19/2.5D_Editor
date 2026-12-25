@@ -101,6 +101,16 @@ work on them, and a later export keeps the component IDs from the file.
 - Only components of type `STEEL-MEMBER` are read as steel. Steel written by another program under another type
   name is not recognised.
 
+## DXF
+
+**Export DXF** draws every member as one line between its two ends, with its mark and section beside it, on the layer
+of its line: `STEEL`, `CABLE TRAY` or the name it was given. The texts lie in plan, up to 100 mm high; members above
+each other get one row of text each. *Copy to steel members* reads the lines back with *Drawing is already 3D*.
+
+With **DXF export steel and cable tray solids** set to 1 in the runtime settings, the lines become closed solids
+(`MESH`) of the catalogue sections, with roll, insertion point and cut-backs. A member without a valid section stays a
+line, and the export says why.
+
 ## IFC
 
 **Export steel** in Piping 2.5D, *IFC4 model*, writes the steel only, in millimetres and model coordinates.
@@ -157,5 +167,5 @@ revision is drawn from the pinned one, with a warning.
 - Hollow sections use the EN 10210-2 calculation corners (1.5 t outside, 1.0 t inside).
 - End cuts are square, and connection details are not included. A member drawn short of the member it meets (for
   example to the column face) is not joined to it: draw to the joint and use a cut-back.
-- Steel is not drawn in PCF or DXF exports (their embedded editable project does keep it), and is left out of solid
-  contact checks.
+- Steel is not drawn in the PCF export (its embedded editable project does keep it), and is left out of solid contact
+  checks.

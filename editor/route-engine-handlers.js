@@ -16,13 +16,16 @@ import {STEEL_EDITS,planSteelEdit,applySteelPlan} from '../core/engineering/stee
 import {editEquipmentRecords,equipmentEditScope,equipmentConnectionWarnings} from '../core/engineering/equipment-edit.js';
 import {routeInputPoint} from './route-elevation.js';
 import {sourceBendWarning} from '../core/engineering/source-bend-validation.js';
+import {teeProblem} from '../core/engineering/tee-fit.js';
 import {normalizeHostedInsertion,isUnhostedPhysicalComponent} from './hosted-insertion-command.js';
 import {transformDerivedSolid} from '../core/engineering/derived-solid-transform.js';
 import {editSupportRestraints} from '../core/engineering/support-restraints.js';
 import {attachNodeSupport} from './node-support-command.js';
 import {reconcileAdvisorySupports,reconcileMovedSupport,advisoryOnly} from '../core/engineering/advisory-support-association.js';
 import {componentRecords} from '../core/engineering/network-record-index.js';
-import {recordPosition,replaceFixedRecords,replaceRecordsById} from './fixed-collection-change.js';
+import {recordPosition,recordsByIds,replaceFixedRecords,replaceRecordsById} from './fixed-collection-change.js';
+import {onLine,partsOfLines,withLineNumber} from '../core/engineering/line-number.js';
+import {isSteelRoute} from '../core/engineering/steel-member-edit.js';
 import {appendRouteRecord} from './route-append-record.js';
 import {protectFittingCommand} from './scoped-route-command.js';
 import {splitRouteRecord,editTopologyRecord,deleteRouteRecords} from './local-topology-command.js';
@@ -179,6 +182,13 @@ export function registerDefaultRouteHandlers() {
     const {index,route}=getRouteOrThrow(state,command.payload.routeId),next=copyRouteForProperty(route,{id:command.payload.id}),routes=[...state.model.routes];
     setSupportRestraint(next,command.payload);routes[index]=next;return patchStateWithRoute(state,routes,route.id,command.type);
   });
+  registerCommandHandler(CommandTypes.SET_LINE_NUMBER,(state,command)=>{
+    const {routeIds,value}=command.payload,model=state.model,ids=[...new Set(routeIds||[])],before=recordsByIds(model.routes||[],ids);
+    if(!ids.length||before.length!==ids.length||before.some(isSteelRoute))throw Error('Select pipes to give them a line number');
+    const routes=before.map(r=>withLineNumber(r,value)),byId=new Map(routes.map(r=>[r.id,r])),lineOf=c=>byId.get(c.attributes?.ROUTE_ID||c.metadata?.source?.routeId);
+    const parts=partsOfLines(model.components,ids).filter(c=>c.attributes&&lineOf(c)).map(c=>onLine(c,lineOf(c)));
+    return patchStateWithRoute(state,replaceRecordsById(model.routes,routes),ids[0],command.type,parts.length?{modelComponents:replaceRecordsById(model.components,parts)}:{});
+  });
   registerCommandHandler(CommandTypes.SET_ENGINEERING_PROPERTY,(state,command)=>{
     const {index,route}=getRouteOrThrow(state,command.payload.routeId),next=copyRouteForProperty(route,command.payload);
     const {id,segmentId,key,value}=command.payload;
@@ -247,6 +257,9 @@ export function registerDefaultRouteHandlers() {
     const candidate = command.payload.candidate || routeTeeCandidate(state.model?.routes || [], nextRoute, command.payload.nodeId);
     if (!candidate) throw new Error('No eligible tee conversion candidate found');
     if (isSteel(route) || isSteel((state.model.routes || []).find((r) => r.id === candidate.branchRouteId))) throw new Error('A pipe tee cannot join steel members');
+    // A tee of the catalogue keeps its lengths. Nothing is cut where it does not fit.
+    const found = command.payload.resolved, run = Number(found?.runCenterToEnd), misfit = found?.id && run > 0 ? teeProblem(state.model.routes || [], candidate, { run, branch: Number(found.branchCenterToEnd) || run }) : '';
+    if (misfit) return { diagnostics: { ...state.diagnostics, networkWarnings: [misfit] } };
     let targetNodeId = candidate.nodeId;
     if (candidate.isMidSegmentSplit) {
       const segIndex=nextRoute.segments.findIndex(seg=>seg.id===candidate.intersectedSegment?.id);
@@ -258,6 +271,7 @@ export function registerDefaultRouteHandlers() {
     if (prevSegIndex >= 0) { const nodeEp1 = createRouteNode(uid('node'), payload.ep1.x, payload.ep1.y, payload.ep1.z); trimSegmentEndpoint(nextRoute,prevSegIndex,nodeEp1,'to');bindFittingPort(component,'ep1',route.id,nodeEp1.id); }
     if (nextSegIndex >= 0) { const nodeEp2 = createRouteNode(uid('node'), payload.ep2.x, payload.ep2.y, payload.ep2.z); trimSegmentEndpoint(nextRoute,nextSegIndex,nodeEp2,'from');bindFittingPort(component,'ep2',route.id,nodeEp2.id); }
     bindFittingPort(component,'center',route.id,targetNodeId);
+    if (payload.branchOdSource) component.attributes['BRANCH-OD-SOURCE'] = payload.branchOdSource;
     if (candidate.branchRouteId) {
       const branchRouteIndex = nextRoutes.findIndex((r) => r.id === candidate.branchRouteId);
       if (branchRouteIndex >= 0) {

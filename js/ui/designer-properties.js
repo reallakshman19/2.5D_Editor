@@ -1,3 +1,5 @@
+import {lineNumber,routeLineNumber} from '../../core/engineering/line-number.js';
+import {isSteelRoute} from '../../core/engineering/steel-member-edit.js';
 import {isRoomPart} from '../../core/engineering/shape-solid.js';
 import {isTrayMember,steelPropertyRows} from '../../core/engineering/steel-member.js';
 import {appendSteelEditor} from './designer-steel-editor.js';
@@ -35,7 +37,7 @@ export function renderDesignerProperties(container,component,engine,{isCurrent,o
  }
  const general=el('dl');general.className='designer-property-summary';
  const steel=component.type==='STEEL-MEMBER'?[...steelPropertyRows(a),['Warning',a['ENGINEERING-WARNING']]]:[];
- const summary=[['Line',a['PIPELINE-REFERENCE']],...steel,...(steel.length?[]:[['Nominal size',(v=>v==null||v===''?v:nominalSizeLabel(v))(a.SIZE??t?.route.spec?.size)],['Schedule',a.SCHEDULE??t?.route.spec?.schedule],['Rating',a.RATING],['Actual OD (mm)',g.odMm??a.odMm??a['OUTSIDE-DIAMETER']]]),['Elevation authority',a['ENGINEERING-ELEVATION-STATUS']==='UNRESOLVED'?'Unresolved datum (provisional XYZ)':null],['Source',a['CATALOGUE-SOURCE']??t?.record.payload?.catalogueSource]];
+ const summary=[['Line',lineNumber(a)],...steel,...(steel.length?[]:[['Nominal size',(v=>v==null||v===''?v:nominalSizeLabel(v))(a.SIZE??t?.route.spec?.size)],['Schedule',a.SCHEDULE??t?.route.spec?.schedule],['Rating',a.RATING],['Actual OD (mm)',g.odMm??a.odMm??a['OUTSIDE-DIAMETER']]]),['Elevation authority',a['ENGINEERING-ELEVATION-STATUS']==='UNRESOLVED'?'Unresolved datum (provisional XYZ)':null],['Source',a['CATALOGUE-SOURCE']??t?.record.payload?.catalogueSource]];
  if(t?.record.kind==='PIPE'&&t.record.from&&t.record.to){
   const p=routeNode(t.route,t.record.from),q=routeNode(t.route,t.record.to);
   if(p&&q&&[p.x,p.y,p.z,q.x,q.y,q.z].every(Number.isFinite)){
@@ -53,7 +55,10 @@ export function renderDesignerProperties(container,component,engine,{isCurrent,o
  if(t?.record.kind==='PIPE'&&engine?.executeNetwork)appendSpanDesigner(root,t,engine,{isCurrent,onChange,onStatus,onViewPreset});
  if(t?.record.kind==='PIPE'&&engine?.executePrepared){appendEndpointElevationEditor(root,t,engine,{isCurrent,onChange});if(engine.executeNetwork)appendDesignerTerminalActions(root,t,engine,{isCurrent,onChange,prepareCatalogue,resolveComponent,onStatus,onViewPreset});}
  if(t&&engine?.executePrepared){
+  // The line number belongs to the whole line: all its pipes and fittings, and the label and the DXF layer they get.
+  const picked=new Set((getSelectionIds?.()||[]).map(id=>/^route:(.*?):seg:/.exec(id)?.[1])),many=picked.has(t.routeId)?engine.getRoutes().filter(r=>picked.has(r.id)&&!isSteelRoute(r)):[],named=many.length>1?many:[t.route];
   const form=el('form'),fields=[],local={...t.record.payload,...t.record.properties},spec=t.route.spec||{};
+  if(!steel.length){const wrap=el('label'),input=el('input'),was=routeLineNumber(t.route);input.setAttribute('aria-label','Line number');input.value=was;wrap.append(el('span','Line number'),input,el('small',named.length>1?'All '+named.length+' selected lines':'The whole line'));fields.push({key:'pipeline',input,original:was});form.append(wrap);}
   for(const [key,label] of steel.length?basic.filter(([key])=>key==='isonote'):basic){
    const wrap=el('label'),input=el('input');input.setAttribute('aria-label','Component '+label);input.value=String(local[key]??spec[key]??'');const original=input.value;
    wrap.append(el('span',label),input,el('small',Object.hasOwn(local,key)?'Local value':spec[key]!=null?'Inherited':'Unspecified'));
@@ -69,9 +74,9 @@ export function renderDesignerProperties(container,component,engine,{isCurrent,o
    event.preventDefault();if(!isCurrent())return;
    const changed=fields.filter(f=>f.input.value!==f.original);if(!changed.length){status.textContent='No changes';return;}
    const command=(key,value)=>createCommand(CommandTypes.SET_ENGINEERING_PROPERTY,{routeId:t.routeId,...(t.id?{id:t.id}:{segmentId:t.segmentId}),key,value},{source:'designer-properties'});
-   const commands=changed.map(f=>command(f.key,f.input.value||null));
+   const line=changed.find(f=>f.key==='pipeline'),commands=changed.filter(f=>f!==line).map(f=>command(f.key,f.input.value||null));
    const material=changed.find(f=>f.key==='material');if(material){const record=(engine.getState().model.materials||[]).find(m=>m.id===material.input.value);if(record){commands.push(command('materialDensityKgM3',record.densityKgM3??null),command('materialDensitySource',record.source||null));}}
-   try{const r=await engine.executePrepared(commands,{isCurrent});if(r&&isCurrent())onChange();}catch(e){status.textContent=e.message;}
+   try{let r=true;if(line)r=await engine.executeAsync(createCommand(CommandTypes.SET_LINE_NUMBER,{routeIds:named.map(r=>r.id),value:line.input.value},{source:'designer-properties'}),{isCurrent});if(r&&commands.length&&isCurrent())r=await engine.executePrepared(commands,{isCurrent});if(r&&isCurrent())onChange();}catch(e){status.textContent=e.message;}
   };
   root.append(form);
  }

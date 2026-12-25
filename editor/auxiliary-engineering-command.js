@@ -3,6 +3,7 @@ import {boundElbowRouteScope} from '../core/engineering/bound-elbow-edit.js';
 import {equipmentEditScope} from '../core/engineering/equipment-edit.js';
 import {isSteelRoute} from '../core/engineering/steel-member-edit.js';
 import {STEEL_EDITS} from '../core/engineering/steel-frame-edit.js';
+import {partsOfLines} from '../core/engineering/line-number.js';
 import {isSolidRecord} from '../core/engineering/solid-edit.js';
 import {CommandTypes} from './command-types.js';
 import {registerDefaultRouteHandlers} from './route-engine-handlers.js';
@@ -14,7 +15,7 @@ const guides=new Set([CommandTypes.GUIDE_CREATE,CommandTypes.GUIDE_MOVE,CommandT
 const inline=new Set([CommandTypes.SET_INLINE_SUPPORT_RESTRAINT,CommandTypes.ATTACH_NODE_SUPPORT,CommandTypes.INSERT_COMPONENT,CommandTypes.DELETE_COMPONENT,CommandTypes.ADD_AUTHORED_COMPONENTS,CommandTypes.ADD_NATIVE_PIPING,CommandTypes.EDIT_AUTHORED_EQUIPMENT,CommandTypes.EDIT_INLINE_COMPONENT,CommandTypes.TRANSFORM_DERIVED_SOLID,CommandTypes.EDIT_SOLIDS]);
 const fittings=new Set([CommandTypes.AUTO_BEND,CommandTypes.AUTO_TEE]);
 const kinds=['routes','components','guides'];
-export function isAuxiliaryCommand(type){return guides.has(type)||inline.has(type)||fittings.has(type)||type===CommandTypes.EDIT_STEEL_MEMBERS||type===CommandTypes.ROUTE_DELETE||type===CommandTypes.RECOVER_LEGACY_FITTINGS;}
+export function isAuxiliaryCommand(type){return guides.has(type)||inline.has(type)||fittings.has(type)||type===CommandTypes.EDIT_STEEL_MEMBERS||type===CommandTypes.SET_LINE_NUMBER||type===CommandTypes.ROUTE_DELETE||type===CommandTypes.RECOVER_LEGACY_FITTINGS;}
 export function captureAuxiliaryCommand(state,command){
  if(!isAuxiliaryCommand(command.type))throw Error('Unsupported auxiliary engineering command');
  const {model,selection}=state,id=command.payload.routeId||selection?.activeRouteId,route=routeRecords(model.routes).get(id);
@@ -40,6 +41,7 @@ export function captureAuxiliaryCommand(state,command){
  // Walls that meet follow each other, and names stay different, so an edit reads every shape and object.
  else if(command.type===CommandTypes.EDIT_SOLIDS){const added=new Set((command.payload.components||[]).map(c=>c.id));scoped.components=(model.components||[]).filter(c=>isSolidRecord(c)||added.has(c.id));}
  else if(command.type===CommandTypes.ROUTE_DELETE){if(route){scoped.routes=[route];scoped.components=(componentRecords(model.components).scoped.get(route.id)||[]).filter(advisoryOnly);}}
+ else if(command.type===CommandTypes.SET_LINE_NUMBER){const ids=command.payload.routeIds||[];scoped.routes=recordsByIds(model.routes||[],ids);scoped.components=partsOfLines(model.components,ids);}
  else if(command.type===CommandTypes.EDIT_STEEL_MEMBERS){
   // Joined members follow an edit, so moving, copying and deleting read every steel member.
   const {add,routeIds,operation}=command.payload,byId=routeRecords(model.routes);

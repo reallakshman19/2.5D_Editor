@@ -35,7 +35,10 @@ export async function runIrNativeExchange(page){
    });
    await check(type,'DXF',()=>{
     const result=serializeEngineeringExport('dxf',{...snapshot,policy:{exportDxfPipeMeshes:0,exportDxfFittingMeshes:0}}),doc=DxfDocumentParser.parse(result.text);
-    const points=doc.entities.flatMap(e=>[e.geometry?.start,e.geometry?.end,e.geometry?.point].filter(Boolean));
+    // An arc holds its ends as angles about its centre. This elbow lies in plan, with the axis pointing up.
+    const arcs=doc.entities.filter(e=>e.type==='ARC').map(e=>e.geometry),arcEnds=arcs.flatMap(({center,radius,startAngle,endAngle,extrusion})=>{require(near(extrusion,p(0,0,1)),'Arc axis does not point up');return [startAngle,endAngle].map(d=>p(center.x+radius*Math.cos(d*Math.PI/180),center.y+radius*Math.sin(d*Math.PI/180),center.z));});
+    require(arcs.length===(type==='ELBOW'?1:0),'An elbow is one arc, and nothing else is one');if(arcs.length)require(Math.abs(arcs[0].radius-152)<1e-3,'Elbow radius mismatch');
+    const points=doc.entities.flatMap(e=>[e.geometry?.start,e.geometry?.end,e.geometry?.point].filter(Boolean)).concat(arcEnds);
     for(const v of [g.ep1,g.ep2,g.cp,g.bp,g.origin].filter(Boolean))require(points.some(q=>near(q,v,1e-3)),'Missing native point '+JSON.stringify(v));
     require(doc.units.insunits===4,'DXF millimetre unit lost');
     return {bytes:result.text.length,entities:doc.entities.length,scope:'native centreline/point only; not engineering metadata'};

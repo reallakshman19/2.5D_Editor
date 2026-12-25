@@ -33,11 +33,15 @@ export function nominalSizeReading(value){
   if(label===text&&!bare)return null;
   return {label,bare,message:bare?`"${text}" read as ${label}; a bare number is DN (mm). Write NPS${text} for inches.`:`read as ${label}`};
 }
+/** A size as DN, however it is written. A bare number is the editor's DN convention. Null for anything else. */
+export function nominalDn(value){
+  const text=String(value??'').trim();return nominalSizeToDn(text)??(/^\d+(?:\.\d+)?$/.test(text)?Number(text):null);
+}
 // E-33: one display format for a nominal size, "NPS 8 (DN 200)". A bare number
 // is the editor's DN convention. Unrecognised text is returned unchanged.
 export function nominalSizeLabel(value){
   const text=String(value??'').trim();if(!text)return '';
-  const dn=nominalSizeToDn(text)??(/^\d+(?:\.\d+)?$/.test(text)?Number(text):null),nps=dn===null?null:dnToNps(dn);
+  const dn=nominalDn(text),nps=dn===null?null:dnToNps(dn);
   return nps===null?text:'NPS '+npsText(nps)+' (DN '+dn+')';
 }
 

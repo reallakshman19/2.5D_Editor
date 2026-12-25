@@ -33,6 +33,26 @@ export function appendNativeArc(lines,comp,anchors,layer,warn){
  if(arc.inferred)warn('Arc plane and minor sweep inferred from authored endpoint radii; verify intended sweep');
  arc.writer.write({layerId:layer,geometry:arc.geometry},lines);return true;
 }
+/**
+ * A bend from a to b whose straight lines meet in corner. Where one end lies further from the corner than the other,
+ * that side is straight up to the arc. Writes nothing and says so when the ends do not turn around the corner.
+ */
+export function appendNativeBend(lines,a,corner,b,layer){
+ if(![a,corner,b].every(finitePoint))return false;
+ const u=unit(sub(a,corner)),v=unit(sub(b,corner));if(!u||!v)return false;
+ const half=Math.acos(Math.max(-1,Math.min(1,dot3(u,v))))/2;if(half<5e-4||half>Math.PI/2-5e-4)return false;
+ const [l,m]=[a,b].map(p=>norm(sub(p,corner))),cut=Math.min(l,m),at=(d,s)=>({x:corner.x+d.x*s,y:corner.y+d.y*s,z:corner.z+d.z*s});
+ const middle=unit({x:u.x+v.x,y:u.y+v.y,z:u.z+v.z}),center=at(middle,cut/Math.cos(half)),start=l-cut>1e-3?at(u,cut):a,end=m-cut>1e-3?at(v,cut):b;
+ // An arc runs counter-clockwise about its axis. In plan the axis points up, as every program expects it.
+ let axis=unit(cross3(v,u)),from=start,to=end;const main=['z','y','x'].find(k=>Math.abs(axis[k])>1e-9);
+ if(axis[main]<0){axis=neg(axis);from=end;to=start;}
+ for(const k of ['x','y','z'])if(Math.abs(axis[k])<1e-12)axis[k]=0;
+ const plane=ocsAffine(axis),angles=[from,to].map(p=>angle(inverseOcsPoint(sub(p,center),plane)));
+ if(start!==a)appendNativeLine(lines,a,start,layer);
+ ArcWriter.write({layerId:layer,geometry:{center:inverseOcsPoint(center,plane),radius:cut*Math.tan(half),extrusion:axis,startAngle:angles[0],endAngle:angles[1]}},lines);
+ if(end!==b)appendNativeLine(lines,end,b,layer);
+ return true;
+}
 export function appendNativeGuide(lines,points,layer,closed=false,style=undefined){
  if(points.length<2)return false;
  PolylineWriter.write({layerId:layer,style,state:{modified:true},source:{},attributes:{flags:8},geometry:{closed,vertices:points.map(p=>({...p,flags:32}))}},lines);

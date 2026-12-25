@@ -9,7 +9,7 @@ export const PROJECT_DEFAULT_FIELDS=Object.freeze({
  odMm:{label:'Outside diameter (mm)',kind:'positive'},wallThicknessMm:{label:'Wall thickness (mm)',kind:'positive'},
  startElevationMm:{label:'Start elevation (mm)',kind:'number'},lineLengthMm:{label:'Line preview length (mm)',kind:'positive'},
  valveSubtype:{label:'Valve subtype',kind:'text'},flangeSubtype:{label:'Flange subtype',kind:'text'},
- elbowSubtype:{label:'Elbow subtype',kind:'text'},elbowEndType:{label:'Elbow end type',kind:'text'},teeSubtype:{label:'Tee subtype',kind:'text'},
+ elbowSubtype:{label:'Elbow subtype',kind:'text'},elbowEndType:{label:'Elbow end type',kind:'text'},teeSubtype:{label:'Tee subtype',kind:'text'},teeEndType:{label:'Tee end type',kind:'text'},
  reducerSubtype:{label:'Reducer subtype',kind:'text'},supportSubtype:{label:'Support subtype',kind:'text'},
  elbowAngle:{label:'Elbow angle (degrees)',kind:'positive'},flangeFacing:{label:'Flange facing',kind:'text'},
  valveEndType:{label:'Valve end type',kind:'text'},flangeEndType:{label:'Flange end type',kind:'text'},

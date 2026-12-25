@@ -45,7 +45,7 @@ reader, written from the file layout, that the tests use to compare every part.
 In the model the pipes of a corner run on to the corner point. It becomes an elbow when one is placed. Until then the
 views and the files for review show a bend there:
 
-- **Where:** Draft 2D, Line diagram, Solid 3D, 3D Edit, GLB and RVM. The same goes for an elbow that was placed without
+- **Where:** Draft 2D, Line diagram, Solid 3D, 3D Edit, GLB, RVM and DXF. The same goes for an elbow that was placed without
   dimensions, and for two pipes of separate runs that meet, such as pipes made from single lines of a drawing.
 - **Radius:** the bend radius of the run if it has one, otherwise 1.5 times the nominal size. Two corners share a pipe
   that is too short for both.
@@ -59,6 +59,37 @@ views and the files for review show a bend there:
 
 The rule is `core/engineering/shown-corners.js`. The scene follows every change with it, and `shownParts` applies it to
 the files.
+
+**DXF:** elbows and these bends are true arcs, and the pipes end where the arcs start. An elbow has a point and a text at
+its corner; a bend without an elbow has neither, and the message after the export counts such bends. The page asks for
+the drawing `asShown`. Without that, `serializeEngineeringExport('dxf', …)` stays exact: the pipes run on to an open
+corner, so solids keep the volumes of the model. Real elbows are arcs either way.
+
+## Line number and label
+
+A pipe of at least 1 m shows its line number, nominal size and schedule: "CW-001 · NPS 8 SCH 40" on the canvas, and the
+same text beside the pipe in the DXF, up to 100 mm high, in rows with the texts of steel and tray that share its line in
+plan. The size and the schedule come from the catalogue record or the properties of the pipe and change with them.
+
+The line number belongs to the whole line. It is given in **To model**, *Line number (optional)*, for all pipes made
+there, or later in the properties of a pipe or a fitting, for its line or for all selected lines. The fittings follow it,
+it names the layer in the DXF and the group in the RVM tree, and undo takes it back. A pipe without one shows size and
+schedule only. The command is `SET_LINE_NUMBER`; the rules are `core/engineering/line-number.js` and
+`geometry/line-label-placement.js`.
+
+## Auto tee
+
+A tee belongs where the end of one run lies on another run that goes straight on. That run needs no point of its own
+there. Select the run, the branch or nothing, then Convert, Auto tee; in 3D Edit it is one of the commands that Find
+offers. It takes the one tee of the catalogue that fits both sizes and the schedule of the run, with ends for welding
+unless the piping class or the project defaults (Tee end type) name another type.
+
+The tee keeps the lengths of the catalogue. Nothing is placed where it does not fit, and the status line says why: a
+branch that is not at 90°, a run that turns there, more than three pipes, a larger branch, a pipe that is too short, or
+no match in the catalogue. The catalogue has no diameter for the branch: an equal tee takes that of its run, a reducing
+tee that of the branch pipe, or of its nominal size.
+
+`editor/tee-joint.js` finds the place and `core/engineering/tee-fit.js` checks it.
 
 ## Overlays
 
@@ -83,6 +114,7 @@ Cable tray uses the member tools of steel: draw from point to point or upright, 
 - Sizes are generic (`data/catalogue/tray-catalogue.js`): width 100 to 750 mm, side height 50 or 100 mm.
 - Weight is worked out from a plain base and two sides at 7850 kg/m³. Perforation, lids, couplers and brackets are not
   included.
+- The DXF export draws trays like steel, on a layer of their own: see [Steel members](STEEL_MEMBERS.md#dxf).
 - Trays have their own table in the material list. They are never counted as steel, and are left out of the IFC and
   analysis exports. Steel and tray are not cut back to each other.
 - Bends, tees and ladders are not modelled: at a corner the two straight trays meet on their centre lines.
