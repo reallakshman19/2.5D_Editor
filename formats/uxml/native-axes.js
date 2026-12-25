@@ -1,12 +1,26 @@
-import {axesBlock, readAxes, UxmlAxesError} from '../../vendor/uxml-axes/uxml-axes.mjs';
+import {AXES_VERSION, axesBlock, readAxes, UxmlAxesError} from '../../vendor/uxml-axes/uxml-axes.mjs';
 
 const legacyWarning = 'AXES_NOT_STATED:';
 const mm = /^(MM|MILLIMET(?:ER|RE)S?)$/i;
 const hasOtherFields = (record, keys) => Object.keys(record).some(key => !keys.includes(key));
 
 export function readNativeAxes(adapter) {
+  const rawAxes = adapter?.header?.axes;
+  // A block of another version is read as Z up only while it does not say otherwise. The version-1
+  // rules below apply to every schema, because the block states its own contract.
+  if (rawAxes && typeof rawAxes === 'object' && rawAxes.version !== AXES_VERSION) {
+    const up = rawAxes.stored?.up;
+    if (up != null && !/^\+?Z$/i.test(String(up).trim())) {
+      throw new UxmlAxesError('AXES_STORED_NOT_Z_UP', `${rawAxes.version || 'unversioned axes block'} stores ${up} up`);
+    }
+    return {
+      stated: false,
+      source: rawAxes?.source || rawAxes?.plantTieIn || null,
+      warning: `AXES_SCHEMA_COMPAT: UXML (${adapter?.schemaVersion || 'unspecified'}, axes ${rawAxes?.version || 'none'}) imported with warning as Z-up`,
+    };
+  }
   try {
-    if (Object.hasOwn(adapter.header || {}, 'axes') && !adapter.header.axes) {
+    if (Object.hasOwn(adapter.header || {}, 'axes') && !rawAxes) {
       throw new UxmlAxesError('AXES_VERSION_UNKNOWN', 'empty axes block');
     }
     const axes = readAxes(adapter);

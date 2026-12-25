@@ -1,4 +1,4 @@
-// "To model" in 2D Draw: the selected lines become pipes or steel in the 2.5D model. The drawing
+// "To model" in 2D Draw: the selected lines become pipes or steel in the Smart 2D model. The drawing
 // is only read, so it stays as it is and stays open.
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
 import {nativeConversionRecord} from '../../formats/dxf/semantic/native-piping-conversion.js';
@@ -36,7 +36,7 @@ export function openToModel(host,{session,entities,getEngine,status,showModel}){
  // The form belongs to these lines: another selection, a change to the drawing or another view closes it.
  const revision=doc.revision,off=[session.selectionManager?.subscribe?.(()=>done()),session.subscribe?.(()=>{if(session.document!==doc||doc.revision!==revision)done();})];
  const live=()=>session.document===doc&&root.isConnected,kinds=activeSettings().toModel,tabs=[['wall','Walls'],['slab','Slabs'],['extrude','Extrude'],['opening','Openings'],['pipe','Pipe'],['steel',kinds.includes('pipe')?'Steel':'Profile'],['tray','Cable tray']].filter(([id])=>kinds.includes(id)).map(([id,label])=>{const b=el('button',label);b.type='button';b.onclick=()=>show(id);b.dataset.kind=id;head.append(b);return b;});head.append(close);root.append(head,body);host.append(root);movable(root,head,host);
- const finish=(text,node)=>{const see=el('button','Show in 2.5D Model');see.type='button';see.className='edit-apply';see.onclick=()=>{done();showModel();};node.replaceChildren(el('p',text),see);status(text,'ok');};
+ const finish=(text,node)=>{const see=el('button','Show in Smart 2D Model');see.type='button';see.className='edit-apply';see.onclick=()=>{done();showModel();};node.replaceChildren(el('p',text),see);status(text,'ok');};
  function pipe(){
   const form=el('form'),unit=resolveEngineeringUnitPolicy(doc),rows=pipeSectionChoices(),message=el('div'),lines=entities.filter(e=>LINES.has(String(e.type).toUpperCase()));message.setAttribute('role','status');
   body.append(el('p',lines.length?lines.length===1?'The line becomes a pipe along the same path.':lines.length+' lines become pipes along the same path.':'Select lines or polylines to make pipes.'));if(!lines.length)return;
@@ -52,12 +52,12 @@ export function openToModel(host,{session,entities,getEngine,status,showModel}){
     const {routes,left}=pipesFromDrawing(entities,options,engine.getState().model.routes),rest=[left.done&&left.done+' already in the model',left.shape&&left.shape+' curved or not a line'].filter(Boolean).join(', ');
     if(!routes.length)throw Error('Nothing to create: '+rest);
     if(!await engine.executeAsync(createCommand(CommandTypes.ADD_NATIVE_PIPING,{routes},{source:'drawing-to-model'}),{isCurrent:live}))throw Error('The drawing changed before the pipes were created');
-    Object.assign(last,{nps:size?.value,schedule:schedule?.value,level:readNumber(level),units:units?readNumber(units):last.units});finish(plural(routes.length,'pipe')+' created in the 2.5D model.'+(rest?' Left out: '+rest+'.':''),body);
+    Object.assign(last,{nps:size?.value,schedule:schedule?.value,level:readNumber(level),units:units?readNumber(units):last.units});finish(plural(routes.length,'pipe')+' created in the Smart 2D model.'+(rest?' Left out: '+rest+'.':''),body);
    }catch(e){message.textContent=e.message;}finally{submit.disabled=false;}
   };
  }
  function steel(trays=false){
-  const inner=steelConversionHost(getEngine);appendSteelConversion(body,entities,session,{...inner,add:async(routes,current)=>{await inner.add(routes,current);queueMicrotask(()=>finish(plural(routes.length,trays?'cable tray':'steel member')+' created in the 2.5D model.',body));}},{trays});
+  const inner=steelConversionHost(getEngine);appendSteelConversion(body,entities,session,{...inner,add:async(routes,current)=>{await inner.add(routes,current);queueMicrotask(()=>finish(plural(routes.length,trays?'cable tray':'steel member')+' created in the Smart 2D model.',body));}},{trays});
   const panel=body.querySelector('details');if(panel)panel.open=true;else body.append(el('p','Select lines, points, circles or blocks to make '+(trays?'cable tray.':'steel.')));
  }
  /** Walls, slabs, extrusions and openings share one form; the fields differ. */
@@ -74,7 +74,7 @@ export function openToModel(host,{session,entities,getEngine,status,showModel}){
     if(!live())throw Error('The drawing changed; select the lines again');const engine=getEngine(),v=Object.fromEntries(Object.entries(numbers).map(([k,i])=>[k,readNumber(i)]));
     const r=planShapesFromDrawing(entities,{use:use||what.value,documentId:doc.id,mmPerUnit:units?readNumber(units):unit.mmPerSourceUnit,levelMm:v.level??0,heightMm:v.height,thicknessMm:v.thickness,sillMm:v.sill??0,material:material?.value,existing:engine.getState().model.components,uid:()=>crypto.randomUUID()}),rest=[...r.left].map(([why,count])=>count+' '+why).join(', '),made=r.components.length||r.openings.length;
     if(!made)throw Error('Nothing to create'+(rest?': '+rest:''));if(!await engine.executeAsync(createCommand(CommandTypes.EDIT_SOLIDS,use?{operation:'add',components:r.components}:{operation:'openings',list:r.openings},{source:'drawing-to-model'}),{isCurrent:live}))throw Error('The drawing changed before the parts were created');
-    Object.assign(was,v,{material:material?.value,what:what?.value});if(units)last.units=readNumber(units);finish(plural(made,{wall:'wall',slab:'slab',extrude:'part',opening:'opening'}[kind])+(kind==='opening'?' made in the walls.':' created in the 2.5D model.')+(rest?' Left out: '+rest+'.':''),body);
+    Object.assign(was,v,{material:material?.value,what:what?.value});if(units)last.units=readNumber(units);finish(plural(made,{wall:'wall',slab:'slab',extrude:'part',opening:'opening'}[kind])+(kind==='opening'?' made in the walls.':' created in the Smart 2D model.')+(rest?' Left out: '+rest+'.':''),body);
    }catch(e){message.textContent=e.message;}finally{submit.disabled=false;}
   };
  }

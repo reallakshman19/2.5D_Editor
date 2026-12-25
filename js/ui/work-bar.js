@@ -6,7 +6,7 @@ import {activeSettings} from '../../core/workspaces/index.js';
 import {openFind} from './find-command.js';
 import {COMMON_PALETTE} from './shared-palette-intents.js';
 import {activeWorkspace} from './workspace-overlay-lifecycle.js';
-// The top bar: one switch between 2D Draw, 2.5D Model and 3D Edit, the open document, and the
+// The top bar: one switch between 2D Draw, Smart 2D Model and 3D Edit, the open document, and the
 // menus. 3D Edit works on the drawing or on the model: data-source marks which. What is lit is always read from the open documents, never remembered here.
 const MODES={draw:'hifi-mode-draw',model:'hifi-btn-piping',edit:'hifi-tab-three-edit'};
 export function createWorkBar({modes,showViewer,cancelTool,openProfile,openSections,room,status}){

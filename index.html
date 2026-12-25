@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>2.5D Editor</title>
+  <title>3D Solid Plan</title>
   <link rel="icon" type="image/svg+xml" href="assets/editor-logo.svg">
-  <meta name="application-name" content="2.5D Editor">
+  <meta name="application-name" content="3D Solid Plan">
 
   <script type="importmap">
   {
@@ -489,18 +489,18 @@
 <body>
   <div id="hifi-shell">
     <header id="hifi-topbar">
-      <img class="hifi-brand-mark" src="assets/editor-logo.svg" alt="" width="24" height="24"><h1 class="hifi-brand-text">2.5D Editor</h1>
+      <img class="hifi-brand-mark" src="assets/editor-logo.svg" alt="" title="3D Solid Plan" width="24" height="24"><h1 class="hifi-brand-text">3D Solid Plan</h1>
       <button type="button" class="hifi-top-btn hifi-more" id="hifi-menu-file-button" popovertarget="hifi-menu-file" aria-haspopup="menu">File</button>
       <div class="hifi-menu" id="hifi-menu-file" popover aria-label="File">
         <button class="hifi-btn" id="hifi-btn-new-dxf" data-viewer title="Start a blank 2D drawing">New drawing</button>
-        <button class="hifi-btn" id="hifi-btn-new-model" data-viewer title="Start an empty 2.5D model">New model</button>
+        <button class="hifi-btn" id="hifi-btn-new-model" data-viewer title="Start an empty Smart 2D model">New model</button>
         <hr>
         <button class="hifi-btn" id="hifi-btn-open-pcf" data-viewer title="DXF, DWG, project, PCF, UXML, SJSON or GLB">Open&hellip;</button>
         <button class="hifi-btn" id="hifi-btn-project-open" data-viewer title="Open engineering project or unchanged intelligent DXF">Open project or intelligent DXF&hellip;</button>
         <button class="hifi-btn" id="hifi-btn-project-recover" data-viewer>Recover unsaved work&hellip;</button>
         <hr>
         <button class="hifi-btn" id="hifi-btn-save-as">Save as&hellip;</button>
-        <button class="hifi-btn" id="hifi-btn-project-save" title="Download a copy of the 2.5D model">Save project copy</button>
+        <button class="hifi-btn" id="hifi-btn-project-save" title="Download a copy of the Smart 2D model">Save project copy</button>
         <hr>
         <p>GLB reference</p>
         <div class="hifi-menu-row">
@@ -513,7 +513,7 @@
         </div>
         <button class="hifi-btn" id="hifi-btn-open-glb" data-viewer>Open GLB&hellip;</button>
         <input type="file" id="hifi-input-project" accept=".eng25d,.dxf" hidden>
-        <input type="file" id="hifi-input-pcf" accept=".dxf,.dwg,.eng25d,.glb,.gltf,.pcf,.pcfx,.uxml,.xml,.json,.sjson" hidden>
+        <input type="file" id="hifi-input-pcf" accept=".dxf,.dwg,.eng25d,.glb,.gltf,.pcf,.pcfx,.uxml,.uxmlgz,.uxmlz,.gz,.xml,.json,.sjson" hidden>
         <input type="file" id="hifi-input-glb" accept=".glb,.gltf" hidden>
       </div>
       <div id="hifi-document">
@@ -523,7 +523,7 @@
 
       <div id="hifi-mode-switch" role="group" aria-label="Mode">
         <button type="button" id="hifi-mode-draw" data-icon="d2" title="Your DXF drawing, or a blank one"><span>2D <i>Draw</i></span></button>
-        <button type="button" id="hifi-btn-piping" data-icon="d25" title="Pipes, steel and equipment, drawn in plan"><span>2.5D <i>Model</i></span></button>
+        <button type="button" id="hifi-btn-piping" data-icon="d25" title="Pipes, steel and equipment, drawn in plan"><span>Smart 2D <i>Model</i></span></button>
         <button type="button" id="hifi-tab-three-edit" data-icon="d3" aria-controls="hifi-panel-three-edit" title="Move and shape the drawing or the model in 3D"><span>3D <i>Edit</i></span></button>
       </div>
 
@@ -558,7 +558,7 @@
           <button class="hifi-btn" id="hifi-btn-incremental-sync" data-stay title="Incremental scene sync">Zoom to fit on every change</button>
           <button class="hifi-btn" id="hifi-tab-debug">Debug data</button>
           <hr>
-          <div class="hifi-menu-about"><span id="hifi-status-info">2.5D Editor — Release 1A</span> <!-- Pages DWG codec notice --></div>
+          <div class="hifi-menu-about"><span id="hifi-status-info">3D Solid Plan — Release 1A</span> <!-- Pages DWG codec notice --></div>
         </div>
         <button type="button" class="hifi-top-btn hifi-more hifi-outline" id="hifi-menu-export-button" popovertarget="hifi-menu-export" aria-haspopup="menu">Export</button>
         <div class="hifi-menu" id="hifi-menu-export" popover aria-label="Export" data-align="end">

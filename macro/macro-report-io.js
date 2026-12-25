@@ -1,3 +1,4 @@
+import { sanitizeFilenamePart } from './macro-utils.js';
 export const MACRO_REPORT_IO_CONTRACT = 'MACRO_REPORT_IO_1.0.0';
 
 export const KNOWN_MACRO_REPORT_CONTRACTS = [
@@ -5,15 +6,6 @@ export const KNOWN_MACRO_REPORT_CONTRACTS = [
   'MACRO_SCRIPT_LINT_1.0.0',
   'MACRO_SCRIPT_RUN_POLICY_1.0.0',
 ];
-
-function sanitizeFilenamePart(value = '') {
-  return String(value || '')
-    .trim()
-    .replace(/[:/\\?%*"<>|]/g, '-')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '');
-}
 
 export function normalizeMacroReportPrefix(prefix = 'macro-report') {
   return sanitizeFilenamePart(prefix) || 'macro-report';

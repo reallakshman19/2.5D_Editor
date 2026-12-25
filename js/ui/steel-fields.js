@@ -1,4 +1,4 @@
-// Form controls shared by the 2D conversion panel and the 2.5D steel panel.
+// Form controls shared by the 2D conversion panel and the Smart 2D steel panel.
 import {steelFamilies,steelSection,steelSections} from '../../data/catalogue/steel-catalogue.js';
 import {STEEL_INSERTION_POINTS} from '../../core/engineering/steel-section-outline.js';
 import {DEFAULT_INSERTION_POINT} from '../../core/engineering/steel-member.js';

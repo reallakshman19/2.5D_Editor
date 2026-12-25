@@ -38,7 +38,7 @@ assert.ok(
 );
 
 assert.ok(
-  terminal.includes('saveMacroScriptLibraryToStorage(macroScriptStorage, scriptLibrary)'),
+  terminal.includes('saveMacroScriptLibraryToStorage(macroScriptStorage, scriptLibrary'),
   'Library persistence must write to storage helper'
 );
 

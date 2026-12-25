@@ -33,7 +33,7 @@ export function hydrateEditableUxml({ceg,components},name='UXML',{takeOwnership=
   const steel=isUxmlSteel(c),ends=ep1.length===1&&ep2.length===1?[ep1[0].anchor.point,ep2[0].anchor.point]:[];
   if(steel&&ends.length===2&&ends.every(finite)&&distance(...ends)>1e-6){
    let rid='uxml:'+encodeURIComponent(id),n=0;while(used.has('route:'+rid+':seg:member'))rid='uxml:'+encodeURIComponent(id)+':'+ ++n;
-   const made=steelRouteFromUxml({id,routeId:rid,attributes:a,start:ends[0],end:ends[1],layerId:record.layerId,internal});
+   const made=steelRouteFromUxml({id,routeId:rid,attributes:a,start:ends[0],end:ends[1],layerId:record.layerId,internal,derived:record.derived});
    used.add(made.projection);routes.push(made.route);projectionIds.push([made.projection,id]);warnings.push(...made.warnings.map(w=>id+': '+w));continue;
   }
   if(steel)warnings.push('Unresolved steel member ends: '+id+'; kept as a loose item.');

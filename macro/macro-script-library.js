@@ -243,7 +243,7 @@ export function updateMacroScriptLibraryEntryMetadata(entries = [], id = '', met
 export function removeMacroScriptLibraryEntry(entries = [], id = '') {
   const wanted = sanitizeMacroScriptId(id);
   const removed = findMacroScriptLibraryEntry(entries, wanted);
-  const next = sortMacroScriptLibrary((entries || []).filter((entry) => entry.id !== wanted));
+  const next = sortMacroScriptLibrary((entries || []).filter((entry) => sanitizeMacroScriptId(entry?.id) !== wanted));
 
   return {
     removed,
@@ -367,11 +367,16 @@ export function loadMacroScriptLibraryFromStorage(storage, key = DEFAULT_MACRO_S
   }
 }
 
-export function saveMacroScriptLibraryToStorage(storage, entries = [], key = DEFAULT_MACRO_SCRIPT_LIBRARY_KEY) {
+export function saveMacroScriptLibraryToStorage(storage, entries = [], key = DEFAULT_MACRO_SCRIPT_LIBRARY_KEY, onError = null) {
   const normalized = sortMacroScriptLibrary(entries);
 
   if (storage && typeof storage.setItem === 'function') {
-    storage.setItem(key, serializeMacroScriptLibrary(normalized));
+    try {
+      storage.setItem(key, serializeMacroScriptLibrary(normalized));
+    } catch (error) {
+      // A full or blocked browser store must not stop the terminal, but the user has to know.
+      onError?.(error);
+    }
   }
 
   return normalized;
@@ -386,7 +391,7 @@ export function buildDefaultMacroScriptLibrary(now = null) {
         '; Example route inspection script',
         'LINE START=0,0,0 X1000',
         'ROUTES',
-        'USE_ROUTE R-1',
+        'USE_ROUTE LAST',
         'CURRENT_ROUTE',
         'ROUTE_INFO',
         'ROUTE_DERIVED',

@@ -193,7 +193,7 @@ async function lines(){
  // Without the pipe table the page asks for the three values.
  if(await form.getByLabel('Nominal size',{exact:true}).count())await form.getByLabel('Nominal size',{exact:true}).selectOption('8');else for(const [name,value] of [['Nominal size (DN)','200'],['Outside diameter (mm)',String(OD)],['Wall (mm)','8.18']])await form.getByLabel(name).fill(value);
  const schedule=await form.getByLabel('Schedule',{exact:true}).count()?' SCH 40':'';await form.getByLabel('Line number (optional)').fill('CW-001');
- await form.getByLabel('Level of the drawing plane (mm)').fill('0');await form.getByRole('button',{name:'Create pipes'}).click();await form.getByText('2 pipes created').waitFor();await form.getByRole('button',{name:'Show in 2.5D Model'}).click();
+ await form.getByLabel('Level of the drawing plane (mm)').fill('0');await form.getByRole('button',{name:'Create pipes'}).click();await form.getByText('2 pipes created').waitFor();await form.getByRole('button',{name:'Show in Smart 2D Model'}).click();
  const {drawn,click,look,chosen,lets}=canvas(page),lit=()=>page.evaluate(()=>{const {selected,entries}=window.__viewerShell.renderer._pipeBatches;return [...selected].map(id=>entries.get(id).comp.type).sort().join();});
  await look('hifi-btn-mode-draft2d','plan');await drawn([on(R+half),on(R-half),[1000,half,0]],[on(R+half*.5),sharp],'Draft 2D shows a bend');
  // Each pipe says what it is. The number is given to all selected lines at once, in the panel of one of them.

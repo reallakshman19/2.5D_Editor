@@ -28,18 +28,18 @@ Select objects in the 2D drawing and open **Copy to steel members** in the inspe
 
 Curved legs, other object types, paper-space objects, lines under 1 mm, lines that slope in a plan or elevation
 sheet, duplicates and lines that already have a steel member are left out, and the panel says how many and why.
-One conversion is one undo step in Piping 2.5D, for at most 5000 members. The drawing is never changed. The
+One conversion is one undo step in Piping Smart 2D, for at most 5000 members. The drawing is never changed. The
 members are independent copies: later drawing changes do not update them.
 
 ## Assigning sections
 
-Select a steel member in Piping 2.5D and use **Steel section** in the inspector. The change can go to this member,
+Select a steel member in Piping Smart 2D and use **Steel section** in the inspector. The change can go to this member,
 to the members selected together, or to all members with the same section. Only the values that were changed are
 written, in one undo step.
 
 ## Moving and changing members
 
-Select a steel member in 3D Edit, or in Piping 2.5D, and use **Move**, **Edit endpoint** (Stretch), **Rotate**,
+Select a steel member in 3D Edit, or in Piping Smart 2D, and use **Move**, **Edit endpoint** (Stretch), **Rotate**,
 **Copy** or **Delete**. The panel also has **Set length** and **Cut back ends**. Drag the arrows, type the values, or pick the end or
 middle of another member. The preview shows the real sections and names what would change; nothing is stored until
 **Apply**, and each edit is one undo step.
@@ -80,7 +80,7 @@ Notches, copes and mitred cuts are not modelled.
 
 ## Material take-off
 
-**MTO** in Piping 2.5D lists steel by section and grade, with the number of members, length between
+**MTO** in Piping Smart 2D lists steel by section and grade, with the number of members, length between
 ends, cut length and weight, and then every member with its mark, cut-backs and end points. Both lists download as CSV and are sheets in the Excel file.
 
 - Weight is the catalogue kg/m times the cut length: the length between the member ends, less the end cut-backs.
@@ -113,7 +113,7 @@ line, and the export says why.
 
 ## IFC
 
-**Export steel** in Piping 2.5D, *IFC4 model*, writes the steel only, in millimetres and model coordinates.
+**Export steel** in Piping Smart 2D, *IFC4 model*, writes the steel only, in millimetres and model coordinates.
 
 - Plumb members are `IfcColumn`, level members `IfcBeam`, sloping members `IfcMember`, each with its type.
 - Each has the catalogue profile by its dimensions, a solid that stops at the cut-backs, its line between the joints,

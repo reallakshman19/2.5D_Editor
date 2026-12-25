@@ -9,7 +9,7 @@ import {bodyShapes,markShapes} from './mark-shapes.js';
 import {writeAtt} from './att-file.js';
 import {writeRvm} from './rvm-file.js';
 import {standardColour} from './standard-colours.js';
-const PROGRAM='2.5D Editor',WORTH_SAYING_MM=.5;
+const PROGRAM='3D Solid Plan',WORTH_SAYING_MM=.5;
 
 // The scene is in metres with Y up; the files are in millimetres with Z up.
 const direction=v=>[v[0],-v[2]+0,v[1]],place=(m,x,y,z)=>[(m[0]*x+m[4]*y+m[8]*z+m[12])*1000,-(m[2]*x+m[6]*y+m[10]*z+m[14])*1000+0,(m[1]*x+m[5]*y+m[9]*z+m[13])*1000];

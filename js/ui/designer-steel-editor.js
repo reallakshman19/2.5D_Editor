@@ -1,4 +1,4 @@
-// 2.5D inspector: assign catalogue section, grade, roll, insertion point, end cut-backs and mark.
+// Smart 2D inspector: assign catalogue section, grade, roll, insertion point, end cut-backs and mark.
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
 import {isTrayMember,readSteelMember,STEEL_MEMBER} from '../../core/engineering/steel-member.js';
 import {isSteelRoute} from '../../core/engineering/steel-member-edit.js';

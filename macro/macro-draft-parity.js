@@ -1,3 +1,4 @@
+import { parseMacroKeyValues, parsePointComponents, requireRouteEngine } from './macro-utils.js';
 import {ASYNC_ROUTE_CONTEXT} from './macro-prepared-route.js';
 import {
   parseDraftCommandOrThrow,
@@ -18,44 +19,15 @@ export function clonePoint(point) {
 }
 
 function parsePointParts(token) {
-  const text = String(token || '').trim();
-  const isRelative = text.startsWith('@');
-  const raw = isRelative ? text.slice(1) : text;
-  const parts = raw.split(',').map((v) => Number(v.trim()));
-
-  if (parts.length !== 3 || parts.some((v) => !Number.isFinite(v))) {
-    throw new Error(`Invalid coordinate: ${token}`);
-  }
-
+  const parsed = parsePointComponents(token);
+  if (!parsed) throw new Error(`Invalid coordinate: ${token}`);
   return {
-    isRelative,
-    delta: {
-      x: parts[0],
-      y: parts[1],
-      z: parts[2],
-    },
+    isRelative: parsed.isRelative,
+    delta: { x: parsed.x, y: parsed.y, z: parsed.z },
   };
 }
 
-export function parseMacroKv(tokens = []) {
-  const opts = {};
-  const values = [];
-
-  for (const token of tokens || []) {
-    const text = String(token || '');
-    const idx = text.indexOf('=');
-
-    if (idx > 0) {
-      const key = text.slice(0, idx).trim().toUpperCase();
-      const value = text.slice(idx + 1).trim();
-      opts[key] = value;
-    } else {
-      values.push(text);
-    }
-  }
-
-  return { opts, values };
-}
+export const parseMacroKv = parseMacroKeyValues;
 
 /**
  * Legacy macro coordinate argument parser.
@@ -184,15 +156,7 @@ export function resolveMacroLine(tokens = [], ctx = {}) {
   };
 }
 
-export function routeEngineOrThrow(ctx = {}) {
-  const routeEngine = ctx.getRouteEngine?.();
-
-  if (!routeEngine) {
-    throw new Error('ROUTE engine not initialized');
-  }
-
-  return routeEngine;
-}
+export const routeEngineOrThrow = requireRouteEngine;
 
 const explicitPositive=v=>v!=null&&Number.isFinite(Number(v))&&Number(v)>0?Number(v):undefined;
 export function buildPipelineSpec(opts = {}, ctx = {}) {

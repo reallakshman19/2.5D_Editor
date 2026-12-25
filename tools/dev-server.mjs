@@ -47,5 +47,5 @@ server.on('error', (err) => {
 });
 
 server.listen(currentPort, HOST, () => {
-  console.log(`2.5D Editor dev server running at http://${HOST}:${currentPort}/`);
+  console.log(`3D Solid Plan dev server running at http://${HOST}:${currentPort}/`);
 });

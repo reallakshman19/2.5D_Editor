@@ -96,7 +96,7 @@ tee that of the branch pipe, or of its nominal size.
 An overlay is a layer of marks that explain the model. A mark is not a part: it has no weight and no clash. Support
 symbols are the first overlay: rest, guide, line stop, anchor, spring, and a sign where the direction is not known.
 
-- **On screen:** a switch in the display menu, the same in 2.5D Model and 3D Edit. The body of a support, such as a
+- **On screen:** a switch in the display menu, the same in Smart 2D Model and 3D Edit. The body of a support, such as a
   shoe, is a part and stays.
 - **In the RVM file:** the group `Overlays/Support symbols/Rest` and so on, so one click in the review program hides
   them. The ATT file says what each one holds, in which direction, with its gap, load and stiffness. A support without a

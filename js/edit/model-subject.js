@@ -1,4 +1,4 @@
-// The selected parts of the 2.5D model, in the form the selection bar works with. Every change goes
+// The selected parts of the Smart 2D model, in the form the selection bar works with. Every change goes
 // through the same engine commands as the forms: joined steel follows, connected pipes move along.
 import {isTrayMember} from '../../core/engineering/steel-member.js';
 import {createSolidSubject} from './solid-subject.js';

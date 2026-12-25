@@ -19,7 +19,7 @@ import { renderPanel, clearPanel } from '../ui/component-panel.js';
 import { appendEngineeringPropertyEditor } from '../ui/engineering-property-editor.js';
 import {catalogueModelActions} from './catalogue-model-actions.js';
 import { appendEngineeringAttachmentEditor } from '../ui/engineering-attachment-editor.js';
-import { uxmlToCegWithCatalogue, looksLikeUxml, exportModelToUXML, pcfToUxmlCeg } from '../../formats/uxml/ceg-uxml-bridge.js';
+import { uxmlToCegWithCatalogue, looksLikeUxml, exportModelToUXML, prepareModelUXML, cegToUxmlXml, pcfToUxmlCeg } from '../../formats/uxml/ceg-uxml-bridge.js';
 import {hydrateEditableUxml} from '../../formats/uxml/editable-uxml-import.js'; import {readEditablePcfProject} from '../../formats/pcf/editable-pcf-project.js';
 import { getActiveDomain } from '../../core/domain-registry.js';
 import { emit } from '../../core/event-bus.js';
@@ -34,7 +34,6 @@ import {createDesignerCatalogue} from '../ui/designer-catalogue.js'; import {can
 import {renderDesignerProperties,propertyDetails} from '../ui/designer-properties.js';import {steelConversionHost} from '../ui/cad/steel-conversion-panel.js';import {belongsElsewhere} from '../../core/workspaces/index.js';import {asCornerPoint} from '../../core/engineering/visual-route-corner.js';
 import {installDesignerInteractions} from '../ui/designer-interaction.js';
 import { createCatalogueLibrary, createDesignerCatalogueResolver, preloadPipeSections } from '../../data/catalogue/library.js';
-import { createMasterDbPopup } from '../../data/masterdb-popup.js';
 import { initMacroTerminal } from '../../macro/macro-terminal.js';
 import { initViewerUiBindings } from '../ui/viewer-ui-bindings.js';
 import { createViewerUiStore, VIEWER_UI_ACTIONS, VIEWER_UI_MODES } from '../ui/viewer-ui-state.js';
@@ -155,16 +154,19 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
     if (lowerName.endsWith('.json') || lowerName.endsWith('.sjson')) return openSjsonModelOp(textOrBytes, sourceName, getViewerShellApi(), getSceneComponents, setViewerStatus, appLogger,current);
     if(await sourceOpen.openCadSource({input:textOrBytes,sourceName,cad:_cad,current,
       active:()=>current()&&engine===_routeEngine&&engine?.getState().model===model&&engine?.getModelRevision?.()===modelRevision,status:setViewerStatus}))return [];
-    const file=textOrBytes instanceof Blob?textOrBytes:null;
-    let text=file?(lowerName.endsWith('.uxml')?file:await file.slice(0,65536).text()):typeof textOrBytes==='string'?textOrBytes:new TextDecoder('utf-8').decode(textOrBytes);
-    let isUxml=lowerName.endsWith('.uxml')||(lowerName.endsWith('.xml')&&looksLikeUxml(text));
+    const isContainer=/\.(uxmlgz|uxml\.gz|uxmlz|gz)$/i.test(lowerName),rawContainer=isContainer?await (await import('../popups/index.js')).readUxmlContainer(textOrBytes):null;
+    if(isContainer&&!looksLikeUxml(rawContainer?.text))throw new Error('Container archive did not contain valid UXML');
+    const file=!isContainer&&textOrBytes instanceof Blob?textOrBytes:null;
+    let text=isContainer?rawContainer.text:file?(lowerName.endsWith('.uxml')?file:await file.slice(0,65536).text()):typeof textOrBytes==='string'?textOrBytes:new TextDecoder('utf-8').decode(textOrBytes);
+    let isUxml=isContainer||lowerName.endsWith('.uxml')||(lowerName.endsWith('.xml')&&looksLikeUxml(text));
     if(file&&!isUxml){text=await file.text();isUxml=lowerName.endsWith('.xml')&&looksLikeUxml(text);}
     if(file&&isUxml)text=file;
     if(!current())return [];
     if(isUxml){
       const result=await uxmlToCegWithCatalogue(text,{name:sourceName},_masterDbResolver),hydrated=hydrateEditableUxml(result,sourceName,{takeOwnership:true});
       if(!current()||!await _engineeringWorkspace.restoreProject({...hydrated,takeFreshUxmlModelOwnership:true,restoreMeta:{sourceName,sourceType:'uxml'},sourceCurrent:current})||!current())return [];
-      setViewerStatus(hydrated.warnings.length?hydrated.warnings.join('; '):result.components.length+' UXML components loaded into editable model',hydrated.warnings.length?'active':'ok');
+      const tag=rawContainer&&rawContainer.format!=='PLAIN'?` [${rawContainer.format}]`:'';
+      setViewerStatus((hydrated.warnings.length?hydrated.warnings.join('; '):result.components.length+' UXML components loaded into editable model')+tag,hydrated.warnings.length?'active':'ok');
       appLogger.info('VIEWER_TAB_UXML_IMPORT',{sourceName,...result.enrichment,routes:hydrated.project.model.routes.length});return getSceneComponents();
     }
     const components=domain.parse(text,sourceName,appLogger),graph=pcfToUxmlCeg(components,sourceName);
@@ -210,6 +212,7 @@ function ensureCadWorkspace() {
   }
   return false;
 }
+const runUxmlExport = async (format) => (await import('../popups/index.js')).exportEditorUxml(format, { cad: _cad, routeEngine: _routeEngine, engineeringWorkspace: _engineeringWorkspace, cegGraph: _cegGraph, components: _components, sceneComponents: getSceneComponents(), bridge: { exportModelToUXML, prepareModelUXML, cegToUxmlXml }, status: setViewerStatus });
 function buildViewerUiBindingsConfig() {
   return {
     store: _viewerUiStore,
@@ -261,15 +264,9 @@ function buildViewerUiBindingsConfig() {
         }catch(e){setViewerStatus(e.message,'error');}
       }
     },
-    onExportUxml: async () => {
-      if(!_cad.hasDocument()&&(_routeEngine?.getDerivedComponents().length||_routeEngine?.getState().model.uxmlSource)&&_engineeringWorkspace?.export){try{await _engineeringWorkspace.export('uxml',{sourceGraph:_cegGraph,sourceComponents:_components,model:_routeEngine.getState().model});}catch(e){setViewerStatus(e.message,'error');}return;} const res = exportModelToUXML({
-        cegGraph: _cegGraph,
-        cadDoc: _cad.hasDocument() ? _cad.getDocument() : null,
-        sourceName: _cad.session?.sourceName || 'DXF Export',
-        sceneComponents: getSceneComponents(),
-      });
-      setViewerStatus(res.ok ? 'UXML download requested (scene.uxml)'+(res.message?' — '+res.message:'') : res.message,res.kind==='warning'?'active':res.ok?'ok':'error');
-    },
+    onExportUxml: () => runUxmlExport('uxml'),
+    onExportUxmlGz: () => runUxmlExport('uxmlgz'),
+    onExportUxmlZ: () => runUxmlExport('uxmlz'),
     onOpenMasterDb: () => _designerCatalogue?.open(),
     onBeforePaletteIntent:()=>{_sharedEdit?.close();_selectionBar?.close();if(_cad.hasDocument())_cad.retireCommand();else _hudApi?.cancel?.();setViewerStatus('Ready for new command','idle');},
     onPaletteActivation:(tool,run)=>activatePaletteCommand(tool,run,{isNative:()=>_cad.hasDocument(),hudState:()=>_hudApi?.getState?.(),sharedOpen:()=>_sharedEdit?.isOpen?.(),showExternal:t=>_hudApi?.showExternalEdit?.(t),clear:()=>_viewerUiStore?.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool:null}),set:t=>_viewerUiStore?.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool:t})}),
@@ -342,7 +339,7 @@ function destroyViewerTab() {
   _hudApi?.destroy?.(); _hudApi = null;
   _masterDbPopup?.destroy?.();
   _masterDbPopup = null;
-  _macroTerminalApi?.host?.remove?.();
+  _macroTerminalApi?.dispose?.();
   _macroTerminalApi = null;
   _masterDbResolver = null;
   _masterDbStore = null;
@@ -501,8 +498,7 @@ export function initViewerTab() {
   _routeSpatial = new RouteSpatialClient({deferUpdates:true,scheduler:_engineeringScheduler,settings:runtimeSettings,onWarning: message => appLogger.warn('ROUTE_SPATIAL_WORKER', {message})});
   _masterDbStore = createMasterDbStore();
   _masterDbResolver = createDesignerCatalogueResolver(_masterDbStore,preloadPipeSections(createCatalogueLibrary()));
-  _masterDbPopup = createMasterDbPopup({ store: _masterDbStore, container: document.body });
-  _designerCatalogue=createDesignerCatalogue({library:_masterDbResolver.library,getSelected:getSelectedComponent,getSourceContext:()=>({active:_viewerActive&&!_cad.hasDocument(),engine:_routeEngine,model:_routeEngine?.getState().model,revision:engineeringDraftRevision(_routeEngine,sharedSelection.revision()),selectionIds:sharedSelection.read()}),...catalogueModelActions({getEngine:()=>_routeEngine,getResolver:()=>_masterDbResolver,getSelected:getSelectedComponent,getSelectionIds:()=>sharedSelection.read(),isCadActive:()=>!_viewerActive||_cad.hasDocument(),status:setViewerStatus}),openOverrides:()=>_masterDbPopup?.open?.(),onStageReplacement:(payload,target)=>{if(_viewerActive&&!_cad.hasDocument()&&getSelectedComponent()?.id===target.id)_sharedEdit.open(target,'catalogue-replace',{payload});},onPreviewReplacement:(payload,target)=>_routeEngine.previewFitting(createCommand(CommandTypes.REPLACE_PIPE_FITTING,payload,{source:'catalogue-replacement-preview'})),onReplace:async(payload,target)=>{const engine=_routeEngine,model=engine.getState().model,ids=JSON.stringify(sharedSelection.read()),current=()=>_viewerActive&&_routeEngine===engine&&engine.getState().model===model&&getSelectedComponent()?.id===target.id&&JSON.stringify(sharedSelection.read())===ids&&!_cad.hasDocument();if(!current())return false;const result=await engine.executePrepared([createCommand(CommandTypes.REPLACE_PIPE_FITTING,payload,{source:'catalogue-replacement'})],{isCurrent:current});if(result)setViewerStatus('Catalogue replacement applied; review physical placement and warnings','active');return Boolean(result);},onInsert:record=>{if(_cad.hasDocument())setViewerStatus('Native CAD drawing retained; use Piping 2.5D to insert a piping component','active');else if(canStageCatalogueInsertion(_routeEngine?.getState().model,record,getSelectedComponent()))_sharedEdit.open(getSelectedComponent(),'catalogue-insert',{row:record,station:'',direction:''});else _hudApi?.showInsertMode?.(record.component,record);}});
+  _designerCatalogue=createDesignerCatalogue({library:_masterDbResolver.library,getSelected:getSelectedComponent,getSourceContext:()=>({active:_viewerActive&&!_cad.hasDocument(),engine:_routeEngine,model:_routeEngine?.getState().model,revision:engineeringDraftRevision(_routeEngine,sharedSelection.revision()),selectionIds:sharedSelection.read()}),...catalogueModelActions({getEngine:()=>_routeEngine,getResolver:()=>_masterDbResolver,getSelected:getSelectedComponent,getSelectionIds:()=>sharedSelection.read(),isCadActive:()=>!_viewerActive||_cad.hasDocument(),status:setViewerStatus}),openOverrides:()=>import('../../data/masterdb-popup.js').then(({createMasterDbPopup})=>{if(!_masterDbPopup&&_masterDbStore)_masterDbPopup=createMasterDbPopup({store:_masterDbStore,container:document.body});_masterDbPopup?.open?.();}),onStageReplacement:(payload,target)=>{if(_viewerActive&&!_cad.hasDocument()&&getSelectedComponent()?.id===target.id)_sharedEdit.open(target,'catalogue-replace',{payload});},onPreviewReplacement:(payload,target)=>_routeEngine.previewFitting(createCommand(CommandTypes.REPLACE_PIPE_FITTING,payload,{source:'catalogue-replacement-preview'})),onReplace:async(payload,target)=>{const engine=_routeEngine,model=engine.getState().model,ids=JSON.stringify(sharedSelection.read()),current=()=>_viewerActive&&_routeEngine===engine&&engine.getState().model===model&&getSelectedComponent()?.id===target.id&&JSON.stringify(sharedSelection.read())===ids&&!_cad.hasDocument();if(!current())return false;const result=await engine.executePrepared([createCommand(CommandTypes.REPLACE_PIPE_FITTING,payload,{source:'catalogue-replacement'})],{isCurrent:current});if(result)setViewerStatus('Catalogue replacement applied; review physical placement and warnings','active');return Boolean(result);},onInsert:record=>{if(_cad.hasDocument())setViewerStatus('Native CAD drawing retained; use Piping Smart 2D to insert a piping component','active');else if(canStageCatalogueInsertion(_routeEngine?.getState().model,record,getSelectedComponent()))_sharedEdit.open(getSelectedComponent(),'catalogue-insert',{row:record,station:'',direction:''});else _hudApi?.showInsertMode?.(record.component,record);}});
   _masterDbStore.subscribe((state) => {
     emit('debug:trace', { scope: 'masterdb', event: 'STATE_CHANGE', ok: true, timestamp: Date.now(), details: { rowCount: (state.rows || []).length, open: Boolean(state.open), dirty: Boolean(state.dirty), lastResolution: state.lastResolution || null } });
   });

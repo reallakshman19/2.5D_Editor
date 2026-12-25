@@ -21,6 +21,7 @@ import {readNativeSupportHosts} from './native-support-hosts.js';
 import {readNativeSourceMetadata} from './native-source-metadata.js';
 import {canonicalizeNativeUnits,retainNativeDocumentMetadata} from './native-unit-authority.js';
 import {readNativeAxes,recordNativeAxes} from './native-axes.js';
+import {editorRollFromLocalFrame} from './steel-frame-roll.js';
 import {nativeEditableAttributes} from './native-attribute-authority.js';
 import {omitRedundantOutletAnalysisDatums} from './native-outlet-analysis-datums.js';
 import {normalizeProcessAttributes} from '../../core/engineering/process-properties.js';
@@ -64,10 +65,23 @@ function adapterToCeg(adapterGraph,options){
   const unitAuthority=canonicalizeNativeUnits(adapterGraph);
   omitRedundantOutletAnalysisDatums(adapterGraph);
   const cegRaw = retainNativeDocumentMetadata(adapterGraph,toCeg(adapterGraph, { name: options.name || 'UXML Import' }),unitAuthority);
+  if(adapterGraph._uxmlCompatWarnings?.length)(cegRaw.uxmlDocument.issues||=[]).push(...adapterGraph._uxmlCompatWarnings);
   recordNativeAxes(cegRaw,axes);
   cegRaw.topologyLinks=[];
-  const seen=new Set();
+  const zeroRollRule=adapterGraph.header?.axes?.verticalZeroRollRule;
+  const seen=new Set(),rawById=new Map((adapterGraph.components||[]).map(x=>[x.id,x]));
   for(const c of Object.values(cegRaw.components||{})){
+    const rawComp=rawById.get(c.id);
+    // Steel facts kept outside rawAttributes by v2 files. Piping keeps its own record unchanged.
+    if(rawComp&&/^(STEEL-MEMBER|CABLE[-_]TRAY)$/i.test(rawComp.type||'')){
+      const extra={};
+      if(rawComp.sectionRef)extra.sectionRef=rawComp.sectionRef;
+      if(rawComp.material)extra.material=rawComp.material;
+      if(rawComp.draftingRole?.memberMark)extra.memberMark=rawComp.draftingRole.memberMark;
+      if(rawComp.localFrame){const [start,end]=(rawComp.anchorIds||[]).map(id=>cegRaw.anchors?.[id]?.point),roll=editorRollFromLocalFrame(rawComp.localFrame,start,end,zeroRollRule);if(roll!==null)extra.rollDeg=roll;}
+      if(rawComp.localFrame?.insertionPoint)extra.insertionPoint=rawComp.localFrame.insertionPoint;
+      if(Object.keys(extra).length)c.derived={...c.derived,...extra};
+    }
     if(['GUIDE',...SOLID_TYPES].includes(c.derived?.engineeringOriginalType))c.type=c.derived.engineeringOriginalType;
     if(c.type==='DERIVED-SOLID'&&options.idNamespace){
       const m=c.derived?.engineeringGeometry?.solidMesh;

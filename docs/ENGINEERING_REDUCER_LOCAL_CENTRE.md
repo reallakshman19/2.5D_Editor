@@ -1,6 +1,6 @@
 # Local reducer centre fit
 
-In Piping 2.5D, select an existing concentric reducer and open **Replace
+In Piping Smart 2D, select an existing concentric reducer and open **Replace
 from catalogue**. Choose the exact concentric replacement. When the
 source lacks compatible mating dimensions, explicitly select the matching
 pipe-end values. Under **Replacement placement**, choose **Fix centre

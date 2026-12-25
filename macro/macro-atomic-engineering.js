@@ -1,5 +1,29 @@
 import {appendMacroScriptResult,createMacroScriptReport,finalizeMacroScriptReport,normalizeMacroScriptError,splitMacroScript} from './macro-script-report.js';
 import {parseRouteDeltaToken} from './macro-route-edit-results.js';
+import {ASYNC_ROUTE_CONTEXT} from './macro-prepared-route.js';
+
+export const ATOMIC_ENGINEERING_COMMANDS = Object.freeze([
+  'SET_DRY_MASS',
+  'ENGINEERING_DIM_LINEAR',
+  'ENGINEERING_DIM_ALIGNED',
+]);
+
+export function registerAtomicEngineeringCommands(registerFn) {
+  const quoteArg = (t) => (/\s/.test(String(t)) && !/^".*"$/.test(String(t)) ? `"${t}"` : String(t));
+  for (const name of ATOMIC_ENGINEERING_COMMANDS) {
+    registerFn(name, (args, ctx) => {
+      const line = [name, ...(args || []).map(quoteArg)].join(' ');
+      if (!ctx?.[ASYNC_ROUTE_CONTEXT]) {
+        throw new Error(`${name} requires async macro execution or Run engineering batch atomically`);
+      }
+      return runAtomicEngineeringScript(line, ctx).then((report) => {
+        if (!report.ok) throw report.results[0]?.error || new Error(`${name} failed`);
+        const first = report.results[0]?.result || {};
+        return { ...first, committedToEngineering: true };
+      });
+    });
+  }
+}
 
 function parse(line){
  const tokens=line.match(/"[^"]*"|\S+/g)||[],name=tokens.shift()?.toUpperCase(),options=new Map(),pos=[];

@@ -1,6 +1,6 @@
 # DWG codec source
 
-This archive contains the source used to build the 2.5D Editor's `codec.mjs` and `codec.wasm`. LibreDWG and the C bridge that links it are distributed under GPL-3.0-or-later. See `GPL-3.0.txt` and the upstream notices under `libredwg/`.
+This archive contains the source used to build the 3D Solid Plan editor's `codec.mjs` and `codec.wasm`. LibreDWG and the C bridge that links it are distributed under GPL-3.0-or-later. See `GPL-3.0.txt` and the upstream notices under `libredwg/`.
 
 The LibreDWG revision is recorded in `libredwg/.dwg-source-revision`. The editor project modified LibreDWG on 18 December 2026 to keep projecting the drawing when a block lacks its opening entity. The change is applied in `libredwg/src/out_dxf.c` and recorded under `tools/dwg/patches/`. The upstream test drawings are outside this build.
 

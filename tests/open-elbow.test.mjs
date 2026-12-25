@@ -81,7 +81,7 @@ test('Place elbow takes the one elbow of the catalogue that fits, and says what 
  assert.deepEqual((await place(sr,{defaults:{elbowSubtype:'SR'}})).pipes,[2297,1797]);assert.deepEqual((await place({...sr,catalogueRules:rules},{defaults:{elbowSubtype:'LR'}})).pipes,[2297,1797]);
  assert.equal((await place(sr,{defaults:{elbowEndType:'THREADED'}})).said,'active: No elbow yet: the catalogue has no single 90° elbow (LR, THREADED) for NPS 8 (DN 200), schedule 40');
  // Without a match the corner stays as it is.
- const needs=what=>`it needs a ${what}, see Advanced engineering properties of a pipe in 2.5D Model`;
+ const needs=what=>`it needs a ${what}, see Advanced engineering properties of a pipe in Smart 2D Model`;
  for(const [given,reason,options] of [[{size:'NPS8'},needs('schedule')],[{schedule:'40'},needs('pipe size')],[sr,'the catalogue is not available (offline)',{masterDbResolver:away}]]){
   const {said,elbow,pipes}=await place(given,options);assert.equal(said,'active: No elbow yet: '+reason);assert.equal(elbow,undefined);assert.deepEqual(pipes,[2500,2000]);
  }
