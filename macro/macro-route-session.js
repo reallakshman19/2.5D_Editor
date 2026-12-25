@@ -1,32 +1,9 @@
+import { parseMacroKeyValues, requireRouteEngine } from './macro-utils.js';
 export const MACRO_ACTIVE_ROUTE_KEY = 'activeRouteId';
 
-export function parseRouteSessionArgs(tokens = []) {
-  const opts = {};
-  const values = [];
+export const parseRouteSessionArgs = parseMacroKeyValues;
 
-  for (const token of tokens || []) {
-    const text = String(token || '');
-    const idx = text.indexOf('=');
-
-    if (idx > 0) {
-      opts[text.slice(0, idx).trim().toUpperCase()] = text.slice(idx + 1).trim();
-    } else {
-      values.push(text);
-    }
-  }
-
-  return { opts, values };
-}
-
-export function sessionRouteEngineOrThrow(ctx = {}) {
-  const routeEngine = ctx.getRouteEngine?.();
-
-  if (!routeEngine) {
-    throw new Error('ROUTE engine not initialized');
-  }
-
-  return routeEngine;
-}
+export const sessionRouteEngineOrThrow = requireRouteEngine;
 
 export function getMacroActiveRouteId(ctx = {}) {
   return ctx[MACRO_ACTIVE_ROUTE_KEY] || ctx.macroActiveRouteId || null;
@@ -50,11 +27,13 @@ export function clearMacroActiveRouteId(ctx = {}) {
 
 export function resolveRouteSessionId(tokens = [], ctx = {}, routeEngine = null) {
   const parsed = parseRouteSessionArgs(tokens);
+  const explicit = parsed.opts.ROUTE || parsed.opts.ROUTE_ID || parsed.opts.ROUTEID || parsed.values[0];
+  if (explicit && String(explicit).toUpperCase() === 'LAST') {
+    const lastId = ctx.lastEntities?.find((e) => e?.routeId)?.routeId || routeEngine?.getRoutes?.()?.at(-1)?.id || null;
+    if (lastId) return String(lastId);
+  }
   const routeId =
-    parsed.opts.ROUTE ||
-    parsed.opts.ROUTE_ID ||
-    parsed.opts.ROUTEID ||
-    parsed.values[0] ||
+    explicit ||
     getMacroActiveRouteId(ctx) ||
     routeEngine?.getState?.()?.selection?.activeRouteId ||
     null;

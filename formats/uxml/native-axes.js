@@ -5,8 +5,17 @@ const mm = /^(MM|MILLIMET(?:ER|RE)S?)$/i;
 const hasOtherFields = (record, keys) => Object.keys(record).some(key => !keys.includes(key));
 
 export function readNativeAxes(adapter) {
+  const isV1Schema = String(adapter?.schemaVersion || '').trim().toLowerCase() === 'uxml-topology-v1';
+  const rawAxes = adapter?.header?.axes;
+  if (!isV1Schema || (rawAxes && typeof rawAxes === 'object' && rawAxes.version !== 'uxml-axes/1')) {
+    return {
+      stated: false,
+      source: rawAxes?.source || rawAxes?.plantTieIn || null,
+      warning: `AXES_SCHEMA_COMPAT: UXML (${adapter?.schemaVersion || 'unspecified'}, axes ${rawAxes?.version || 'none'}) imported with warning as Z-up`,
+    };
+  }
   try {
-    if (Object.hasOwn(adapter.header || {}, 'axes') && !adapter.header.axes) {
+    if (Object.hasOwn(adapter.header || {}, 'axes') && !rawAxes) {
       throw new UxmlAxesError('AXES_VERSION_UNKNOWN', 'empty axes block');
     }
     const axes = readAxes(adapter);

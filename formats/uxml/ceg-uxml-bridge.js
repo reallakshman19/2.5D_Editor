@@ -64,10 +64,21 @@ function adapterToCeg(adapterGraph,options){
   const unitAuthority=canonicalizeNativeUnits(adapterGraph);
   omitRedundantOutletAnalysisDatums(adapterGraph);
   const cegRaw = retainNativeDocumentMetadata(adapterGraph,toCeg(adapterGraph, { name: options.name || 'UXML Import' }),unitAuthority);
+  if(adapterGraph._uxmlCompatWarnings?.length)(cegRaw.uxmlDocument.issues||=[]).push(...adapterGraph._uxmlCompatWarnings);
   recordNativeAxes(cegRaw,axes);
   cegRaw.topologyLinks=[];
-  const seen=new Set();
+  const seen=new Set(),rawById=new Map((adapterGraph.components||[]).map(x=>[x.id,x]));
   for(const c of Object.values(cegRaw.components||{})){
+    const rawComp=rawById.get(c.id);
+    if(rawComp){
+      const extra={};
+      if(rawComp.sectionRef)extra.sectionRef=rawComp.sectionRef;
+      if(rawComp.material)extra.material=rawComp.material;
+      if(rawComp.draftingRole?.memberMark)extra.memberMark=rawComp.draftingRole.memberMark;
+      if(rawComp.localFrame?.rollDeg!=null)extra.rollDeg=rawComp.localFrame.rollDeg;
+      if(rawComp.localFrame?.insertionPoint)extra.insertionPoint=rawComp.localFrame.insertionPoint;
+      if(Object.keys(extra).length)c.derived={...c.derived,...extra};
+    }
     if(['GUIDE',...SOLID_TYPES].includes(c.derived?.engineeringOriginalType))c.type=c.derived.engineeringOriginalType;
     if(c.type==='DERIVED-SOLID'&&options.idNamespace){
       const m=c.derived?.engineeringGeometry?.solidMesh;

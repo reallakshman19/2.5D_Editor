@@ -44,39 +44,80 @@ function attrs(token){
  for(const m of token.matchAll(/([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g))values[m[1]]=unescapeXml(m[2]??m[3]);
  return values;
 }
-const content=a=>Object.hasOwn(a,'data')?JSON.parse(a.data):Object.fromEntries(Object.entries(a));
+function safeJson(raw, label, compatWarnings) {
+ try { return { ok: true, value: JSON.parse(raw) }; }
+ catch (e) { compatWarnings.push(`Skipped malformed JSON in <${label}> (${e?.message || 'parse error'})`); return { ok: false, value: null }; }
+}
+const content=(a,tag,compatWarnings)=>{if(Object.hasOwn(a,'data')){const r=safeJson(a.data,tag,compatWarnings);return r.ok?r.value:{};}return Object.fromEntries(Object.entries(a));};
 function reader(options){
  let root=null,section=null,ended=false,headers={},sections=Object.fromEntries(ARRAY_SECTION_KEYS.map(k=>[k,[]])),legacy=[];
+ const skipStack=[],compatWarnings=[],skippedTags=new Set();
+ const warnOnce=(key,msg)=>{if(!skippedTags.has(key)){skippedTags.add(key);compatWarnings.push(msg);}};
  return {
   accept(token){
    if(/^<\?xml\b/i.test(token)||/^<!--/.test(token))return;
-   const m=/^<(\/?)([\w:.-]+)/.exec(token);if(!m)throw Error('Unsupported UXML markup');
+   if(/^<!/.test(token)){if(/<!\s*(?:DOCTYPE|ENTITY)/i.test(token))warnOnce('doctype','Ignored XML declaration/DOCTYPE in attribute-only UXML reader');return;}
+   const m=/^<(\/?)([\w:.-]+)/.exec(token);if(!m){warnOnce('markup','Ignored unrecognized UXML markup token in compatibility mode');return;}
    const [,close,raw]=m,tag=raw.toLowerCase(),self=/\/\s*>$/.test(token);
-   if(!root){if(tag!=='uxml'||close)throw Error('UXML root element not found');root=attrs(token);return;}
-   if(ended)throw Error('Unexpected content after UXML root');
-   if(close){if(tag==='uxml'&&!section){ended=true;return;}if(section===tag){section=null;return;}throw Error('Unexpected UXML closing element '+raw);}
+   if(!root){
+    if(tag!=='uxml'||close)throw Error('UXML root element not found');
+    root=attrs(token);
+    if(!root.schemaVersion)warnOnce('missing-schema','UXML schemaVersion missing; imported in compatibility mode');
+    else if(!/^uxml-topology-v1$/i.test(root.schemaVersion))warnOnce('schema:'+root.schemaVersion,`UXML schemaVersion "${root.schemaVersion}" imported in compatibility mode (warnings only)`);
+    return;
+   }
+   if(ended)return;
+   if(skipStack.length){
+    if(close){const idx=skipStack.lastIndexOf(tag);if(idx>=0)skipStack.length=idx;}
+    else if(!self)skipStack.push(tag);
+    return;
+   }
+   if(close){
+    if(tag==='uxml'&&!section){ended=true;return;}
+    if(section===tag){section=null;return;}
+    warnOnce('close:'+raw,`Ignored unmatched closing element </${raw}> in compatibility mode`);
+    return;
+   }
    if(section){
-    if(tag==='item'&&self&&fields.has(section)){
-     // Native writer emits this exact attribute layout. Fall back to the
-     // generic attribute scanner for valid alternate quoting/spacing.
+    if(tag==='item'&&fields.has(section)){
      const prefix='<Item data="',suffix='"/>';
-     if(token.startsWith(prefix)&&token.endsWith(suffix)&&!token.slice(prefix.length,-suffix.length).includes('"'))sections[fields.get(section)].push(JSON.parse(unescapeXml(token.slice(prefix.length,-suffix.length))));
-     else{const a=attrs(token);if(Object.hasOwn(a,'data'))sections[fields.get(section)].push(JSON.parse(a.data));}
+     if(self&&token.startsWith(prefix)&&token.endsWith(suffix)&&!token.slice(prefix.length,-suffix.length).includes('"')){
+      const r=safeJson(unescapeXml(token.slice(prefix.length,-suffix.length)),section+':Item',compatWarnings);
+      if(r.ok)sections[fields.get(section)].push(r.value);
+     }else{
+      const a=attrs(token);
+      if(Object.hasOwn(a,'data')){const r=safeJson(a.data,section+':Item',compatWarnings);if(r.ok)sections[fields.get(section)].push(r.value);}
+      else if(Object.keys(a).length)sections[fields.get(section)].push(a);
+      if(!self)skipStack.push(tag);
+     }
      return;
     }
-    if(tag==='component'&&self&&section==='components'){legacy.push(...fromUxmlXml('<UXML>'+token+'</UXML>').components);return;}
-    throw Error('Unsupported UXML section markup '+raw);
+    if(tag==='component'&&section==='components'){legacy.push(...fromUxmlXml('<UXML>'+token+(self?'':'</Component>')+'</UXML>').components);if(!self)skipStack.push(tag);return;}
+    warnOnce('section:'+section+':'+raw,`Skipped non-v1 section element <${raw}> inside <${section}>`);
+    if(!self)skipStack.push(tag);
+    return;
    }
-   if(objectTags.has(tag)&&self){const a=attrs(token),value=content(a);headers[objectTags.get(tag)]=tag==='header'&&!Object.hasOwn(a,'data')?{projectId:'',modelId:'',createdBy:'piping-adapter',createdAt:options.now||'1970-01-01T00:00:00.000Z',purpose:'cross-repo-piping-exchange',notes:'',...value}:value;return;}
+   if(objectTags.has(tag)){
+    const a=attrs(token),value=content(a,raw,compatWarnings);
+    headers[objectTags.get(tag)]=tag==='header'&&!Object.hasOwn(a,'data')?{projectId:'',modelId:'',createdBy:'piping-adapter',createdAt:options.now||'1970-01-01T00:00:00.000Z',purpose:'cross-repo-piping-exchange',notes:'',...value}:value;
+    if(!self)skipStack.push(tag);
+    return;
+   }
    if(fields.has(tag)){if(!self)section=tag;return;}
-   if(tag==='component'&&self){legacy.push(...fromUxmlXml('<UXML>'+token+'</UXML>').components);return;}
-   throw Error('Unsupported UXML element '+raw);
+   if(tag==='component'){legacy.push(...fromUxmlXml('<UXML>'+token+(self?'':'</Component>')+'</UXML>').components);if(!self)skipStack.push(tag);return;}
+   warnOnce('elem:'+raw,`Skipped non-v1 UXML section <${raw}> in compatibility mode`);
+   if(!self)skipStack.push(tag);
   },
+  warnText(){warnOnce('text','Ignored unexpected character data inside UXML document');},
   finish(){
-   if(!ended||section)throw Error('Incomplete UXML document');
+   if(!root)throw Error('UXML root element not found');
+   if(!ended||section||skipStack.length)warnOnce('unclosed','UXML document incomplete or unclosed; recovered available elements');
    if(!sections.components.length)sections.components=legacy;
+   for(const a of sections.anchors)if(!a.point&&[a.x,a.y,a.z].every(Number.isFinite)){a.point={x:a.x,y:a.y,z:a.z};warnOnce('anchor-xyz','Normalized flat anchor x/y/z coordinates');}
    const header=headers.header??{projectId:'',modelId:'',createdBy:'piping-adapter',createdAt:options.now||'1970-01-01T00:00:00.000Z',purpose:'cross-repo-piping-exchange',notes:''};
-   return namespaceImportedIds(createAdapterGraph({now:options.now,schemaVersion:root.schemaVersion||'uxml-topology-v1',profile:root.profile||'UXML-TOPOLOGY-FULL',header,units:headers.units,adapter:headers.adapter,...sections}),options.idNamespace||'');
+   const graph=namespaceImportedIds(createAdapterGraph({now:options.now,schemaVersion:root.schemaVersion||'uxml-topology-v1',profile:root.profile||'UXML-TOPOLOGY-FULL',header,units:headers.units,adapter:headers.adapter,...sections}),options.idNamespace||'');
+   if(compatWarnings.length)Object.defineProperty(graph,'_uxmlCompatWarnings',{value:compatWarnings,enumerable:false});
+   return graph;
   }
  };
 }
@@ -85,11 +126,11 @@ function reader(options){
 function nativeTokenizer(options){
  const parser=reader(options);let pending='';
  function feed(text,final=false){
-  pending+=text;let pos=0;
+  pending+=text.replace(/^\uFEFF/,'');let pos=0;
   while(pos<pending.length){
    while(pos<pending.length&&/\s/.test(pending[pos]))pos++;
    if(pos===pending.length)break;
-   if(pending[pos]!=='<')throw Error('Unexpected native UXML text');
+   if(pending[pos]!=='<'){const lt=pending.indexOf('<',pos);if(lt<0){pos=pending.length;break;}parser.warnText();pos=lt;continue;}
    // Native Item data escapes angle brackets. Comments and declarations
    // may span chunks; wait for the complete delimiter.
    const comment=pending.startsWith('<!--',pos),decl=pending.startsWith('<?',pos);
@@ -98,7 +139,7 @@ function nativeTokenizer(options){
    const next=end+marker.length;parser.accept(pending.slice(pos,next));pos=next;
   }
   pending=pending.slice(pos);
-  if(final&&pending.trim())throw Error('Incomplete UXML token');
+  if(final&&pending.trim())parser.warnText();
  }
  return {feed,finish:()=>parser.finish()};
 }

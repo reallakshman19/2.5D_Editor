@@ -1,3 +1,4 @@
+import { parseMacroKeyValues, parsePointComponents, requireRouteEngine } from './macro-utils.js';
 import { getMacroActiveRouteId } from './macro-route-session.js';
 
 function finiteNumber(value, fallback = 0) {
@@ -13,53 +14,23 @@ export function cloneRoutePoint(point) {
   };
 }
 
-export function parseMacroRouteKv(tokens = []) {
-  const opts = {};
-  const values = [];
-
-  for (const token of tokens || []) {
-    const text = String(token || '');
-    const idx = text.indexOf('=');
-
-    if (idx > 0) {
-      opts[text.slice(0, idx).trim().toUpperCase()] = text.slice(idx + 1).trim();
-    } else {
-      values.push(text);
-    }
-  }
-
-  return { opts, values };
-}
+export const parseMacroRouteKv = parseMacroKeyValues;
 
 export function parseRouteDeltaToken(token) {
   if (!token) throw new Error('Missing route delta token');
-
-  const raw = String(token).startsWith('@') ? String(token).slice(1) : String(token);
-  const parts = raw.split(',').map((value) => Number(value.trim()));
-
-  if (parts.length !== 3 || parts.some((value) => !Number.isFinite(value))) {
-    throw new Error(`Invalid route delta: ${token}`);
-  }
-
+  const parsed = parsePointComponents(token);
+  if (!parsed) throw new Error(`Invalid route delta: ${token}`);
   return {
-    x: parts[0],
-    y: parts[1],
-    z: parts[2],
-    dx: parts[0],
-    dy: parts[1],
-    dz: parts[2],
+    x: parsed.x,
+    y: parsed.y,
+    z: parsed.z,
+    dx: parsed.x,
+    dy: parsed.y,
+    dz: parsed.z,
   };
 }
 
-export function routeEngineOrThrow(ctx = {}) {
-  const routeEngine = ctx.getRouteEngine?.();
-
-  if (!routeEngine) {
-    throw new Error('ROUTE engine not initialized');
-  }
-
-  return routeEngine;
-}
+export const routeEngineOrThrow = requireRouteEngine;
 
 export function routeIdFromOptsOrActive(routeEngine, opts = {}, usage = 'route edit', ctx = {}) {
   const requested = opts.ROUTE || opts.ROUTE_ID || opts.ROUTEID;
