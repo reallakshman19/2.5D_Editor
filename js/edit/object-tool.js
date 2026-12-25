@@ -5,8 +5,9 @@ import {placedRecord,placedCorners} from '../../core/engineering/placed-object.j
 import {el,number,text,readNumber} from '../ui/steel-fields.js';
 import {createModelGhost} from './model-ghost.js';
 import {toolPanel,drawnPoint,mm} from './tool-panel.js';
-const last={level:0,angle:0,scale:1,group:'Objects',file:null};
+import {lastOptions,keepOptions} from '../ui/last-options.js';
 export function openObjectTool({host,hud,renderer,getEngine,status,readFile}){
+ const last=lastOptions('object',{level:0,angle:0,scale:1,group:'Objects',file:null});
  const {root,form,hint,problem}=toolPanel(host,'Object',{close:()=>hud().cancel()}),ghost=createModelGhost(renderer),list=el('div'),choose=el('button','Add a GLB file'),input=el('input');let made=0,chosen=null,extra=[],preview=null;
  list.className='edit-files';list.setAttribute('role','listbox');list.setAttribute('aria-label','Files in this project');input.type='file';input.accept='.glb,model/gltf-binary';input.multiple=true;input.hidden=true;choose.type='button';choose.className='edit-plain';choose.onclick=()=>input.click();form.append(list,choose,input);
  const angle=number(form,'Rotation (degrees)',last.angle),scale=number(form,'Scale',last.scale),level=number(form,'Level (mm)',last.level),group=text(form,'Group',last.group);scale.min='0';
@@ -37,7 +38,7 @@ export function openObjectTool({host,hud,renderer,getEngine,status,readFile}){
    if(!await engine.executeAsync(createCommand(CommandTypes.EDIT_SOLIDS,{operation:'add',components:[record({...p,z:Number(level.value)},'object:'+crypto.randomUUID())]},{source:'object-tool'}),{isCurrent}))return false;
    made++;status(engine.getInlineComponents().at(-1).label+' placed · '+mm(p.x)+', '+mm(p.y)+' · Ctrl+Z undoes it','ok');return true;
   },
-  closed(){ghost.clear();root.remove();},
+  closed(){ghost.clear();root.remove();keepOptions('object');},
  };
  form.addEventListener('input',()=>{const number=i=>i.value.trim()!==''&&Number.isFinite(Number(i.value))?Number(i.value):null;last.angle=number(angle)??last.angle;last.scale=number(scale)??last.scale;last.level=number(level)??last.level;last.group=group.value.trim()||'Objects';for(const [i,b] of [...list.children].entries())b.lastChild.textContent=size(files()[i]);draw();});
  hud().showPathMode(owner);show();

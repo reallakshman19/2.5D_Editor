@@ -13,8 +13,11 @@ import {canBeShape,planShapesFromDrawing} from '../../formats/dxf/semantic/shape
 import {OPENING_KINDS,OPENING_WORDS} from '../../core/engineering/shape-solid.js';
 import {OPENING_SIZES} from '../../core/engineering/wall-openings.js';
 import {NAMED_MATERIALS} from '../../core/engineering/named-materials.js';
+import {lastOptions,keepOptions} from '../ui/last-options.js';
 import {materialChoices,movable} from './tool-panel.js';
-const last={},LINES=new Set(['LINE','POLYLINE','LWPOLYLINE']),STEEL=new Set([...LINES,'POINT','CIRCLE','INSERT']);
+// The unit belongs to the open drawing, so it is only kept until the page is closed.
+let lastUnits;
+const last=lastOptions('to-model'),LINES=new Set(['LINE','POLYLINE','LWPOLYLINE']),STEEL=new Set([...LINES,'POINT','CIRCLE','INSERT']);
 export const canGoToModel=entities=>entities.some(e=>STEEL.has(String(e.type).toUpperCase()));
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
 
@@ -44,7 +47,7 @@ export function openToModel(host,{session,entities,getEngine,status,showModel}){
   const fill=()=>{const list=rows.filter(r=>r.nps===size.value);schedule.replaceChildren(...list.map(r=>{const o=el('option',r.schedule+' · '+r.odMm+' × '+r.wallThicknessMm+' mm');o.value=r.schedule;return o;}));schedule.value=list.some(r=>r.schedule===last.schedule)?last.schedule:list.some(r=>r.schedule==='40')?'40':list[0]?.schedule;};if(size){size.onchange=fill;fill();}
   // Without the pipe table the same three values are typed.
   const dn=size?null:number(form,'Nominal size (DN)'),od=size?null:number(form,'Outside diameter (mm)'),wall=size?null:number(form,'Wall (mm)');
-  const line=text(form,'Line number (optional)'),level=number(form,'Level of the drawing plane (mm)',last.level??0),units=unit.isExplicit?null:number(form,'Millimetres per drawing unit',last.units??1),submit=el('button','Create pipes');submit.type='submit';submit.className='edit-apply';form.append(submit,message);body.append(form);
+  const line=text(form,'Line number (optional)'),level=number(form,'Level of the drawing plane (mm)',last.level??0),units=unit.isExplicit?null:number(form,'Millimetres per drawing unit',lastUnits??1),submit=el('button','Create pipes');submit.type='submit';submit.className='edit-apply';form.append(submit,message);body.append(form);
   form.onsubmit=async ev=>{ev.preventDefault();if(submit.disabled)return;submit.disabled=true;
    try{
     if(!live())throw Error('The drawing changed; select the lines again');const row=size&&rows.find(r=>r.nps===size.value&&r.schedule===schedule.value),engine=getEngine();
@@ -52,7 +55,7 @@ export function openToModel(host,{session,entities,getEngine,status,showModel}){
     const {routes,left}=pipesFromDrawing(entities,options,engine.getState().model.routes),rest=[left.done&&left.done+' already in the model',left.shape&&left.shape+' curved or not a line'].filter(Boolean).join(', ');
     if(!routes.length)throw Error('Nothing to create: '+rest);
     if(!await engine.executeAsync(createCommand(CommandTypes.ADD_NATIVE_PIPING,{routes},{source:'drawing-to-model'}),{isCurrent:live}))throw Error('The drawing changed before the pipes were created');
-    Object.assign(last,{nps:size?.value,schedule:schedule?.value,level:readNumber(level),units:units?readNumber(units):last.units});finish(plural(routes.length,'pipe')+' created in the Smart 2D model.'+(rest?' Left out: '+rest+'.':''),body);
+    Object.assign(last,{nps:size?.value,schedule:schedule?.value,level:readNumber(level),});if(units)lastUnits=readNumber(units);keepOptions('to-model');finish(plural(routes.length,'pipe')+' created in the Smart 2D model.'+(rest?' Left out: '+rest+'.':''),body);
    }catch(e){message.textContent=e.message;}finally{submit.disabled=false;}
   };
  }
@@ -67,17 +70,17 @@ export function openToModel(host,{session,entities,getEngine,status,showModel}){
   const n=(key,label,value)=>numbers[key]=number(form,label,was[key]??value);
   const what=kind==='opening'?select(form,'Make',OPENING_KINDS.map(k=>[k,OPENING_WORDS[k]]),was.what??'DOOR'):null,sizes=()=>OPENING_SIZES[what.value];
   n('height',kind==='slab'?'Thickness (mm)':'Height (mm)',{wall:2700,slab:150,extrude:750,opening:2100}[kind]);if(kind==='wall')n('thickness','Thickness (mm)',150);if(kind==='opening'){n('sill','Sill height (mm)',0);what.onchange=()=>{numbers.height.value=sizes().heightMm;numbers.sill.value=sizes().sillMm;};}
-  if(kind!=='opening')n('level',kind==='slab'?'Level of the top (mm)':'Level of the foot (mm)',0);const material=kind==='opening'?null:select(form,'Material',materialChoices(NAMED_MATERIALS.map(m=>m.name)),was.material??{wall:'Plaster',slab:'Concrete',extrude:'White laminate'}[kind]),units=unit.isExplicit?null:number(form,'Millimetres per drawing unit',last.units??1),submit=el('button','Create '+{wall:'walls',slab:'slabs',extrude:'parts',opening:'openings'}[kind]);
+  if(kind!=='opening')n('level',kind==='slab'?'Level of the top (mm)':'Level of the foot (mm)',0);const material=kind==='opening'?null:select(form,'Material',materialChoices(NAMED_MATERIALS.map(m=>m.name)),was.material??{wall:'Plaster',slab:'Concrete',extrude:'White laminate'}[kind]),units=unit.isExplicit?null:number(form,'Millimetres per drawing unit',lastUnits??1),submit=el('button','Create '+{wall:'walls',slab:'slabs',extrude:'parts',opening:'openings'}[kind]);
   submit.type='submit';submit.className='edit-apply';form.append(submit,message);body.append(form);
   form.onsubmit=async ev=>{ev.preventDefault();if(submit.disabled)return;submit.disabled=true;
    try{
     if(!live())throw Error('The drawing changed; select the lines again');const engine=getEngine(),v=Object.fromEntries(Object.entries(numbers).map(([k,i])=>[k,readNumber(i)]));
     const r=planShapesFromDrawing(entities,{use:use||what.value,documentId:doc.id,mmPerUnit:units?readNumber(units):unit.mmPerSourceUnit,levelMm:v.level??0,heightMm:v.height,thicknessMm:v.thickness,sillMm:v.sill??0,material:material?.value,existing:engine.getState().model.components,uid:()=>crypto.randomUUID()}),rest=[...r.left].map(([why,count])=>count+' '+why).join(', '),made=r.components.length||r.openings.length;
     if(!made)throw Error('Nothing to create'+(rest?': '+rest:''));if(!await engine.executeAsync(createCommand(CommandTypes.EDIT_SOLIDS,use?{operation:'add',components:r.components}:{operation:'openings',list:r.openings},{source:'drawing-to-model'}),{isCurrent:live}))throw Error('The drawing changed before the parts were created');
-    Object.assign(was,v,{material:material?.value,what:what?.value});if(units)last.units=readNumber(units);finish(plural(made,{wall:'wall',slab:'slab',extrude:'part',opening:'opening'}[kind])+(kind==='opening'?' made in the walls.':' created in the Smart 2D model.')+(rest?' Left out: '+rest+'.':''),body);
+    Object.assign(was,v,{material:material?.value,what:what?.value});if(units)lastUnits=readNumber(units);keepOptions('to-model');finish(plural(made,{wall:'wall',slab:'slab',extrude:'part',opening:'opening'}[kind])+(kind==='opening'?' made in the walls.':' created in the Smart 2D model.')+(rest?' Left out: '+rest+'.':''),body);
    }catch(e){message.textContent=e.message;}finally{submit.disabled=false;}
   };
  }
- function show(kind){last.kind=kind;for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.kind===kind));body.replaceChildren();(kind==='steel'||kind==='tray'?()=>steel(kind==='tray'):kind==='pipe'?pipe:()=>shapes(kind))();}
+ function show(kind){last.kind=kind;keepOptions('to-model');for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.kind===kind));body.replaceChildren();(kind==='steel'||kind==='tray'?()=>steel(kind==='tray'):kind==='pipe'?pipe:()=>shapes(kind))();}
  show(kinds.includes(last.kind)?last.kind:kinds[0]);return done;
 }

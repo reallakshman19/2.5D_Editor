@@ -19,7 +19,9 @@ export async function refuseCatalogueTeeInsertion(page,{row,station,read}){
 }
 export async function placeGeometryTee(page,{row,host,station,pipe,read}){
  const before=await read(),hud=page.locator('.hud-overlay[data-hud-mode="insert-component"]');
- await page.locator('#hifi-tool-tee').click();await hud.waitFor({state:'visible'});
+ await page.locator('#hifi-tool-tee').click();
+ // The tool takes tees of the catalogue; this one has sizes of its own, so they are entered by hand.
+ await page.locator('.edit-strip').getByLabel('How',{exact:true}).selectOption({label:'Enter sizes by hand…'});await hud.waitFor({state:'visible'});
  await page.waitForFunction(id=>{const c=window.__hudApi.getState().insertContext;return c?.component==='TEE'&&c.segmentId===id;},host.segmentId,{timeout:10000});
  // Direction first: a change of identity clears dimensions typed for another fitting.
  await hud.locator('[data-field="facing"]').selectOption('Z+');

@@ -21,31 +21,17 @@ import { addSplineAbsolutePoint, addSplinePoint, clearSplineDraft, createSplineD
 import { getInsertDefaults, resolveInsertContext, commitInsertDraft, buildInsertPayload, editInsertionField } from './hud-component-insert.js';
 import { CadSnapController } from '../js/renderer/cad-snap-controller.js';
 import { resolveRouteBreakPlacement } from './route-break-placement.js';
+import {hudTools} from '../js/ui/hud-tools.js';
+import {pipeOptions,keepPipeOption,lastInsertValues,keepInsertValue} from './hud-memory.js';
+import {hasRealRouteAnchor,buildInitialLineDraft} from './line-draft-start.js';
 import {commitPreparedRiser,describeOffsetDraft} from './catalogue-riser.js';
 import { commitPreparedLine, commitPreparedPolyline, commitPreparedBreak } from './prepared-route-actions.js';
 
 const clone = (value) => (typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
 const emitHudTrace = (event, details = {}, ok = true) => emit('debug:trace', createHudTrace(event, details, ok));
 const errMsg = (err) => String(err?.message || err);
-function hasRealRouteAnchor(shellApi) {
-  const route = shellApi?.getRouteEngine?.()?.getActiveRoute?.();
-  const selected = shellApi?.getSelectedComponent?.();
-  return route?.nodes?.length > 0 || Boolean(selected?.geometry?.origin || selected?.geometry?.ep2 || selected?.geometry?.ep1);
-}
-function buildInitialLineDraft(shellApi, prev = {}) {
-  const axis = String(prev.axis || 'X').toUpperCase(),defaults=shellApi?.getRouteEngine?.()?.getProjectDefaults?.()||{};
-  const routeId = shellApi?.getRouteEngine?.()?.getActiveRoute?.()?.id || prev.routeId || null;
-  const anchorPoint = prev.anchorPoint || (hasRealRouteAnchor(shellApi) ? getActiveRouteAnchor(shellApi) : null);
-  return safeResolveLineDraftPreview({
-    axis, sign: prev.sign < 0 ? -1 : 1, lengthMm: Number(prev.lengthMm) > 0 ? Number(prev.lengthMm) : (defaults.lineLengthMm??1000),
-    routeId, inputMode: prev.inputMode || 'Length', angleDeg: Number(prev.angleDeg) || 0, dx: Number(prev.dx) || 0,
-    dy: Number(prev.dy) || 0, dz: Number(prev.dz) || 0, commandText: String(prev.commandText || ''), anchorPoint,
-    cornerMode:prev.cornerMode||'manual',elbowSubtype:prev.elbowSubtype??defaults.elbowSubtype??'',elbowEndType:prev.elbowEndType??defaults.elbowEndType??'',elbowRecordId:prev.elbowRecordId??'',riseMm:prev.riseMm??'',lateralMm:prev.lateralMm??'',runMm:prev.runMm??'',offsetAngle:prev.offsetAngle??'90',offsetMode:prev.offsetMode??'relative',targetX:prev.targetX??'',targetY:prev.targetY??'',targetZ:prev.targetZ??'',offsetSummary:prev.offsetSummary??'',
-    previewPoint: prev.previewPoint || null, size: prev.size || defaults.size || '', rating: prev.rating || defaults.rating || '', pipelineRef: prev.pipelineRef || '', startElevationMm:prev.startElevationMm??defaults.startElevationMm??0,
-  });
-}
 const resolveInsertDefaults = (component, shellApi) => {
-  const base = getInsertDefaults(component, shellApi);
+  const base = lastInsertValues(getInsertDefaults(component, shellApi));
   return resolveInsertContext(base, shellApi)?.insertContext || base;
 };
 function updateInsertContextField(state, field, value, shellApi) {
@@ -158,6 +144,8 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     store.patch({ visible: true, mode: 'insert-component', insertContext: ctx, provenance: ctx.provenance || 'default', errors: [] });
     emitHudTrace('INSERT_MODE_OPEN', { component: ctx.component, point: ctx.point, provenance: ctx.provenance || 'default', matchKey: ctx.resolvedMatchKey || null }, true);
   };
+  // The tool that finds the pipe itself comes first; its own way back to the form is `form`.
+  const openInsert=(component='VALVE',record=null,form=false)=>record||form||!hudTools.place?activateInsert(component,record):hudTools.place(component);
   const activateModifyTool = (tool) => { store.patch({ visible: true, mode: 'modify-tool', activeTool: tool, modifyDraft: null, errors: [] }); emitHudTrace('MODIFY_TOOL_OPEN', { tool }); };
   const cancelHud = () => {
     catalogueEpoch++;
@@ -221,7 +209,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   const overlay = createHudOverlay(container, {
     open: () => (_isCadActive?.() && _cadBridge ? _cadBridge.sync({ forceOpen: true }) : store.patch({ visible: true, errors: [] })),
     hide: () => (_isCadActive?.() && _cadBridge ? _cadBridge.sync({ forceHide: true }) : (cancelHud(),store.patch({visible:false}))),
-    activateLine, activatePolyline, activateSpline, activateCircle, activateArc, activateInsert, activateModifyTool,
+    activateLine, activatePolyline, activateSpline, activateCircle, activateArc, activateInsert: openInsert, activateModifyTool,
     activateConstruction:()=>activatePlanarGuide(store.getState().mode==='line-draw'?'LINE':'POLYLINE'),
     finishConstruction:async()=>{const state=store.getState();if(state.mode!=='planar-guide'||state.guideType!=='POLYLINE')return;try{await commitConic(state,'POLYLINE',state.draftPoints);}catch(e){store.patch({errors:[errMsg(e)]});}},
     cancel: () => (_isCadActive?.() && _cadBridge ? _cadBridge.handleCancel() : cancelHud()),
@@ -236,14 +224,14 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
       }
       if(isPlanarMode(state)&&['guidePlane','guidePlaneOffset'].includes(field)){store.patch({[field]:value,draftPoints:[],currentPreviewPoint:null,errors:[]});return;}
       if (state.mode === 'line-draw') {
-        const draft = updateLineDraftField(state.draft || {}, field, value);
+        const draft = updateLineDraftField(state.draft || {}, field, value);keepPipeOption(field,draft);
         if(['riseMm','lateralMm','runMm','offsetAngle','offsetMode','targetX','targetY','targetZ'].includes(field)){const e=shellApi.getRouteEngine?.(),route=e?.getRoutes().find(r=>r.id===(draft.routeId||e.getActiveRoute()?.id));draft.offsetSummary=describeOffsetDraft(route,draft);}
         store.patch({ draft, axisLock: draft.axis, errors: draft.errors || [] });
       } else if(state.mode==='planar-guide'&&field==='guideSides'){store.patch({guideSides:value,errors:[]});}
       else if (state.mode === 'polyline-draw') patchDraft(updatePolylineDraftField(state.draft || {}, field, value));
       else if (state.mode === 'spline-draw') patchDraft(updateSplineDraftField(state.draft || {}, field, value));
       else if (state.mode === 'insert-component') {
-        const insertContext = updateInsertContextField(state, field, value, shellApi);
+        const insertContext = updateInsertContextField(state, field, value, shellApi);keepInsertValue(insertContext,field);
         store.patch({ insertContext, provenance: insertContext.provenance || 'manual', errors: [] });
       } else if (state.mode === 'modify-tool') {
         store.patch({ modifyDraft: { ...(state.modifyDraft || {}), [field]: value }, errors: [] });
@@ -297,7 +285,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
       try {
         const engine=shellApi.getRouteEngine?.(),generation=lineGeneration;
         const current=()=>generation===lineGeneration&&store.getState().mode==='polyline-draw'&&store.getState().draft===state.draft&&!_isCadActive?.()&&shellApi.getRouteEngine?.()===engine;
-        if(engine?.executePrepared){if(!await commitPreparedPolyline(engine,payload,current))return;}
+        if(engine?.executePrepared){if(!await commitPreparedPolyline(engine,payload,current,pipeOptions()))return;}
         else engine.createPolyline(payload.points,{routeId:payload.routeId||undefined,pipelineRef:payload.pipelineRef||undefined},{source:'hud-polyline'});
         if(generation!==lineGeneration)return;
         store.patch({ mode: 'idle', draft: null, draftPoints: [], currentPreviewPoint: null, errors: [] });
@@ -359,12 +347,12 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
       const active=engineeringHudIntent(state);
       if(active!==priorPalette){priorPalette=active;shellApi?.setActiveToolUi?.(active);}
     }else priorPalette=null;
-    overlay.render(state);placement.update();
+    overlay.render(state);placement.update();hudTools.state?.(state);
   });
   overlay.render(store.getState());
   const offKeyboard = installHudKeyboard(overlay.root, {
     isCadActive: () => Boolean(_isCadActive?.() || store.getState().mode === 'cad-tool'),
-    line: activateLine, insert: activateInsert, axis: setAxisFn, sign: setSignFn,
+    line: activateLine, insert: openInsert, axis: setAxisFn, sign: setSignFn,
     cancel: () => (_isCadActive?.() && _cadBridge ? _cadBridge.handleCancel() : cancelHud()),
     commit: () => {
       const state = store.getState();
@@ -558,7 +546,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     submitTypedPoint,finishPath,
     cancel: () => (_isCadActive?.() && _cadBridge ? _cadBridge.handleCancel() : cancelHud()),
     getState: () => store.getState(), showExternalEdit:tool=>store.patch({visible:true,mode:'external-edit',activeTool:tool,errors:[]}), showLineMode: activateLine, showPolylineMode: activatePolyline, showSplineMode: activateSpline,
-    showCircleMode: activateCircle, showArcMode: activateArc,showRectangleMode:()=>activatePlanarGuide('RECTANGLE'),showPolygonMode:()=>activatePlanarGuide('POLYGON'),showEllipseMode:()=>activatePlanarGuide('ELLIPSE'),showPathMode:owner=>activatePlanarGuide('LINE',owner), activateModifyTool, showInsertMode: (component = 'VALVE',record=null) => activateInsert(component,record),
+    showCircleMode: activateCircle, showArcMode: activateArc,showRectangleMode:()=>activatePlanarGuide('RECTANGLE'),showPolygonMode:()=>activatePlanarGuide('POLYGON'),showEllipseMode:()=>activatePlanarGuide('ELLIPSE'),showPathMode:owner=>activatePlanarGuide('LINE',owner), activateModifyTool, showInsertMode: openInsert,patchLine:p=>{const s=store.getState();if(s.mode==='line-draw')store.patch({...('awaitingAnchorClick' in p?{awaitingAnchorClick:p.awaitingAnchorClick}:{}),draft:safeResolveLineDraftPreview({...s.draft,...p}),errors:[],notice:null});},
     getSnapController: () => snapController,
     setCadBridge: (bridge, cadCheckFn = null) => {
       _cadBridge = bridge || null;

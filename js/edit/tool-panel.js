@@ -10,7 +10,7 @@ export function toolPanel(host,name,{close}){
  root.className='edit-to-model edit-profile';root.dataset.geometryControls='true';root.setAttribute('aria-label',name);
  for(const e of ['pointerdown','pointerup','click','dblclick','wheel'])root.addEventListener(e,ev=>ev.stopPropagation());
  // Typing in the form is not a shortcut for another tool; Esc still ends this one.
- root.addEventListener('keydown',ev=>{if(ev.key!=='Escape'&&!ev.ctrlKey&&!ev.metaKey)ev.stopPropagation();});root.addEventListener('retire',close);
+ root.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();close();}else if(!ev.ctrlKey&&!ev.metaKey)ev.stopPropagation();});root.addEventListener('retire',close);
  x.type='button';x.setAttribute('aria-label','Close');x.onclick=close;hint.setAttribute('role','status');problem.setAttribute('role','alert');problem.className='edit-problem';
  head.append(title,x);root.append(head,hint,problem,form);host.append(root);movable(root,head,host);return {root,form,hint,problem};
 }

@@ -86,3 +86,5 @@ function steelEnds(model,wanted,out){
 }
 /** What a change leaves behind that was not there before. */
 export function newFindings(before,after,options){const old=new Set(partsAgree(before,options).map(f=>f.key+f.text));return partsAgree(after,options).filter(f=>!old.has(f.key+f.text));}
+/** The same for a change that renumbers the parts, as a new fitting in a pipe does: only the kinds of which there are more than before. */
+export function addedFindings(before,after,options){const count=m=>{const n={};for(const f of partsAgree(m,options))n[f.kind]=(n[f.kind]||0)+1;return n;},was=count(before),now=count(after);return newFindings(before,after,options).filter(f=>now[f.kind]>(was[f.kind]||0));}

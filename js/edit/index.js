@@ -4,6 +4,8 @@ export {openToModel} from './to-model.js';
 export {openProfileTool} from './profile-tool.js';
 export {openSectionCatalogue} from './section-catalogue.js';
 export {openShapeTool} from './shape-tool.js';
+export {openPlaceTool} from './place-tool.js';
+export {openPipeStrip} from './pipe-strip.js';
 export {openObjectTool} from './object-tool.js';
 export {openArrayPanel} from './array-panel.js';
 export {openMaterialPanel} from './material-panel.js';

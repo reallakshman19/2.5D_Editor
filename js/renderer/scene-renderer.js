@@ -25,7 +25,7 @@ import { exportSceneToGLB } from '../glb/exportSceneToGLB.js';
 import { buildCadScene } from './cad-scene-builder.js';
 import { SceneSelectionHighlighter } from './scene-selection-highlighter.js';
 import { applyHeatmap, applyCadHeatmap, clearHeatmap } from '../ui/heatmap.js';
-import { applyCadMouseMapping, installViewDrag, setViewportLocked, triggerSafeBlobDownload, attachWebGLContextRecovery } from './cad-viewport-controls.js';
+import { applyCadMouseMapping, installViewDrag, setViewportLocked, triggerSafeBlobDownload, attachWebGLContextRecovery, setOrbitTool } from './cad-viewport-controls.js';
 import { CadTextAtlas } from './cad-text-atlas.js';
 import { computeSceneBoundsBox, computeSceneBoundsSphere, syncOrthoFrustum, perspectiveFitDistance, fitCameraToBox, fitDepthEnvelope, pickViewPlanePoint, pickNativeCadPlane, projectPreciseCadPoint, drainOrbitMotion, settleOrbitControlsAndResetZoom } from './cad-camera-fit.js';
 import { appLogger } from '../debug/logger.js';
@@ -221,10 +221,11 @@ export class SceneRenderer {
     applyCadMouseMapping(this._controls, THREE, {
       profileName,
       spacePanning: this._spacePanning,
-      viewLocked: this._viewLocked,
+      viewLocked: this._viewLocked, orbit: this._orbitTool,
     });
   }
 
+  setOrbitTool(on) { setOrbitTool(this, on); }
   setSpacePanning(flag) {
     this._spacePanning = Boolean(flag);
     this._applyControlsForProfile(this._visualProfile);

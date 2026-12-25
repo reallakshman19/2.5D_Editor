@@ -12,9 +12,9 @@ export async function commitPreparedLine(state,shellApi,isCurrent){
   const length=clampLength(draft.lengthMm,1000),anchor=draft.anchorPoint||getActiveRouteAnchor(shellApi);
   const text=String(draft.commandText||'').trim()||buildLineCommandFromDraft({...draft,anchorPoint:anchor,axis,sign,lengthMm:length});
   const parsed=parseHudLineCommand(text,anchor,axis),meta={source:'hud-enter'};
-  const active=draft.routeId||engine.getActiveRoute()?.id;
+  const active=draft.newLine?null:draft.routeId||engine.getActiveRoute()?.id;
   const routeId=active||uid('route'),commands=[];
-  if(!active)commands.push(createCommand(CommandTypes.ROUTE_START,{...parsed.fromPoint,routeId,spec:{size:draft.size||draft.bore||'',rating:draft.rating||'',pipelineRef:draft.pipelineRef||''}},{source:'hud-start-route'}));
+  if(!active)commands.push(createCommand(CommandTypes.ROUTE_START,{...parsed.fromPoint,routeId,spec:{size:draft.size||draft.bore||'',...(draft.schedule?{schedule:draft.schedule}:{}),rating:draft.rating||'',pipelineRef:draft.pipelineRef||''}},{source:'hud-start-route'}));
   let bend;
   if(active){
     const activeRoute=engine.getRoutes().find(r=>r.id===routeId),current=activeRoute?.nodes?.at(-1);
@@ -32,9 +32,9 @@ export async function commitPreparedLine(state,shellApi,isCurrent){
   const nextAnchor=route.nodes.at(-1);
   return {routeId,anchorPoint:nextAnchor,previewPoint:computePreviewPoint(nextAnchor,axis,parsed.lengthMm||length,sign),lastLengthMm:parsed.lengthMm||length,parsed,warnings:bend?(route.engineering?.at(-1)?.warning?[route.engineering.at(-1).warning]:[]):[]};
 }
-export function commitPreparedPolyline(engine,payload,isCurrent){
+export function commitPreparedPolyline(engine,payload,isCurrent,values={}){
   return engine.executePrepared([createCommand(CommandTypes.ROUTE_POLYLINE_CREATE,{
-    routeId:uid('route'),points:payload.points,spec:{routeId:payload.routeId||undefined,pipelineRef:payload.pipelineRef||undefined}
+    routeId:uid('route'),points:payload.points,spec:{routeId:payload.routeId||undefined,pipelineRef:payload.pipelineRef||undefined,...Object.fromEntries(['size','schedule','rating'].filter(k=>values[k]).map(k=>[k,values[k]]))}
   },{source:'hud-polyline'})],{isCurrent});
 }
 export function commitPreparedBreak(engine,routeId,segmentId,point,isCurrent){

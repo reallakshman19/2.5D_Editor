@@ -1,3 +1,4 @@
+import {lastOptions,keepOptions} from './last-options.js';
 import {isButtWeld} from '../../core/engineering/valve-end.js';
 import {REDUCER_LOCAL_CENTRE} from '../../core/engineering/reducer-fit-mode.js';
 import {ownWorkspaceDialog} from './workspace-overlay-lifecycle.js';
@@ -44,9 +45,12 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
    if(pressed&&source.contains(pressed)){const m=existing||node('p');m.className='designer-catalogue-stale';m.setAttribute('role','alert');pressed.after(m);m.textContent=staleMessage;status.textContent='Catalogue browsing remains available.';}else if(!existing)status.textContent=staleMessage;
    for(const b of source.querySelectorAll('button'))b.disabled=true;return false;};
   family.setAttribute('aria-label','Catalogue family');family.append(...PCD_FAMILIES.map(x=>option(x)));
-  let initialType=component||selection?.type;family.value=familyForComponent(initialType)||'PIPE';
+  let initialType=component||selection?.type;
+  // A selected part decides what is shown. Without one, the catalogue opens as it was left.
+  let kept=initialType?null:lastOptions('catalogue',{family:'PIPE',size:'',subtype:'',facets:{}});
+  family.value=familyForComponent(initialType)||kept?.family||'PIPE';if(!family.value)family.value='PIPE';
   search.type='search';search.placeholder='Search type, alias, schedule, class';search.setAttribute('aria-label','Catalogue search');
-  size.placeholder='DN200 or NPS8';size.setAttribute('aria-label','Catalogue nominal size');size.value=contextSize??'';
+  size.placeholder='DN200 or NPS8';size.setAttribute('aria-label','Catalogue nominal size');size.value=contextSize??kept?.size??'';
   subtype.setAttribute('aria-label','Catalogue type');status.setAttribute('aria-live','polite');
   const controls=node('div');controls.className='designer-catalogue-controls';const compatToggle=node('input');compatToggle.type='checkbox';compatToggle.setAttribute('aria-label','Hide conflicting catalogue records');const compatLabel=node('label','Hide conflicting records ');compatLabel.append(compatToggle);const sizeHint=node('span');sizeHint.setAttribute('data-testid','catalogue-size-reading');sizeHint.className='designer-catalogue-size-reading';controls.append(family,size,sizeHint,subtype,search,compatLabel);
   const facets=node('div');facets.className='designer-catalogue-controls';
@@ -162,12 +166,15 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
    try{
     const key=family.value,[found,layout]=await Promise.all([library.loadFamily(key),(library.loadLayoutReferences?.(key)||Promise.resolve([])).catch(()=>{if(dialog===d&&ticket===epoch)layoutNotice=' · Layout references unavailable';return [];} )]);
     if(dialog!==d||ticket!==epoch)return;rows=[...found,...layout];index=createDiscoveryIndex(rows);setLoadState('ready');for(const [k,{sel,label}] of facetInputs){const values=[...new Set(rows.map(r=>r[k]).filter(v=>v!==null&&v!==undefined&&v!=='').map(String))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));sel.replaceChildren(option('',k==='component'?'All components':'All '+label),...values.map(v=>option(v,k==='component'&&v==='FITTING'?'OTHER FITTINGS':v)));sel.hidden=k==='component'?values.length<2:!values.length;}
-    facetInputs.get('component').sel.value=preferredRecordComponent(initialType,rows);initialType=null;subtype.replaceChildren(option('','All types'),...[...new Set(rows.map(x=>x.subtype).filter(Boolean))].sort().map(x=>option(x)));render();}
+    facetInputs.get('component').sel.value=preferredRecordComponent(initialType,rows);initialType=null;subtype.replaceChildren(option('','All types'),...[...new Set(rows.map(x=>x.subtype).filter(Boolean))].sort().map(x=>option(x)));
+    if(kept){const put=(sel,v)=>{if(v&&[...sel.options].some(o=>o.value===v))sel.value=v;};put(subtype,kept.subtype);for(const [k,{sel}] of facetInputs)put(sel,kept.facets[k]);kept=null;}render();}
    catch(e){if(dialog===d&&ticket===epoch){setLoadState('unavailable');status.textContent=e.message+' — manual modelling remains available.';const retry=node('button','Retry catalogue');retry.type='button';retry.onclick=()=>load();status.append(' ',retry);}}
   }
-  family.onchange=load;for(const c of [search,size,subtype,limit,compatToggle,...[...facetInputs.values()].map(x=>x.sel)]){c.oninput=()=>{previewQueue.clear();page=0;source.replaceChildren();selected=null;render();};}
+  // Until the rows are there, the filters of last time still wait to be put back.
+  const keep=()=>keepOptions('catalogue',{family:family.value,size:size.value,...(kept?{}:{subtype:subtype.value,facets:Object.fromEntries([...facetInputs].map(([k,{sel}])=>[k,sel.value]))})});
+  family.onchange=()=>{kept=null;subtype.value='';for(const {sel} of facetInputs.values())sel.value='';keep();load();};for(const c of [search,size,subtype,limit,compatToggle,...[...facetInputs.values()].map(x=>x.sel)]){c.oninput=()=>{keep();previewQueue.clear();page=0;source.replaceChildren();selected=null;render();};}
   useContext.onclick=()=>{const a=selection?.attributes||{};size.value=a.SIZE??'';for(const [k,attr] of [['rating','RATING'],['schedule','SCHEDULE'],['smallSchedule','SMALL-SCHEDULE'],['endType','END-TYPE'],['facing','FACING'],['branchSize','BRANCH-SIZE'],['materialGrade','MATERIAL-GRADE']]){const sel=facetInputs.get(k).sel,v=String(a[attr]??(k==='endType'?a.ENDTYPE:undefined)??'');sel.value=[...sel.options].some(o=>o.value===v)?v:'';}compatToggle.checked=true;page=0;source.replaceChildren();selected=null;previewQueue.clear();render();};
-  clearFacets.onclick=()=>{size.value=search.value=subtype.value='';for(const {sel} of facetInputs.values())sel.value='';compatToggle.checked=false;page=0;source.replaceChildren();selected=null;previewQueue.clear();render();};
+  clearFacets.onclick=()=>{kept=null;size.value=search.value=subtype.value='';for(const {sel} of facetInputs.values())sel.value='';keep();compatToggle.checked=false;page=0;source.replaceChildren();selected=null;previewQueue.clear();render();};
   prev.onclick=()=>{page--;render();};next.onclick=()=>{page++;render();};
   const footer=node('div');footer.className='designer-catalogue-footer';footer.append(overrides,closeButton,node('span','Esc closes'));
   const corner=node('button','×');corner.type='button';corner.className='designer-catalogue-corner';corner.setAttribute('aria-label','Close catalogue');corner.onclick=close;
