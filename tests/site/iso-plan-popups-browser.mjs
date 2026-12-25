@@ -72,6 +72,7 @@ async function run() {
   await page.locator('#hifi-btn-iso-studio').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#hifi-btn-iso-studio').isVisible(), true);
   assert.equal(await page.locator('#hifi-btn-plan-studio').isVisible(), true);
+  assert.equal(await page.locator('#hifi-btn-export-dwf').isVisible(), true);
   assert.equal(await page.locator('#hifi-btn-export-uxmlgz').isVisible(), true);
   assert.equal(await page.locator('#hifi-btn-export-uxmlz').isVisible(), true);
   await page.keyboard.press('Escape');
@@ -82,6 +83,7 @@ async function run() {
   await openExportMenu();
   assert.equal(await page.locator('#hifi-btn-iso-studio').isVisible(), false);
   assert.equal(await page.locator('#hifi-btn-plan-studio').isVisible(), false);
+  assert.equal(await page.locator('#hifi-btn-export-dwf').isVisible(), false);
   assert.equal(await page.locator('#hifi-btn-export-uxmlgz').isVisible(), false);
   assert.equal(await page.locator('#hifi-btn-export-uxmlz').isVisible(), false);
   await page.keyboard.press('Escape');
@@ -238,6 +240,36 @@ async function run() {
   await page.waitForFunction(() => window.__viewerShell.getLastLoadMeta?.().sourceName === 'plan-v21.uxmlz');
   assert.match(await page.locator('#hifi-status-text').textContent(), /uxml-topology-v2\.1|AXES_SCHEMA_COMPAT|\[UXMLZ\]/);
   done('Main editor UXML.GZ / UXMLZ export and v1/v2.1/compat import verified');
+
+  // 5. DWF of the imported model: the solids, and the shapes by a schema. More in dwf-export-browser.mjs.
+  const { extractDwfArchive, parseW3dToScene } = await import('../../js/popups/iso/iso-dwf-reader.js');
+  const dwf = page.locator('.dwf-export-dialog'), exportDwf = async () => {
+    const file = await triggerDownload(page, dwf.getByRole('button', { name: /^Export/ }));
+    assert.ok(file.name.endsWith('.dwf'));
+    assert.equal(new TextDecoder().decode(file.bytes.slice(0, 12)), '(DWF V06.01)');
+    const archive = await extractDwfArchive(file.bytes);
+    return { ...archive, scene: parseW3dToScene(archive.w3dBytes, archive.xmlText) };
+  };
+  await openExportMenu();
+  await page.locator('#hifi-btn-export-dwf').click();
+  await dwf.waitFor();
+  const solids = await exportDwf();
+  await dwf.waitFor({ state: 'detached' });
+  assert.ok(solids.scene.instances.length > 0);
+  await openExportMenu();
+  await page.locator('#hifi-btn-export-dwf').click();
+  await dwf.getByLabel('Shapes', { exact: true }).selectOption('SCHEMA');
+  await dwf.locator('summary').click();
+  await dwf.getByLabel('Up is', { exact: true }).selectOption('Y');
+  await dwf.getByLabel('Supports', { exact: true }).selectOption('hybrid');
+  await dwf.getByRole('checkbox', { name: /2D sheet/ }).check();
+  const ruled = await exportDwf();
+  assert.ok(ruled.entryNames.some(n => n.endsWith('.w2d')));
+  assert.equal(ruled.scene.upAxisAuto, 'Y');
+  assert.ok(ruled.scene.instances.length > 0);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 0);
+  done('Main editor DWF export: solids, and shapes by a schema with sheet');
 
   assert.deepEqual(errors, []);
   assert.deepEqual(dialogs, []);

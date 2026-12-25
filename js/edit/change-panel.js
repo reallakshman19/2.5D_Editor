@@ -119,9 +119,12 @@ export function openChangePanel({host,renderer,engine,resolver,components,ids,se
  }
  function close(){if(gone)return;gone=true;ticket++;ghost.clear();shown(null);off?.();window.removeEventListener('keydown',keys,true);root.remove();onClose();}
  // Typing in the panel is for the panel. Esc and Enter also work when the focus is on the drawing.
+ // The first Enter ends what was typed, also in a list of choices. Only the next one applies: the person has seen then what follows.
+ let typedIn=null;
  function keys(ev){
   const inside=root.contains(ev.target),field=/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target?.tagName||'');if(ev.key==='Escape'){ev.preventDefault();ev.stopImmediatePropagation();close();status('Nothing changed','idle');return;}
   if(ev.altKey&&/^Arrow(Up|Down)$/.test(ev.key)){ev.preventDefault();ev.stopImmediatePropagation();return step(ev.key==='ArrowUp'?1:-1);}
+  if(inside&&ev.target.tagName==='SELECT'){if(ev.key==='Enter'&&typedIn===ev.target){typedIn=null;ev.preventDefault();ev.stopImmediatePropagation();return;}typedIn=ev.key.length===1&&ev.key!==' '||/^Arrow/.test(ev.key)&&!ev.altKey?ev.target:null;}
   if(ev.key==='Enter'&&(inside||!field)&&ev.target?.tagName!=='BUTTON'){ev.preventDefault();ev.stopImmediatePropagation();const f=ev.target;if(inside&&f.dataset.field&&f.tagName==='INPUT'&&f.value.trim().toUpperCase()!==(state.to[f.dataset.field]||'').toUpperCase())f.onchange();else void commit();return;}
   // After a click on a choice, or on the drawing, the next value goes straight to the first field.
   const text=ev.target?.tagName==='SELECT'||field&&!/^(radio|checkbox)$/.test(ev.target.type||''),first=fields.querySelector('input');

@@ -9,6 +9,11 @@ import {APP_NAME,APP_STORAGE_KEYS,APP_THEME_LINK_KEY,readBrandStorage} from './b
 import { registerDomain } from './domain-registry.js';
 import { appLogger } from '../js/debug/logger.js';
 import { capabilities } from '../js/capabilities/capability-registry.js';
+import { emit } from './event-bus.js';
+import { renderPanel } from '../js/ui/component-panel.js';
+import { applyHeatmap, clearHeatmap } from '../js/ui/heatmap.js';
+import { SceneRenderer } from '../js/renderer/scene-renderer.js';
+import { buildSupportSymbol } from '../domains/piping/symbol-library.js';
 import { domain as pipingDomain } from '../domains/piping/index.js';
 import { initViewerTab, getViewerShellApi } from '../js/tabs/viewer-tab.js';
 import {createEditTransfer} from '../editor/shared-edit-transfer.js';
@@ -128,7 +133,8 @@ function loadOptionalFonts(){
 async function boot() {
   try {
     if (typeof window !== 'undefined' && window.__GLB_PCF_DEV__) {
-      await import('../js/mock/register-mocks.js');
+      const { registerDevMocks } = await import('../js/mock/register-mocks.js');
+      registerDevMocks({ domain: pipingDomain, capabilities, emit, renderPanel, applyHeatmap, clearHeatmap, SceneRenderer, buildSupportSymbol });
     }
 
     initTheme();

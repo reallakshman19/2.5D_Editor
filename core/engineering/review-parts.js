@@ -19,6 +19,8 @@ function lengthOf({type,geometry:{ep1:a,cp,ep2:b}}){
  const span=(p,q)=>Math.hypot(q.x-p.x,q.y-p.y,q.z-p.z),straight=span(a,b),leg=cp&&/^(ELBOW|BEND)$/.test(type)?span(a,cp):0,half=leg&&Math.abs(leg-span(cp,b))<leg*1e-3?Math.acos(Math.min(1,straight/2/leg)):0;
  return half>1e-6?leg/Math.tan(half)*2*half:straight;
 }
+/** 44.99999999999996 is the rest of a calculation; a person reads 45. */
+const tidy=v=>typeof v==='number'&&Number.isFinite(v)||/^-?\d+\.\d{9,}$/.test(v)?(n=>typeof v==='number'?n:String(n))(Number(Number(v).toPrecision(10))):v;
 function properties(c,discipline){
  const g=c.geometry||{},attributes={TYPE:c.type};
  for(const [key,value] of Object.entries(c.attributes||{})){
@@ -26,7 +28,7 @@ function properties(c,discipline){
   let k=key.trim().replace(/([a-z])([A-Z])/g,'$1_$2').toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,'');if(/^(END|NEW)/.test(k))k=k==='END_TYPE'?'CONNECTION':'PART_'+k;
   if(!k||INTERNAL.test(key)||k in attributes||!['string','number','boolean'].includes(typeof value)||value===''||String(value).length>200||UUID.test(value)||/^[[{]/.test(value))continue;
   if(k==='PIPELINE_REFERENCE'&&(value==='ROUTE-AUTHORED'||discipline!=='Piping'&&discipline!=='Supports'))continue;
-  attributes[k]=value;
+  attributes[k]=tidy(value);
  }
  const at=p=>p&&[p.x,p.y,p.z].every(Number.isFinite)?['x','y','z'].map(k=>Math.round(p[k]*10)/10).join(' '):null,start=at(g.ep1),end=at(g.ep2);
  if(start&&end&&start!==end)Object.assign(attributes,{FROM_MM:start,TO_MM:end,LENGTH_MM:Math.round(lengthOf(c)*10)/10});

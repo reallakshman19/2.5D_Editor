@@ -10,6 +10,7 @@ import {addSteelExport} from './steel-export-button.js';
 import {el,select} from './steel-fields.js';
 import {namedMaterial} from '../../core/engineering/named-materials.js';
 import {OVERLAYS} from '../../core/overlays/index.js';
+import {buildMarks} from '../../domains/piping/graphic-presentation.js';
 import {shownParts} from '../../core/engineering/shown-corners.js';
 import {attachMaterialRegistry} from './engineering-material-registry.js';
 import {attachPropertySchema} from './engineering-property-schema.js';
@@ -25,7 +26,7 @@ const download=(text,name,mime='application/json')=>{
  const url=URL.createObjectURL(text instanceof Blob?text:new Blob(Array.isArray(text)?text:[text],{type:mime})),a=document.createElement('a');
  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
-export function attachEngineeringWorkspace({engine,activate,isCadActive,subscribeCad,onSourceIntent,onRecoverNative,status,onRestore,restoreReference,relinkReference,scheduler,getExportSnapshot,getSolidSnapshot,getComponents,runtimeSettings,getSelectedId,onSelectContactSource,onEquipmentView,onEquipmentSelect,onEquipmentFit,onPipingPlanView,onChange}){
+export function attachEngineeringWorkspace({engine,activate,isCadActive,subscribeCad,onSourceIntent,onRecoverNative,status,onRestore,restoreReference,relinkReference,scheduler,getExportSnapshot,getSolidSnapshot,getComponents,getDrawing,runtimeSettings,getSelectedId,onSelectContactSource,onEquipmentView,onEquipmentSelect,onEquipmentFit,onPipingPlanView,onChange}){
  const nodes=['hifi-btn-piping','hifi-btn-project-save','hifi-btn-project-open','hifi-btn-project-recover','hifi-input-project','hifi-project-state'].map(id=>document.getElementById(id));
  const [piping,save,open,recover,file,label]=nodes;
  if(nodes.some(n=>!n))return {dispose(){},isPiping:()=>false};
@@ -164,6 +165,10 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
  const rvm=document.getElementById('hifi-btn-export-rvm');let closeRvm=null;
  if(rvm)on(rvm,'click',async()=>{try{const {openRvmExport}=await import('./rvm-export-dialog.js');if(closed)return;closeRvm?.();closeRvm=openRvmExport({getComponents,getSolidSnapshot,projectName:()=>client.name,download,status,start:{el,select,ownWorkspaceDialog,namedMaterial,OVERLAYS,shownParts}});}catch(e){if(!closed)status('RVM export could not be started: '+e.message,'error');}});
  listeners.push(()=>closeRvm?.());
+ const dwf=document.getElementById('hifi-btn-export-dwf');let closeDwf=null;
+ const uxmlText=async()=>{const now=getExportSnapshot(),r=await client.exportFile('uxml',{...now,...(client.workspace?{workspace:client.workspace}:{}),policy:runtimeSettings?.get()});return {text:r.text??await(r.blob??new Blob(r.fileParts??[r.bytes])).text(),model:now.model,warnings:r.warnings};};
+ if(dwf)on(dwf,'click',async()=>{try{const {openDwfExport}=await import('../popups/index.js');if(closed)return;closeDwf?.();closeDwf=openDwfExport({getComponents,getSolidSnapshot,getSelectionIds,getDrawing,getUxml:uxmlText,projectName:()=>client.name,download,status,start:{el,select,ownWorkspaceDialog,namedMaterial,OVERLAYS,shownParts,buildMarks}});}catch(e){if(!closed)status('DWF export could not be started: '+e.message,'error');}});
+ listeners.push(()=>closeDwf?.());
  listeners.push(addSteelExport(lafea,{getModel:()=>engine.getState().model,getSelectedId,download,status}));
  const getSelectionIds=()=>{const shared=globalThis.__viewerShell?.getSharedSelection?.();if(Array.isArray(shared)&&shared.length)return shared.filter(Boolean);const single=getSelectedId?.();return single?[single]:[];};
  const isoBtn=document.createElement('button');isoBtn.className='hifi-btn';isoBtn.type='button';isoBtn.textContent='Isometric Studio (Popup)…';isoBtn.id='hifi-btn-iso-studio';

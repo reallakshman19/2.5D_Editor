@@ -44,6 +44,11 @@ async function steps({page,context,errors},three,theme){
  // Alt and an arrow: the next size up, then one more.
  await me.key('Alt+ArrowUp');await listed(three?/→ UB 254x146x37/:/→ DN 200/);await me.key('Alt+ArrowUp');await listed(three?/→ UB 305x127x37/:/→ DN 250/);await me.key('Escape');await gone();assert.ok(same(await me.model(),start));done(name+': Match takes the values of another part, Alt and arrow the next size');
 
+ // The Enter that ends a typed choice never applies it, also when the list was there first. The next one does.
+ await me.key('Escape');await me.click(await at([3000,0,2500]));await button('Swap');await me.until(()=>field('Valve').isVisible(),v=>v,'the panel');await page.keyboard.type('Ball');await listed(/valve \d+ → \d+ mm/);await listed(/One undo step/);
+ await me.key('Enter');await page.waitForTimeout(500);assert.equal(await panel.count(),1,'the panel is still open');assert.ok(same(await me.model(),start),'nothing applied yet');await me.key('Enter');await gone();await me.until(()=>me.status(),t=>assert.match(t,/ball valve/),'the change');
+ await me.key('Control+z');await me.until(()=>me.model(),m=>assert.ok(same(m,start)),'undo');done(name+': the first Enter ends a typed choice, the second applies it');
+
  // Pipe and steel together: one after the other, each with its own fields.
  await me.key('Escape');const [a,b]=[await at([23400,3700,4500]),await at([22300,5000,4500])];await me.drag(a,b);await me.until(()=>me.picked(),ids=>assert.ok(ids.length>0),'something');
  await me.key('Escape');await me.double(await at([18000,7300,8000]));await me.until(()=>me.picked(),ids=>assert.equal(ids.length,26),'26 beams');await open();await me.press(panel.getByLabel('top of steel'),'top of steel');await me.type('UB 305x165x40');await listed(/31.1 → 40.3 kg\/m/);await shot('steel');

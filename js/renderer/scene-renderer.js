@@ -20,8 +20,8 @@ import {ComponentRootIndex,attachComponentRoots,attachBatchLabel,detachBatchLabe
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { exportSceneToGLB } from '../glb/exportSceneToGLB.js';
+import { buildExportScene } from '../glb/engineering-export-scene.js';
 import { buildCadScene } from './cad-scene-builder.js';
 import { SceneSelectionHighlighter } from './scene-selection-highlighter.js';
 import { applyHeatmap, applyCadHeatmap, clearHeatmap } from '../ui/heatmap.js';
@@ -30,7 +30,6 @@ import { CadTextAtlas } from './cad-text-atlas.js';
 import { computeSceneBoundsBox, computeSceneBoundsSphere, syncOrthoFrustum, perspectiveFitDistance, fitCameraToBox, fitDepthEnvelope, pickViewPlanePoint, pickNativeCadPlane, projectPreciseCadPoint, drainOrbitMotion, settleOrbitControlsAndResetZoom } from './cad-camera-fit.js';
 import { appLogger } from '../debug/logger.js';
 import { componentFromUserData } from '../../core/component-model.js';
-import { capabilities } from '../capabilities/capability-registry.js';
 import { SCALE as SCENE_SCALE } from '../../geometry/pipe-geometry.js';
 import { CadGridBuilder } from './cad-grid-builder.js';
 import { CadSnapOverlay } from './cad-snap-overlay.js';
@@ -271,6 +270,7 @@ export class SceneRenderer {
   async loadGLB(url) {
     this._isCadMode = false;this._syncCadOverlays();
     this._applyControlsForProfile(this._visualProfile);
+    const { GLTFLoader } = await import('../glb/gltf-addons.js');
     return new Promise((resolve, reject) => {
       new GLTFLoader().load(url, (gltf) => {
         this.clear();
@@ -510,7 +510,7 @@ export class SceneRenderer {
   async exportGLB(engineeringState=null,encode=null,{name='scene',components=null,buildMesh=null}={}) {
     let solids=null;try {components=components&&shownParts(components);
       this._liveFittings?.flushLocal();const fileName=name+'.glb',policy=this._engineeringSettings?.get(),reference=this._glbReference?.visible?this._glbReference.root:null;
-      if(components?.length&&buildMesh){const {buildExportScene}=await import('../glb/engineering-export-scene.js');solids=await buildExportScene(components,buildMesh,{name});if(!solids.parts){solids.dispose();solids=null;}}
+      if(components?.length&&buildMesh){solids=await buildExportScene(components,buildMesh,{name});if(!solids.parts){solids.dispose();solids=null;}}
       const cadExport=(this._cadLinePages||this._cadPlanarPages)?buildCadScene(this._lastCadModel,THREE,{theme:this._theme,labelsVisible:this._labelsVisible}):null;
       const detached=cadExport?{group:cadExport,dispose:()=>this._disposeObjectTree(cadExport)}:!solids&&this._pipeBatches.size?this._pipeBatches.exportGroup():null;
       const insulation=!this._isCadMode&&policy?.exportPhysicalInsulation!==0?buildInsulationExport(components||this._lastComponents||[],policy):null;if(insulation)insulation.group.name='Insulation';
@@ -591,10 +591,4 @@ export class SceneRenderer {
     const demandDriven=(this._independentViewport&&this._previewOwner!=='cad-draft')||(!this._isCadMode&&this._pipeBatches.size>0&&!this.hasPipingOverlays()&&this._previewOwner!=='cad-draft');
     if((!demandDriven&&this._activity.awake(this))||this._renderDirty||cameraChanged)this.renderNow();
   }
-}
-
-if (typeof window !== 'undefined' && window.__GLB_PCF_DEV__) {
-  import('./scene-self-check.js').then(({ runSceneRendererSelfCheck }) => {
-    runSceneRendererSelfCheck(SceneRenderer, capabilities);
-  });
 }

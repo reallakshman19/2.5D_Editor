@@ -1,7 +1,6 @@
 import {sceneDirection} from '../../core/engineering/scene-axes.js';
 import * as THREE from 'three';
 import { createSupportSymbol } from '../../geometry/symbols.js';
-import { capabilities } from '../../js/capabilities/capability-registry.js';
 
 const _DIR_TO_KIND = {
   DOWN: 'REST', UP: 'REST',
@@ -72,35 +71,4 @@ export function buildSupportSymbol(comp) {
   };
 
   return group;
-}
-
-// ─── Self-check (runs only in dev mode) ───────────────────────────────────────
-async function _selfCheck() {
-  const { MOCK_PCF_TEXT, MOCK_EXPECTED } = await import('../../js/mock/mock-data.js');
-  const { parsePcf } = await import('./parser.js');
-
-  const mockLog = { info:()=>{}, warn:()=>{}, error:()=>{}, count:()=>0 };
-  const components = parsePcf(MOCK_PCF_TEXT, mockLog);
-  const failures = [];
-
-  const supportComp = components.find(c => c.type === 'SUPPORT');
-  if (supportComp) {
-    const symbol = buildSupportSymbol(supportComp);
-    if (!symbol) {
-      failures.push('SUPPORT symbol failed to build');
-    } else if (symbol.userData.kind !== MOCK_EXPECTED.pcf.supportKind) {
-      failures.push(`SUPPORT kind: expected ${MOCK_EXPECTED.pcf.supportKind}, got ${symbol.userData.kind}`);
-    }
-  } else {
-    failures.push('No SUPPORT component found in mock data');
-  }
-
-  return { pass: failures.length === 0, failures };
-}
-
-if (typeof window !== 'undefined' && window.__GLB_PCF_DEV__) {
-  _selfCheck().then(({ pass, failures }) => {
-    if (pass) capabilities.ready('support-symbols');
-    else       capabilities.fail('support-symbols', failures);
-  });
 }

@@ -1,5 +1,4 @@
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {componentFromUserData} from '../../core/component-model.js';
 import {glbReferenceBytes} from '../../core/engineering/glb-reference.js';
 import {accelerateStaticReferencePicking} from './glb-reference-picking.js';
@@ -57,6 +56,8 @@ export class GlbReferenceScene{
  }
  async load(ref,{isCurrent=()=>true}={}){
   const epoch=++this.epoch,bytes=glbReferenceBytes(ref);
+  const {GLTFLoader}=await import('../glb/gltf-addons.js');
+  if(epoch!==this.epoch||!isCurrent())return false;
   const gltf=await new Promise((resolve,reject)=>new GLTFLoader().parse(bytes.buffer,'',resolve,reject)),scene=gltf.scene;
   if(epoch!==this.epoch||!isCurrent()){this.renderer._disposeObjectTree(scene);return false;}
   this.clear();this.root=scene;this.root.name=ref.name;this.root.scale.multiplyScalar(ref.metresPerUnit??1);this.root.userData.engineeringReference=true;
