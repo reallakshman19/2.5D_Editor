@@ -53,37 +53,18 @@ function findTagClose(src, fromIdx) {
   return -1;
 }
 
-function extractXmlSections(xmlText) {
-  if (typeof DOMParser !== 'undefined') {
-    const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
-    if (doc.getElementsByTagName('parsererror').length) throw new Error('Invalid UXML/XML document');
-    const root = doc.documentElement;
-    if (!root || root.localName !== 'UXML') throw new Error('Expected <UXML> root element');
-    const schemaVersion = root.getAttribute('schemaVersion') || 'uxml-topology-v1';
-    const profile = root.getAttribute('profile') || '';
-    const readSingle = tag => {
-      const el = Array.from(root.children).find(c => c.localName === tag);
-      const d = el?.getAttribute('data');
-      return d ? JSON.parse(d) : {};
-    };
-    const readItems = tag => {
-      const sec = Array.from(root.children).find(c => c.localName === tag);
-      if (!sec) return [];
-      return Array.from(sec.children)
-        .filter(c => c.localName === 'Item')
-        .map(it => it.getAttribute('data'))
-        .filter(Boolean)
-        .map(d => JSON.parse(d));
-    };
-    return { schemaVersion, profile, readSingle, readItems };
-  }
+function safeJsonParse(raw, context, warnings = []) {
+  try { return { ok: true, value: JSON.parse(raw) }; }
+  catch (err) { warnings.push(`Malformed JSON in ${context}: ${err?.message || 'parse error'} (skipped)`); return { ok: false, value: null }; }
+}
 
+function scanAndExtractTolerant(xmlText, warnings = []) {
   const rootOpen = /<UXML\b/i.exec(xmlText);
   if (!rootOpen) throw new Error('Expected <UXML> root element');
   const rootGt = findTagClose(xmlText, rootOpen.index + 5);
   if (rootGt < 0) throw new Error('Malformed <UXML> root element');
   const rootAttrs = scanAttrs(xmlText, rootGt, rootOpen.index + 5);
-  const schemaVersion = rootAttrs.schemaVersion || 'uxml-topology-v1';
+  const schemaVersion = rootAttrs.schemaVersion || '';
   const profile = rootAttrs.profile || '';
 
   const findOpen = tag => {
@@ -95,27 +76,81 @@ function extractXmlSections(xmlText) {
   };
   const readSingle = tag => {
     const h = findOpen(tag);
-    return h?.attrs?.data ? JSON.parse(h.attrs.data) : {};
+    if (!h?.attrs) return {};
+    if (h.attrs.data) { const r = safeJsonParse(h.attrs.data, `<${tag}>`, warnings); return r.ok && r.value ? r.value : {}; }
+    const plain = Object.entries(h.attrs).filter(([k]) => k !== 'data');
+    return plain.length ? Object.fromEntries(plain) : {};
   };
   const readItems = tag => {
     const h = findOpen(tag);
     if (!h || h.selfClosed) return [];
     const closeIdx = xmlText.toLowerCase().indexOf(`</${tag.toLowerCase()}>`, h.bodyStart);
-    if (closeIdx < 0) return [];
-    const body = xmlText.slice(h.bodyStart, closeIdx), items = [];
+    const body = closeIdx >= 0 ? xmlText.slice(h.bodyStart, closeIdx) : xmlText.slice(h.bodyStart);
+    const items = [];
     let p = 0;
     while (p < body.length) {
-      const hit = body.slice(p).search(/<Item\b/i);
+      const hit = body.slice(p).search(/<(?:Item|Component)\b/i);
       if (hit < 0) break;
       const gt = findTagClose(body, p + hit + 5);
       if (gt < 0) break;
       const attrs = scanAttrs(body, gt, p + hit + 5);
-      if (attrs.data) items.push(JSON.parse(attrs.data));
+      if (attrs.data) {
+        const r = safeJsonParse(attrs.data, `<${tag}> Item`, warnings);
+        if (r.ok && r.value) items.push(r.value);
+      } else if (Object.keys(attrs).length) {
+        items.push(attrs);
+      }
       p = gt + 1;
     }
     return items;
   };
   return { schemaVersion, profile, readSingle, readItems };
+}
+
+function extractXmlSections(xmlText, warnings = []) {
+  if (typeof DOMParser !== 'undefined') {
+    const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+    if (!doc.getElementsByTagName('parsererror').length) {
+      const root = doc.documentElement;
+      if (!root || String(root.localName || '').toUpperCase() !== 'UXML') throw new Error('Expected <UXML> root element');
+      const schemaVersion = root.getAttribute('schemaVersion') || '';
+      const profile = root.getAttribute('profile') || '';
+      const byTag = tag => Array.from(root.children).find(c => String(c.localName || '').toLowerCase() === tag.toLowerCase());
+      const readSingle = tag => {
+        const el = byTag(tag);
+        if (!el) return {};
+        const d = el.getAttribute('data');
+        if (d) { const r = safeJsonParse(d, `<${tag}>`, warnings); return r.ok && r.value ? r.value : {}; }
+        const out = {};
+        for (const a of Array.from(el.attributes || [])) if (a.name !== 'data') out[a.name] = a.value;
+        return out;
+      };
+      const readItems = tag => {
+        const sec = byTag(tag);
+        if (!sec) return [];
+        const out = [];
+        for (const it of Array.from(sec.children)) {
+          const ln = String(it.localName || '').toLowerCase();
+          if (ln !== 'item' && ln !== 'component') continue;
+          const d = it.getAttribute('data');
+          if (d) { const r = safeJsonParse(d, `<${tag}> Item`, warnings); if (r.ok && r.value) out.push(r.value); }
+          else if (it.attributes?.length) {
+            const obj = {};
+            for (const a of Array.from(it.attributes)) obj[a.name] = a.value;
+            out.push(obj);
+          }
+        }
+        return out;
+      };
+      return { schemaVersion, profile, readSingle, readItems };
+    }
+    if (/<UXML\b/i.test(xmlText)) {
+      warnings.push('Strict XML parser hit syntax warning; recovered with tolerant UXML scanner');
+      return scanAndExtractTolerant(xmlText, warnings);
+    }
+    throw new Error('Invalid UXML/XML document');
+  }
+  return scanAndExtractTolerant(xmlText, warnings);
 }
 
 export function resolveSectionProps(designationRaw, warnings = []) {
@@ -238,15 +273,29 @@ export function validateUxmlV21Doc(doc) {
 }
 
 export function parseUxmlToPlanDocument(xmlText, sourceFilename = 'model.uxml') {
-  const { schemaVersion, profile, readSingle, readItems } = extractXmlSections(xmlText);
-  const warnings = [], header = readSingle('Header'), units = readSingle('Units'), adapter = readSingle('Adapter');
+  const warnings = [];
+  const { schemaVersion: rawSchemaVersion, profile, readSingle, readItems } = extractXmlSections(xmlText, warnings);
+  const schemaVersion = rawSchemaVersion || 'unspecified';
+  if (!rawSchemaVersion) warnings.push('Missing UXML schemaVersion attribute; imported in compatibility mode (warnings only)');
+  const isV1Schema = /^uxml-topology-v1(?:\.|$)/i.test(schemaVersion);
+  const isV2Schema = /^uxml-topology-v2(?:\.|$)/i.test(schemaVersion);
+  const detectedMajor = isV2Schema ? 'v2.1' : isV1Schema ? 'v1' : 'compat';
+  if (detectedMajor === 'compat' && rawSchemaVersion) {
+    warnings.push(`UXML schemaVersion "${schemaVersion}" differs from v1/v2.1; imported with compatibility warnings (no blockers)`);
+  }
+  const header = readSingle('Header'), units = readSingle('Units'), adapter = readSingle('Adapter');
   const rawComps = readItems('Components'), rawAnchors = readItems('Anchors'), rawPipes = readItems('Pipelines');
   const rawPorts = readItems('Ports'), rawSegs = readItems('Segments');
-  const anchors = Object.fromEntries(rawAnchors.map(a => [a.id, a]));
-  const isV21 = /^uxml-topology-v2/i.test(schemaVersion);
+  const normAnchors = rawAnchors.map(a => {
+    if (a?.point && typeof a.point === 'object' && !Array.isArray(a.point)) return a;
+    if (Array.isArray(a?.point) && a.point.length >= 3) return { ...a, point: { x: Number(a.point[0]), y: Number(a.point[1]), z: Number(a.point[2]) } };
+    if ([a?.x, a?.y, a?.z].every(v => Number.isFinite(Number(v)))) return { ...a, point: { x: Number(a.x), y: Number(a.y), z: Number(a.z) } };
+    return a;
+  });
+  const anchors = Object.fromEntries(normAnchors.map(a => [a.id, a]));
 
   const sectionCatalog = {};
-  if (isV21) for (const s of readItems('SectionCatalog')) sectionCatalog[s.sectionId] = s;
+  for (const s of readItems('SectionCatalog')) if (s?.sectionId) sectionCatalog[s.sectionId] = s;
 
   const getAttr = (c, k) => c[k] ?? c.rawAttributes?.[k] ?? c.derived?.engineeringAttributes?.[k];
   const components = rawComps.map(c => {
@@ -283,7 +332,7 @@ export function parseUxmlToPlanDocument(xmlText, sourceFilename = 'model.uxml') 
   const trays = components.filter(c => c.type === 'CABLE-TRAY');
   const pipes = components.filter(c => ['PIPE', 'ELBOW', 'BEND', 'TEE', 'REDUCER', 'FLANGE', 'VALVE', 'SUPPORT'].includes(c.type));
 
-  let gridSystem = isV21 ? readSingle('GridSystem') : null;
+  let gridSystem = readSingle('GridSystem');
   if (!gridSystem || !gridSystem.xGrids?.length) {
     const colPts = cols.map(c => anchors[c.anchorIds?.[0]]?.point).filter(Boolean);
     const allPts = colPts.length ? colPts : components.flatMap(c => (c.anchorIds || []).map(id => anchors[id]?.point).filter(Boolean));
@@ -300,15 +349,16 @@ export function parseUxmlToPlanDocument(xmlText, sourceFilename = 'model.uxml') 
     warnings.push(`Synthesized ${xGrids.length}x${yGrids.length} grid system and ${zs.length} tier level(s) from ${schemaVersion}`);
   }
 
-  let connectionTemplates = isV21
-    ? { ...DEFAULT_TEMPLATES, ...Object.fromEntries(readItems('ConnectionTemplates').map(t => [t.templateId, t])) }
+  const rawTpls = readItems('ConnectionTemplates');
+  let connectionTemplates = rawTpls.length
+    ? { ...DEFAULT_TEMPLATES, ...Object.fromEntries(rawTpls.map(t => [t.templateId, t])) }
     : { ...DEFAULT_TEMPLATES };
-  let connections = isV21 ? readItems('Connections') : [];
-  let supports = isV21 ? readItems('Supports') : [];
-  let nodes = isV21 ? readItems('Nodes') : [];
-  let holds = isV21 ? readItems('HoldLedger') : [];
+  let connections = readItems('Connections');
+  let supports = readItems('Supports');
+  let nodes = readItems('Nodes');
+  let holds = readItems('HoldLedger');
 
-  if (!isV21 && (cols.length || beams.length)) {
+  if (!connections.length && !supports.length && (cols.length || beams.length)) {
     const colSec = cols[0] ? sectionCatalog[cols[0].sectionRef] : null, bmSec = beams[0] ? sectionCatalog[beams[0].sectionRef] : null;
     const sbFl = colSec ? colSec.D_mm / 2 + 10 : 111.6, sbWb = colSec ? colSec.B_mm / 2 + 10 : 111.8, sbCp = bmSec ? bmSec.tw_mm / 2 + 10 : 13;
     const endToCol = p => cols.find(col => {
@@ -355,14 +405,18 @@ export function parseUxmlToPlanDocument(xmlText, sourceFilename = 'model.uxml') 
   }
 
   const doc = {
-    schemaVersion, detectedMajor: isV21 ? 'v2.1' : 'v1', upgradedTo: 'uxml-topology-v2.1', profile, sourceFilename,
+    schemaVersion, detectedMajor, upgradedTo: 'uxml-topology-v2.1', profile, sourceFilename,
     Header: header, Units: units, Adapter: adapter, GridSystem: gridSystem, SectionCatalog: sectionCatalog,
     Pipelines: rawPipes, Components: components, Anchors: anchors, Ports: rawPorts, Segments: rawSegs, Nodes: nodes,
     ConnectionTemplates: connectionTemplates, Connections: connections, Supports: supports, DrawingContract: readSingle('DrawingContract'),
     HoldLedger: holds, ComponentsById: compsById, columns: cols, beams, trays, pipes,
     warnings, validation: null,
   };
-  doc.validation = validateUxmlV21Doc(doc);
+  try {
+    doc.validation = validateUxmlV21Doc(doc);
+  } catch (err) {
+    doc.validation = { ok: false, errors: [`Validation advisory check skipped: ${err?.message || err}`] };
+  }
   return doc;
 }
 

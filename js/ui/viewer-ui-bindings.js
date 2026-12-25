@@ -179,6 +179,8 @@ export function initViewerUiBindings(config) {
     onSaveDwg,
     onDxfVersion,
     onExportUxml,
+    onExportUxmlGz,
+    onExportUxmlZ,
     onOpenMasterDb,
     onShowHudLineMode,
     onShowHudPolylineMode,
@@ -329,6 +331,11 @@ export function initViewerUiBindings(config) {
   bindClick(VIEWER_UI_IDS.exportDxf, () => onExportDxf?.(), unsubs);
   const exportDxf=byId(VIEWER_UI_IDS.exportDxf);if(exportDxf&&onDxfVersion){const b=document.createElement('button');b.type='button';b.className=exportDxf.className;b.textContent='DXF version';b.title='Export forward-version native DXF copy';b.addEventListener('click',onDxfVersion);exportDxf.after(b);unsubs.push(()=>{b.removeEventListener('click',onDxfVersion);b.remove();});}
   bindClick(VIEWER_UI_IDS.exportUxml, () => onExportUxml?.(), unsubs);
+  const exportUxml=byId(VIEWER_UI_IDS.exportUxml);
+  if(exportUxml&&onExportUxmlGz&&onExportUxmlZ){
+    const mk=(id,text,title,fn)=>{const b=document.createElement('button');b.type='button';b.className=exportUxml.className;b.id=id;b.textContent=text;b.title=title;b.addEventListener('click',fn);unsubs.push(()=>{b.removeEventListener('click',fn);b.remove();});return b;};
+    exportUxml.after(mk('hifi-btn-export-uxmlgz','Export UXML.GZ','Lossless gzip-compressed UXML (.uxmlgz)',onExportUxmlGz),mk('hifi-btn-export-uxmlz','Export UXMLZ','Verified ZIP32 UXML package (.uxmlz)',onExportUxmlZ));
+  }
   bindClick(VIEWER_UI_IDS.openMasterDb, () => onOpenMasterDb?.(), unsubs);
 
   bindClick(VIEWER_UI_IDS.fitMain, () => onCameraAction?.('fit-all'), unsubs);

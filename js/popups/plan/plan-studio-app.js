@@ -5,6 +5,7 @@ import { getOptText, renderBentSvg, renderPlanSvg, renderThreeSheetA3Html } from
 import { buildPlanMtoCsv, buildPlanPdfBytes } from './plan-export-writers.js';
 import { parseUxmlToPlanDocument, serializePlanDocToFullUxmlV21 } from './uxml-universal-parser.js';
 import { escHtml } from '../shared/popup-dialog-host.js';
+import { buildStandardUxmlZ, gzipUxml, readUxmlContainer } from '../shared/uxml-transport.js';
 
 export function mountPlanStudioApp(doc, { initialUxmlText = null, initialFileName = 'model.uxml', editorBridge = null } = {}) {
   const win = doc.defaultView || globalThis;
@@ -34,7 +35,7 @@ export function mountPlanStudioApp(doc, { initialUxmlText = null, initialFileNam
     renderAll();
   }
 
-  function loadUxmlText(xmlText, fileName = 'uploaded.uxml') {
+  function loadUxmlText(xmlText, fileName = 'uploaded.uxml', containerFormat = null) {
     clearErr();
     try {
       loadedDoc = parseUxmlToPlanDocument(xmlText, fileName);
@@ -46,16 +47,38 @@ export function mountPlanStudioApp(doc, { initialUxmlText = null, initialFileNam
       if (upBtn) { upBtn.style.display = 'inline-block'; upBtn.textContent = `${loadedDoc.detectedMajor.toUpperCase()} · ${fileName.slice(0, 18)}`; }
       doc.querySelectorAll('#sampleSwitch button').forEach(x => x.classList.toggle('active', x.dataset.sample === 'uploaded'));
       const sv = $('schemaVersionBadge');
-      sv.textContent = loadedDoc.detectedMajor === 'v1' ? 'UXML v1 -> v2.1 Upgraded' : 'UXML v2.1 Native';
-      sv.className = `pill-badge ${loadedDoc.validation?.ok ? 'badge-ok' : 'badge-warn'}`;
+      sv.textContent = loadedDoc.detectedMajor === 'v1'
+        ? 'UXML v1 -> v2.1 Upgraded'
+        : loadedDoc.detectedMajor === 'v2.1'
+          ? 'UXML v2.1 Native'
+          : `Compat (${loadedDoc.schemaVersion}) -> v2.1`;
+      const hasWarnings = (loadedDoc.warnings?.length || 0) > 0 || !loadedDoc.validation?.ok;
+      sv.className = `pill-badge ${loadedDoc.validation?.ok && loadedDoc.detectedMajor !== 'compat' ? 'badge-ok' : 'badge-warn'}`;
       const rg = $('ruleGateBadge');
-      rg.textContent = loadedDoc.validation?.ok ? 'Rules 1–5 PASS | 0 Blockers' : `${loadedDoc.validation.errors.length} Rule Warn(s) | 0 Blockers`;
-      rg.className = `pill-badge ${loadedDoc.validation?.ok ? 'badge-ok' : 'badge-warn'}`;
-      const statusMsg = [...(loadedDoc.warnings || []), ...(loadedDoc.validation?.errors || [])].join(' | ') || `Loaded ${fileName} (${loadedDoc.schemaVersion})`;
-      $('planFooterStatus').textContent = statusMsg;
+      const warnCount = (loadedDoc.validation?.errors?.length || 0) + (loadedDoc.warnings?.length || 0);
+      rg.textContent = loadedDoc.validation?.ok
+        ? (loadedDoc.warnings?.length ? `Rules 1–5 PASS | ${loadedDoc.warnings.length} Warn(s)` : 'Rules 1–5 PASS | 0 Blockers')
+        : `${warnCount} Advisory Warn(s) | 0 Blockers`;
+      rg.className = `pill-badge ${hasWarnings ? 'badge-warn' : 'badge-ok'}`;
+      const tag = containerFormat && containerFormat !== 'PLAIN' ? ` [${containerFormat}]` : '';
+      const notes = [...(loadedDoc.warnings || []), ...(loadedDoc.validation?.errors || [])];
+      $('planFooterStatus').textContent = notes.length
+        ? `Loaded ${fileName}${tag} (${loadedDoc.schemaVersion}) — ${notes.join(' | ')}`
+        : `Loaded ${fileName}${tag} (${loadedDoc.schemaVersion})`;
       renderAll();
     } catch (err) {
       showErr(`Failed to parse UXML (${fileName}): ${err?.message || err}`);
+    }
+  }
+
+  async function loadUxmlFile(file) {
+    clearErr();
+    const name = file?.name || 'uploaded.uxml';
+    try {
+      const { text, format } = await readUxmlContainer(file);
+      loadUxmlText(text, name, format);
+    } catch (err) {
+      showErr(`Failed to read UXML container (${name}): ${err?.message || err}`);
     }
   }
 
@@ -170,7 +193,7 @@ export function mountPlanStudioApp(doc, { initialUxmlText = null, initialFileNam
   Object.keys(state.kb).forEach(k => { $('kb_' + k).oninput = e => { state.kb[k] = e.target.value; renderAll(); }; });
 
   $('loadUxmlBtn').onclick = () => $('uxmlFileInput').click();
-  $('uxmlFileInput').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) loadUxmlText(await f.text(), f.name); };
+  $('uxmlFileInput').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await loadUxmlFile(f); };
   $('syncEditorSelBtn').onclick = async () => { if (editorBridge?.syncSelection) { const { xml, name } = await editorBridge.syncSelection(); loadUxmlText(xml, name); } };
   $('syncEditorAllBtn').onclick = async () => { if (editorBridge?.syncAll) { const { xml, name } = await editorBridge.syncAll(); loadUxmlText(xml, name); } };
   if (!editorBridge) { $('syncEditorSelBtn').style.display = 'none'; $('syncEditorAllBtn').style.display = 'none'; }
@@ -180,22 +203,73 @@ export function mountPlanStudioApp(doc, { initialUxmlText = null, initialFileNam
   const onDragLeave = e => { if (e.target === dropEl) dropEl.classList.remove('show'); };
   const onDrop = async e => {
     e.preventDefault(); dropEl.classList.remove('show');
-    const f = Array.from(e.dataTransfer?.files || []).find(x => /\.(uxml|xml)$/i.test(x.name));
-    if (f) loadUxmlText(await f.text(), f.name);
-    else if (e.dataTransfer?.files?.length) showErr('Unsupported file type: expected .uxml or .xml');
+    const f = Array.from(e.dataTransfer?.files || []).find(x => /\.(uxml|xml|uxmlgz|uxml\.gz|uxmlz|gz)$/i.test(x.name));
+    if (f) await loadUxmlFile(f);
+    else if (e.dataTransfer?.files?.length) showErr('Unsupported file type: expected .uxml, .uxmlgz, .uxmlz, or .xml');
   };
   win.addEventListener('dragover', onDragOver);
   win.addEventListener('dragleave', onDragLeave);
   win.addEventListener('drop', onDrop);
+
+  const exportUxml = () => {
+    const meta = getPlanMeta(state, loadedDoc), mto = computeDynamicPlanMTO(state, loadedDoc);
+    return serializePlanDocToFullUxmlV21(state, loadedDoc, meta, mto);
+  };
+  const exportUxmlGz = async () => {
+    const meta = getPlanMeta(state, loadedDoc), mto = computeDynamicPlanMTO(state, loadedDoc);
+    const xml = serializePlanDocToFullUxmlV21(state, loadedDoc, meta, mto);
+    return gzipUxml(xml);
+  };
+  const exportUxmlZ = async () => {
+    const meta = getPlanMeta(state, loadedDoc), mto = computeDynamicPlanMTO(state, loadedDoc);
+    const xml = serializePlanDocToFullUxmlV21(state, loadedDoc, meta, mto);
+    const bentSvg = `<?xml version="1.0" encoding="UTF-8"?>\n${renderBentSvg(state, meta, loadedDoc)}`;
+    const planSvg = `<?xml version="1.0" encoding="UTF-8"?>\n${renderPlanSvg(state, meta, loadedDoc)}`;
+    const mtoCsv = buildPlanMtoCsv(mto);
+    return buildStandardUxmlZ(xml, {
+      sourceName: `${meta.modelId.toLowerCase()}_v2.1.uxml`,
+      scope: 'PLAN_STUDIO_UXMLZ_EXPORT',
+      metadata: { schemaVersion: 'uxml-topology-v2.1', modelId: meta.modelId, projectId: meta.projectId },
+      extraEntries: [
+        { path: 'drawings/bent.svg', role: 'drawing', mediaType: 'image/svg+xml', label: 'Cross Section Bent Sheet', bytes: bentSvg },
+        { path: 'drawings/plan.svg', role: 'drawing', mediaType: 'image/svg+xml', label: 'Plan Level and Zone Sheet', bytes: planSvg },
+        { path: 'mto/mto-16row.csv', role: 'mto', mediaType: 'text/csv', label: '16-Row Reconciled Structural MTO', bytes: mtoCsv },
+      ],
+    });
+  };
 
   $('exportCsvBtn').onclick = () => {
     const meta = getPlanMeta(state, loadedDoc), mto = computeDynamicPlanMTO(state, loadedDoc);
     downloadBlob(buildPlanMtoCsv(mto), `${meta.modelId.toLowerCase()}_mto_16row.csv`, 'text/csv;charset=utf-8');
   };
   $('exportUxmlBtn').onclick = () => {
-    const meta = getPlanMeta(state, loadedDoc), mto = computeDynamicPlanMTO(state, loadedDoc);
-    downloadBlob(serializePlanDocToFullUxmlV21(state, loadedDoc, meta, mto), `${meta.modelId.toLowerCase()}_v2.1.uxml`, 'application/xml');
+    const meta = getPlanMeta(state, loadedDoc);
+    downloadBlob(exportUxml(), `${meta.modelId.toLowerCase()}_v2.1.uxml`, 'application/xml');
   };
+  if ($('exportUxmlGzBtn')) {
+    $('exportUxmlGzBtn').onclick = async () => {
+      clearErr();
+      try {
+        const meta = getPlanMeta(state, loadedDoc), bytes = await exportUxmlGz();
+        downloadBlob(bytes, `${meta.modelId.toLowerCase()}_v2.1.uxmlgz`, 'application/gzip');
+        $('planFooterStatus').textContent = `Exported ${meta.modelId.toLowerCase()}_v2.1.uxmlgz (${bytes.byteLength} bytes gzip)`;
+      } catch (err) {
+        showErr(`Failed to export UXML.GZ: ${err?.message || err}`);
+      }
+    };
+  }
+  if ($('exportUxmlZBtn')) {
+    $('exportUxmlZBtn').onclick = async () => {
+      clearErr();
+      try {
+        const meta = getPlanMeta(state, loadedDoc), pkg = await exportUxmlZ();
+        downloadBlob(pkg.bytes, `${meta.modelId.toLowerCase()}_v2.1.uxmlz`, 'application/zip');
+        $('planFooterStatus').textContent = `Exported ${meta.modelId.toLowerCase()}_v2.1.uxmlz (${pkg.bytes.byteLength} bytes, ${pkg.manifest.entries.length} entries)`;
+      } catch (err) {
+        showErr(`Failed to export UXMLZ: ${err?.message || err}`);
+      }
+    };
+  }
   $('exportSvgBtn').onclick = () => {
     const meta = getPlanMeta(state, loadedDoc);
     const svg = state.mode === 'plan' ? renderPlanSvg(state, meta, loadedDoc) : renderBentSvg(state, meta, loadedDoc);
@@ -217,11 +291,13 @@ export function mountPlanStudioApp(doc, { initialUxmlText = null, initialFileNam
   else renderAll();
 
   return {
-    loadUxmlText, dispose,
+    loadUxmlText, loadUxmlFile, dispose,
     getState: () => state,
     getDoc: () => loadedDoc,
     exportPdf: () => buildPlanPdfBytes(state, getPlanMeta(state, loadedDoc), computeDynamicPlanMTO(state, loadedDoc), loadedDoc),
-    exportUxml: () => { const m = getPlanMeta(state, loadedDoc); return serializePlanDocToFullUxmlV21(state, loadedDoc, m, computeDynamicPlanMTO(state, loadedDoc)); },
+    exportUxml,
+    exportUxmlGz,
+    exportUxmlZ,
     exportCsv: () => buildPlanMtoCsv(computeDynamicPlanMTO(state, loadedDoc)),
   };
 }

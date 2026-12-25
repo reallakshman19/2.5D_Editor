@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { frame, openBrowser, openEditor, openProject, option, serve } from './harness.mjs';
+import { openUxmlZip, readUxmlContainer } from '../../js/popups/shared/uxml-transport.js';
 
 const site = await serve(option('--site', 'reports/site'));
 const browser = await openBrowser();
@@ -60,18 +61,29 @@ async function run() {
 
   const hostBgBefore = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
+  const openExportMenu = async () => {
+    const isOpen = await page.locator('#hifi-menu-export:popover-open').count();
+    if (!isOpen) await page.click('#hifi-menu-export-button');
+    await page.locator('#hifi-menu-export:popover-open').waitFor();
+  };
+
   // 1. Export menu visibility in Plant vs General 3D
-  await page.click('#hifi-menu-export-button');
+  await openExportMenu();
+  await page.locator('#hifi-btn-iso-studio').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#hifi-btn-iso-studio').isVisible(), true);
   assert.equal(await page.locator('#hifi-btn-plan-studio').isVisible(), true);
+  assert.equal(await page.locator('#hifi-btn-export-uxmlgz').isVisible(), true);
+  assert.equal(await page.locator('#hifi-btn-export-uxmlz').isVisible(), true);
   await page.keyboard.press('Escape');
 
   await page.click('#hifi-workspace-button');
   await page.click('[data-workspace="general-3d"]');
   await page.waitForFunction(() => document.getElementById('hifi-shell').dataset.workspace === 'general-3d');
-  await page.click('#hifi-menu-export-button');
+  await openExportMenu();
   assert.equal(await page.locator('#hifi-btn-iso-studio').isVisible(), false);
   assert.equal(await page.locator('#hifi-btn-plan-studio').isVisible(), false);
+  assert.equal(await page.locator('#hifi-btn-export-uxmlgz').isVisible(), false);
+  assert.equal(await page.locator('#hifi-btn-export-uxmlz').isVisible(), false);
   await page.keyboard.press('Escape');
 
   await page.click('#hifi-workspace-button');
@@ -149,12 +161,66 @@ async function run() {
   assert.equal(planCsv.text.trim().split(/\r?\n/).length, 17);
   const planUxml = await triggerDownload(page, planFrame.locator('#exportUxmlBtn'));
   assert.ok(planUxml.text.includes('uxml-topology-v2.1') && planUxml.text.includes('<MtoSnapshot'));
+  const planUxmlGz = await triggerDownload(page, planFrame.locator('#exportUxmlGzBtn'));
+  assert.equal(planUxmlGz.bytes[0], 0x1f);
+  assert.equal(planUxmlGz.bytes[1], 0x8b);
+  assert.ok(planUxmlGz.name.endsWith('.uxmlgz'));
+  const planUxmlZ = await triggerDownload(page, planFrame.locator('#exportUxmlZBtn'));
+  assert.equal(planUxmlZ.bytes[0], 0x50);
+  assert.equal(planUxmlZ.bytes[1], 0x4b);
+  assert.ok(planUxmlZ.name.endsWith('.uxmlz'));
+  const planZPkg = await openUxmlZip(planUxmlZ.bytes);
+  assert.equal(planZPkg.manifest.format, 'steel-sections/uxmlz-v1');
+  assert.ok(planZPkg.manifest.entries.some(e => e.path === 'drawings/bent.svg'));
+  assert.ok((await readUxmlContainer(planUxmlGz.bytes)).text.includes('uxml-topology-v2.1'));
+
+  // Import .uxmlgz, .uxmlz, and custom future schema v9.1 into Plan Studio without blockers
+  await planFrame.locator('#uxmlFileInput').setInputFiles({ name: 'roundtrip.uxmlgz', mimeType: 'application/gzip', buffer: planUxmlGz.bytes });
+  await planFrame.locator('#planFooterStatus').filter({ hasText: /\[GZIP\]|uxml-topology-v2\.1/ }).waitFor();
+  await planFrame.locator('#uxmlFileInput').setInputFiles({ name: 'roundtrip.uxmlz', mimeType: 'application/zip', buffer: planUxmlZ.bytes });
+  await planFrame.locator('#planFooterStatus').filter({ hasText: /\[UXMLZ\]|uxml-topology-v2\.1/ }).waitFor();
+  await planFrame.locator('#uxmlFileInput').setInputFiles({
+    name: 'future-v9.uxml',
+    mimeType: 'application/xml',
+    buffer: Buffer.from('<UXML schemaVersion="uxml-topology-v9.1"><Anchors><Item data=\'{"id":"A1","role":"EP1","point":{"x":0,"y":0,"z":4500}}\'/><Item data=\'{"id":"A2","role":"EP2","point":{"x":5000,"y":0,"z":4500}}\'/></Anchors><Components><Item data=\'{"id":"B1","type":"STEEL-MEMBER","sectionRef":"UB 254x146x31","anchorIds":["A1","A2"]}\'/></Components></UXML>'),
+  });
+  await planFrame.locator('#schemaVersionBadge').filter({ hasText: /Compat \(uxml-topology-v9\.1\)/ }).waitFor();
+  assert.equal(await planFrame.locator('#planErrorToast.show').count(), 0);
+
   const planPdf = await triggerDownload(page, planFrame.locator('#exportPdfBtn'));
   assert.ok(planPdf.text.startsWith('%PDF-1.4') && planPdf.text.includes('/Count 3'));
 
   await planFrame.locator('#btnCloseStudio').click();
   await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 0);
-  done('Plan Drawing Studio isolated dialog verified (H6 MTO live delta, A3, CSV, UXML v2.1, PDF)');
+  done('Plan Drawing Studio isolated dialog verified (H6 MTO live delta, A3, CSV, UXML v2.1, UXML.GZ, UXMLZ, v9 compat, PDF)');
+
+  // 4. Main 2.5D Editor Export & Re-Import for .uxmlgz / .uxml.gz / .uxmlz + Plan Studio v2.1 .uxmlz
+  const mainGz = await triggerDownload(page, page.locator('#hifi-btn-export-uxmlgz'));
+  assert.equal(mainGz.bytes[0], 0x1f);
+  assert.equal(mainGz.bytes[1], 0x8b);
+  assert.ok(mainGz.name.endsWith('.uxmlgz'));
+
+  const mainZ = await triggerDownload(page, page.locator('#hifi-btn-export-uxmlz'));
+  assert.equal(mainZ.bytes[0], 0x50);
+  assert.equal(mainZ.bytes[1], 0x4b);
+  assert.ok(mainZ.name.endsWith('.uxmlz'));
+  const mainZPkg = await openUxmlZip(mainZ.bytes);
+  assert.equal(mainZPkg.manifest.format, 'steel-sections/uxmlz-v1');
+  assert.equal((await readUxmlContainer(mainGz.bytes)).format, 'GZIP');
+  assert.equal((await readUxmlContainer(mainZ.bytes)).format, 'UXMLZ');
+
+  await page.locator('#hifi-input-pcf').setInputFiles({ name: 'reopen.uxmlgz', mimeType: 'application/gzip', buffer: mainGz.bytes });
+  await page.waitForFunction(() => /\[GZIP\]/.test(document.getElementById('hifi-status-text')?.textContent || ''));
+  await page.locator('#hifi-input-pcf').setInputFiles({ name: 'reopen.uxml.gz', mimeType: 'application/gzip', buffer: mainGz.bytes });
+  await page.waitForFunction(() => window.__viewerShell.getLastLoadMeta?.().sourceName === 'reopen.uxml.gz');
+  assert.match(await page.locator('#hifi-status-text').textContent(), /\[GZIP\]/);
+  await page.locator('#hifi-input-pcf').setInputFiles({ name: 'reopen.uxmlz', mimeType: 'application/zip', buffer: mainZ.bytes });
+  await page.waitForFunction(() => window.__viewerShell.getLastLoadMeta?.().sourceName === 'reopen.uxmlz');
+  assert.match(await page.locator('#hifi-status-text').textContent(), /\[UXMLZ\]/);
+  await page.locator('#hifi-input-pcf').setInputFiles({ name: 'plan-v21.uxmlz', mimeType: 'application/zip', buffer: planUxmlZ.bytes });
+  await page.waitForFunction(() => window.__viewerShell.getLastLoadMeta?.().sourceName === 'plan-v21.uxmlz');
+  assert.match(await page.locator('#hifi-status-text').textContent(), /uxml-topology-v2\.1|AXES_SCHEMA_COMPAT|\[UXMLZ\]/);
+  done('Main 2.5D Editor UXML.GZ / UXMLZ export and v1/v2.1/compat import verified');
 
   assert.deepEqual(errors, []);
   assert.deepEqual(dialogs, []);

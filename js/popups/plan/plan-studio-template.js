@@ -70,7 +70,7 @@ export const PLAN_STUDIO_CSS = `
 
 export function buildPlanStudioBodyHtml() {
   return `
-<div class="drop-overlay" id="planDropOverlay">Drop UXML v1 or UXML v2.1 (.uxml / .xml) file</div>
+<div class="drop-overlay" id="planDropOverlay">Drop UXML v1 or UXML v2.1 (.uxml / .uxmlgz / .uxmlz / .xml) file</div>
 <div class="app-shell">
   <div class="topbar">
     <div class="title-wrap">
@@ -83,10 +83,10 @@ export function buildPlanStudioBodyHtml() {
       <p>Supports uxml-topology-v1, uxml-topology-v2.1, and 2.5D Editor geometry selection — synchronized 3-Sheet A3 CAD &amp; 16-row MTO.</p>
     </div>
     <div class="top-controls">
-      <input type="file" id="uxmlFileInput" accept=".uxml,.xml" hidden />
+      <input type="file" id="uxmlFileInput" accept=".uxml,.uxmlgz,.uxmlz,.gz,.xml" hidden />
       <button type="button" class="btn primary" id="syncEditorSelBtn">Sync Selection</button>
       <button type="button" class="btn" id="syncEditorAllBtn">Load 2.5D Model</button>
-      <button type="button" class="btn" id="loadUxmlBtn">Load .UXML</button>
+      <button type="button" class="btn" id="loadUxmlBtn">Load .UXML / .GZ / .Z</button>
       <div class="seg" id="sampleSwitch">
         <button type="button" data-sample="uploaded" id="sampleUploadedBtn" style="display:none">Loaded UXML</button>
         <button type="button" data-sample="sample4" class="active">Sample 4</button>
@@ -171,6 +171,8 @@ export function buildPlanStudioBodyHtml() {
     <div style="display:flex;gap:6px;flex-wrap:wrap;">
       <button type="button" class="btn" id="exportCsvBtn">16-Row MTO (.csv)</button>
       <button type="button" class="btn" id="exportUxmlBtn">Full UXML v2.1 (.uxml)</button>
+      <button type="button" class="btn" id="exportUxmlGzBtn">UXML.GZ (.uxmlgz)</button>
+      <button type="button" class="btn" id="exportUxmlZBtn">UXMLZ (.uxmlz)</button>
       <button type="button" class="btn" id="exportSvgBtn">Active Sheet (.svg)</button>
       <button type="button" class="btn primary" id="exportPdfBtn">Download 3-Sheet A3 (.pdf)</button>
       <button type="button" class="btn" id="printPdfBtn">Print A3</button>

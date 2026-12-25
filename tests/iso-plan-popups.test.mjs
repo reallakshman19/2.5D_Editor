@@ -27,6 +27,18 @@ import {
 } from '../js/popups/plan/uxml-universal-parser.js';
 import { computeDynamicPlanMTO, getPlanMeta, makeInitialPlanState } from '../js/popups/plan/plan-mto-engine.js';
 import { getDetailCards, renderBentSvg, renderThreeSheetA3Html } from '../js/popups/plan/plan-svg-sheets.js';
+import {
+  buildStandardUxmlZ,
+  buildUxmlZip,
+  checkJsonKeys,
+  gunzipUxml,
+  gzipUxml,
+  isUxmlContainerFilename,
+  openUxmlZip,
+  readUxmlContainer,
+} from '../js/popups/shared/uxml-transport.js';
+import { uxmlBlobToCeg, uxmlToCeg } from '../formats/uxml/ceg-uxml-bridge.js';
+import { hydrateEditableUxml } from '../formats/uxml/editable-uxml-import.js';
 import { buildPlanMtoCsv, buildPlanPdfBytes } from '../js/popups/plan/plan-export-writers.js';
 import { capturePlanUxmlFromEditor } from '../js/popups/plan-studio-popup.js';
 
@@ -304,4 +316,96 @@ test('ISO DWF archive extraction and standalone W3D + XML 3D geometry loading', 
   assert.equal(scene.instances.length, 1);
   assert.equal(scene.instances[0].line, 'LINE-W3D');
   assert.ok(scene.instances[0].bmin[0] >= 99 && scene.instances[0].bmax[0] <= 1001);
+});
+
+test('UXML.GZ and UXMLZ containers round-trip cleanly and reject tampering', async () => {
+  const xml = `<?xml version="1.0" encoding="utf-8"?>\n<UXML schemaVersion="uxml-topology-v1"><Header data='{"modelId":"CONT-1"}'/><Components/><Anchors/></UXML>`;
+  assert.equal(isUxmlContainerFilename('a.uxmlgz'), true);
+  assert.equal(isUxmlContainerFilename('a.uxml.gz'), true);
+  assert.equal(isUxmlContainerFilename('a.uxmlz'), true);
+  assert.equal(isUxmlContainerFilename('a.dxf'), false);
+
+  // .uxmlgz round-trip via Blob
+  const gzBytes = await gzipUxml(xml);
+  assert.equal(gzBytes[0], 0x1f);
+  assert.equal(gzBytes[1], 0x8b);
+  assert.equal(gzBytes[2], 8);
+  const unzipped = await gunzipUxml(gzBytes);
+  assert.equal(new TextDecoder().decode(unzipped), xml);
+  const gzRead = await readUxmlContainer(new Blob([gzBytes], { type: 'application/gzip' }));
+  assert.equal(gzRead.format, 'GZIP');
+  assert.equal(gzRead.text, xml);
+
+  // .uxmlz round-trip with companions + SHA-256 verification
+  const pkg = await buildStandardUxmlZ(xml, {
+    sourceName: 'cont1.uxml',
+    scope: 'TEST_UXMLZ',
+    extraEntries: [
+      { path: 'drawings/plan.svg', role: 'drawing', mediaType: 'image/svg+xml', label: 'Plan SVG', bytes: '<svg/>' },
+      { path: 'mto/mto.csv', role: 'mto', mediaType: 'text/csv', label: 'MTO CSV', bytes: 'a,b\n1,2\n' },
+    ],
+  });
+  assert.equal(pkg.manifest.format, 'steel-sections/uxmlz-v1');
+  const opened = await openUxmlZip(pkg.bytes);
+  assert.equal(new TextDecoder().decode(await opened.readEntry('model.uxml')), xml);
+  assert.equal(new TextDecoder().decode(await opened.readEntry('drawings/plan.svg')), '<svg/>');
+  const zRead = await readUxmlContainer(pkg.bytes);
+  assert.equal(zRead.format, 'UXMLZ');
+  assert.equal(zRead.text, xml);
+
+  // Duplicate JSON key rejection + byte tampering rejection
+  assert.throws(() => checkJsonKeys('{"a":1,"a":2}'), /duplicate JSON property/);
+  const tampered = new Uint8Array(pkg.bytes);
+  const modelHdrOff = Buffer.from(tampered).indexOf('model.uxml');
+  assert.ok(modelHdrOff >= 0);
+  tampered[modelHdrOff + 'model.uxml'.length + 2] ^= 0xff;
+  await assert.rejects(() => readUxmlContainer(tampered), /CRC|SHA-256|mismatch|decompression|invalid/i);
+  await assert.rejects(() => buildUxmlZip([{ path: '../evil.uxml', role: 'model', mediaType: 'application/xml', label: 'bad', bytes: xml }]), /unsafe/);
+});
+
+test('UXML importers handle any schema version without blockers and proceed with warnings', async () => {
+  // 1) Plan Studio v2.1 serialization + v3/compat schema parsing (with steel + cable tray + piping + unknown sections)
+  const v21Doc = parseUxmlToPlanDocument(`<?xml version="1.0" encoding="utf-8"?>
+<UXML schemaVersion="uxml-topology-v2.1" profile="UXML-STRUCTURAL-CAD-FULL">
+  <Header data='{"projectId":"V21-PROJ","modelId":"SKID-21","axes":{"version":"uxml-axes/2.1","stored":{"id":"PSI116_XYZ_MM","up":"+Z","unit":"mm","handedness":"RIGHT_HANDED"}}}'/>
+  <Units data='{"coordinates":"MM","length":"MM","weight":"KG"}'/>
+  <GridSystem data='{"xGrids":[{"label":"1","coordMm":0}],"yGrids":[{"label":"A","coordMm":0}],"levels":[]}'/>
+  <SectionCatalog><Item data='{"sectionId":"UB 254x146x31","profileShape":"I_SECTION","D_mm":251.4,"B_mm":146.1,"tw_mm":6,"tf_mm":8.6,"massKgPerM":31.1}'/></SectionCatalog>
+  <Anchors>
+    <Item data='{"id":"B1:EP1","componentId":"B1","role":"EP1","point":{"x":0,"y":0,"z":4500}}'/>
+    <Item data='{"id":"B1:EP2","componentId":"B1","role":"EP2","point":{"x":6000,"y":0,"z":4500}}'/>
+    <Item data='{"id":"CT1:EP1","componentId":"CT1","role":"EP1","point":{"x":0,"y":500,"z":4600}}'/>
+    <Item data='{"id":"CT1:EP2","componentId":"CT1","role":"EP2","point":{"x":6000,"y":500,"z":4600}}'/>
+  </Anchors>
+  <Components>
+    <Item data='{"id":"B1","type":"STEEL-MEMBER","sectionRef":"UB 254x146x31","material":"S355","anchorIds":["B1:EP1","B1:EP2"],"rawAttributes":{"STEEL-SECTION":"UB 254x146x31","STEEL-MARK":"B1"}}'/>
+    <Item data='{"id":"CT1","type":"CABLE-TRAY","sectionRef":"TRAY 300x50x1.5","material":"Galvanised steel","anchorIds":["CT1:EP1","CT1:EP2"],"rawAttributes":{"STEEL-SECTION":"TRAY 300x50x1.5"}}'/>
+  </Components>
+  <HoldLedger><Item data='{"holdId":"H1","status":"RESOLVED"}'/></HoldLedger>
+  <CustomFutureBlock data='{"custom":true}'/>
+</UXML>`, 'v21.uxml');
+  assert.equal(v21Doc.detectedMajor, 'v2.1');
+  assert.equal(v21Doc.beams.length, 1);
+  assert.equal(v21Doc.trays.length, 1);
+
+  // Plan Studio handles arbitrary future v9 / missing schemaVersion cleanly
+  const v9PlanDoc = parseUxmlToPlanDocument(`<uxml schemaVersion="uxml-future-v9.4"><Anchors><Item id="A1" x="0" y="0" z="0"/><Item id="A2" x="4000" y="0" z="0"/></Anchors><Components><Item data='{"id":"M1","type":"STEEL-MEMBER","sectionRef":"UB 254x146x31","anchorIds":["A1","A2"]}'/></Components></uxml>`, 'future.uxml');
+  assert.equal(v9PlanDoc.detectedMajor, 'compat');
+  assert.ok(v9PlanDoc.warnings.some(w => w.includes('uxml-future-v9.4')));
+  assert.equal(v9PlanDoc.beams.length, 1);
+
+  // 2) Main 2.5D Editor UXML importer handles v2.1 + future v9 + missing schema + unknown tags + bad single item with ZERO blockers!
+  const v21Xml = serializePlanDocToFullUxmlV21(makeInitialPlanState(), v21Doc, getPlanMeta(makeInitialPlanState(), v21Doc), computeDynamicPlanMTO(makeInitialPlanState(), v21Doc));
+  const cegV21Text = uxmlToCeg(v21Xml, { skipCatalogueEnrichment: true });
+  const cegV21Blob = await uxmlBlobToCeg(new Blob([v21Xml]), { skipCatalogueEnrichment: true });
+  assert.ok(cegV21Text.ceg.uxmlDocument.issues.some(i => i.includes('uxml-topology-v2.1') || i.includes('AXES_SCHEMA_COMPAT')));
+  assert.ok(cegV21Blob.ceg.uxmlDocument.issues.length > 0);
+  const hydratedV21 = hydrateEditableUxml(cegV21Text, 'v21.uxml');
+  assert.equal(hydratedV21.project.model.routes.length, 2, 'Both STEEL-MEMBER and CABLE-TRAY import into editable 2.5D routes');
+
+  const weirdFutureXml = `<?xml version="1.0"?><!DOCTYPE UXML><UXML schemaVersion="custom-plant-v99"><!-- ok --><FutureMeta data='{"note":1}'/><Anchors><Item data='{"id":"P1:1","componentId":"P1","role":"EP1","x":0,"y":0,"z":0}'/><Item data='{"id":"P1:2","componentId":"P1","role":"EP2","x":2500,"y":0,"z":0}'/></Anchors><Components><Item data='{broken-json'/><Item data='{"id":"P1","type":"PIPE","bore":100,"anchorIds":["P1:1","P1:2"]}'/><AlienTag foo="1"/></Components></UXML>`;
+  const cegFuture = await uxmlBlobToCeg(new Blob([weirdFutureXml]), { skipCatalogueEnrichment: true });
+  assert.equal(cegFuture.components.length, 1);
+  assert.ok(cegFuture.ceg.uxmlDocument.issues.some(w => /custom-plant-v99/.test(w)));
+  assert.ok(cegFuture.ceg.uxmlDocument.issues.some(w => /Malformed JSON/i.test(w)));
 });

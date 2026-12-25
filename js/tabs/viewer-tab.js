@@ -20,7 +20,7 @@ import { appendEngineeringPropertyEditor } from '../ui/engineering-property-edit
 import {catalogueModelActions} from './catalogue-model-actions.js';
 import { appendEngineeringAttachmentEditor } from '../ui/engineering-attachment-editor.js';
 import { exportToDXF, exportCegToDXF } from '../glb/exportToDXF.js';
-import { uxmlToCegWithCatalogue, looksLikeUxml, exportModelToUXML, pcfToUxmlCeg } from '../../formats/uxml/ceg-uxml-bridge.js';
+import { uxmlToCegWithCatalogue, looksLikeUxml, exportModelToUXML, prepareModelUXML, cegToUxmlXml, pcfToUxmlCeg } from '../../formats/uxml/ceg-uxml-bridge.js';
 import {hydrateEditableUxml} from '../../formats/uxml/editable-uxml-import.js'; import {readEditablePcfProject} from '../../formats/pcf/editable-pcf-project.js';
 import { getActiveDomain } from '../../core/domain-registry.js';
 import { emit } from '../../core/event-bus.js';
@@ -156,16 +156,19 @@ async function openTextModel(textOrBytes, sourceName = 'text-model') {
     if (lowerName.endsWith('.json') || lowerName.endsWith('.sjson')) return openSjsonModelOp(textOrBytes, sourceName, getViewerShellApi(), getSceneComponents, setViewerStatus, appLogger,current);
     if(await sourceOpen.openCadSource({input:textOrBytes,sourceName,cad:_cad,current,
       active:()=>current()&&engine===_routeEngine&&engine?.getState().model===model&&engine?.getModelRevision?.()===modelRevision,status:setViewerStatus}))return [];
-    const file=textOrBytes instanceof Blob?textOrBytes:null;
-    let text=file?(lowerName.endsWith('.uxml')?file:await file.slice(0,65536).text()):typeof textOrBytes==='string'?textOrBytes:new TextDecoder('utf-8').decode(textOrBytes);
-    let isUxml=lowerName.endsWith('.uxml')||(lowerName.endsWith('.xml')&&looksLikeUxml(text));
+    const isContainer=/\.(uxmlgz|uxml\.gz|uxmlz|gz)$/i.test(lowerName),rawContainer=isContainer?await (await import('../popups/shared/uxml-transport.js')).readUxmlContainer(textOrBytes):null;
+    if(isContainer&&!looksLikeUxml(rawContainer?.text))throw new Error('Container archive did not contain valid UXML');
+    const file=!isContainer&&textOrBytes instanceof Blob?textOrBytes:null;
+    let text=isContainer?rawContainer.text:file?(lowerName.endsWith('.uxml')?file:await file.slice(0,65536).text()):typeof textOrBytes==='string'?textOrBytes:new TextDecoder('utf-8').decode(textOrBytes);
+    let isUxml=isContainer||lowerName.endsWith('.uxml')||(lowerName.endsWith('.xml')&&looksLikeUxml(text));
     if(file&&!isUxml){text=await file.text();isUxml=lowerName.endsWith('.xml')&&looksLikeUxml(text);}
     if(file&&isUxml)text=file;
     if(!current())return [];
     if(isUxml){
       const result=await uxmlToCegWithCatalogue(text,{name:sourceName},_masterDbResolver),hydrated=hydrateEditableUxml(result,sourceName,{takeOwnership:true});
       if(!current()||!await _engineeringWorkspace.restoreProject({...hydrated,takeFreshUxmlModelOwnership:true,restoreMeta:{sourceName,sourceType:'uxml'},sourceCurrent:current})||!current())return [];
-      setViewerStatus(hydrated.warnings.length?hydrated.warnings.join('; '):result.components.length+' UXML components loaded into editable model',hydrated.warnings.length?'active':'ok');
+      const tag=rawContainer&&rawContainer.format!=='PLAIN'?` [${rawContainer.format}]`:'';
+      setViewerStatus((hydrated.warnings.length?hydrated.warnings.join('; '):result.components.length+' UXML components loaded into editable model')+tag,hydrated.warnings.length?'active':'ok');
       appLogger.info('VIEWER_TAB_UXML_IMPORT',{sourceName,...result.enrichment,routes:hydrated.project.model.routes.length});return getSceneComponents();
     }
     const components=domain.parse(text,sourceName,appLogger),graph=pcfToUxmlCeg(components,sourceName);
@@ -211,6 +214,7 @@ function ensureCadWorkspace() {
   }
   return false;
 }
+const runUxmlExport = async (format) => (await import('../ui/uxml-export-actions.js')).exportEditorUxml(format, { cad: _cad, routeEngine: _routeEngine, engineeringWorkspace: _engineeringWorkspace, cegGraph: _cegGraph, components: _components, sceneComponents: getSceneComponents(), bridge: { exportModelToUXML, prepareModelUXML, cegToUxmlXml }, status: setViewerStatus });
 function buildViewerUiBindingsConfig() {
   return {
     store: _viewerUiStore,
@@ -262,15 +266,9 @@ function buildViewerUiBindingsConfig() {
         }catch(e){setViewerStatus(e.message,'error');}
       }
     },
-    onExportUxml: async () => {
-      if(!_cad.hasDocument()&&(_routeEngine?.getDerivedComponents().length||_routeEngine?.getState().model.uxmlSource)&&_engineeringWorkspace?.export){try{await _engineeringWorkspace.export('uxml',{sourceGraph:_cegGraph,sourceComponents:_components,model:_routeEngine.getState().model});}catch(e){setViewerStatus(e.message,'error');}return;} const res = exportModelToUXML({
-        cegGraph: _cegGraph,
-        cadDoc: _cad.hasDocument() ? _cad.getDocument() : null,
-        sourceName: _cad.session?.sourceName || 'DXF Export',
-        sceneComponents: getSceneComponents(),
-      });
-      setViewerStatus(res.ok ? 'UXML download requested (scene.uxml)'+(res.message?' — '+res.message:'') : res.message,res.kind==='warning'?'active':res.ok?'ok':'error');
-    },
+    onExportUxml: () => runUxmlExport('uxml'),
+    onExportUxmlGz: () => runUxmlExport('uxmlgz'),
+    onExportUxmlZ: () => runUxmlExport('uxmlz'),
     onOpenMasterDb: () => _designerCatalogue?.open(),
     onBeforePaletteIntent:()=>{_sharedEdit?.close();_selectionBar?.close();if(_cad.hasDocument())_cad.retireCommand();else _hudApi?.cancel?.();setViewerStatus('Ready for new command','idle');},
     onPaletteActivation:(tool,run)=>activatePaletteCommand(tool,run,{isNative:()=>_cad.hasDocument(),hudState:()=>_hudApi?.getState?.(),sharedOpen:()=>_sharedEdit?.isOpen?.(),showExternal:t=>_hudApi?.showExternalEdit?.(t),clear:()=>_viewerUiStore?.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool:null}),set:t=>_viewerUiStore?.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool:t})}),
