@@ -352,7 +352,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   overlay.render(store.getState());
   const offKeyboard = installHudKeyboard(overlay.root, {
     isCadActive: () => Boolean(_isCadActive?.() || store.getState().mode === 'cad-tool'),
-    line: activateLine, insert: openInsert, axis: setAxisFn, sign: setSignFn,
+    axis: setAxisFn, sign: setSignFn,
     cancel: () => (_isCadActive?.() && _cadBridge ? _cadBridge.handleCancel() : cancelHud()),
     commit: () => {
       const state = store.getState();

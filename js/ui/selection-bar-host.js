@@ -19,6 +19,11 @@ export function lazySelectionBar(options){
     else if(op==='material')m.openMaterialPanel({host:options.host,getEngine:()=>s.engine,selection:()=>options.source()?.ids||[],status:options.status});
    }).catch(e=>options.status('This tool could not be loaded: '+e.message,'error'));
   },
+  /** Change, Match or Swap for what is picked, as a typed command. */
+  change(kind){
+   const s=options.source();if(!s)return options.status('Pick a part first','active')??false;if(s.native)return options.status('This works on pipes and steel, not on a flat drawing','active')??false;
+   void load().then(b=>{if(!b)return;b.refresh();requestAnimationFrame(()=>requestAnimationFrame(()=>b.change(kind)));});return true;
+  },
   close(){bar?.close();},isOpen:()=>Boolean(bar?.isOpen()),captureDraft:()=>bar?.captureDraft()??null,
   destroy(){gone=true;for(const e of ['pointerup','keyup'])window.removeEventListener(e,first,true);bar?.destroy();bar=null;}};
 }
@@ -32,6 +37,12 @@ export function lazyMarquee({container,engine,...options}){
  container.addEventListener('pointermove',load,{once:true});
  return {isOpen:()=>Boolean(marquee?.isOpen()),
   whole(part,alone=()=>{}){void import('../edit/index.js').then(m=>{const ids=m.wholeScope(engine().getState().model,components(),part);if(ids.length<2)return alone();select(ids,part.id);status(words(m,ids),'ok');}).catch(failed);},
+  /** Takes the whole line of what is picked, everything alike, or everything. */
+  widen(kind){void import('../edit/index.js').then(m=>{
+   const all=components(),own=options.selected(),picked=all.filter(c=>own.includes(c.id)),model=engine()?.getState().model;
+   if(kind!=='all'&&native())return status('This works on pipes and steel, not on a flat drawing','active');if(kind!=='all'&&!picked.length)return status('Pick a part first','active');
+   const ids=kind==='all'?all.filter(c=>c.type!=='GUIDE').map(c=>c.id):[...new Set(picked.flatMap(c=>kind==='line'?m.wholeScope(model,all,c):m.alikeScope(model,all,c)))];
+   if(!ids.length)return status('There is nothing to pick','active');select(ids,picked.at(-1)?.id??ids[0]);status(words(m,ids),'ok');}).catch(failed);},
   destroy(){gone=true;container.removeEventListener('pointermove',load);marquee?.destroy();}};
 }
 const DRAWING_MORE=[['Stretch','stretch'],['Scale','scale'],['Array','array'],['Trim','trim'],['Extend','extend'],['Join','join'],['Explode','explode'],['Match properties','matchprop']];
@@ -54,6 +65,7 @@ export function createViewerSelectionBar({container,renderer,cad,engine,selectio
   grip:ev=>cad().hasDocument()&&cad().gripController?.pickScreenGrip?.(ev),pickId:ev=>pick(ev)?.comp?.id,removeModelPart:part=>edit(part,'delete'),clear:selectNone,
   // In the drawing a press never reaches the selection rectangle, so a plain click is passed on here. In the model the page's own click does it.
   select:id=>{if(cad().hasDocument())selectDrawing(id);},
+  guideMatch:()=>edit(components().find(c=>c.id===selection().at(-1)),'guide-matchprop'),
   actions(subject){
    if(!subject.native)return partActions(subject.part,edit);
    const tool=id=>()=>{cad().activateModifyTool(id);},list=[{label:'Mirror',icon:'mirror',run:tool('mirror')},{label:'Offset',icon:'offset',run:tool('offset')},...DRAWING_MORE.map(([label,id])=>({label,run:tool(id)}))];
@@ -62,5 +74,5 @@ export function createViewerSelectionBar({container,renderer,cad,engine,selectio
   }});
  const marquee=lazyMarquee({container,renderer,engine,components,selected:selection,select:selectMany,status,active:()=>canPick()&&!bar.isOpen(),panning:()=>Boolean(cad()._panArbitrator?.isSpacePanning?.())});
  const off=[cad().session?.subscribe?.(()=>bar.refresh()),engine()?.subscribe?.(()=>bar.refresh())];
- return {...bar,whole:marquee.whole,destroy(){marquee.destroy();for(const f of off)f?.();unwatch?.();bar.destroy();}};
+ return {...bar,whole:marquee.whole,widen:marquee.widen,destroy(){marquee.destroy();for(const f of off)f?.();unwatch?.();bar.destroy();}};
 }

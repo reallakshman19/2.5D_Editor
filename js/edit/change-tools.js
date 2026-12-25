@@ -4,6 +4,7 @@ import {partIndex} from './pick-scope.js';
 import {pipingBasis,steelBasis} from '../../core/engineering/part-change-basis.js';
 import {editStyle} from './edit-style.js';
 import {isSteelRoute} from '../../core/engineering/steel-member-edit.js';
+import {onKey} from '../commands/keys.js';
 const ICON={change:'M4 8h14l-3-3M20 16H6l3 3',match:'M14 5l5 5M16.5 7.5L8 16l-4 4 1-5 8.5-8.5M12 5l7 7',swap:'M7 4v15M4 16l3 3 3-3M17 20V5M14 8l3-3 3 3'};
 export function createChangeTools({host,renderer,source,components,resolver,choose,status,pickId,canvas,changed=()=>{}}){
  let panel=null,matching=null;
@@ -28,8 +29,8 @@ export function createChangeTools({host,renderer,source,components,resolver,choo
    if(s.ids.includes(id))return status('That one is picked itself. Click another part','active');const model=s.engine.getState().model;
    try{const want=await valuesOf(model,part),steel=new Set(model.routes.filter(isSteelRoute).map(r=>r.id)),kinds=new Set([...partIndex(model,components().filter(c=>s.ids.includes(c.id))).values()].map(p=>steel.has(p.routeId)?'STEEL':'PIPING'));if(!matching)return;
     if(want&&!kinds.has(want.group))return status(want.group==='STEEL'?'That is steel, and the picked parts are pipes. Click a pipe or fitting':'That is a pipe part, and the picked parts are steel. Click steel','active');if(!want)return status('A support has no values to copy. Click a pipe, a fitting or steel','active');stopMatch();open({...want,scope:want.group==='STEEL'?'PICKED':'PARTS',match:true});}catch(e){status(e.message,'error');}
-  },key=ev=>{if(ev.key==='Escape'){own(ev);stopMatch();status('Nothing changed','idle');}},rows=[['pointerdown',press],['pointerup',lift],['click',press],['keydown',key]];
-  for(const [n,f] of rows)window.addEventListener(n,f,true);matching=()=>{for(const [n,f] of rows)window.removeEventListener(n,f,true);};changed();
+  },key=ev=>{if(ev.key==='Escape'){own(ev);stopMatch();status('Nothing changed','idle');}},rows=[['pointerdown',press],['pointerup',lift],['click',press]],offKey=onKey(key);
+  for(const [n,f] of rows)window.addEventListener(n,f,true);matching=()=>{offKey();for(const [n,f] of rows)window.removeEventListener(n,f,true);};changed();
  }
  function stopMatch(){if(!matching)return;const off=matching;matching=null;host.classList.remove('is-matching');
   // The click that belongs to this press still comes; it must not pick anything.

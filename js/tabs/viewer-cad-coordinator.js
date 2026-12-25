@@ -103,7 +103,6 @@ export class ViewerCadCoordinator {
       standaloneKeyEvents: false, shouldSuppressClick: () => this.shouldSuppressCanvasClick(),
       onPromptChange, onSelectSimilar: (ent) => this.selectSimilar(ent), emit,
     });
-    this.modifyController.shouldAllowShortcut = () => !this.isAnyToolActive();
     const stageContainer = (container?.parentElement?.id === 'hifi-viewer-stage' ? container.parentElement : null) || byId('hifi-panel-viewer') || container;
     this.layerManager = new CadLayerManager({
       container: stageContainer, renderer, cadSession: this.session,

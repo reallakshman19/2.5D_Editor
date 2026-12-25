@@ -314,10 +314,11 @@ test('F-HUD-04: installHudKeyboard never hijacks keys inside HUD inputs and supp
     onKeyDown({ key: 'Escape', target: inputEl, defaultPrevented: false, preventDefault: () => {} });
     assert.deepEqual(called, ['cancel']);
 
-    // Non-CAD mode: 'l' triggers legacy HUD line
+    // In the model X, Y and Z lock a direction; other letters belong to the command line
     cadActive = false;
     onKeyDown({ key: 'l', target: { tagName: 'CANVAS' }, defaultPrevented: false, preventDefault: () => {} });
-    assert.deepEqual(called, ['cancel', 'line']);
+    onKeyDown({ key: 'x', target: { tagName: 'CANVAS' }, defaultPrevented: false, preventDefault: () => {} });
+    assert.deepEqual(called, ['cancel', 'axis:X']);
     cleanup();
   } finally {
     globalThis.window = prevWindow;

@@ -1,6 +1,7 @@
 import {nativeBarAction,committedBarCommand,nativeBarSave} from './cad-command-bar-native-action.js';
 import {finishNativeAction} from '../../renderer/cad-interactive-transaction.js';
-import {paletteCommandFor} from '../shared-palette-intents.js';
+import {COMMON_PALETTE} from '../shared-palette-intents.js';
+import {commands,findCommand,wordHelp} from '../../commands/index.js';
 import {isTypedPoint} from '../../../hud/hud-typed-point.js';
 import {openingTool} from '../tool-opening.js';
 import {submitCommandBarMacro} from './cad-command-macro-dispatch.js';
@@ -20,96 +21,11 @@ import {BooleanRegionCommand,EditInsertAttributesCommand} from '../../../core/co
 import { parseDraftCommandOrThrow } from '../../../editor/draft-command-parser.js';
 import { buildScheduleSummary, exportToCsv, exportToJson, buildSectionPropertyReport,exportSectionProperties,downloadBlob } from './cad-property-exporter.js';
 
-const IDLE_TOOL_ALIASES = Object.freeze({
-  L: ['draft', 'line'],
-  LINE: ['draft', 'line'],
-  PL: ['draft', 'polyline'],
-  PLINE: ['draft', 'polyline'],
-  POLYLINE: ['draft', 'polyline'],
-  REC: ['draft', 'rectangle'],
-  RECT: ['draft', 'rectangle'],
-  RECTANG: ['draft', 'rectangle'],
-  RECTANGLE: ['draft', 'rectangle'],
-  PG: ['draft', 'polygon'],
-  POL: ['draft', 'polygon'],
-  POLYGON: ['draft', 'polygon'],
-  SPL: ['draft', 'spline'],
-  SPLINE: ['draft', 'spline'],
-  C: ['draft', 'circle'],
-  CI: ['draft', 'circle'],
-  CIRCLE: ['draft', 'circle'],
-  A: ['draft', 'arc'],
-  ARC: ['draft', 'arc'],
-  EL: ['draft', 'ellipse'],
-  ELLIPSE: ['draft', 'ellipse'],
-  VALVE: ['insert', 'VALVE'],
-  FLANGE: ['insert', 'FLANGE'],
-  TEE: ['insert', 'TEE'],
-  SUPPORT: ['insert', 'SUPPORT'],
-  M: ['modify', 'MOVE'],
-  MOVE: ['modify', 'MOVE'],
-  CO: ['modify', 'COPY'],
-  CP: ['modify', 'COPY'],
-  COPY: ['modify', 'COPY'],
-  AR: ['modify', 'ARRAY'],
-  ARRAY: ['modify', 'ARRAY'],
-  ST: ['modify', 'STRETCH'],
-  STRETCH: ['modify', 'STRETCH'],
-  RO: ['modify', 'ROTATE'],
-  ROT: ['modify', 'ROTATE'],
-  ROTATE: ['modify', 'ROTATE'],
-  SC: ['modify', 'SCALE'],
-  SCALE: ['modify', 'SCALE'],
-  MI: ['modify', 'MIRROR'],
-  MIRROR: ['modify', 'MIRROR'],
-  B: ['modify', 'BREAK'], BR: ['modify', 'BREAK'], BREAK: ['modify', 'BREAK'],
-  J: ['modify', 'JOIN'],
-  JOIN: ['modify', 'JOIN'],
-  X: ['modify', 'EXPLODE'],
-  EXPLODE: ['modify', 'EXPLODE'],
-  MA: ['modify', 'MATCHPROP'],
-  MATCHPROP: ['modify', 'MATCHPROP'],
-  DI: ['modify', 'DIST'],
-  DIST: ['modify', 'DIST'],
-  MEASURE: ['modify', 'DIST'],
-  AA: ['modify', 'AREA'],
-  AREA: ['modify', 'AREA'],
-  SS: ['modify', 'SELECTSIMILAR'],
-  SELECTSIMILAR: ['modify', 'SELECTSIMILAR'],
-  TR: ['modify', 'TRIM'],
-  TRIM: ['modify', 'TRIM'],
-  E: ['modify', 'EXTEND'], EX: ['modify', 'EXTEND'], EXTEND: ['modify', 'EXTEND'],
-  O: ['modify', 'OFFSET'],
-  OFFSET: ['modify', 'OFFSET'],
-  F: ['modify', 'FILLET'],
-  FILLET: ['modify', 'FILLET'],
-  CH: ['modify', 'CHAMFER'],
-  CHA: ['modify', 'CHAMFER'],
-  CHAMFER: ['modify', 'CHAMFER'],
-  D: ['modify', 'DELETE'], ERASE: ['modify', 'DELETE'], DEL: ['modify', 'DELETE'], DELETE: ['modify', 'DELETE'],
-  AB: ['modify', 'AUTO_BEND'],
-  AUTOBEND: ['modify', 'AUTO_BEND'],
-  AT: ['modify', 'AUTO_TEE'],
-  AUTOTEE: ['modify', 'AUTO_TEE'],
-  OCR: ['modify', 'OCR_CONVERT'], OCRNATIVE: ['modify', 'OCR_CONVERT'], OCRCONVERT: ['modify', 'OCR_CONVERT'],
-  DL: ['annotate', 'dim_linear'],
-  DIMLIN: ['annotate', 'dim_linear'],
-  DIMLINEAR: ['annotate', 'dim_linear'],
-  DA: ['annotate', 'dim_aligned'],
-  DIMALIGNED: ['annotate', 'dim_aligned'],
-  DR: ['annotate', 'dim_radius'],
-  DIMRAD: ['annotate', 'dim_radius'],
-  DIMRADIUS: ['annotate', 'dim_radius'],
-  MT: ['annotate', 'mtext'],
-  MTEXT: ['annotate', 'mtext'],
-  TEXT: ['annotate', 'mtext'],
-  LE: ['annotate', 'leader'],
-  QL: ['annotate', 'leader'],
-  LEADER: ['annotate', 'leader'],
-  H: ['annotate', 'hatch'],
-  BH: ['annotate', 'hatch'],
-  HATCH: ['annotate', 'hatch'],
-});
+// What a command of the list means for the drawing itself, when no page is attached (tests).
+const KINDS=[[/^onShowHudInsertMode$/,'insert','activateInsertTool'],[/^onActivateModifyTool$/,'modify','activateModifyTool'],[/^onActivateAnnotateTool$/,'annotate','activateAnnotateTool'],[/^onShowHud/,'draft','activateDraftTool']];
+const CONVERT={'auto-bend':'AUTO_BEND','auto-tee':'AUTO_TEE',ocr:'OCR_CONVERT'};
+// Words that a running tool understands itself. They never start another command.
+const OWN_WORDS=/^(CLOSE|DONE|FINISH|END|SOLID|ANSI31|RECT|POLAR)$/;
 
 export class CadCommandBar {
   constructor({
@@ -134,19 +50,17 @@ export class CadCommandBar {
     this.historyIndex = -1;
     this.lastPoint = { x: 0, y: 0, z: 0 };
 
+    this.routed = false; // the focus came here with a letter typed over the canvas
     this._onKeyDown = this._handleKeyDown.bind(this);
-    this._onGlobalKeyDown = this._handleGlobalKeyDown.bind(this);
     this.attach();
   }
 
   attach() {
     if (this.inputEl) this.inputEl.addEventListener('keydown', this._onKeyDown);
-    if (typeof window !== 'undefined') window.addEventListener('keydown', this._onGlobalKeyDown);
   }
 
   destroy() {
     if (this.inputEl) this.inputEl.removeEventListener('keydown', this._onKeyDown);
-    if (typeof window !== 'undefined') window.removeEventListener('keydown', this._onGlobalKeyDown);
   }
 
   setPrompt(text) {
@@ -162,13 +76,16 @@ export class CadCommandBar {
     this.promptEl.title = clean;
   }
 
-  _handleGlobalKeyDown(ev) {
-    const tag = document.activeElement?.tagName?.toUpperCase();
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (ev.key === '/' && this.inputEl && this.coordinator?.hasDocument?.()) {
-      ev.preventDefault();
-      this.inputEl.focus();
-    }
+  /** A letter or number typed over the canvas starts here. Nothing given: only go to the line, to write in it. */
+  type(text = '') {
+    const input = this.inputEl;
+    if (!input || input.checkVisibility?.() === false) return;
+    input.focus({ preventScroll: true });
+    this.routed = Boolean(text);
+    if (!text) return;
+    input.value = text;
+    input.setSelectionRange?.(text.length, text.length);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
   _handleKeyDown(ev) {
@@ -189,7 +106,9 @@ export class CadCommandBar {
       ev.stopPropagation?.();
       if (this.inputEl.value) {
         this.inputEl.value = '';
+        if (this.routed) this.inputEl.blur();
       } else {
+        if (!this.coordinator?.hasDocument?.()) commands.cancel();
         this.coordinator?._deactivateAllTools?.();
         this.coordinator?._ctx?.clearActiveToolUi?.();
         this.coordinator?._ctx?.syncCadHud?.('',null);
@@ -207,7 +126,13 @@ export class CadCommandBar {
       this.historyIndex = -1;
       this.inputEl.value = '';
     }
-    const result=this.submit(raw);if(result?.catch)void result.catch(error=>this.setViewerStatus(error.message,'error'));
+    // Typed over the canvas: the line lets go again, before a window can open that would give the focus back to it.
+    if (this.routed) this.inputEl.blur?.();
+    this.routed = this.started = false;
+    const result=this.submit(raw);
+    // The next numbers belong to the tool that was started.
+    if (this.started) this.inputEl.blur?.();
+    if(result?.catch)void result.catch(error=>this.setViewerStatus(error.message,'error'));
   }
 
   _submitMacro(raw){return submitCommandBarMacro(this.getMacroTerminal?.(),raw,this.setViewerStatus);}
@@ -219,6 +144,14 @@ export class CadCommandBar {
     const insert = coord?.insertController;
     const annotate = coord?.annotateController;
     const modify = coord?.modifyController;
+
+    // 0. The name of another command ends the running tool. C first closes an outline, and U never throws away what is half drawn.
+    const writes=/^(MTEXT|LEADER)$/i.test(annotate?.activeTool||'');
+    const word=raw.toUpperCase(), owned=word==='U' || (word==='C' ? Boolean(/^(line|polyline|spline)$/i.test(draft?.activeTool||'') && draft.anchorPoint) || modify?.utilityController?.activeTool==='AREA' : OWN_WORDS.test(word));
+    if (!owned && !writes && [draft,insert,annotate,modify].some(c=>c?.isToolActive?.()) && findCommand(raw,'draw')?.command) {
+      coord?._deactivateAllTools?.();
+      return this._tryIdleCadCommand(raw);
+    }
 
     // 1. Active Draft tool (Line, Polyline, Spline, Circle, Arc)
     if (draft?.isToolActive?.()) {
@@ -441,13 +374,19 @@ export class CadCommandBar {
   _tryIdleCadCommand(raw) {
     const coord = this.coordinator;
     const tokens = String(raw || '').trim().split(/\s+/);
-    const cmd = tokens[0]?.toUpperCase();
+    let cmd = tokens[0]?.toUpperCase();
     if (!cmd) return null;
-    const palette=tokens.length===1?paletteCommandFor(cmd):null;
-    if(palette&&coord?._ctx?.launchPaletteTool){
-      const result=coord._ctx.launchPaletteTool(palette.id);
-      return finishNativeAction(result,value=>({ok:value!==false,mode:'idle-tool-launch',tool:palette.id}));
+    if (tokens.length === 1) {
+      const mode = commands.mode() || (coord?.hasDocument?.() ? 'draw' : 'model'), found = findCommand(cmd, mode), run = found?.command?.runs[mode];
+      if (found && !run) {
+        this.setViewerStatus(wordHelp(found), 'active');
+        return { ok: false, mode: 'which-command', choices: (found.choices || [found.elsewhere]).map((c) => c.id) };
+      }
+      if (run?.startsWith('word:')) cmd = run.slice(5);
+      else if (run) return this._start(found.command, mode);
     }
+    // A whole line such as LINE 0,0 1000,0 opens a drawing first. START= and the like belong to the model.
+    if (tokens.length > 1 && !/=/.test(raw) && !coord?.hasDocument?.() && findCommand(cmd, 'draw')?.command?.runs.draw.startsWith('tool:')) commands.startDrawing();
     if (!coord?.hasDocument?.()) return null;
 
     const draftingAid = runDraftingAidCommand(coord, cmd, tokens);
@@ -569,17 +508,24 @@ export class CadCommandBar {
         );
         return { ok: true, mode: 'schedule-summary', summary };
       }
-      const spec = IDLE_TOOL_ALIASES[cmd];
-      if (spec) {
-        const [kind, target] = spec;
-        if (kind === 'draft') coord.activateDraftTool?.(target);
-        else if (kind === 'insert') coord.activateInsertTool?.(target);
-        else if (kind === 'annotate') coord.activateAnnotateTool?.(target);
-        else if (kind === 'modify') coord.activateModifyTool?.(target);
-        return { ok: true, mode: 'idle-tool-launch', kind, tool: target };
+      if (cmd === 'SELECTSIMILAR') {
+        coord.activateModifyTool?.(cmd);
+        return { ok: true, mode: 'idle-tool-launch', kind: 'modify', tool: cmd };
       }
     }
 
     return null;
+  }
+
+  /** Starts a command of the list: through the page, or directly on the drawing when there is none. */
+  _start(command, mode) {
+    this.started = true;
+    if (commands.mode()) return finishNativeAction(commands.run(command, mode), (value) => ({ ok: value !== false, mode: 'idle-tool-launch', tool: command.id }));
+    const id = command.runs[mode].replace(/^tool:/, ''), row = COMMON_PALETTE.find((r) => r.id === id), launch = this.coordinator?._ctx?.launchPaletteTool;
+    if (row && launch) return finishNativeAction(launch(id), (value) => ({ ok: value !== false, mode: 'idle-tool-launch', tool: id }));
+    if (!row || mode !== 'draw') return null;
+    const [, kind, start] = row.conversion ? [null, 'modify', 'activateModifyTool'] : KINDS.find(([test]) => test.test(row.callback)), tool = CONVERT[id] || row.arg || id;
+    this.coordinator[start]?.(tool);
+    return { ok: true, mode: 'idle-tool-launch', kind, tool };
   }
 }

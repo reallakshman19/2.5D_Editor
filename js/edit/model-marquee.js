@@ -3,6 +3,7 @@
 // A press on a picked part, its end or an arrow never gets here: the selection bar takes it first.
 import {createViewFrame} from './view-frame.js';
 import {partOutline,onScreen,inRectangle} from './part-outline.js';
+import {onKey} from '../commands/keys.js';
 const field=t=>/^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName||'')||t?.isContentEditable,START_PX=4,STYLE={inside:['1.5px solid #3b82f6','rgba(59,130,246,.14)'],touching:['1.5px dashed #22c55e','rgba(34,197,94,.14)']};
 
 export function createModelMarquee({container,renderer,active,components,selected,select,search=null,native=()=>false,panning=()=>false,describe=null,status}){
@@ -45,7 +46,7 @@ export function createModelMarquee({container,renderer,active,components,selecte
   if((ev.ctrlKey||ev.metaKey)&&!ev.shiftKey&&!ev.altKey&&ev.key.toLowerCase()==='a'&&!native()&&!field(ev.target)&&!document.querySelector('dialog[open]')&&active()){ev.preventDefault();take(components().filter(c=>c.type!=='GUIDE').map(c=>c.id));}
  };
  const click=ev=>{if(swallow&&ev.target===canvas){swallow=false;ev.stopPropagation();ev.preventDefault();}};
- const listeners=[[container,'pointerdown',down,false],[window,'pointermove',move,true],[window,'pointerup',up,true],[window,'pointercancel',stop,true],[window,'blur',stop,false],[window,'keydown',key,true],[window,'click',click,true]];
- for(const [t,n,f,c] of listeners)t.addEventListener(n,f,c);
- return {isOpen:()=>!box.hidden,destroy(){for(const [t,n,f,c] of listeners)t.removeEventListener(n,f,c);box.remove();}};
+ const listeners=[[container,'pointerdown',down,false],[window,'pointermove',move,true],[window,'pointerup',up,true],[window,'pointercancel',stop,true],[window,'blur',stop,false],[window,'click',click,true]];
+ for(const [t,n,f,c] of listeners)t.addEventListener(n,f,c);const offKey=onKey(key);
+ return {isOpen:()=>!box.hidden,destroy(){offKey();for(const [t,n,f,c] of listeners)t.removeEventListener(n,f,c);box.remove();}};
 }

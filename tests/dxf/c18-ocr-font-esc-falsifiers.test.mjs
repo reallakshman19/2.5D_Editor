@@ -137,7 +137,9 @@ test('F26: Unified CAD Escape arbiter priority order & Exit vs 2-Step toggle con
   const coordSrc = fs.readFileSync(path.resolve('js/tabs/viewer-cad-coordinator.js'), 'utf8');
   assert.match(coordSrc, /standaloneKeyEvents:\s*false/, 'ViewerCadCoordinator disables standalone window key listeners on delegates');
   const routerSrc = fs.readFileSync(path.resolve('js/renderer/cad-input-router.js'), 'utf8');
-  assert.match(routerSrc, /addEventListener\('keydown',\s*this\._onKeyDown,\s*true\)/, 'CadInputRouter attaches keydown in capture phase');
+  assert.match(routerSrc, /this\._onKeyDown = onKey\(\(ev\) => this\.handleKeyDown\(ev\)\);/, 'CadInputRouter signs in with the one key handler');
+  const keysSrc = fs.readFileSync(path.resolve('js/commands/keys.js'), 'utf8');
+  assert.match(keysSrc, /addEventListener\('keydown',p\.on,!late\)/, 'The key handler listens in capture phase, unless an owner asks to come late');
 
   const events = [];
   const session = createCadDocumentSession();

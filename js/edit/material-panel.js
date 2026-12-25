@@ -5,10 +5,11 @@ import {isPlaced} from '../../core/engineering/placed-object.js';
 import {isSolidRecord} from '../../core/engineering/solid-edit.js';
 import {el} from '../ui/steel-fields.js';
 import {toolPanel} from './tool-panel.js';
+import {onKey} from '../commands/keys.js';
 export function openMaterialPanel({host,getEngine,selection,status}){
  const engine=getEngine(),parts=()=>{const ids=new Set(selection());return engine.getState().model.components.filter(c=>ids.has(c.id)&&isSolidRecord(c));};
- const done=()=>{off?.();window.removeEventListener('keydown',keys,true);for(const e of ['pointerup','keyup'])window.removeEventListener(e,look,true);root.remove();},keys=e=>{if(e.key==='Escape'&&root.isConnected){e.stopPropagation();e.preventDefault();done();}};
- const {root,form,hint,problem}=toolPanel(host,'Material',{close:done}),off=engine.subscribe?.(()=>show()),list=el('div'),own=el('button','Own materials of the file');window.addEventListener('keydown',keys,true);
+ let offKeys=null;const done=()=>{off?.();offKeys?.();for(const e of ['pointerup','keyup'])window.removeEventListener(e,look,true);root.remove();},keys=e=>{if(e.key==='Escape'&&root.isConnected){e.stopPropagation();e.preventDefault();done();}};
+ const {root,form,hint,problem}=toolPanel(host,'Material',{close:done}),off=engine.subscribe?.(()=>show()),list=el('div'),own=el('button','Own materials of the file');offKeys=onKey(keys);
  list.className='edit-swatches';list.setAttribute('role','listbox');list.setAttribute('aria-label','Materials');own.type='button';own.className='edit-plain';own.onclick=()=>void give('');form.append(list,own);
  list.append(...NAMED_MATERIALS.map(m=>{const b=el('button'),dot=el('i');b.type='button';b.setAttribute('role','option');b.dataset.material=m.name;dot.style.background=m.color;dot.style.opacity=Math.max(.5,m.opacity);if(m.metalness>.5)dot.className='is-metal';b.append(dot,el('span',m.name));b.onclick=()=>void give(m.name);return b;}));
  let was='';

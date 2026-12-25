@@ -409,13 +409,7 @@ export function initViewerUiBindings(config) {
       return result;
     }finally{if(pendingPalette.get(d.id)===ticket){pendingPalette.delete(d.id);el?.removeAttribute('aria-busy');}}
   };
-  for(const d of COMMON_PALETTE){
-    const button=byId(d.elementId);
-    if(button&&d.aliases.length){
-      button.title=`${String(button.title||'').replace(/\s*\([^)]*\)$/,'')} (${d.aliases[0]})`;
-    }
-    bindClick(d.elementId,()=>activatePalette(d.id),unsubs);
-  }
+  for(const d of COMMON_PALETTE)bindClick(d.elementId,()=>activatePalette(d.id),unsubs);
 
   bindClick(VIEWER_UI_IDS.macroToggle, () => {
     const current = store.getState();

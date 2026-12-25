@@ -248,6 +248,7 @@ test('Heatmap OD + Theme Switch + Undo Persistence, Front View 3D Pick/Marquee, 
     window.__cadCoordinator._applySelection([ents[ents.length - 1]], 'last');
   });
   await page.keyboard.press('m');
+  await page.keyboard.press('Enter');
   expect(await page.evaluate(() => window.__cadModifyController?.transformController?.activeTool)).toBe('MOVE');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Delete');

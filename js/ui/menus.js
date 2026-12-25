@@ -2,10 +2,11 @@
 // This places one next to the button that opens it and moves through it with the arrow keys.
 // Esc closes the open menu and nothing else: a selection or a running tool stays for the next Esc.
 // Listening starts when this file loads, so that it comes before the drawing's own key handling.
-globalThis.window?.addEventListener('keydown',e=>{
+import {onKey} from '../commands/keys.js';
+onKey(e=>{
  const m=e.key==='Escape'&&document.querySelector('.hifi-menu:popover-open');if(!m)return;
  e.preventDefault();e.stopImmediatePropagation();m.hidePopover();document.querySelector(`[popovertarget="${m.id}"]`)?.focus();
-},true);
+});
 export function placeMenus(root){
  const opener=menu=>root.querySelector(`[popovertarget="${menu.id}"]`);
  function place(menu){

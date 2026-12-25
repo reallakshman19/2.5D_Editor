@@ -9,6 +9,7 @@ import {constrainedDelta} from '../ui/cad/three-edit-intent.js';
 import {createModelSubject} from './model-subject.js';
 import {buildBar,buildBox} from './selection-bar-view.js';
 import {createChangeTools} from './change-tools.js';
+import {onKey} from '../commands/keys.js';
 const START_PX=4,END_PX=11,zero=()=>({x:0,y:0,z:0}),AXES=['X','Y','Z'];
 
 export function createSelectionBar(options){
@@ -152,11 +153,16 @@ export function createSelectionBar(options){
  // An arrow that was pressed but not pulled is a click on the part behind it; over empty canvas nothing changes.
  const lifted=ev=>{queueMicrotask(()=>{if(!drag?.arrow||drag.moved)return;const {fresh}=drag;drag=null;swallow=true;if(!fresh)return;end();const id=subject?.native?subject.hit(ev):options.pickId?.(ev);if(id==null)return;tap(ev,id);swallow=Boolean(options.click||subject?.native);});later();};
  const release=ev=>{if(swallow&&ev.type==='click'){swallow=false;if(ev.target===canvas){ev.stopPropagation();ev.preventDefault();}}later();};
- const listeners=[[host,'pointerdown',down],[host,'pointermove',move],[host,'pointerup',up],[host,'pointercancel',()=>drag&&cancel()],[window,'pointermove',track],[window,'pointerdown',track],[window,'keydown',keys],[window,'keyup',ev=>{modifiers(ev);later();}],[window,'click',release],[window,'pointerup',lifted]];
- for(const [t,n,f] of listeners)t.addEventListener(n,f,true);window.addEventListener('keydown',letGo);
+ const listeners=[[host,'pointerdown',down],[host,'pointermove',move],[host,'pointerup',up],[host,'pointercancel',()=>drag&&cancel()],[window,'pointermove',track],[window,'pointerdown',track],[window,'keyup',ev=>{modifiers(ev);later();}],[window,'click',release],[window,'pointerup',lifted]];
+ for(const [t,n,f] of listeners)t.addEventListener(n,f,true);const offKeys=[onKey(keys),onKey(letGo,{late:true})];
  let moving=false;const follow=()=>{clicked=null;if(moving||!subject)return;moving=true;requestAnimationFrame(()=>{moving=false;if(!destroyed&&subject&&!view.hidden())place();});};
  renderer._controls.addEventListener('change',follow);const resized=new ResizeObserver(follow);resized.observe(host);
- return {refresh:later,open,change:want=>changer.open(want),match:()=>changer.match(),close:()=>{changer.close();if(!running){end();show();}},isOpen:()=>Boolean(mode||drag||changer.isOpen()),
+ return {refresh:later,open,change(kind){
+   if(kind==='match'&&subject?.part.type==='GUIDE')return options.guideMatch?.();
+   if(!changer.can(subject))return status(subject?'This works on pipes, fittings and steel':'Pick a part first','active');
+   if(kind==='swap'&&!(subject.kind==='attachment'&&['VALVE','ELBOW'].includes(subject.part.type)))return status('Pick a valve or an elbow to swap','active');
+   return kind==='match'?changer.match():changer.open(kind==='swap'?{field:'subtype',scope:'PARTS'}:{});
+  },close:()=>{changer.close();if(!running){end();show();}},isOpen:()=>Boolean(mode||drag||changer.isOpen()),
   captureDraft(){if(!mode||running||!subject?.native)return null;const s=source();return {engine:s.session,model:s.session.document,revision:s.session.document.revision,componentId:s.ids.at(-1),selectionIds:[...s.ids],intent:draftOf(mode,turnPoint())};},
   /** Goes on with a change begun in the numeric panel of 3D Edit, with the same point, axis lock and grid. */
   resume(d){
@@ -165,7 +171,7 @@ export function createSelectionBar(options){
    const about=KEYS.every(k=>String(d.pivot?.[k]??'').trim()&&Number.isFinite(Number(d.pivot[k])))?Object.fromEntries(KEYS.map(k=>[k,Number(d.pivot[k])])):null,middle=!about||size(minus(about,subject.anchor))<1e-6;
    open('rotate',{axis:d.axis||'Z',angle:Number(d.angle)||0,...(middle?{}:{about})});
   },
-  destroy(){changer.close();destroyed=true;mode=null;drag=null;for(const [t,n,f] of listeners)t.removeEventListener(n,f,true);window.removeEventListener('keydown',letGo);renderer._controls.removeEventListener('change',follow);resized.disconnect();subject?.destroy();gizmo?.destroy();view.destroy();box.destroy();}};
+  destroy(){changer.close();destroyed=true;mode=null;drag=null;for(const [t,n,f] of listeners)t.removeEventListener(n,f,true);for(const f of offKeys)f();renderer._controls.removeEventListener('change',follow);resized.disconnect();subject?.destroy();gizmo?.destroy();view.destroy();box.destroy();}};
 }
 // The form the numeric panel of 3D Edit reads, so an unfinished move goes along to the other view.
 function draftOf(mode,anchor){

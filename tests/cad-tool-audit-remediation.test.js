@@ -159,7 +159,7 @@ test('Tool & Context Menu Remediation E2E: Previews, Zoom-to-Sel, MTEXT dblclick
   await page.keyboard.press('Escape');
 
   await page.click('#hifi-cad-cmd-input');
-  await page.keyboard.type('E');
+  await page.keyboard.type('EX');
   await page.keyboard.press('Enter');
   expect(await page.evaluate(() => window.__cadModifyController.activeTool)).toBe('EXTEND');
   await page.keyboard.press('Escape');

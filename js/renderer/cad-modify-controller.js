@@ -111,7 +111,6 @@ export class CadModifyController {
     this.pickedEntity2 = null;
     this.targetEntityIds = [];
     this.basePoint = null;
-    this.shouldAllowShortcut = null;
 
     // Tool parameters (in CAD drawing units, default mm)
     this.params = {
@@ -576,11 +575,6 @@ export class CadModifyController {
         const res = this.deleteSelection();
         if (res) { ev.preventDefault?.(); ev.stopPropagation?.(); }
       }
-    } else if (!isTyping && !(ev.ctrlKey || ev.metaKey || ev.altKey) && this.cadSession?.hasDocument?.() && !this.isToolActive()) {
-      if (typeof this.shouldAllowShortcut === 'function' && !this.shouldAllowShortcut(ev)) return;
-      const map = { M: 'MOVE', S: 'STRETCH', R: 'ROTATE', B: 'BREAK', J: 'JOIN', T: 'TRIM', E: 'EXTEND', O: 'OFFSET', F: 'FILLET', X: 'EXPLODE' };
-      const tool = map[ev.key?.toUpperCase()];
-      if (tool) { this.activateTool(tool); ev.preventDefault?.(); }
     }
   }
 
