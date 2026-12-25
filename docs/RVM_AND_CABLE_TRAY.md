@@ -65,6 +65,18 @@ its corner; a bend without an elbow has neither, and the message after the expor
 the drawing `asShown`. Without that, `serializeEngineeringExport('dxf', …)` stays exact: the pipes run on to an open
 corner, so solids keep the volumes of the model. Real elbows are arcs either way.
 
+## Line number and label
+
+A pipe of at least 1 m shows its line number, nominal size and schedule: "CW-001 · NPS 8 SCH 40" on the canvas, and the
+same text beside the pipe in the DXF, up to 100 mm high, in rows with the texts of steel and tray that share its line in
+plan. The size and the schedule come from the catalogue record or the properties of the pipe and change with them.
+
+The line number belongs to the whole line. It is given in **To model**, *Line number (optional)*, for all pipes made
+there, or later in the properties of a pipe or a fitting, for its line or for all selected lines. The fittings follow it,
+it names the layer in the DXF and the group in the RVM tree, and undo takes it back. A pipe without one shows size and
+schedule only. The command is `SET_LINE_NUMBER`; the rules are `core/engineering/line-number.js` and
+`geometry/line-label-placement.js`.
+
 ## Auto tee
 
 A tee belongs where the end of one run lies on another run that goes straight on. That run needs no point of its own

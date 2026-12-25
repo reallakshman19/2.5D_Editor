@@ -19,14 +19,17 @@ import {appendOccurrenceBlock} from './engineering-occurrence-blocks.js';
 import {physicalDxfMesh,wantsPhysicalDxfMesh,appendDxfMesh} from './engineering-mesh-export.js';
 import {appendNativeArc,appendNativeBend,appendNativeGuide,appendNativeLine,finitePoint} from './ceg-native-entities.js';
 import {drawnCorners} from './drawn-corners.js';
+import {lineTexts} from './line-texts.js';
 import {steelMemberWriter,steelWithoutSolid} from './steel-member-entities.js';
+import {hasLineLabel,lineLabelText} from '../../geometry/line-label-placement.js';
+import {supportPipeOdMm} from '../../geometry/support-label-placement.js';
 import {isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js';
 import {TextWriter} from './writer/entity-writers/text-writer.js';
 import {writeEngineeringDrawing} from './writer/engineering-drawing-writer.js';
 import {normalizeRuntimeSettings} from '../../core/engineering/runtime-settings.js';
 export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=null,occurrenceBlocks=new Map(),writtenOccurrences=[],connectedNetworkBlock=false,asShown=false,routes=[]}={}) {
   policy=normalizeRuntimeSettings(policy);
-  const lines = [],blocks=[],corners=drawnCorners(graph,asShown&&!occurrenceBlocks.size,routes),steelMember=steelMemberWriter();
+  const lines = [],blocks=[],corners=drawnCorners(graph,asShown&&!occurrenceBlocks.size,routes),texts=lineTexts(),steelMember=steelMemberWriter(texts);
   if(metrics&&corners.count)metrics.corners=corners.count;
 
   for (const compId of Object.keys(graph.components)) {
@@ -40,7 +43,7 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
     const start=lines.length,block=occurrenceBlocks.get(compId);
     try{
     const solid=wroteMesh(part,layer);
-    if(solid&&comp.type!=='STEEL-MEMBER')continue;
+    if(solid&&comp.type!=='STEEL-MEMBER'&&comp.type!=='PIPE')continue;
     switch (comp.type) {
       case 'SHAPE':
       case 'PLACED-OBJECT':
@@ -57,7 +60,9 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
         const a1 = anchors[a1Id]; const a2 = anchors[a2Id];
         if (!a1 || !a2) break;
         const [from,to]=part===comp?[a1.point,a2.point]:[part.geometry.ep1,part.geometry.ep2];
-        if(!appendNativeLine(lines,from,to,layer))warn('Invalid line coordinates; omitted');
+        if(!solid&&!appendNativeLine(lines,from,to,layer))warn('Invalid line coordinates; omitted');
+        const label=hasLineLabel(comp,from,to)&&lineLabelText(comp,' ');
+        if(label)texts(lines,label,from,to,layer,solid?supportPipeOdMm(comp)/2:0);
         break;
       }
       case 'ARC': {

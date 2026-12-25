@@ -183,7 +183,7 @@ export function buildAutoTeePayload(routes, route, candidate, resolved = {}, pay
   return { id: `route:${route.id}:auto-tee:${candidate.nodeId}`, routeId: route.id, component: 'TEE', ...physicalGeometryFields({...resolved,...branchEnd,...payload}), branchOdSource: branchEnd.branchOdSource, point, origin: point, ep1: runFrom, ep2: runTo, cp:point, bp, subtype: resolved.subtype || payload.subtype || candidate.subtype || 'EQUAL', size: resolved.size || payload.size || candidate.runSize || route.spec?.size || '', branchSize: resolved.branchSize || payload.branchSize || candidate.branchSize || '', rating: resolved.rating || payload.rating || candidate.rating || route.spec?.rating || '', length: resolved.runCenterToEnd || resolved.length || payload.length || '', branchLength: resolved.branchCenterToEnd || payload.branchLength || '', weight: resolved.weight || payload.weight || '', provenance: payload.provenance || 'manual', matchKey: payload.matchKey || '', catalogueRecordId:resolved.id||null,catalogueSource:resolved.source||null,datasetVersion:resolved.datasetVersion||null,pipelineRef: route.spec?.pipelineRef || route.spec?.pipeline || 'ROUTE-AUTHORED', branchRouteId: candidate.branchRouteId || '' };
 }
 const firstValue = (...values) => values.find((value) => value !== undefined && value !== null && value !== '') ?? '';
-function normalizeInlineAttributes(payload, routeId) {
+function normalizeInlineAttributes(payload, routeId, spec) {
   const componentKind = payload.component || payload.type || 'COMPONENT';
   const type = firstValue(payload.flangeType, payload.supportType, payload.kind, payload.type, payload.subtype);
   const rating = firstValue(payload.rating, payload.class, payload.className);
@@ -215,7 +215,7 @@ function normalizeInlineAttributes(payload, routeId) {
     KIND: supportKind,
     SEGMENT: segment,
     ATTACH: firstValue(payload.attach, payload.attachment),
-    'PIPELINE-REFERENCE': payload.pipeline || payload.pipelineRef || 'ROUTE-AUTHORED',
+    'PIPELINE-REFERENCE': payload.pipeline || payload.pipelineRef || spec?.pipeline || spec?.pipelineRef || 'ROUTE-AUTHORED',
   };
 }
 export function normalizeInlineComponent(payload = {}, state) {
@@ -237,7 +237,7 @@ export function normalizeInlineComponent(payload = {}, state) {
       bore: parseBore(payload),...physicalGeometryFields({...route?.spec,...payload,custom:{...route?.spec?.custom,...payload.custom}}),
       size: null,
     },
-    attributes: {...normalizeInlineAttributes(payload, routeId),...engineeringAttributes({},payload)},
+    attributes: {...normalizeInlineAttributes(payload, routeId, route?.spec),...engineeringAttributes({},payload)},
     metadata: { source: payload, squareText: null, squarePos: null, circleText: null, circleCoord: null, warnings: [] },
   };
 }

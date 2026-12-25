@@ -7,7 +7,7 @@ import {resolveEngineeringUnitPolicy} from '../../formats/dxf/semantic/piping-se
 import {pipeSectionChoices} from '../../core/engineering/pipe-section.js';
 import {npsToDn} from '../../core/engineering/nominal-size.js';
 import {appendSteelConversion,steelConversionHost} from '../ui/cad/steel-conversion-panel.js';
-import {el,select,number,readNumber} from '../ui/steel-fields.js';
+import {el,select,number,readNumber,text} from '../ui/steel-fields.js';
 import {activeSettings} from '../../core/workspaces/index.js';
 import {canBeShape,planShapesFromDrawing} from '../../formats/dxf/semantic/shapes-from-drawing.js';
 import {OPENING_KINDS,OPENING_WORDS} from '../../core/engineering/shape-solid.js';
@@ -44,11 +44,11 @@ export function openToModel(host,{session,entities,getEngine,status,showModel}){
   const fill=()=>{const list=rows.filter(r=>r.nps===size.value);schedule.replaceChildren(...list.map(r=>{const o=el('option',r.schedule+' · '+r.odMm+' × '+r.wallThicknessMm+' mm');o.value=r.schedule;return o;}));schedule.value=list.some(r=>r.schedule===last.schedule)?last.schedule:list.some(r=>r.schedule==='40')?'40':list[0]?.schedule;};if(size){size.onchange=fill;fill();}
   // Without the pipe table the same three values are typed.
   const dn=size?null:number(form,'Nominal size (DN)'),od=size?null:number(form,'Outside diameter (mm)'),wall=size?null:number(form,'Wall (mm)');
-  const level=number(form,'Level of the drawing plane (mm)',last.level??0),units=unit.isExplicit?null:number(form,'Millimetres per drawing unit',last.units??1),submit=el('button','Create pipes');submit.type='submit';submit.className='edit-apply';form.append(submit,message);body.append(form);
+  const line=text(form,'Line number (optional)'),level=number(form,'Level of the drawing plane (mm)',last.level??0),units=unit.isExplicit?null:number(form,'Millimetres per drawing unit',last.units??1),submit=el('button','Create pipes');submit.type='submit';submit.className='edit-apply';form.append(submit,message);body.append(form);
   form.onsubmit=async ev=>{ev.preventDefault();if(submit.disabled)return;submit.disabled=true;
    try{
     if(!live())throw Error('The drawing changed; select the lines again');const row=size&&rows.find(r=>r.nps===size.value&&r.schedule===schedule.value),engine=getEngine();
-    const options={documentId:doc.id,revision:doc.revision,sourceName:session.sourceName,mmPerUnit:units?readNumber(units):unit.mmPerSourceUnit,levelMm:readNumber(level),...(row?{size:npsToDn(row.nps),odMm:row.odMm,wallThicknessMm:row.wallThicknessMm,schedule:row.schedule}:{size:readNumber(dn),odMm:readNumber(od),wallThicknessMm:readNumber(wall)})};
+    const options={documentId:doc.id,revision:doc.revision,sourceName:session.sourceName,mmPerUnit:units?readNumber(units):unit.mmPerSourceUnit,levelMm:readNumber(level),lineNumber:line.value.trim(),...(row?{size:npsToDn(row.nps),odMm:row.odMm,wallThicknessMm:row.wallThicknessMm,schedule:row.schedule}:{size:readNumber(dn),odMm:readNumber(od),wallThicknessMm:readNumber(wall)})};
     const {routes,left}=pipesFromDrawing(entities,options,engine.getState().model.routes),rest=[left.done&&left.done+' already in the model',left.shape&&left.shape+' curved or not a line'].filter(Boolean).join(', ');
     if(!routes.length)throw Error('Nothing to create: '+rest);
     if(!await engine.executeAsync(createCommand(CommandTypes.ADD_NATIVE_PIPING,{routes},{source:'drawing-to-model'}),{isCurrent:live}))throw Error('The drawing changed before the pipes were created');

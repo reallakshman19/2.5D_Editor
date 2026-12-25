@@ -20,7 +20,7 @@ function drawn(text){
   const z=e.v.has(210)?n(e,210,220,230):[0,0,1],x=unit(cross(Math.abs(z[0])<1/64&&Math.abs(z[1])<1/64?[0,1,0]:[0,0,1],z)),y=cross(z,x),[r,from,to]=n(e,40,50,51),c=n(e,10,20,30),on=deg=>{const s=Math.sin(deg*Math.PI/180),t=Math.cos(deg*Math.PI/180);return {p:x.map((v,k)=>v*(c[0]+r*t)+y[k]*(c[1]+r*s)+z[k]*c[2]),d:x.map((v,k)=>-v*s+y[k]*t)};},a=on(from),b=on(to);
   near(Math.hypot(...z),1,'length of the axis');return {type:e.type,layer:e.v.get(8),radius:r,axis:z,turn:(to-from+360)%360,ends:[[a.p,a.d.map(v=>-v)],[b.p,b.d]]};
  });
- return {pieces,arcs:pieces.filter(p=>p.type==='ARC'),lines:pieces.filter(p=>p.type==='LINE'),texts:all.filter(e=>e.type==='TEXT').map(e=>e.v.get(1)),meshes:all.filter(e=>e.type==='MESH').length};
+ return {pieces,arcs:pieces.filter(p=>p.type==='ARC'),lines:pieces.filter(p=>p.type==='LINE'),texts:all.filter(e=>e.type==='TEXT').map(e=>e.v.get(1)).filter(t=>!/^L-1 NPS 8/.test(t)),meshes:all.filter(e=>e.type==='MESH').length};
 }
 /** Pipes and bends lie end to end without a gap or a kink, and only the two ends of the run are free. */
 function smooth({pieces},joints){

@@ -23,7 +23,9 @@ import {editSupportRestraints} from '../core/engineering/support-restraints.js';
 import {attachNodeSupport} from './node-support-command.js';
 import {reconcileAdvisorySupports,reconcileMovedSupport,advisoryOnly} from '../core/engineering/advisory-support-association.js';
 import {componentRecords} from '../core/engineering/network-record-index.js';
-import {recordPosition,replaceFixedRecords,replaceRecordsById} from './fixed-collection-change.js';
+import {recordPosition,recordsByIds,replaceFixedRecords,replaceRecordsById} from './fixed-collection-change.js';
+import {onLine,partsOfLines,withLineNumber} from '../core/engineering/line-number.js';
+import {isSteelRoute} from '../core/engineering/steel-member-edit.js';
 import {appendRouteRecord} from './route-append-record.js';
 import {protectFittingCommand} from './scoped-route-command.js';
 import {splitRouteRecord,editTopologyRecord,deleteRouteRecords} from './local-topology-command.js';
@@ -179,6 +181,13 @@ export function registerDefaultRouteHandlers() {
   registerCommandHandler(CommandTypes.SET_SUPPORT_RESTRAINT,(state,command)=>{
     const {index,route}=getRouteOrThrow(state,command.payload.routeId),next=copyRouteForProperty(route,{id:command.payload.id}),routes=[...state.model.routes];
     setSupportRestraint(next,command.payload);routes[index]=next;return patchStateWithRoute(state,routes,route.id,command.type);
+  });
+  registerCommandHandler(CommandTypes.SET_LINE_NUMBER,(state,command)=>{
+    const {routeIds,value}=command.payload,model=state.model,ids=[...new Set(routeIds||[])],before=recordsByIds(model.routes||[],ids);
+    if(!ids.length||before.length!==ids.length||before.some(isSteelRoute))throw Error('Select pipes to give them a line number');
+    const routes=before.map(r=>withLineNumber(r,value)),byId=new Map(routes.map(r=>[r.id,r])),lineOf=c=>byId.get(c.attributes?.ROUTE_ID||c.metadata?.source?.routeId);
+    const parts=partsOfLines(model.components,ids).filter(c=>c.attributes&&lineOf(c)).map(c=>onLine(c,lineOf(c)));
+    return patchStateWithRoute(state,replaceRecordsById(model.routes,routes),ids[0],command.type,parts.length?{modelComponents:replaceRecordsById(model.components,parts)}:{});
   });
   registerCommandHandler(CommandTypes.SET_ENGINEERING_PROPERTY,(state,command)=>{
     const {index,route}=getRouteOrThrow(state,command.payload.routeId),next=copyRouteForProperty(route,command.payload);
