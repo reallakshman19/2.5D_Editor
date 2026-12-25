@@ -133,7 +133,7 @@ export class ViewerCadCoordinator {
     });
     this.contextMenu = new CadContextMenu({ container, coordinator: this, renderer, standaloneKeyEvents: false });
     this._panArbitrator = installSpacePanArbitrator({
-      container, renderer, cadSession: this.session,
+      container, renderer, cadSession: this.session,isActive:()=>this.hasDocument()||Boolean(this._ctx?.isViewerActive?.()),
       onRightClick: (ev) => this.contextMenu?.openAt?.(ev),
     });
     this.viewCube = new CadViewCube({

@@ -11,6 +11,8 @@ import {viewportEndpointCommand} from '../../editor/viewport-endpoint-intent.js'
 import {planSteelEdit,steelName} from '../../core/engineering/steel-frame-edit.js';
 import {steelPointFeatures} from '../../core/engineering/steel-joints.js';
 import {createModelGhost} from './model-ghost.js';
+import {partRefs,pickText} from './pick-scope.js';
+import '../../core/engineering/delete-parts.js'; // adds the operation deleteParts
 import {add} from './view-frame.js';
 const STEEL_RULES={joined:'FOLLOW',columns:'PLUMB'},finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite),xyz=p=>({x:p.x,y:p.y,z:p.z});
 const nothing=Object.freeze({move:false,rotate:false,copy:false,stretch:false,delete:false}),plural=(n,w)=>n+' '+w+(n===1?'':'s');
@@ -26,7 +28,7 @@ export function createModelSubject({engine,ids,components,renderer,pickId,remove
  const ends=one&&(kind==='steel'||kind==='span')?owner.nodes.map(xyz):null,anchor=ends?{x:(min.x+max.x)/2,y:(min.y+max.y)/2,z:(min.z+max.z)/2}:one&&finite(part.geometry?.origin)?xyz(part.geometry.origin):{x:(min.x+max.x)/2,y:(min.y+max.y)/2,z:(min.z+max.z)/2};
  const shell=equipment&&part.type==='EQUIPMENT-SHELL',free=kind==='inline'&&placement;
  const can=steel?{move:true,rotate:true,copy:true,stretch:one,delete:true}:kind==='span'?{move:true,rotate:true,copy:true,stretch:true,delete:true}:kind==='guide'?{move:true,rotate:true,copy:true,stretch:false,delete:true}
-  :kind==='inline'?{...nothing,move:shell||free,rotate:free,delete:!equipment}:kind==='attachment'?{...nothing,delete:true}:nothing;
+  :kind==='mixed'?{...nothing,delete:partRefs(model,parts).length>0}:kind==='inline'?{...nothing,move:shell||free,rotate:free,delete:!equipment}:kind==='attachment'?{...nothing,delete:true}:nothing;
  const name=steel?one?steelName(owner.route):parts.every(p=>isTrayMember(p.attributes))?plural(parts.length,'cable tray'):parts.some(p=>isTrayMember(p.attributes))?plural(parts.length,'member'):plural(parts.length,'steel member'):kind==='corner'?'Corner without elbow':one?part.type==='PIPE'?'Pipe':part.type==='GUIDE'?'Guide':part.type.toLowerCase().replaceAll('-',' ').replace(/^./,c=>c.toUpperCase()):plural(parts.length,'part');
  const routeIds=steel?[...new Set(owners.map(o=>o.owner.route.id))]:owner.route?[owner.route.id]:[],ghost=createModelGhost(renderer);
  let companions=null,copyId=null,note='';
@@ -57,7 +59,7 @@ export function createModelSubject({engine,ids,components,renderer,pickId,remove
   last=performance.now();cost=last-now;
  }
  return {native:false,name,min,max,anchor,points:ends||extent.slice(0,40),ends,part,can,kind,get note(){return note;},
-  why:kind==='corner'?asCornerPoint(part).label:kind==='attachment'?'It sits on its pipe. Use Position on pipe to move it.':kind==='mixed'?'Different parts move one at a time.':kind==='inline'&&!can.move?'It is connected. Move the pipe it belongs to.':'',
+  why:kind==='corner'?asCornerPoint(part).label:kind==='attachment'?'It sits on its pipe. Use Position on pipe to move it.':kind==='mixed'?pickText(model,parts):kind==='inline'&&!can.move?'It is connected. Move the pipe it belongs to.':'',
   hit(ev){const id=pickId(ev);return id&&chosen.has(id)?id:null;},
   *targets(){
    const moving=new Set(routeIds),along=new Set((companions||[]).map(c=>c.id));
@@ -72,6 +74,10 @@ export function createModelSubject({engine,ids,components,renderer,pickId,remove
   },
   clear(){ghost.clear();},
   async commit(intent){
+   if(intent.kind==='delete'&&kind==='mixed'){
+    const refs=partRefs(model,parts),r=await engine.executeNetwork({type:'deleteParts',routeId:refs[0].routeId,parts:refs},{isCurrent:()=>engine.getState().model===model});if(!r)throw Error('Not changed: the model changed meanwhile');
+    return {text:[pickText(model,parts).replace(/ picked$/,'')+' deleted',...(engine.getState().diagnostics?.networkWarnings||[])].join('; '),warning:false};
+   }
    if(intent.kind==='delete'&&!steel&&kind!=='guide'){remove(part);return null;}
    const p=plan(intent),notes=p.steel?planSteelEdit(model,p.steel).notes:[],done=await p.run({isCurrent:()=>engine.getState().model===model});copyId=null;
    if(!done)throw Error('Not changed: the model changed meanwhile');

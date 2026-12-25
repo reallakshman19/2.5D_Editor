@@ -27,7 +27,7 @@ export async function serve(root,{unpacked=false}={}){
  await new Promise(done=>server.listen(0,'127.0.0.1',done));
  return {asked,state,url:`http://127.0.0.1:${server.address().port}${BASE}`,close:()=>server.close()};
 }
-export const openBrowser=()=>throughMenus(chromium).launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-proxy-server','--host-resolver-rules=MAP * 127.0.0.1:9,EXCLUDE 127.0.0.1']});
+export const openBrowser=({plain=false}={})=>(plain?chromium:throughMenus(chromium)).launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-proxy-server','--host-resolver-rules=MAP * 127.0.0.1:9,EXCLUDE 127.0.0.1']});
 export const ready=page=>page.waitForFunction(()=>Boolean(window.__viewerShell?.getRouteEngine?.()),null,{timeout:30000});
 export async function openEditor(browser,url,{width=1440,height=900,deviceScaleFactor=1,filePickers=false}={}){
  const context=await browser.newContext({viewport:{width,height},deviceScaleFactor,filePickers,acceptDownloads:true}),page=await context.newPage(),errors=[],dialogs=[];

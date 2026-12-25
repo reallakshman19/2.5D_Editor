@@ -25,7 +25,7 @@ import { exportSceneToGLB } from '../glb/exportSceneToGLB.js';
 import { buildCadScene } from './cad-scene-builder.js';
 import { SceneSelectionHighlighter } from './scene-selection-highlighter.js';
 import { applyHeatmap, applyCadHeatmap, clearHeatmap } from '../ui/heatmap.js';
-import { applyCadMouseMapping, setViewportLocked, triggerSafeBlobDownload, attachWebGLContextRecovery } from './cad-viewport-controls.js';
+import { applyCadMouseMapping, installViewDrag, setViewportLocked, triggerSafeBlobDownload, attachWebGLContextRecovery } from './cad-viewport-controls.js';
 import { CadTextAtlas } from './cad-text-atlas.js';
 import { computeSceneBoundsBox, computeSceneBoundsSphere, syncOrthoFrustum, perspectiveFitDistance, fitCameraToBox, fitDepthEnvelope, pickViewPlanePoint, pickNativeCadPlane, projectPreciseCadPoint, drainOrbitMotion, settleOrbitControlsAndResetZoom } from './cad-camera-fit.js';
 import { appLogger } from '../debug/logger.js';
@@ -49,7 +49,7 @@ export class SceneRenderer {
     this._container.appendChild(this._renderer.domElement);
     this._css2dRenderer = new CSS2DRenderer();
     this._css2dRenderer.domElement.classList.add('hifi-css2d-layer');
-    Object.assign(this._css2dRenderer.domElement.style, { position: 'absolute', top: '0px', pointerEvents: 'none' });
+    Object.assign(this._css2dRenderer.domElement.style, { position: 'absolute', top: '0px', pointerEvents: 'none', isolation: 'isolate' });
     this._container.appendChild(this._css2dRenderer.domElement);
 
     const width = Math.max(container.clientWidth, 1);
@@ -99,7 +99,7 @@ export class SceneRenderer {
     this._previewOwner = 'hud';this._renderDirty=true;this._lastHudPreviewState=null;this._externalOverlays=new Set();this._cadOnlyOverlays=new Set();this._quietOverlays=new WeakSet();this._cadOverlayRoot=new THREE.Group();this._cadOverlayRoot.visible=false;this._scene.add(this._cadOverlayRoot);this._engineeringFrames=0;this._cameraRevision=new EngineeringCameraRevision();
     this._contextLost = false; this._lastViewportW = 0; this._lastViewportH = 0;
     this._cadTextAtlas = new CadTextAtlas(THREE, { maxTextureSize: this._renderer?.capabilities?.maxTextureSize || 4096 });
-    this._detachContextRecovery = attachWebGLContextRecovery(this._renderer.domElement, {
+    this._leaveViewDrag=installViewDrag(this,THREE);this._detachContextRecovery = attachWebGLContextRecovery(this._renderer.domElement, {
       onLost: () => { this._contextLost = true; if (this._animId) { cancelAnimationFrame(this._animId); this._animId = null; } },
       onRestored: () => { this._renderDirty=true;this._contextLost = false; this._cadTextAtlas?.invalidateGpuTextures?.(); if (this._isCadMode && this._lastCadModel) this.renderCadModel(this._lastCadModel, { autoFit: false }); this._animate(); },
     });
@@ -220,7 +220,6 @@ export class SceneRenderer {
   _applyControlsForProfile(profileName) {
     applyCadMouseMapping(this._controls, THREE, {
       profileName,
-      isCadMode: this._isCadMode,
       spacePanning: this._spacePanning,
       viewLocked: this._viewLocked,
     });
@@ -540,7 +539,7 @@ export class SceneRenderer {
   dispose() {
     this._disposed=true;this._activity.dispose();this._presentationDocument?.removeEventListener('visibilitychange',this._visibilityChanged);this._stopPresentationFrame();
     this._liveFittings?.dispose();
-    this._detachContextRecovery?.(); this._leaveOverlays?.(); this._cadTextAtlas?.dispose?.();
+    this._leaveViewDrag?.();this._detachContextRecovery?.(); this._leaveOverlays?.(); this._cadTextAtlas?.dispose?.();
     this._controls.dispose(); this._renderer.dispose();
     this._renderer.domElement.parentNode?.removeChild(this._renderer.domElement);
     this._css2dRenderer.domElement.parentNode?.removeChild(this._css2dRenderer.domElement);

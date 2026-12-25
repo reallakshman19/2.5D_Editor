@@ -7,5 +7,7 @@ export {openShapeTool} from './shape-tool.js';
 export {openObjectTool} from './object-tool.js';
 export {openArrayPanel} from './array-panel.js';
 export {openMaterialPanel} from './material-panel.js';
+export {createModelMarquee} from './model-marquee.js';
+export {wholeScope,alikeScope,pickText} from './pick-scope.js';
 export {appendShapeEditor} from './shape-editor.js';
 export {partsAgree,newFindings} from '../../core/engineering/parts-agree.js';

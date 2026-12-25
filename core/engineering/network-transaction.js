@@ -64,7 +64,7 @@ export function inspectConnections(routes,connections=[]){
 }
 export function captureNetworkTransaction(state,command){
  const {model}=state,connections=model.connections||empty,root=command.routeId,specifications=model.specifications||empty;
- let ids,inlineOwner;
+ let ids,inlineOwner;const inlineOwners=[];
  if(command.type==='deleteInlineOwner'){
   inlineOwner=(model.components||empty).find(c=>c.id===command.ownerId);if(!inlineOwner)throw Error('Selected inline owner no longer exists');
   ids=new Set(fittingRefs(inlineOwner).map(r=>r.routeId));const corner=openElbowCorner(inlineOwner);if(corner)ids.add(corner.routeId);
@@ -75,6 +75,10 @@ export function captureNetworkTransaction(state,command){
  else if(['link','joinRoutes','routeToPort'].includes(command.type)){
   if(command.a?.routeId===command.b?.routeId)throw Error('Choose endpoints on different routes');
   ids=new Set([command.a?.routeId,command.b?.routeId]);
+ }else if(command.type==='deleteParts'){
+  // The lines of the picked parts, and those that a picked fitting beside a line is joined to.
+  const picked=new Set((command.parts||[]).filter(p=>!p.routeId).map(p=>p.id));ids=new Set((command.parts||[]).map(p=>p.routeId).filter(Boolean));
+  if(picked.size)for(const c of model.components||empty)if(picked.has(c.id)){inlineOwners.push(c);for(const r of fittingRefs(c))ids.add(r.routeId);const corner=openElbowCorner(c);if(corner)ids.add(corner.routeId);}
  }else if(command.type==='changeParts'){
   ids=new Set();for(const id of new Set([root,...(command.routeIds||[])])){if(!routeRecords(model.routes).has(id))throw Error('Selected route no longer exists: '+id);if(!ids.has(id))for(const rid of indexedNetworkRouteIds(connections,model.components,id))ids.add(rid);}
  }else if(command.type==='nodeEdit'){
@@ -89,10 +93,10 @@ export function captureNetworkTransaction(state,command){
  const originals=recordsByIds(model.routes,ids);
  if(!originals.some(r=>r.id===root)&&['fitSpan','replaceReducer','replaceConnectedFitting','replaceCoupledCatalogue','propagatePipeSpec','moveBranch','translate','rotateNetwork','rotateTeeBranch','rotateNodes','bulkProperty','nodeEdit','copyNetwork'].includes(command.type))throw Error('Selected route no longer exists');
  let components=['topoFixClose','topoFixDrop','topoFixDuplicate'].includes(command.type)?(model.components||[]):componentRecords(model.components).scoped.collect(ids);
- if(inlineOwner&&!components.includes(inlineOwner))components=[...components,inlineOwner];
+ if(inlineOwner)inlineOwners.push(inlineOwner);if(inlineOwners.some(c=>!components.includes(c)))components=[...components,...inlineOwners.filter(c=>!components.includes(c))];
  if(command.type==='routeToPort'&&command.nozzleId){const nozzle=(model.components||[]).find(c=>c.id===command.nozzleId);if(!nozzle)throw Error('Nozzle no longer exists');if(!components.includes(nozzle))components=[...components,nozzle];}
  const localConnections=classFit||['changeParts','fitSpan','replaceReducer','replaceConnectedFitting','replaceCoupledCatalogue','nodeEdit','rotateNodes','moveBranch','rotateTeeBranch','propagatePipeSpec'].includes(command.type)?connectionRecords(connections).collect(ids):undefined;
- return {kind:'network',command:structuredClone(command),connections,localConnections,originals,components,...(['topoFixClose','topoFixDrop','topoFixDuplicate','deletePipeScope','deleteInlineOwner'].includes(command.type)?{uxmlSource:model.uxmlSource}:{}),...(classFit?{assignedRouteIds}:{}),specifications,projectDefaults:model.projectDefaults,propertySchema:model.propertySchema,materials:model.materials||empty};
+ return {kind:'network',command:structuredClone(command),connections,localConnections,originals,components,...(['topoFixClose','topoFixDrop','topoFixDuplicate','deletePipeScope','deleteInlineOwner','deleteParts'].includes(command.type)?{uxmlSource:model.uxmlSource}:{}),...(classFit?{assignedRouteIds}:{}),specifications,projectDefaults:model.projectDefaults,propertySchema:model.propertySchema,materials:model.materials||empty};
 }
 const shifted=(p,d)=>p&&[p.x,p.y,p.z].every(Number.isFinite)?{...p,x:p.x+d.x,y:p.y+d.y,z:p.z+d.z}:p;
 function moveLegacyComponent(c,d){
@@ -113,7 +117,7 @@ const later=new Map();
 export const registerNetworkOperation=(type,prepare)=>{later.set(type,prepare);};
 export function prepareNetworkTransaction(capture){
  const result=reconcileAdvisorySupports(capture,prepareNetworkOperation(capture));
- if(['deletePipeScope','deleteInlineOwner'].includes(capture.command.type))return result; // physical coordinates retained
+ if(['deletePipeScope','deleteInlineOwner','deleteParts'].includes(capture.command.type))return result; // physical coordinates retained
  // A bound, fixed nozzle is not moved by a piping-network edit. Compare its
  // authored face and outward axis to the proposed physical pipe, not a label.
  if(result.routes?.length||result.components?.length){
@@ -237,10 +241,11 @@ function mergePrepared(state,capture,result){
   const removed=new Set(result.removedRouteIds||[]),deleted=new Set(result.removedComponentIds||[]),rows=removed.size?model.routes.filter(r=>!removed.has(r.id)):model.routes;
   return {model:{...model,routes:result.routes.length?replaceRecordsById(rows,result.routes):rows,components:replaceRecordsById(componentRows.filter(c=>!deleted.has(c.id)),result.components.filter(c=>!deleted.has(c.id))),connections:result.connections,...(result.uxmlSource?{uxmlSource:result.uxmlSource}:{})},selection:{...state.selection,ids:[],activeRouteId:null},diagnostics:{...state.diagnostics,networkWarnings:result.warnings}};
  }
- if(capture.command.type==='deletePipeScope'){
+ if(['deletePipeScope','deleteParts'].includes(capture.command.type)){
   if(model.uxmlSource!==capture.uxmlSource)throw Error('Source provenance changed; repeat deletion');
+  const gone=new Set(result.removedComponentIds||[]),left=gone.size?componentRows.filter(c=>!gone.has(c.id)):componentRows;
   const removed=new Set(result.removedRouteIds||[]),changed=new Map(result.routes.map(r=>[r.id,r])),rows=removed.size?model.routes.filter(r=>!removed.has(r.id)):model.routes;
-  return {model:{...model,routes:changed.size?replaceRecordsById(rows,result.routes):rows,components:result.components.length?replaceRecordsById(componentRows,result.components):componentRows,connections:result.connections,...(result.uxmlSource?{uxmlSource:result.uxmlSource}:{})},selection:{...state.selection,ids:[],activeRouteId:null},diagnostics:{...state.diagnostics,networkWarnings:result.warnings}};
+  return {model:{...model,routes:changed.size?replaceRecordsById(rows,result.routes):rows,components:result.components.length?replaceRecordsById(left,result.components):left,connections:result.connections,...(result.uxmlSource?{uxmlSource:result.uxmlSource}:{})},selection:{...state.selection,ids:[],activeRouteId:null},diagnostics:{...state.diagnostics,networkWarnings:result.warnings}};
  }
  if(capture.command.type==='copyNetwork'){
   if(result.routes.some(r=>routes.has(r.id))||result.components.some(c=>positions.has(c.id)))throw Error('Copied entity identity collision');

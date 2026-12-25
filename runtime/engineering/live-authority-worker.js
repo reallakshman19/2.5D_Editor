@@ -10,6 +10,7 @@ import {networkEditForCommands} from '../../editor/engineering-network-dispatch.
 import {captureRouteCommand,prepareRouteCommand,mergePreparedRoute} from '../../editor/scoped-route-command.js';
 import {captureNetworkTransaction,prepareNetworkTransaction,mergeNetworkTransaction} from '../../core/engineering/network-transaction.js';
 import '../../core/engineering/part-change-geometry.js'; // adds the operation changeParts
+import '../../core/engineering/delete-parts.js'; // adds the operation deleteParts
 import {captureAuxiliaryCommand,prepareAuxiliaryCommand,mergeAuxiliaryCommand} from '../../editor/auxiliary-engineering-command.js';
 import {publishedModelDelta} from '../../editor/published-model-delta.js';
 import {createCommand} from '../../editor/command-types.js';
