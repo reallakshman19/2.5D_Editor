@@ -36,6 +36,18 @@ export function checkSteelLength(route,name=route.id){
  if(!steelBody(a,b,recordOf(route)))throw Error(name+' would be shorter than '+MIN_STEEL_MM+' mm after its cut-backs');
 }
 
+/** Refuses values that no steel member can have. */
+export function checkSteelValues(routeIds,values){
+ const keys=Object.keys(values||{}),ids=new Set(routeIds||[]);
+ if(!keys.length||keys.some(k=>!assignable.includes(k)))throw Error('Choose the steel values to assign');
+ if(!ids.size)throw Error('No steel members selected');
+ if(keys.includes('grade')&&blank(values.grade))throw Error('A steel member needs a grade');
+ if(keys.includes('rollDeg')&&typeof values.rollDeg!=='number')throw Error('Steel roll angle must be a number');
+ for(const k of ['cutStartMm','cutEndMm'])if(keys.includes(k)&&!(Number.isFinite(values[k])&&values[k]>=0))throw Error('A cut-back must be a length of 0 mm or more');
+ return {keys,ids};
+}
+/** A new section, facing or insertion point: the members that sit on it are cut again, see steel-change-plan.js. */
+export const isSteelChange=p=>p?.operation==='assign'&&['section','rollDeg','insertionPoint'].some(k=>Object.hasOwn(p.values||{},k))&&!['cutStartMm','cutEndMm'].some(k=>Object.hasOwn(p.values,k));
 export function editSteelMembers(routes,{operation,add,routeIds,values}){
  const rows=routes||[],known=new Set(rows.map(r=>r.id));
  if(operation==='add'){
@@ -48,12 +60,7 @@ export function editSteelMembers(routes,{operation,add,routeIds,values}){
   return [...rows,...add];
  }
  if(operation!=='assign')throw Error('Unknown steel operation: '+operation);
- const keys=Object.keys(values||{}),ids=new Set(routeIds||[]);
- if(!keys.length||keys.some(k=>!assignable.includes(k)))throw Error('Choose the steel values to assign');
- if(!ids.size)throw Error('No steel members selected');
- if(keys.includes('grade')&&blank(values.grade))throw Error('A steel member needs a grade');
- if(keys.includes('rollDeg')&&typeof values.rollDeg!=='number')throw Error('Steel roll angle must be a number');
- for(const k of ['cutStartMm','cutEndMm'])if(keys.includes(k)&&!(Number.isFinite(values[k])&&values[k]>=0))throw Error('A cut-back must be a length of 0 mm or more');
+ const {keys,ids}=checkSteelValues(routeIds,values);
  let found=0;
  const next=rows.map(r=>{if(!ids.has(r.id))return r;found++;if(!isSteelRoute(r))throw Error('Not a steel member: '+r.id);const e=assignSteel(r,values),{problems,mark}=recordOf(e);if(problems.length)throw Error(problems.join('; '));if(keys.includes('cutStartMm')||keys.includes('cutEndMm'))checkSteelLength(e,mark||e.id);return e;});
  if(found!==ids.size)throw Error('A selected steel member no longer exists');

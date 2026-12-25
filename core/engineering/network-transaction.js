@@ -2,6 +2,7 @@ import {reconcileAdvisorySupports} from './advisory-support-association.js';
 import {openElbowCorner,prepareInlineOwnerDeletion} from './delete-inline-owner.js';
 import {prepareTopoFix} from './topofix-repair.js';
 import {preparePipeScopeDeletion} from './delete-pipe-scope.js';
+import {readableMessage} from './part-names.js';
 import {classPortCompatibility} from './connected-class-catalogue.js';
 import {prepareCoupledClassFittings} from './coupled-class-fitting.js';
 import {isPinnedCatalogueRow} from './catalogue-authoring.js';
@@ -74,6 +75,8 @@ export function captureNetworkTransaction(state,command){
  else if(['link','joinRoutes','routeToPort'].includes(command.type)){
   if(command.a?.routeId===command.b?.routeId)throw Error('Choose endpoints on different routes');
   ids=new Set([command.a?.routeId,command.b?.routeId]);
+ }else if(command.type==='changeParts'){
+  ids=new Set();for(const id of new Set([root,...(command.routeIds||[])])){if(!routeRecords(model.routes).has(id))throw Error('Selected route no longer exists: '+id);if(!ids.has(id))for(const rid of indexedNetworkRouteIds(connections,model.components,id))ids.add(rid);}
  }else if(command.type==='nodeEdit'){
   const roots=new Set([root,...(command.commands||[]).map(c=>c.payload?.routeId||root)]);ids=new Set();
   for(const id of roots){if(!routeRecords(model.routes).has(id))throw Error('Selected route no longer exists: '+id);for(const rid of indexedNetworkRouteIds(connections,model.components,id))ids.add(rid);}
@@ -88,7 +91,7 @@ export function captureNetworkTransaction(state,command){
  let components=['topoFixClose','topoFixDrop','topoFixDuplicate'].includes(command.type)?(model.components||[]):componentRecords(model.components).scoped.collect(ids);
  if(inlineOwner&&!components.includes(inlineOwner))components=[...components,inlineOwner];
  if(command.type==='routeToPort'&&command.nozzleId){const nozzle=(model.components||[]).find(c=>c.id===command.nozzleId);if(!nozzle)throw Error('Nozzle no longer exists');if(!components.includes(nozzle))components=[...components,nozzle];}
- const localConnections=classFit||['fitSpan','replaceReducer','replaceConnectedFitting','replaceCoupledCatalogue','nodeEdit','rotateNodes','moveBranch','rotateTeeBranch','propagatePipeSpec'].includes(command.type)?connectionRecords(connections).collect(ids):undefined;
+ const localConnections=classFit||['changeParts','fitSpan','replaceReducer','replaceConnectedFitting','replaceCoupledCatalogue','nodeEdit','rotateNodes','moveBranch','rotateTeeBranch','propagatePipeSpec'].includes(command.type)?connectionRecords(connections).collect(ids):undefined;
  return {kind:'network',command:structuredClone(command),connections,localConnections,originals,components,...(['topoFixClose','topoFixDrop','topoFixDuplicate','deletePipeScope','deleteInlineOwner'].includes(command.type)?{uxmlSource:model.uxmlSource}:{}),...(classFit?{assignedRouteIds}:{}),specifications,projectDefaults:model.projectDefaults,propertySchema:model.propertySchema,materials:model.materials||empty};
 }
 const shifted=(p,d)=>p&&[p.x,p.y,p.z].every(Number.isFinite)?{...p,x:p.x+d.x,y:p.y+d.y,z:p.z+d.z}:p;
@@ -102,6 +105,12 @@ function moveLegacyComponent(c,d){
  for(const k of ['squarePos','circleCoord'])if(next.metadata?.[k])next.metadata[k]=shifted(next.metadata[k],d);
  return next;
 }
+/**
+ * Operations whose code is loaded with the screen that uses them, so that it is not part of the page start.
+ * part-change-geometry.js adds itself here; the planner and the workers load it.
+ */
+const later=new Map();
+export const registerNetworkOperation=(type,prepare)=>{later.set(type,prepare);};
 export function prepareNetworkTransaction(capture){
  const result=reconcileAdvisorySupports(capture,prepareNetworkOperation(capture));
  if(['deletePipeScope','deleteInlineOwner'].includes(capture.command.type))return result; // physical coordinates retained
@@ -154,6 +163,7 @@ function prepareNetworkOperation(capture){
   const warnings=[];for(const edit of edits.filter(e=>!e.assembly)){const route=originals.find(r=>r.id===edit.routeId),entity=route?.engineering.find(e=>e.id===edit.id);if(!entity)return fail('Fitting occurrence no longer exists');const check=classPortCompatibility(originals,capture.localConnections??connections,route,entity,edit.row);if(!check.compatible)return fail(check.warnings.join('; '));warnings.push(...check.warnings);}
   const fit=prepareCoupledClassFittings(capture,edits);if(!fit.ok)return fail(fit.reason);return {kind:'network',routes:fit.routes,components:fit.components,connections,warnings:['Assembly replaced atomically; coupled network relief applied',...(fit.advisories||[]),...warnings]};
  }
+ if(later.has(command.type))return later.get(command.type)(capture);
  if(command.type==='copyNetwork')return copyConnectedNetwork(capture);
  if(command.type==='propagatePipeSpec')return {...propagatePipeSpecification({...capture,connections:capture.localConnections??connections}),connections};
  if(command.type==='moveBranch')return {...translateBranch({...capture,connections:capture.localConnections??connections}),connections};
@@ -194,7 +204,12 @@ function prepareNetworkOperation(capture){
  });
  return {kind:'network',routes,components:components.map(c=>moveLegacyComponent(c,d)),connections,warnings:[]};
 }
+/** The model after a prepared operation. Its messages name parts as people do. */
 export function mergeNetworkTransaction(state,capture,result){
+ const patch=mergePrepared(state,capture,result),said=patch.diagnostics?.networkWarnings;if(!said?.length)return patch;
+ const model=patch.model||state.model;return {...patch,diagnostics:{...patch.diagnostics,networkWarnings:said.map(text=>readableMessage(text,model.routes,model.components))}};
+}
+function mergePrepared(state,capture,result){
  const model=state.model;
  if(['setMaterialRegistry','applyMaterial'].includes(capture.command.type)&&(model.materials||empty)!==capture.materials)throw Error('Material registry changed; reopen editor');
  if(capture.command.type==='setPropertySchema'&&model.propertySchema!==capture.propertySchema)throw Error('Property definitions changed; reopen editor');
@@ -206,7 +221,7 @@ export function mergeNetworkTransaction(state,capture,result){
  const componentRows=model.components||empty,positions=recordPositions(componentRows);
  for(const original of capture.components)if(componentRows[positions.get(original.id)]!==original)throw Error('Connected component changed; repeat operation');
  // Detect inline components inserted while a network transform was preparing.
- if(capture.assignedRouteIds||['fitSpan','replaceReducer','replaceConnectedFitting','replaceCoupledCatalogue','moveBranch','translate','rotateNetwork','rotateTeeBranch','rotateNodes','copyNetwork','joinRoutes','splitRoute','nodeEdit','routeToPort','trimPipeEnd','deletePipeScope'].includes(capture.command.type)){
+ if(capture.assignedRouteIds||['changeParts','fitSpan','replaceReducer','replaceConnectedFitting','replaceCoupledCatalogue','moveBranch','translate','rotateNetwork','rotateTeeBranch','rotateNodes','copyNetwork','joinRoutes','splitRoute','nodeEdit','routeToPort','trimPipeEnd','deletePipeScope'].includes(capture.command.type)){
   const ids=new Set(capture.originals.map(r=>r.id));
   const scoped=componentRecords(componentRows).scoped.collect(ids),expected=capture.components.filter(c=>c.id!==capture.command.nozzleId||scoped.some(x=>x.id===c.id));
   if(scoped.length!==expected.length)throw Error('Connected component list changed; repeat operation');
@@ -243,7 +258,7 @@ export function mergeNetworkTransaction(state,capture,result){
  }
  if(['topoFixDrop','topoFixDuplicate'].includes(capture.command.type)&&result.removedRouteIds?.length){if(model.uxmlSource!==capture.uxmlSource)throw Error('Source provenance changed; repeat selection');const removed=new Set(result.removedRouteIds),deleted=new Set(result.removedComponentIds),changed=new Map(result.routes.map(r=>[r.id,r])),components=new Map(result.components.map(c=>[c.id,c]));return {model:{...model,routes:model.routes.filter(r=>!removed.has(r.id)).map(r=>changed.get(r.id)||r),components:componentRows.filter(c=>!deleted.has(c.id)).map(c=>components.get(c.id)||c),connections:result.connections,uxmlSource:result.uxmlSource},selection:{...state.selection,ids:[],activeRouteId:null},diagnostics:{...state.diagnostics,networkWarnings:result.warnings}};}
  const changedConnections=['link','unlink','routeToPort','topoFixClose'].includes(capture.command.type)&&result.connections.length!==capture.connections.length;
- if(['routeToPort','trimPipeEnd','fitSpan','rotateTeeBranch','moveBranch','topoFixClose','topoFixDrop','topoFixDuplicate'].includes(capture.command.type)&&!result.routes.length&&!result.components.length&&!changedConnections)return {diagnostics:{...state.diagnostics,networkWarnings:result.warnings}};
+ if(['changeParts','routeToPort','trimPipeEnd','fitSpan','rotateTeeBranch','moveBranch','topoFixClose','topoFixDrop','topoFixDuplicate'].includes(capture.command.type)&&!result.routes.length&&!result.components.length&&!changedConnections)return {diagnostics:{...state.diagnostics,networkWarnings:result.warnings}};
  return {model:{...model,routes:result.routes.length?replaceRecordsById(model.routes,result.routes):model.routes,
   components:result.components.length?replaceRecordsById(componentRows,result.components):model.components,...(changedConnections?{connections:result.connections}:{}),...(result.specifications?{specifications:result.specifications}:{}),...(result.projectDefaults?{projectDefaults:result.projectDefaults}:{}),...(result.propertySchema?{propertySchema:result.propertySchema}:{}),...(result.materials?{materials:result.materials}:{})},
   diagnostics:{...state.diagnostics,networkWarnings:result.warnings}};
@@ -252,7 +267,7 @@ export function mergeNetworkTransaction(state,capture,result){
 
 // Pure preparation of these operations never mutates the connection list.
 // Keep its original identity in the committing client, not in the message.
-const unchangedConnectionOps=new Set(['fitSpan','replaceReducer','replaceConnectedFitting','replaceCoupledCatalogue','nodeEdit','rotateNodes','moveBranch','rotateTeeBranch','propagatePipeSpec','translate','rotateNetwork','bulkProperty','saveSpecification','assignSpecification','detachSpecification','applyMaterial','setProjectDefaults','setPropertySchema','setMaterialRegistry','applyCataloguePipe']);
+const unchangedConnectionOps=new Set(['changeParts','fitSpan','replaceReducer','replaceConnectedFitting','replaceCoupledCatalogue','nodeEdit','rotateNodes','moveBranch','rotateTeeBranch','propagatePipeSpec','translate','rotateNetwork','bulkProperty','saveSpecification','assignSpecification','detachSpecification','applyMaterial','setProjectDefaults','setPropertySchema','setMaterialRegistry','applyCataloguePipe']);
 export function networkPreparationInput(capture){
  if(capture.kind!=='network'||!unchangedConnectionOps.has(capture.command.type))return capture;
  const {localConnections,...rest}=capture;

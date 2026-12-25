@@ -2,6 +2,7 @@ import {prepareAuxiliaryCommand} from '../../editor/auxiliary-engineering-comman
 import {routeDependencies} from '../../core/engineering/route-dependencies.js';
 import {prepareRouteCommand} from '../../editor/scoped-route-command.js';
 import {prepareNetworkTransaction} from '../../core/engineering/network-transaction.js';
+import '../../core/engineering/part-change-geometry.js'; // adds the operation changeParts
 import {RouteWorkingSetCache,routeRecordDelta} from '../../core/engineering/route-record-delta.js';
 const cache=new RouteWorkingSetCache();
 self.onmessage=({data:m})=>{

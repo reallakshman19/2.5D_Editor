@@ -8,3 +8,4 @@ export {openObjectTool} from './object-tool.js';
 export {openArrayPanel} from './array-panel.js';
 export {openMaterialPanel} from './material-panel.js';
 export {appendShapeEditor} from './shape-editor.js';
+export {partsAgree,newFindings} from '../../core/engineering/parts-agree.js';
