@@ -8,6 +8,7 @@ import {componentOutsideDiameter,pipeInnerRatio} from '../../core/engineering/ph
 import {componentWallBuffers,workerGeometryType,taperedWallBuffers} from '../../geometry/annular-wall-kernel.js';
 import {supportSolidAssembly} from '../../geometry/support-solid-assembly.js';
 import {supportPrism} from '../../geometry/support-polygon-prism.js';
+import {steelPrism} from '../../geometry/steel-member-prism.js';
 import {supportAssembly} from '../../geometry/support-assembly-kernel.js';
 import {supportPlateProfile} from '../../core/engineering/support-plate.js';
 import {componentToGeometryView} from '../../core/geometry/geometry-view.js';
@@ -30,6 +31,7 @@ export function physicalDxfMesh(component,graph,policy){
  }
  if(c.type==='SHAPE'){const s=shapeSolid(c);if(!s)return null;const vertices=[];for(let i=0;i<s.positions.length;i+=3)vertices.push({x:s.origin.x+s.positions[i],y:s.origin.y+s.positions[i+1],z:s.origin.z+s.positions[i+2]});return {vertices,indices:s.indices};}
  if(c.type==='PLACED-OBJECT'){const vertices=placedCorners(c);return vertices&&{vertices,indices:[0,2,1,0,3,2,4,5,6,4,6,7,...[0,1,2,3].flatMap(i=>{const j=(i+1)%4;return [i,j,j+4,i,j+4,i+4];})],warning:'placed GLB object written as a box of its size'};}
+ if(c.type==='STEEL-MEMBER'){const s=steelPrism(c,{precision:Float64Array});return s&&fromBuffers(s.buffers,s.buffers.origin);}
  if(c.type==='SUPPORT'){
   if(g.supportProfile==='SOLID_ASSEMBLY'){const b=supportSolidAssembly(c,{mesh:true,precision:Float64Array});return b&&fromBuffers(b,b.origin);}
   if(g.supportProfile==='POLYGON_PRISM'){const b=supportPrism(c,{mesh:true});return b&&fromBuffers(b,b.origin);}
@@ -54,6 +56,7 @@ export function physicalDxfMesh(component,graph,policy){
 export function wantsPhysicalDxfMesh(c,policy){
  if(isSolidType(c.type))return true;
  if(['PIPE','NOZZLE','EQUIPMENT-SHELL'].includes(c.type))return policy.exportDxfPipeMeshes===1;
+ if(c.type==='STEEL-MEMBER')return policy.exportDxfSteelMeshes===1;
  // The export dispatcher receives canonical graph records, not renderer components.
  return policy.exportDxfFittingMeshes===1&&(c.type==='SUPPORT'||c.type==='OLET'||workerGeometryType(c));
 }
@@ -61,5 +64,6 @@ export function appendDxfMesh(lines,mesh,layer){
  const {vertices,indices}=mesh,faces=[],edges=new Map();
  for(let i=0;i<indices.length;i+=3){const face=Array.from(indices.slice(i,i+3));faces.push(face);for(let k=0;k<3;k++){const a=face[k],b=face[(k+1)%3],key=Math.min(a,b)+':'+Math.max(a,b);if(!edges.has(key))edges.set(key,[Math.min(a,b),Math.max(a,b)]);}}
  lines.push('0','MESH','8',layer);
- writeMeshTags({vertices,faces,edges:[...edges.values()],creases:[]},{},(code,value)=>lines.push(String(code),String(value)));
+ // One crease value per edge, or strict readers repair the solid. All are 0: nothing is smoothed at this level.
+ writeMeshTags({vertices,faces,edges:[...edges.values()],creases:Array(edges.size).fill(0)},{},(code,value)=>lines.push(String(code),String(value)));
 }

@@ -1,32 +1,20 @@
 // Steel members drawn from their catalogue section: a closed solid, a plan/elevation
 // outline of the same solid, and a single line for the line diagram.
 import * as THREE from 'three';
-import {supportPrism} from './support-polygon-prism.js';
+import {steelPrism} from './steel-member-prism.js';
 import {wallGeometry} from './annular-fitting-geometry.js';
 import {toThree} from './pipe-geometry.js';
 import {setUserData,themeColor} from '../js/vendor/buildDraftingScene.js';
-import {placedSteelOutline} from '../core/engineering/steel-section-outline.js';
-import {readSteelMember,steelBody,steelFrame} from '../core/engineering/steel-member.js';
+import {readSteelMember} from '../core/engineering/steel-member.js';
 import {createLineLabel} from './labels.js';
 import {supportLabelPoint} from './support-label-placement.js';
 const FAMILY_COLOR={UC:0x5b8def,HEA:0x5b8def,UB:0x39b6a3,PFC:0xd9a441,UPN:0xd9a441,EA:0xc77dd8,SHS:0x8fb339,RHS:0x8fb339,CHS:0xe07a5f,TRAY:0xa3c26b};
 const steelColor=(section,theme)=>['MonochromeTechnical','HighContrastReview'].includes(theme)?themeColor(theme,'generic'):FAMILY_COLOR[section?.family]||themeColor(theme,'generic');
-const outlines=new Map(),text=points=>points.map(p=>p.join(',')).join(';');
-function outlineFor(section,point){
- const key=section.id+'|'+point;let value=outlines.get(key);
- if(!value){const o=placedSteelOutline(section,point);value={...o,vertices:text(o.outer),openings:o.holes.map(text).join('|')};outlines.set(key,value);}
- return value;
-}
 const mix=(p,a,q,b,r,c)=>({x:p.x*a+q.x*b+r.x*c,y:p.y*a+q.y*b+r.y*c,z:p.z*a+q.z*b+r.z*c});
 
 /** Closed catalogue solid, or null when the record or the member line is incomplete. */
 export function steelSolid(comp){
- const g=comp.geometry||{},member=readSteelMember(comp.attributes);if(!g.ep1||!g.ep2||member.problems.length)return null;
- const body=steelBody(g.ep1,g.ep2,member);if(!body)return null;const {start:ep1,end:ep2}=body,frame=steelFrame(ep1,ep2,member.rollDeg);if(!frame)return null;
- const outline=outlineFor(member.section,member.insertionPoint),{axis,right,length}=frame;
- // The shared polygon extrusion kernel; looking along the axis, its normal points back at the viewer.
- const buffers=supportPrism({type:'SUPPORT',geometry:{origin:{x:(ep1.x+ep2.x)/2,y:(ep1.y+ep2.y)/2,z:(ep1.z+ep2.z)/2},supportProfile:'POLYGON_PRISM',supportPrismVertices:outline.vertices,...(outline.openings?{supportPrismHoles:outline.openings}:{}),supportPlateThicknessMm:length,supportPlateOffsetMm:0,supportPlateNormal:{x:-axis.x,y:-axis.y,z:-axis.z},supportPlateLengthDirection:right},attributes:{}},{mesh:true});
- const indexed=buffers&&wallGeometry(buffers);if(!indexed)return null;
+ const prism=steelPrism(comp),indexed=prism&&wallGeometry(prism.buffers);if(!indexed)return null;const {buffers,member,frame,outline}=prism;
  const geometry=indexed.toNonIndexed();indexed.dispose();geometry.computeVertexNormals();
  Object.assign(geometry.userData,{physicalWall:buffers.closed,physicalSolid:buffers.closed,geometryBasis:['Catalogue section '+member.section.id,member.section.note].filter(Boolean).join('. ')});
  return {geometry,origin:buffers.origin,member,frame,outline};

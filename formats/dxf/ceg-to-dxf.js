@@ -19,13 +19,14 @@ import {appendOccurrenceBlock} from './engineering-occurrence-blocks.js';
 import {physicalDxfMesh,wantsPhysicalDxfMesh,appendDxfMesh} from './engineering-mesh-export.js';
 import {appendNativeArc,appendNativeBend,appendNativeGuide,appendNativeLine,finitePoint} from './ceg-native-entities.js';
 import {drawnCorners} from './drawn-corners.js';
+import {steelMemberWriter,steelWithoutSolid} from './steel-member-entities.js';
 import {isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js';
 import {TextWriter} from './writer/entity-writers/text-writer.js';
 import {writeEngineeringDrawing} from './writer/engineering-drawing-writer.js';
 import {normalizeRuntimeSettings} from '../../core/engineering/runtime-settings.js';
 export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=null,occurrenceBlocks=new Map(),writtenOccurrences=[],connectedNetworkBlock=false,asShown=false,routes=[]}={}) {
   policy=normalizeRuntimeSettings(policy);
-  const lines = [],blocks=[],corners=drawnCorners(graph,asShown&&!occurrenceBlocks.size,routes);
+  const lines = [],blocks=[],corners=drawnCorners(graph,asShown&&!occurrenceBlocks.size,routes),steelMember=steelMemberWriter();
   if(metrics&&corners.count)metrics.corners=corners.count;
 
   for (const compId of Object.keys(graph.components)) {
@@ -38,7 +39,8 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
     if(!part)continue; // a corner that stays sharp: its two pipes are all there is
     const start=lines.length,block=occurrenceBlocks.get(compId);
     try{
-    if(wroteMesh(part,layer))continue;
+    const solid=wroteMesh(part,layer);
+    if(solid&&comp.type!=='STEEL-MEMBER')continue;
     switch (comp.type) {
       case 'SHAPE':
       case 'PLACED-OBJECT':
@@ -82,6 +84,14 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
       case 'CONCENTRIC-REDUCER':
       case 'ECCENTRIC-REDUCER':
       case 'VALVE':
+      case 'CAP':
+      case 'COUPLING':
+      case 'UNION':
+      case 'CROSS':
+      case 'FILTER':
+      case 'INSTRUMENT':
+      case 'FLANGE_PAIR':
+      case 'EQUIPMENT':
       case 'GASKET':
       case 'OLET':
       case 'LINE_BLANK':
@@ -108,6 +118,11 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
           const name=comp.attributes?.NAME,text=String(comp.attributes?.['SUPPORT-NAME']||(name===comp.id?'':name)||comp.type).replace(/[\r\n]/g,' ');
           lines.push('0','TEXT','8',layer,'10',fmt(origin.x),'20',fmt(origin.y),'30',fmt(origin.z),'40','10','1',text);
         }
+        break;
+      }
+      case 'STEEL-MEMBER': {
+        const [p,q]=(comp.anchorIds||[]).map(id=>anchors[id]?.point);
+        if(!finitePoint(p)||!finitePoint(q)||!steelMember(lines,comp,p,q,layer,solid)){warn('Member without two valid ends; omitted');if(metrics)metrics.omitted=(metrics.omitted||0)+1;}
         break;
       }
       case 'BLOCK_COMPONENT': {
@@ -150,7 +165,7 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
     if(!wantsPhysicalDxfMesh(part,policy))return false;
     const mesh=physicalDxfMesh(part,graph,policy);
     if(mesh){appendDxfMesh(lines,mesh,layer);if(metrics)metrics.meshes++;if(mesh.warning)warnings.push(part.id+': '+mesh.warning);return true;}
-    warnings.push(part.id+': physical mesh unresolved; retained available centerline or point representation');
+    warnings.push(part.id+': '+(part.type==='STEEL-MEMBER'?steelWithoutSolid(part.attributes):'physical mesh unresolved; retained available centerline or point representation'));
     if(metrics)metrics.unresolved++;
     return false;
   }

@@ -33,6 +33,7 @@ export const RUNTIME_SETTINGS=Object.freeze({
  exportDxfConnectedNetworkBlock:{label:'DXF rigid translation / Z rotation of eligible connected network (1 enabled, 0 ordinary entities)',initial:0,min:0,max:1},
  exportDxfFittingMeshes:{label:'DXF export authored fitting and support meshes (1 physical, 0 centerlines)',initial:0,min:0,max:1},
  exportDxfPipeMeshes:{label:'DXF export authored pipe wall meshes (1 physical, 0 centerlines)',initial:0,min:0,max:1},
+ exportDxfSteelMeshes:{label:'DXF export steel and cable tray solids (1 solids, 0 member lines)',initial:0,min:0,max:1},
  exportDxfPipeRadialSegments:{label:'DXF physical pipe circumferential segments',initial:24,min:6,max:128},
  exportPhysicalInsulation:{label:'Include authored physical insulation in GLB (1 enabled, 0 hidden)',initial:1,min:0,max:1},
  analyzePhysicalInsulation:{label:'Include authored physical insulation in solid contact analysis (1 enabled, 0 hidden)',initial:1,min:0,max:1},

@@ -67,6 +67,11 @@ async function files(){
  await open();for(const b of await dialog.getByRole('checkbox').all())await b.uncheck();assert.equal(await dialog.getByRole('button',{name:'Export',exact:true}).isDisabled(),true);await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
  await page.click('#hifi-workspace-button');await page.click('[data-workspace="general-3d"]');await page.waitForFunction(()=>document.getElementById('hifi-shell').dataset.workspace==='general-3d');assert.equal(await page.locator('#hifi-tool-tray').isVisible(),false);
  for(const s of ['#hifi-btn-export-rvm','#hifi-menu-display [data-overlay=support-symbols]'])assert.equal(await page.locator(s).evaluate(x=>getComputedStyle(x).display),'none',s);
+ // The DXF has every member too: as a line with its mark and section, or with its solid when the settings ask for it.
+ const members=async()=>{const l=(await download(page,'hifi-btn-export-dxf')).bytes.toString().split(/\r?\n/),n={};for(let i=l.indexOf('ENTITIES')+1;l[i+1]!=='ENDSEC';){const type=l[i+1];let layer;for(i+=2;l[i]!=='0';i+=2)if(l[i]==='8')layer=l[i+1];if(['STEEL','CABLE TRAY'].includes(layer)){const k=layer+' '+type;n[k]=(n[k]||0)+1;}}return n;};
+ assert.deepEqual(await members(),{'STEEL LINE':11,'STEEL TEXT':11,'CABLE TRAY LINE':1,'CABLE TRAY TEXT':1});assert.match(await page.locator('#hifi-status-text').innerText(),/ 0 unsupported components omitted/);
+ await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Runtime settings').click());await page.getByLabel(/^DXF export steel and cable tray solids/).fill('1');await page.getByRole('button',{name:'Apply',exact:true}).click();
+ assert.deepEqual(await members(),{'STEEL MESH':11,'STEEL TEXT':11,'CABLE TRAY MESH':1,'CABLE TRAY TEXT':1});
  await end(e,`${leaves.length} parts of steel, piping, supports and tray come back from the RVM and ATT files in place, with names and groups`);
 }
 /** Supports without a body of their own: what a review file shows of them is the overlay. */

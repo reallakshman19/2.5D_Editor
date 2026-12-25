@@ -102,6 +102,7 @@ Cable tray uses the member tools of steel: draw from point to point or upright, 
 - Sizes are generic (`data/catalogue/tray-catalogue.js`): width 100 to 750 mm, side height 50 or 100 mm.
 - Weight is worked out from a plain base and two sides at 7850 kg/m³. Perforation, lids, couplers and brackets are not
   included.
+- The DXF export draws trays like steel, on a layer of their own: see [Steel members](STEEL_MEMBERS.md#dxf).
 - Trays have their own table in the material list. They are never counted as steel, and are left out of the IFC and
   analysis exports. Steel and tray are not cut back to each other.
 - Bends, tees and ladders are not modelled: at a corner the two straight trays meet on their centre lines.
