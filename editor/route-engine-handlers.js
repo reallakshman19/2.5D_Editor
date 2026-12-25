@@ -16,6 +16,7 @@ import {STEEL_EDITS,planSteelEdit,applySteelPlan} from '../core/engineering/stee
 import {editEquipmentRecords,equipmentEditScope,equipmentConnectionWarnings} from '../core/engineering/equipment-edit.js';
 import {routeInputPoint} from './route-elevation.js';
 import {sourceBendWarning} from '../core/engineering/source-bend-validation.js';
+import {teeProblem} from '../core/engineering/tee-fit.js';
 import {normalizeHostedInsertion,isUnhostedPhysicalComponent} from './hosted-insertion-command.js';
 import {transformDerivedSolid} from '../core/engineering/derived-solid-transform.js';
 import {editSupportRestraints} from '../core/engineering/support-restraints.js';
@@ -247,6 +248,9 @@ export function registerDefaultRouteHandlers() {
     const candidate = command.payload.candidate || routeTeeCandidate(state.model?.routes || [], nextRoute, command.payload.nodeId);
     if (!candidate) throw new Error('No eligible tee conversion candidate found');
     if (isSteel(route) || isSteel((state.model.routes || []).find((r) => r.id === candidate.branchRouteId))) throw new Error('A pipe tee cannot join steel members');
+    // A tee of the catalogue keeps its lengths. Nothing is cut where it does not fit.
+    const found = command.payload.resolved, run = Number(found?.runCenterToEnd), misfit = found?.id && run > 0 ? teeProblem(state.model.routes || [], candidate, { run, branch: Number(found.branchCenterToEnd) || run }) : '';
+    if (misfit) return { diagnostics: { ...state.diagnostics, networkWarnings: [misfit] } };
     let targetNodeId = candidate.nodeId;
     if (candidate.isMidSegmentSplit) {
       const segIndex=nextRoute.segments.findIndex(seg=>seg.id===candidate.intersectedSegment?.id);
@@ -258,6 +262,7 @@ export function registerDefaultRouteHandlers() {
     if (prevSegIndex >= 0) { const nodeEp1 = createRouteNode(uid('node'), payload.ep1.x, payload.ep1.y, payload.ep1.z); trimSegmentEndpoint(nextRoute,prevSegIndex,nodeEp1,'to');bindFittingPort(component,'ep1',route.id,nodeEp1.id); }
     if (nextSegIndex >= 0) { const nodeEp2 = createRouteNode(uid('node'), payload.ep2.x, payload.ep2.y, payload.ep2.z); trimSegmentEndpoint(nextRoute,nextSegIndex,nodeEp2,'from');bindFittingPort(component,'ep2',route.id,nodeEp2.id); }
     bindFittingPort(component,'center',route.id,targetNodeId);
+    if (payload.branchOdSource) component.attributes['BRANCH-OD-SOURCE'] = payload.branchOdSource;
     if (candidate.branchRouteId) {
       const branchRouteIndex = nextRoutes.findIndex((r) => r.id === candidate.branchRouteId);
       if (branchRouteIndex >= 0) {

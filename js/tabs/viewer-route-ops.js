@@ -11,6 +11,8 @@ import { readStagedSjson } from '../../formats/sjson/staged-sjson-import.js';
 import {isVisualRouteCorner,NO_ELBOW_TO_DELETE} from '../../core/engineering/visual-route-corner.js';
 import {applyCatalogueClassRule} from '../../core/engineering/catalogue-class-rules.js';
 import {nominalSizeLabel,nominalSizeToDn} from '../../core/engineering/nominal-size.js';
+import {teeProblem} from '../../core/engineering/tee-fit.js';
+import {findTeeJoint} from '../../editor/tee-joint.js';
 
 
 export function getSelectedRouteRef(selectedComponent, routeEngine) {
@@ -38,6 +40,8 @@ function resolveAutoBendCandidate(routeEngine, selectedComponent) {
   return routeEngine.getAutoBendCandidate?.(route.id, null);
 }
 
+/** The catalogue names a size by its number in mm. */
+const metric = (size) => String(nominalSizeToDn(size) ?? size);
 /**
  * The elbow to look for in the catalogue. The run, its piping class and the project decide. Where none of them names
  * a type, it is the one that the views show at a corner: long radius, with ends for welding.
@@ -45,11 +49,25 @@ function resolveAutoBendCandidate(routeEngine, selectedComponent) {
 export function elbowQuery(route, candidate, defaults = {}) {
   const own = candidate.prevSeg?.properties, spec = { ...route?.spec, ...own };
   const { fields } = applyCatalogueClassRule(route?.spec, { component: 'ELBOW', subtype: spec.elbowSubtype || defaults.elbowSubtype, endType: defaults.elbowEndType, size: spec.size || candidate.size || '', schedule: spec.schedule || '', rating: spec.rating || candidate.rating || '', angle: candidate.angle }, { ...route?.specOverrides, ...own });
-  return { ...fields, subtype: fields.subtype || 'LR', endType: fields.endType || 'BW', size: String(nominalSizeToDn(fields.size) ?? fields.size) };
+  return { ...fields, subtype: fields.subtype || 'LR', endType: fields.endType || 'BW', size: metric(fields.size) };
+}
+/** The tee to look for: equal or reducing by its two sizes, with ends for welding where neither class nor project says otherwise. */
+export function teeQuery(run, candidate, defaults = {}) {
+  const own = (candidate.prevSeg || candidate.intersectedSegment)?.properties, spec = { ...run?.spec, ...own }, { subtype, runSize, branchSize } = candidate;
+  const { fields } = applyCatalogueClassRule(run?.spec, { component: 'TEE', subtype, endType: defaults.teeEndType, size: runSize, branchSize, schedule: spec.schedule || '', rating: spec.rating || candidate.rating || '' }, { ...run?.specOverrides, ...own, subtype });
+  return { ...fields, endType: fields.endType || 'BW', size: metric(fields.size), branchSize: metric(fields.branchSize) };
 }
 
 // A run starts without these, and 3D Edit has no field for them. The status line of 2.5D cuts a long message, so the point comes first.
 const needs = (what) => `it needs a ${what}, see Advanced engineering properties of a pipe in 2.5D Model`;
+
+/** Looks a fitting up in the catalogue; `missing` says why there is none. */
+async function findFitting(resolver, query, what) {
+  let unread = '';
+  try { await resolver?.prepare?.(query.component); } catch(error) { unread = 'the catalogue is not available (' + error.message + ')'; }
+  const result = resolver?.resolveComponent?.(query) || null;
+  return { result, missing: result?.ok ? '' : !query.size ? needs('pipe size') : !query.schedule ? needs('schedule') : unread || 'the catalogue has no single ' + what };
+}
 
 /** `meta.source` is 'corner' for Place elbow. */
 export async function autoBendRouteOp(ctx, meta = {}) {
@@ -60,11 +78,9 @@ export async function autoBendRouteOp(ctx, meta = {}) {
   if (!candidate) {setViewerStatus?.('AUTO BEND: Open/create a 2D drawing or select a route bend candidate first','idle');return null;}
   const route = routeEngine.getRoutes?.().find((item) => item.id === candidate.routeId) || routeEngine.getActiveRoute?.() || null;
   const query = elbowQuery(route, candidate, routeEngine.getProjectDefaults?.());
-  let unread = '';
-  try { await masterDbResolver?.prepare?.(query.component); } catch(error) { unread = 'the catalogue is not available (' + error.message + ')'; }
-  const result = masterDbResolver?.resolveComponent?.(query) || null, corner = meta.source === 'corner';
+  const corner = meta.source === 'corner';
   const elbow = `${Math.round(query.angle * 10) / 10}° elbow (${query.subtype}, ${query.endType}) for ${nominalSizeLabel(query.size)}, schedule ${query.schedule}`;
-  const missing = result?.ok ? '' : !query.size ? needs('pipe size') : !query.schedule ? needs('schedule') : unread || 'the catalogue has no single ' + elbow;
+  const { result, missing } = await findFitting(masterDbResolver, query, elbow);
   // The views show the bend at a corner anyway. An elbow without dimensions would add nothing to it.
   if (missing && corner) { setViewerStatus('No elbow yet: ' + missing, 'active'); return null; }
   const payload = {
@@ -88,26 +104,31 @@ export async function autoTeeRouteOp(ctx, meta = {}) {
   const { cad, routeEngine, selectedComponent, masterDbResolver, refreshScene, selectComponent, emit, setViewerStatus } = ctx;
   if (cad?.hasDocument?.()) return cad.activateModifyTool('AUTO_TEE', meta);
   if (!routeEngine) throw new Error('Route engine not initialized');
-  const ref = getSelectedRouteRef(selectedComponent, routeEngine);
   if (selectedComponent?.type === 'STEEL-MEMBER') { setViewerStatus?.('Auto Tee joins pipes. Steel members meet without a tee.','active'); return null; }
-  const candidate = routeEngine.getAutoTeeCandidate?.(ref.routeId, null) || routeEngine.getAutoTeeCandidate?.(null, null);
-  if (!candidate) {setViewerStatus?.('AUTO TEE: Open/create a 2D drawing or select a route tee candidate first','idle');return null;}
-  const route=routeEngine.getRoutes?.().find(item=>item.id===candidate.routeId);
-  const query = { component: 'TEE', schedule:route?.spec?.schedule||'',endType:routeEngine.getProjectDefaults?.()?.teeEndType||'', subtype: candidate.subtype || 'EQUAL', size: candidate.runSize || '', branchSize: candidate.branchSize || candidate.runSize || '', rating: candidate.rating || '' };
-  try { await masterDbResolver?.prepare?.(query.component); } catch(error) { setViewerStatus('Catalogue unavailable; using manual dimensions: '+error.message,'active'); }
-  const result = masterDbResolver?.resolveComponent?.(query) || null;
-  const payload = {
-    routeId: candidate.routeId, nodeId: candidate.nodeId, candidate,
-    resolved: result?.resolved || {}, provenance: result?.source || 'manual', matchKey: result?.matchKey || '',
-  };
-  const command={type:'AUTO_TEE',payload,meta:{source:meta.source||'viewer-auto-tee'}};
+  const attrs = selectedComponent?.attributes || {}, picked = selectedComponent?.metadata?.routeId || attrs.ROUTE_ID;
+  const routes = routeEngine.getRoutes?.() || [], place = findTeeJoint(routes, { ...getSelectedRouteRef(selectedComponent, routeEngine), anywhere: !picked });
+  if (!place) { setViewerStatus?.('AUTO TEE: ' + (picked ? 'no branch without a tee meets this run. A branch ends on a run that goes straight on.' : 'Open/create a 2D drawing, or let the end of one pipe run lie on another run'), 'idle'); return null; }
+  const { problem, ...candidate } = place, none = (why) => { setViewerStatus('No tee yet: ' + why, 'active'); return null; };
+  if (problem) return none(problem);
+  const query = teeQuery(routes.find((item) => item.id === candidate.routeId), candidate, routeEngine.getProjectDefaults?.()), equal = query.subtype === 'EQUAL';
+  const tee = `${equal ? 'equal' : 'reducing'} tee (${query.endType}) for ${nominalSizeLabel(query.size)}${equal ? '' : ' x ' + nominalSizeLabel(query.branchSize)}, schedule ${query.schedule}`;
+  const { result, missing } = await findFitting(masterDbResolver, query, tee);
+  if (missing) return none(missing);
+  // Some small tees come with one length for the run and the branch, and a few sizes without any.
+  const { resolved } = result, run = Number(resolved.runCenterToEnd), branch = Number(resolved.branchCenterToEnd) || run;
+  if (!(run > 0)) return none('the catalogue has no lengths for the ' + tee);
+  const tight = teeProblem(routes, candidate, { run, branch });
+  if (tight) return none(tight);
+  const payload = { routeId: candidate.routeId, nodeId: candidate.nodeId, candidate, resolved, provenance: result.source, matchKey: result.matchKey };
+  const command={type:'AUTO_TEE',payload,meta:{source:meta.source||'viewer-auto-tee'}},before=new Set((routeEngine.getInlineComponents?.()||[]).map((item)=>item.id));
   let list;
   if(routeEngine.executeAsync){if(!await routeEngine.executeAsync(command))return null;list=routeEngine.getInlineComponents();}
   else{list=routeEngine.autoTee(payload,command.meta);refreshScene('auto-tee',{sourceName:'viewer-auto-tee',sourceType:'route'});}
-  const inserted = Array.isArray(list) ? list.find((item) => item.id === `route:${candidate.routeId}:auto-tee:${candidate.nodeId}`) || list[list.length - 1] : null;
+  const inserted = (Array.isArray(list) ? list : []).find((item) => !before.has(item.id)) || null, warnings = routeEngine.getState?.().diagnostics?.networkWarnings || [];
+  if (!inserted && warnings.length) return none(warnings.join('; '));
   if (inserted) selectComponent(inserted, null, 'auto-tee');
   emit('debug:trace', { scope: 'viewer', event: 'AUTO_TEE', ok: true, timestamp: Date.now(), details: { candidate, result } });
-  setViewerStatus(result?.ok?'Auto Tee converted':'Auto Tee: catalogue dimensions unresolved; review manual geometry',result?.ok?'ok':'active');
+  setViewerStatus(`Placed ${equal ? 'an' : 'a'} ${tee}`, 'ok');
   return inserted;
 }
 

@@ -17,13 +17,16 @@ import {appendExactEngineeringGuide} from './engineering-guide-writer.js';
 import {networkMapping} from './connected-network-occurrence.js';
 import {appendOccurrenceBlock} from './engineering-occurrence-blocks.js';
 import {physicalDxfMesh,wantsPhysicalDxfMesh,appendDxfMesh} from './engineering-mesh-export.js';
-import {appendNativeArc,appendNativeGuide,appendNativeLine,finitePoint} from './ceg-native-entities.js';
+import {appendNativeArc,appendNativeBend,appendNativeGuide,appendNativeLine,finitePoint} from './ceg-native-entities.js';
+import {drawnCorners} from './drawn-corners.js';
+import {isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js';
 import {TextWriter} from './writer/entity-writers/text-writer.js';
 import {writeEngineeringDrawing} from './writer/engineering-drawing-writer.js';
 import {normalizeRuntimeSettings} from '../../core/engineering/runtime-settings.js';
-export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=null,occurrenceBlocks=new Map(),writtenOccurrences=[],connectedNetworkBlock=false}={}) {
+export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=null,occurrenceBlocks=new Map(),writtenOccurrences=[],connectedNetworkBlock=false,asShown=false,routes=[]}={}) {
   policy=normalizeRuntimeSettings(policy);
-  const lines = [],blocks=[];
+  const lines = [],blocks=[],corners=drawnCorners(graph,asShown&&!occurrenceBlocks.size,routes);
+  if(metrics&&corners.count)metrics.corners=corners.count;
 
   for (const compId of Object.keys(graph.components)) {
     const comp    = graph.components[compId];
@@ -31,14 +34,11 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
     const layer   = String(comp.layerId || '0');
     const warn=message=>warnings.push(comp.id+': '+message);
 
+    const part=corners.part(comp);
+    if(!part)continue; // a corner that stays sharp: its two pipes are all there is
     const start=lines.length,block=occurrenceBlocks.get(compId);
     try{
-    if(wantsPhysicalDxfMesh(comp,policy)){
-      const mesh=physicalDxfMesh(comp,graph,policy);
-      if(mesh){appendDxfMesh(lines,mesh,layer);if(metrics)metrics.meshes++;if(mesh.warning)warnings.push(comp.id+': '+mesh.warning);continue;}
-      warnings.push(comp.id+': physical mesh unresolved; retained available centerline or point representation');
-      if(metrics)metrics.unresolved++;
-    }
+    if(wroteMesh(part,layer))continue;
     switch (comp.type) {
       case 'SHAPE':
       case 'PLACED-OBJECT':
@@ -54,7 +54,8 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
         const [a1Id, a2Id] = comp.anchorIds || [];
         const a1 = anchors[a1Id]; const a2 = anchors[a2Id];
         if (!a1 || !a2) break;
-        if(!appendNativeLine(lines,a1.point,a2.point,layer))warn('Invalid line coordinates; omitted');
+        const [from,to]=part===comp?[a1.point,a2.point]:[part.geometry.ep1,part.geometry.ep2];
+        if(!appendNativeLine(lines,from,to,layer))warn('Invalid line coordinates; omitted');
         break;
       }
       case 'ARC': {
@@ -94,14 +95,17 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
         // Engineering conversion uses actual XYZ anchor positions, not
         // fabricated XY circles or unsupported text at the origin.
         const role = name => (comp.anchorIds||[]).map(id=>anchors[id]).find(a=>a?.role===name)?.point;
-        const a=role('EP1'),b=role('EP2'),center=role('CP')||((a&&b)?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2}:null);
+        const shown=part===comp?{}:part.geometry,a=shown.ep1||role('EP1'),b=shown.ep2||role('EP2'),center=shown.cp||role('CP')||((a&&b)?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2}:null);
         const branch=role('BRANCH_OUT'),origin=role('SUPPORT_ORIGIN')||role('ORIGIN')||center||a||b;
         const line=(p,q)=>lines.push('0','LINE','8',layer,'10',fmt(p.x),'20',fmt(p.y),'30',fmt(p.z),'11',fmt(q.x),'21',fmt(q.y),'31',fmt(q.z));
-        if(a&&b){if((comp.type==='ELBOW'||comp.type==='BEND')&&center){line(a,center);line(center,b);}else line(a,b);}
+        const bend=comp.type==='ELBOW'||comp.type==='BEND',open=isVisualRouteCorner(comp),exact=part===comp;
+        // Exact, the pipes run on to a corner without an elbow, and it stays the sharp corner that it is.
+        if(a&&b&&!(bend&&!(open&&exact)&&appendNativeBend(lines,a,center,b,layer))){if(bend){line(a,center);line(center,b);}else line(a,b);}
+        if(open&&!exact)break; // only shown as a bend: the model has no elbow to name here
         if(center&&branch)line(center,branch);
         if(origin){
           lines.push('0','POINT','8',layer,'10',fmt(origin.x),'20',fmt(origin.y),'30',fmt(origin.z));
-          const text=String(comp.attributes?.['SUPPORT-NAME']||comp.attributes?.NAME||comp.type).replace(/[\r\n]/g,' ');
+          const name=comp.attributes?.NAME,text=String(comp.attributes?.['SUPPORT-NAME']||(name===comp.id?'':name)||comp.type).replace(/[\r\n]/g,' ');
           lines.push('0','TEXT','8',layer,'10',fmt(origin.x),'20',fmt(origin.y),'30',fmt(origin.z),'40','10','1',text);
         }
         break;
@@ -135,8 +139,21 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
     }
     }finally{if(block&&appendOccurrenceBlock(lines,start,blocks,block,layer))writtenOccurrences.push([compId,block]);}
   }
+  for(const part of corners.between){
+    const layer=String(graph.components[part.metadata.cornerOf]?.layerId||'0'),{ep1,cp,ep2}=part.geometry;
+    if(!wroteMesh(part,layer))appendNativeBend(lines,ep1,cp,ep2,layer);
+  }
   if(connectedNetworkBlock&&appendOccurrenceBlock(lines,0,blocks,networkMapping[1],'0'))writtenOccurrences.push([...networkMapping]);
   return writeEngineeringDrawing(lines,blocks,warnings);
+
+  function wroteMesh(part,layer){
+    if(!wantsPhysicalDxfMesh(part,policy))return false;
+    const mesh=physicalDxfMesh(part,graph,policy);
+    if(mesh){appendDxfMesh(lines,mesh,layer);if(metrics)metrics.meshes++;if(mesh.warning)warnings.push(part.id+': '+mesh.warning);return true;}
+    warnings.push(part.id+': physical mesh unresolved; retained available centerline or point representation');
+    if(metrics)metrics.unresolved++;
+    return false;
+  }
 }
 
 function fmt(num) { return String(num); }

@@ -19,7 +19,7 @@ import { classifySegmentOrientation, routeNodeIndex, routeMetrics } from './rout
 export const uid = (prefix) => globalThis.crypto?.randomUUID?.() || `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 export const clone = (value) => (typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
 export {npsToDn,nominalSizeToDn} from '../core/engineering/nominal-size.js';
-import {nominalSizeToDn,nominalOutsideDiameterMm} from '../core/engineering/nominal-size.js';
+import {nominalDn,nominalSizeToDn,nominalOutsideDiameterMm} from '../core/engineering/nominal-size.js';
 export function parseBore(spec = {}) {
   const candidate = spec.bore ?? spec.size ?? spec.nominalSize ?? 100;
   const nominal = nominalSizeToDn(candidate);
@@ -103,16 +103,19 @@ export function routeBendCandidate(route, preferredNodeId = null) {
   }
   return null;
 }
-function isPointOnSegment(p, a, b, eps = 0.001) {
-  const crossX = (p.y - a.y) * (b.z - a.z) - (p.z - a.z) * (b.y - a.y);
-  const crossY = (p.z - a.z) * (b.x - a.x) - (p.x - a.x) * (b.z - a.z);
-  const crossZ = (p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x);
-  if (Math.abs(crossX) > eps || Math.abs(crossY) > eps || Math.abs(crossZ) > eps) return false;
-  const dot = (p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y) + (p.z - a.z) * (b.z - a.z);
-  const lenSq = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 + (b.z - a.z) ** 2;
-  return dot >= -eps && dot <= lenSq + eps;
+export function isPointOnSegment(p, a, b, eps = 0.001) {
+  const u = directionVector(a, b), v = directionVector(a, p), length = Math.sqrt(u.x * u.x + u.y * u.y + u.z * u.z);
+  if (length <= eps) return isSamePoint(p, a, eps);
+  const along = (u.x * v.x + u.y * v.y + u.z * v.z) / length;
+  return crossMagnitude(u, v) / length <= eps && along >= -eps && along <= length + eps;
 }
 export const isSteel = (route) => (route?.segments || []).some((seg) => seg.kind === STEEL_MEMBER);
+/** What a tee needs to know where a pipe of another run meets this one: at one of its points, or within the pipe `split`. */
+export function teeCandidate(route, other, branchSeg, { node = null, point, prevSeg = null, nextSeg = null, split = null, nodeIndex }) {
+  const size = (r, s) => s?.properties?.size ?? r.spec?.size ?? '', runSize = size(route, prevSeg || nextSeg || split), branchSize = size(other, branchSeg) || runSize;
+  const same = String(branchSize) === String(runSize) || nominalDn(runSize) !== null && nominalDn(runSize) === nominalDn(branchSize);
+  return { routeId: route.id, nodeId: node?.id ?? null, ...(split ? { intersectedSegment: split } : {}), branchRouteId: other.id, point: clonePoint(point), runSize, branchSize, rating: route.spec?.rating || other.spec?.rating || '', subtype: same ? 'EQUAL' : 'REDUCING', prevSeg, nextSeg, branchSeg, nodeIndex, isMidSegmentSplit: Boolean(split) };
+}
 export function routeTeeCandidate(routes, targetRoute, preferredNodeId = null) {
   const nodes = preferredNodeId ? (targetRoute.nodes || []).filter((node) => node.id === preferredNodeId) : (targetRoute.nodes || []);
   // A pipe tee joins pipes: steel is neither the run nor the branch.
@@ -128,7 +131,7 @@ export function routeTeeCandidate(routes, targetRoute, preferredNodeId = null) {
       if (!otherNode) continue;
       const otherSeg = (otherRoute.segments || []).find((seg) => seg.from === otherNode.id || seg.to === otherNode.id) || null;
       if (!otherSeg || (!prevSeg && !nextSeg)) continue;
-      return { routeId: targetRoute.id, nodeId: node.id, branchRouteId: otherRoute.id, point: clonePoint(node), runSize: targetRoute.spec?.size || '', branchSize: otherRoute.spec?.size || targetRoute.spec?.size || '', rating: targetRoute.spec?.rating || otherRoute.spec?.rating || '', subtype: (otherRoute.spec?.size || '') && String(otherRoute.spec?.size) !== String(targetRoute.spec?.size || '') ? 'REDUCING' : 'EQUAL', prevSeg, nextSeg, branchSeg: otherSeg, nodeIndex: targetNodeIndex, isMidSegmentSplit: false };
+      return teeCandidate(targetRoute, otherRoute, otherSeg, { node, point: node, prevSeg, nextSeg, nodeIndex: targetNodeIndex });
     }
   }
   for (const seg of targetRoute.segments || []) {
@@ -137,7 +140,7 @@ export function routeTeeCandidate(routes, targetRoute, preferredNodeId = null) {
     for (const otherRoute of routes || []) for (const otherNode of otherRoute?.nodes || []) {
       if (!otherRoute || otherRoute.id === targetRoute.id || !isPointOnSegment(otherNode, a, b)) continue;
       const otherSeg = (otherRoute.segments || []).find((s) => s.from === otherNode.id || s.to === otherNode.id) || null;
-      if (otherSeg) return { routeId: targetRoute.id, nodeId: null, intersectedSegment: seg, branchRouteId: otherRoute.id, point: clonePoint(otherNode), runSize: targetRoute.spec?.size || '', branchSize: otherRoute.spec?.size || targetRoute.spec?.size || '', rating: targetRoute.spec?.rating || otherRoute.spec?.rating || '', subtype: (otherRoute.spec?.size || '') && String(otherRoute.spec?.size) !== String(targetRoute.spec?.size || '') ? 'REDUCING' : 'EQUAL', prevSeg: null, nextSeg: null, branchSeg: otherSeg, nodeIndex: targetNodeIndex, isMidSegmentSplit: true };
+      if (otherSeg) return teeCandidate(targetRoute, otherRoute, otherSeg, { point: otherNode, split: seg, nodeIndex: targetNodeIndex });
     }
   }
   return null;
@@ -169,7 +172,15 @@ export function buildAutoTeePayload(routes, route, candidate, resolved = {}, pay
     const brVec = directionVector(point, otherEndNode), brMag = Math.sqrt(brVec.x ** 2 + brVec.y ** 2 + brVec.z ** 2) || 1, brTrim = Math.min(brMag, branchLen);
     bp = { x: point.x + (brVec.x / brMag) * brTrim, y: point.y + (brVec.y / brMag) * brTrim, z: point.z + (brVec.z / brMag) * brTrim };
   }
-  return { id: `route:${route.id}:auto-tee:${candidate.nodeId}`, routeId: route.id, component: 'TEE', ...physicalGeometryFields({...resolved,...payload}), point, origin: point, ep1: runFrom, ep2: runTo, cp:point, bp, subtype: resolved.subtype || payload.subtype || candidate.subtype || 'EQUAL', size: resolved.size || payload.size || candidate.runSize || route.spec?.size || '', branchSize: resolved.branchSize || payload.branchSize || candidate.branchSize || '', rating: resolved.rating || payload.rating || candidate.rating || route.spec?.rating || '', length: resolved.runCenterToEnd || resolved.length || payload.length || '', branchLength: resolved.branchCenterToEnd || payload.branchLength || '', weight: resolved.weight || payload.weight || '', provenance: payload.provenance || 'manual', matchKey: payload.matchKey || '', catalogueRecordId:resolved.id||null,catalogueSource:resolved.source||null,datasetVersion:resolved.datasetVersion||null,pipelineRef: route.spec?.pipelineRef || route.spec?.pipeline || 'ROUTE-AUTHORED', branchRouteId: candidate.branchRouteId || '' };
+  // The catalogue gives no diameter for the branch of a tee. On an equal tee it is that of the run, else the pipe at its
+  // end has it, or the table of nominal sizes.
+  let branchEnd = {};
+  if (resolved.id && !(resolved.branchOdMm > 0) && otherSeg) {
+    const { odMm, wallThicknessMm } = segmentSpecificationProjection(branchRoute.spec, otherSeg.properties).physical;
+    const [branchOdSource, branchOdMm] = [['RUN_OF_EQUAL_TEE', candidate.subtype === 'EQUAL' && resolved.odMm], ['BRANCH_PIPE', odMm], ['NPS_TABLE', nominalOutsideDiameterMm('DN ' + nominalDn(candidate.branchSize))]].find((row) => row[1] > 0) || [];
+    if (branchOdMm) branchEnd = { branchOdMm, branchOdSource, ...(wallThicknessMm > 0 ? { branchWallThicknessMm: wallThicknessMm } : {}) };
+  }
+  return { id: `route:${route.id}:auto-tee:${candidate.nodeId}`, routeId: route.id, component: 'TEE', ...physicalGeometryFields({...resolved,...branchEnd,...payload}), branchOdSource: branchEnd.branchOdSource, point, origin: point, ep1: runFrom, ep2: runTo, cp:point, bp, subtype: resolved.subtype || payload.subtype || candidate.subtype || 'EQUAL', size: resolved.size || payload.size || candidate.runSize || route.spec?.size || '', branchSize: resolved.branchSize || payload.branchSize || candidate.branchSize || '', rating: resolved.rating || payload.rating || candidate.rating || route.spec?.rating || '', length: resolved.runCenterToEnd || resolved.length || payload.length || '', branchLength: resolved.branchCenterToEnd || payload.branchLength || '', weight: resolved.weight || payload.weight || '', provenance: payload.provenance || 'manual', matchKey: payload.matchKey || '', catalogueRecordId:resolved.id||null,catalogueSource:resolved.source||null,datasetVersion:resolved.datasetVersion||null,pipelineRef: route.spec?.pipelineRef || route.spec?.pipeline || 'ROUTE-AUTHORED', branchRouteId: candidate.branchRouteId || '' };
 }
 const firstValue = (...values) => values.find((value) => value !== undefined && value !== null && value !== '') ?? '';
 function normalizeInlineAttributes(payload, routeId) {

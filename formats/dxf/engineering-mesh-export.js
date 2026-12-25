@@ -20,8 +20,9 @@ function fromBuffers(b,o){
  for(let i=0;i<b.positions.length;i+=3){const m=modelPoint({x:b.positions[i],y:b.positions[i+1],z:b.positions[i+2]});vertices.push({x:o.x+m.x,y:o.y+m.y,z:o.z+m.z});}
  return {vertices,indices:b.indices,...((b.closed===false||b.boundaryWarnings?.length)?{warning:[b.closed===false?(b.basis||'non-manifold authored support boundary exported as actual mesh; solid operations may be unresolved'):'',...(b.boundaryWarnings||[])].filter(Boolean).join('; ')}:{})};
 }
+/** A component of the graph, or a part that brings its own geometry because it is drawn another way. */
 export function physicalDxfMesh(component,graph,policy){
- const c={id:component.id,type:component.type,attributes:component.attributes,geometry:componentToGeometryView(component,graph).geometry},g=c.geometry;
+ const c={id:component.id,type:component.type,attributes:component.attributes,geometry:component.geometry||componentToGeometryView(component,graph).geometry},g=c.geometry;
  if(c.type==='DERIVED-SOLID'){
   const m=derivedMeshRecord(g.solidMesh);if(!m||!finite(g.origin))return null;const vertices=[];
   for(let i=0;i<m.positionsMm.length;i+=3)vertices.push({x:g.origin.x+m.positionsMm[i],y:g.origin.y+m.positionsMm[i+1],z:g.origin.z+m.positionsMm[i+2]});

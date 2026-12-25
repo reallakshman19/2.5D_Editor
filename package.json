@@ -50,7 +50,7 @@
     "test:dxf-all": "npm run test:dxf-fidelity && npm run test:dxf-visual",
     "wave0:dxf": "node tools/wave0-dxf-safety-gate.mjs",
     "test:steel": "node --test tests/steel-catalogue.test.mjs tests/steel-member.test.mjs tests/steel-from-drawing.test.mjs tests/steel-frame-edit.test.mjs tests/steel-schedule.test.mjs tests/steel-uxml.test.mjs tests/steel-end-cuts.test.mjs tests/steel-ifc.test.mjs tests/steel-analysis.test.mjs",
-    "test:plant": "node --test tests/rvm-export.test.mjs tests/cable-tray.test.mjs tests/overlays.test.mjs tests/shown-corners.test.mjs tests/draft-outline.test.mjs tests/open-elbow.test.mjs",
+    "test:plant": "node --test tests/rvm-export.test.mjs tests/cable-tray.test.mjs tests/overlays.test.mjs tests/shown-corners.test.mjs tests/draft-outline.test.mjs tests/open-elbow.test.mjs tests/dxf-corners.test.mjs tests/auto-tee.test.mjs",
     "test:rooms": "node --test tests/solid-edit.test.mjs tests/solid-storage.test.mjs tests/solid-meshes.test.mjs tests/shapes-from-drawing.test.mjs",
     "test:slice1": "npm run wave0:dxf",
     "test:visual-profile": "node tests/visual-profile.smoke.mjs",

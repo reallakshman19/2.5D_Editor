@@ -19,7 +19,6 @@ import { renderPanel, clearPanel } from '../ui/component-panel.js';
 import { appendEngineeringPropertyEditor } from '../ui/engineering-property-editor.js';
 import {catalogueModelActions} from './catalogue-model-actions.js';
 import { appendEngineeringAttachmentEditor } from '../ui/engineering-attachment-editor.js';
-import { exportToDXF, exportCegToDXF } from '../glb/exportToDXF.js';
 import { uxmlToCegWithCatalogue, looksLikeUxml, exportModelToUXML, pcfToUxmlCeg } from '../../formats/uxml/ceg-uxml-bridge.js';
 import {hydrateEditableUxml} from '../../formats/uxml/editable-uxml-import.js'; import {readEditablePcfProject} from '../../formats/pcf/editable-pcf-project.js';
 import { getActiveDomain } from '../../core/domain-registry.js';
@@ -255,10 +254,10 @@ function buildViewerUiBindingsConfig() {
       if (_cad.hasDocument()) {
         await _cad.submitSaveDxf();
       } else {
-        const snapshot={sourceGraph:_cegGraph,sourceComponents:_components,model:_routeEngine?.getState().model||{}};
+        const snapshot={asShown:true,sourceGraph:_cegGraph,sourceComponents:_components,model:_routeEngine?.getState().model||{}};
         try{
           if(_engineeringWorkspace?.export)await _engineeringWorkspace.export('dxf',snapshot);
-          else {const result=_cegGraph?exportCegToDXF(_cegGraph):exportToDXF(getSceneComponents());setViewerStatus(result.warning,'active');}
+          else {const {exportCegToDXF,exportToDXF}=await import('../glb/exportToDXF.js'),result=_cegGraph?exportCegToDXF(_cegGraph):exportToDXF(getSceneComponents());setViewerStatus(result.warning,'active');}
         }catch(e){setViewerStatus(e.message,'error');}
       }
     },
@@ -368,7 +367,7 @@ export function getViewerShellApi() {
     get workModes(){return _workModes;},cancelTool:()=>{_sharedEdit?.close();_selectionBar?.close();if(_cad.hasDocument())_cad.retireCommand();else _hudApi?.cancel?.();_viewerUiStore?.dispatch({type:VIEWER_UI_ACTIONS.setActiveTool,tool:null});},onToolChange:fn=>_viewerUiStore?.subscribe(fn),getCadSession: () => _cad.session,getSharedSelection:()=>sharedSelection.read(),getSharedSelectionRevision:()=>sharedSelection.revision(),setSharedSelection:applySharedSelection,setViewerActive:active=>{if(_viewerActive===Boolean(active))return;_viewerActive=Boolean(active);if(!active){if(_cad.hasDocument())_cad.retireCommand();else _hudApi?.cancel?.();_sharedEdit?.close();_selectionBar?.close();_designerCatalogue?.close();_masterDbPopup?.close?.();_cad.layerManager?.close?.();_cad.viewCube?.setVisible?.(false);window.__bm1Dashboard?.hide?.();_viewerUiStore?.dispatch({type:VIEWER_UI_ACTIONS.setPanelVisibility,panelKey:'macro',open:false});}else{const ids=sharedSelection.read();applySharedSelection(ids,ids.at(-1));}_selectionBar?.refresh();},
     commitThreeEditNative: async(command,context={})=>{const s=_cad.session,doc=s.document,renderer=_sceneRenderer;const r=await s.submitCommand(command,{documentId:doc.id,baseRevision:doc.revision,...context});if(s!==_cad.session||r.document!==s.document||renderer!==_sceneRenderer)throw Error('Native publication superseded');renderer.renderCadModel(r.renderModel,{autoFit:false,incremental:true,affectedSourceIds:r.changeSet?.resources?.length?null:r.changeSet?.affectedIds,deferFrame:true});renderer.highlightEntityIds(s.selectionManager?.getIds()||[]);return r;},
     chooseNativeDxfVersion:()=>chooseNativeDxfVersion({session:_cad.session,save:(name,options)=>_cad.saveDxf(name,options),status:m=>setViewerStatus(m,'active')}),
-    saveThreeEdit:(format='dxf')=>_cad.hasDocument()?_cad.submitSaveDxf():_engineeringWorkspace.export(format,{sourceGraph:_cegGraph,sourceComponents:_components,model:_routeEngine.getState().model}),
+    saveThreeEdit:(format='dxf')=>_cad.hasDocument()?_cad.submitSaveDxf():_engineeringWorkspace.export(format,{asShown:format==='dxf',sourceGraph:_cegGraph,sourceComponents:_components,model:_routeEngine.getState().model}),
     restoreThreeEditProject: async (hydrated,name,sourceCurrent=beginSourceIntent())=>{if(!sourceCurrent())return false;const ok=await _engineeringWorkspace.restoreProject({...hydrated,takeFreshUxmlModelOwnership:true,restoreMeta:{sourceName:name,sourceType:'sjson'},sourceCurrent});if(ok&&sourceCurrent()){_cegGraph=hydrated.project.model.uxmlSource?.graph||null;if(typeof window!=='undefined')window.__cegGraph=_cegGraph;_sceneRenderer.fitAll();}return ok&&sourceCurrent();},
     getCadGripController: () => _cad.gripController,
     getCadGripOverlay: () => _cad.gripOverlay,

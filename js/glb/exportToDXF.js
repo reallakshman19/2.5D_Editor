@@ -7,5 +7,5 @@ function download(result,filename){
  return result;
 }
 // Compatibility entry points use the same generated conversion contract.
-export function exportCegToDXF(graph,filename='scene-ceg.dxf'){return download(serializeEngineeringExport('dxf',{sourceGraph:graph}),filename);}
-export function exportToDXF(components,filename='scene.dxf'){return download(serializeEngineeringExport('dxf',{sourceComponents:components}),filename);}
+export function exportCegToDXF(graph,filename='scene-ceg.dxf'){return download(serializeEngineeringExport('dxf',{asShown:true,sourceGraph:graph}),filename);}
+export function exportToDXF(components,filename='scene.dxf'){return download(serializeEngineeringExport('dxf',{asShown:true,sourceComponents:components}),filename);}
