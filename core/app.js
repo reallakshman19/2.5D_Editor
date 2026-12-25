@@ -23,6 +23,8 @@ import { initBm1DashboardPanel } from '../js/ui/bm1-dashboard-panel.js';
 import {createWorkBar} from '../js/ui/work-bar.js';
 import {createMemberTools} from '../js/ui/member-tools.js';
 import { TAB_IDS, PANEL_IDS } from '../js/ui/viewer-ui-contract.js';
+import {onKey} from '../js/commands/keys.js';
+import {attachCommands} from '../js/commands/page.js';
 
 window.capabilities = capabilities;
 
@@ -70,7 +72,7 @@ function initTabRouter() {
     document.getElementById(TAB_IDS[id])?.addEventListener('click', () => switchTab(id));
   });
 
-  window.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!ev.defaultPrevented&&workspaceOverlays.closeFocused(activeWorkspace(),ev.target)){ev.preventDefault();ev.stopImmediatePropagation();}},true);
+  onKey(ev=>{if(ev.key==='Escape'&&!ev.defaultPrevented&&workspaceOverlays.closeFocused(activeWorkspace(),ev.target)){ev.preventDefault();ev.stopImmediatePropagation();}});
 }
 
 function initTheme() {
@@ -150,7 +152,7 @@ async function boot() {
     window.__threeEdit=threeEdit;
     initDebugTab(getViewerShellApi);
     const shell=getViewerShellApi();
-    workBar=createWorkBar({modes:shell.workModes,showViewer:()=>switchTab('viewer'),cancelTool:()=>shell.cancelTool(),...createMemberTools(shell)});shell.onToolChange(()=>workBar.syncTools());
+    const members=createMemberTools(shell);workBar=createWorkBar({modes:shell.workModes,showViewer:()=>switchTab('viewer'),cancelTool:()=>shell.cancelTool(),...members});shell.onToolChange(()=>workBar.syncTools());attachCommands({shell,edit:()=>threeEdit,members,startDrawing:workBar.startDrawing});
 
     appLogger.info('APP_BOOT_COMPLETE');
     console.info(`[${APP_NAME}] Boot complete.`);

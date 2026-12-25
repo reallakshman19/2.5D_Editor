@@ -7,6 +7,7 @@
  */
 
 import { splitMTextFontAndData, composeMTextWithFont } from '../../../formats/dxf/render/annotations/mtext-font-codec.js';
+import {onKey} from '../../commands/keys.js';
 
 export class CadInlineTextPrompt {
   constructor({ container = null } = {}) {
@@ -24,7 +25,7 @@ export class CadInlineTextPrompt {
     this._cleanupAnchor?.();
     this._cleanupAnchor = null;
     if (this._onKeyDown && typeof window !== 'undefined') {
-      window.removeEventListener('keydown', this._onKeyDown, true);
+      this._offKeys?.();
       this._onKeyDown = null;
     }
     if (this.el) {
@@ -381,7 +382,7 @@ export class CadInlineTextPrompt {
       }
     };
     if (typeof window !== 'undefined') {
-      window.addEventListener('keydown', this._onKeyDown, true);
+      this._offKeys = onKey(this._onKeyDown);
     }
 
     row.append(btnCancel, btnOk);

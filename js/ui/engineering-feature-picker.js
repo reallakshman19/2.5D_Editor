@@ -2,6 +2,7 @@ import {topofixPortModel} from '../../core/engineering/topofix-port-audit.js';
 import {sourceFeatureRows,rankSourceFeatures,eligibleSourceFeatures,sourceNdcToCss} from '../../editor/shared-source-feature-snap.js';
 import {steelPointFeatures} from '../../core/engineering/steel-joints.js';
 import {toThree} from '../../geometry/pipe-geometry.js';
+import {onKey} from '../commands/keys.js';
 const sourceCache=new WeakMap();
 // Explicit pick mode: preserve the live form, expose the canvas and show exact source markers.
 export function createEngineeringFeaturePicker({stage,renderer,getModel,getVisibleComponents}){
@@ -28,6 +29,6 @@ export function createEngineeringFeaturePicker({stage,renderer,getModel,getVisib
  function up(e){if(!request||!pressed||pressed.id!==e.pointerId)return;const r=request,p=pressed;stop(e);consumeClick=true;finish('picked');try{if(getModel()!==r.model||!r.live())throw Error('Source changed; pick again');if(Math.hypot(p.x-e.clientX,p.y-e.clientY)>4)throw Error('Click a source feature without dragging');const rect=canvas.getBoundingClientRect(),cam=renderer._camera;cam.updateMatrixWorld(true);const project=q=>{const world=toThree(q),ndc=world.clone().project(cam),depth=-world.clone().applyMatrix4(cam.matrixWorldInverse).z;return sourceNdcToCss(ndc,rect.width,rect.height,depth,cam.isPerspectiveCamera);};r.onCandidates(rankSourceFeatures(offered(r.model,r.steel),{x:e.clientX-rect.left,y:e.clientY-rect.top},r.aperture,project,r.anchor,r.plane,visibleOwners()));}catch(err){r.onError(err.message);}}
  function click(e){if(consumeClick){consumeClick=false;if(e.target===canvas)stop(e);}}
  function key(e){if(request&&e.key==='Escape'){stop(e);cancel();}}
- const listeners=[['pointerdown',down],['pointerup',up],['pointercancel',cancel],['click',click]];for(const [n,h] of listeners)stage.addEventListener(n,h,true);document.addEventListener('keydown',key,true);
- return {start,cancel,isArmed:()=>Boolean(request),destroy(){cancel();for(const [n,h] of listeners)stage.removeEventListener(n,h,true);document.removeEventListener('keydown',key,true);}};
+ const listeners=[['pointerdown',down],['pointerup',up],['pointercancel',cancel],['click',click]];for(const [n,h] of listeners)stage.addEventListener(n,h,true);const offKey=onKey(key);
+ return {start,cancel,isArmed:()=>Boolean(request),destroy(){cancel();for(const [n,h] of listeners)stage.removeEventListener(n,h,true);offKey();}};
 }

@@ -197,7 +197,10 @@ test('F11: CadInputRouter dispatches idle Delete, Backspace, and m/x single-key 
     const [e1, e2] = coord.session.document.entities;
     coord._applySelection([e1], 'sel');
 
+    // A letter alone starts nothing: it begins a word in the command line. The word starts the tool.
     globalThis.window.dispatchKeyDown({ key: 'm', preventDefault() {}, stopPropagation() {} });
+    assert.equal(coord.isAnyToolActive(), false);
+    coord.commandBar.submit('M');
     assert.equal(coord.modifyController.transformController.activeTool, 'MOVE');
     assert.equal(uiTools.at(-1), 'move');
 

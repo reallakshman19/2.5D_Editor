@@ -2,10 +2,11 @@
  * js/renderer/cad-input-router.js
  *
  * Single deterministic keyboard & shortcut router for CAD tools, grips, hover cycling,
- * context menus, modals, and idle selection. Runs in capture phase on window so
- * Escape priority and shortcuts execute cleanly before competing bubble listeners.
+ * context menus, modals, and idle selection. Signs in with js/commands/keys.js, so Escape and the
+ * shortcuts come before the late listeners. Letters are not used here: they start a word in the command line.
  */
 
+import { onKey } from '../commands/keys.js';
 import { handleCadEscapeKey } from '../tabs/viewer-cad-esc.js';
 
 export class CadInputRouter {
@@ -16,9 +17,7 @@ export class CadInputRouter {
 
   attach() {
     this.destroy();
-    if (typeof window === 'undefined') return;
-    this._onKeyDown = (ev) => this.handleKeyDown(ev);
-    window.addEventListener('keydown', this._onKeyDown, true);
+    this._onKeyDown = onKey((ev) => this.handleKeyDown(ev));
   }
 
   handleKeyDown(ev) {
@@ -70,6 +69,7 @@ export class CadInputRouter {
     }
 
     if (coord.draftController?.isToolActive?.()) {
+      if (key === 'c') return false; // "C" closes the line from the command line, like every other word; Ctrl+C never does
       coord.draftController._onKeyDown?.(ev);
       return true;
     }
@@ -110,30 +110,12 @@ export class CadInputRouter {
         if (res) { ev.preventDefault?.(); ev.stopPropagation?.(); }
         return true;
       }
-      const draftTool=({L:'line',C:'circle'})[fnKey];
-      if (draftTool && (!coord.modifyController?.shouldAllowShortcut || coord.modifyController.shouldAllowShortcut(ev))) {
-        ev.preventDefault?.();
-        coord.activateDraftTool?.(draftTool);
-        return true;
-      }
-      const MODIFY_KEY_MAP = {
-        M: 'MOVE', S: 'STRETCH', R: 'ROTATE', B: 'BREAK', J: 'JOIN',
-        T: 'TRIM', E: 'EXTEND', O: 'OFFSET', F: 'FILLET', X: 'EXPLODE',
-      };
-      const tool = MODIFY_KEY_MAP[String(ev.key || '').toUpperCase()];
-      if (tool && (!coord.modifyController?.shouldAllowShortcut || coord.modifyController.shouldAllowShortcut(ev))) {
-        ev.preventDefault?.();
-        coord.activateModifyTool?.(tool);
-        return true;
-      }
     }
     return false;
   }
 
   destroy() {
-    if (typeof window !== 'undefined' && this._onKeyDown) {
-      window.removeEventListener('keydown', this._onKeyDown, true);
-    }
+    this._onKeyDown?.();
     this._onKeyDown = null;
   }
 }

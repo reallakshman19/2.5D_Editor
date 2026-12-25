@@ -13,6 +13,7 @@ import {drawnPoint} from './tool-panel.js';
 import {createModelGhost} from './model-ghost.js';
 import {pipesUnder,pipeNear,along,endOf} from './pipe-axis.js';
 import {openStrip} from './strip.js';
+import {onKey} from '../commands/keys.js';
 const n1=v=>String(Math.round(v*10)/10),mm=v=>n1(v)+' mm',ICON={VALVE:'valve',FLANGE:'flange',TEE:'tee',REDUCER:'flange',SUPPORT:'support',ELBOW:'fillet'};
 const dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z,unit=v=>{const l=Math.hypot(v.x,v.y,v.z);return l>1e-9?{x:v.x/l,y:v.y/l,z:v.z/l}:null;};
 /** A line without a number is not named: its pipe is enough. */
@@ -26,7 +27,7 @@ function branchWays(axis){
 }
 export function openPlaceTool({kind,host,hud,renderer,getEngine,status,resolver,elbow,open}){
  const last=lastOptions('place.'+kind.toLowerCase(),{...FIRST_OPTIONS,from:'NEAR'}),drawn=lastOptions('pipe',{}),name=PLACE_KINDS[kind],ghost=createModelGhost(renderer,{symbols:true}),strip=openStrip({host,name,named:false,image:ICON[kind],close:()=>hud().cancel(),changed});
- let finder=null,frames=null,components=null,corners=null,made=0,target=null,typed='',pointer=null,turn=0,failure='',closed=false,seen={key:'',trial:null},busy=false,side=null,host0=null;
+ let finder=null,frames=null,components=null,corners=null,made=0,target=null,typed='',pointer=null,turn=0,failure='',closed=false,seen={key:'',trial:null},busy=false,side=null,host0=null,offKeys=null;
  for(const k of ['size','schedule','rating'])if(!last[k]&&drawn[k])last[k]=drawn[k];
  const free=()=>last.how==='FREE'&&kind!=='ELBOW',model=()=>getEngine().getState().model;
  const load=()=>{components??=getEngine().getDerivedComponents();if(kind==='ELBOW')corners??=components.filter(isVisualRouteCorner);else frames??=pipeFrames(model());};
@@ -140,9 +141,9 @@ export function openPlaceTool({kind,host,hud,renderer,getEngine,status,resolver,
    if(pointer===null||!t){load();const near=kind==='ELBOW'?null:pipeNear(frames,list[0]);if(near&&(pointer===null||near.mm<1))t={...near,exact:true,partId:'route:'+near.frame.route.id+':seg:'+near.frame.segment.id};}
    return place(t,isCurrent);
   },
-  closed(){closed=true;off?.();window.removeEventListener('keydown',keys,true);ghost.clear();strip.destroy();keepOptions('place.'+kind.toLowerCase());},
+  closed(){closed=true;off?.();offKeys?.();ghost.clear();strip.destroy();keepOptions('place.'+kind.toLowerCase());},
  };
  const off=getEngine().subscribe?.(()=>{frames=components=corners=null;seen={key:'',trial:null};ghost.clear();if(target&&!busy){target=null;show();}});
- window.addEventListener('keydown',keys,true);hud().showPathMode(owner);show();
+ offKeys=onKey(keys);hud().showPathMode(owner);show();
  if(kind!=='ELBOW'){const f=createRecordFinder(resolver());f.prepare(placeFamilies(kind).filter(x=>x!=='FITTING').concat(kind==='TEE'?['TEE']:kind==='FLANGE'?['CAP']:[])).then(()=>{finder=f;show();}).catch(e=>{failure='The catalogue is not available: '+e.message;strip.say(failure,'problem');});}
 }

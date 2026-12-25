@@ -175,7 +175,6 @@ test('Mini-Phase 10: Modify tool switch clears JOIN delegate, session notifies l
   modify.cancelTool();
 
   const draft = new CadDraftController({ cadSession: session });
-  modify.shouldAllowShortcut = () => !draft.isToolActive();
   draft.activateTool(CadDraftTool.POLYLINE);
   draft.handlePointClick({ x: 0, y: 0, z: 0 });
   draft.handlePointClick({ x: 1000, y: 0, z: 0 });

@@ -15,6 +15,7 @@ import {OPENING_SIZES} from '../../core/engineering/wall-openings.js';
 import {NAMED_MATERIALS} from '../../core/engineering/named-materials.js';
 import {lastOptions,keepOptions} from '../ui/last-options.js';
 import {materialChoices,movable} from './tool-panel.js';
+import {onKey} from '../commands/keys.js';
 // The unit belongs to the open drawing, so it is only kept until the page is closed.
 let lastUnits;
 const last=lastOptions('to-model'),LINES=new Set(['LINE','POLYLINE','LWPOLYLINE']),STEEL=new Set([...LINES,'POINT','CIRCLE','INSERT']);
@@ -34,8 +35,8 @@ export function pipesFromDrawing(entities,options,existing=[]){
 export function openToModel(host,{session,entities,getEngine,status,showModel}){
  host.querySelector('.edit-to-model')?.remove();const doc=session.document,root=el('section'),head=el('header'),body=el('div'),close=el('button','×');root.className='edit-to-model';root.dataset.geometryControls='true';root.setAttribute('aria-label','To model');
  for(const e of ['pointerdown','pointerup','click','dblclick','wheel'])root.addEventListener(e,ev=>ev.stopPropagation());
- close.type='button';close.setAttribute('aria-label','Close');const done=()=>{root.remove();window.removeEventListener('keydown',keys,true);for(const f of off)f?.();};close.onclick=done;
- const keys=ev=>{if(ev.key==='Escape'&&root.isConnected){ev.stopPropagation();ev.preventDefault();done();}};window.addEventListener('keydown',keys,true);
+ close.type='button';close.setAttribute('aria-label','Close');let offKeys=null;const done=()=>{root.remove();offKeys?.();for(const f of off)f?.();};close.onclick=done;
+ const keys=ev=>{if(ev.key==='Escape'&&root.isConnected){ev.stopPropagation();ev.preventDefault();done();}};offKeys=onKey(keys);
  // The form belongs to these lines: another selection, a change to the drawing or another view closes it.
  const revision=doc.revision,off=[session.selectionManager?.subscribe?.(()=>done()),session.subscribe?.(()=>{if(session.document!==doc||doc.revision!==revision)done();})];
  const live=()=>session.document===doc&&root.isConnected,kinds=activeSettings().toModel,tabs=[['wall','Walls'],['slab','Slabs'],['extrude','Extrude'],['opening','Openings'],['pipe','Pipe'],['steel',kinds.includes('pipe')?'Steel':'Profile'],['tray','Cable tray']].filter(([id])=>kinds.includes(id)).map(([id,label])=>{const b=el('button',label);b.type='button';b.onclick=()=>show(id);b.dataset.kind=id;head.append(b);return b;});head.append(close);root.append(head,body);host.append(root);movable(root,head,host);

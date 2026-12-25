@@ -10,6 +10,8 @@ import {openSectionCatalogue} from './section-catalogue.js';
 import {lastOptions,keepOptions} from '../ui/last-options.js';
 // The first values. Later ones start from what was used last.
 const FIRST={steel:{kind:'SPAN',height:3000,level:0,grade:''},tray:{kind:'SPAN',height:3000,level:0,grade:'Galvanised steel',point:'BOTTOM-CENTRE'}};
+// Beam, column and brace each remember their own section, grade and mark. The first time they start from what was drawn last.
+const ROLES={BEAM:{name:'Beam',kind:'SPAN',prefix:'B'},COLUMN:{name:'Column',kind:'UPRIGHT',prefix:'C'},BRACE:{name:'Brace',kind:'SPAN',prefix:'X'}};
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite),mm=n=>Math.round(n*10)/10+' mm';
 
 /** The two ends of the member that these points and this form stand for. */
@@ -18,10 +20,10 @@ export function memberEnds(kind,points,height){
  if(!(height>0))throw Error('The height must be more than 0');
  const a=points.at(-1);return a?[a,{x:a.x,y:a.y,z:a.z+height}]:null;
 }
-export function openProfileTool({host,hud,renderer,getEngine,selected,status,section=null,trays=false}){
+export function openProfileTool({host,hud,renderer,getEngine,selected,status,section=null,trays=false,role=null}){
  host.querySelector('.edit-to-model')?.dispatchEvent(new Event('retire'));
- const memory=trays?'tray':'steel',last=lastOptions('member.'+memory,FIRST[memory]),name=trays?'Cable tray':activeSettings().tools.model.names.profile[1],picked=selected?.()?.type===STEEL_MEMBER&&isTrayMember(selected().attributes)===trays?readSteelMember(selected().attributes):null;
- if(section)last.section=section;else if(picked?.section)Object.assign(last,{section:picked.section.id,grade:picked.grade||last.grade,point:picked.insertionPoint});
+ const own=ROLES[role],memory=trays?'tray':own?role.toLowerCase():'steel',last=lastOptions('member.'+memory,own?{...FIRST.steel,...lastOptions('member.steel',FIRST.steel),prefix:own.prefix}:FIRST[memory]),name=trays?'Cable tray':own?own.name:activeSettings().tools.model.names.profile[1],picked=selected?.()?.type===STEEL_MEMBER&&isTrayMember(selected().attributes)===trays?readSteelMember(selected().attributes):null;
+ if(own)last.kind=own.kind;if(section)last.section=section;else if(picked?.section)Object.assign(last,{section:picked.section.id,grade:picked.grade||last.grade,point:picked.insertionPoint});
  const root=el('section'),head=el('header'),close=el('button','×'),form=el('div'),hint=el('p'),problem=el('p'),browse=el('button',trays?'Browse sizes':'Browse sections'),ghost=createModelGhost(renderer);let made=0;
  root.className='edit-to-model edit-profile';root.dataset.geometryControls='true';root.setAttribute('aria-label',name);
  for(const e of ['pointerdown','pointerup','click','dblclick','wheel'])root.addEventListener(e,ev=>ev.stopPropagation());

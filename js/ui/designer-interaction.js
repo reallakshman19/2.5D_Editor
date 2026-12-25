@@ -1,4 +1,5 @@
 import {isViewportCanvasEvent} from './viewport-input-boundary.js';
+import {onKey} from '../commands/keys.js';
 // Keep the original viewport click aperture; a drag stays a drag even if it returns to its origin.
 export function advanceRightGesture(start,event){if(!start||start.id!==event.pointerId)return start;return start.dragged||Math.hypot(event.clientX-start.x,event.clientY-start.y)>4?{...start,dragged:true}:start;}
 export function isRightClick(start,event){return Boolean(start&&event.button===2&&start.id===event.pointerId&&!advanceRightGesture(start,event).dragged);}
@@ -24,6 +25,6 @@ export function installDesignerInteractions(container,{canPick,pick,select,showI
  const cancel=()=>{right=null;};
  const bindings=[['click',click],['dblclick',double],['pointerdown',down],['pointermove',move],['pointerup',up],['pointercancel',cancel],['contextmenu',context]];
  for(const [event,fn] of bindings)container.addEventListener(event,fn);
- document.addEventListener('keydown',key);
- return ()=>{close();for(const [event,fn] of bindings)container.removeEventListener(event,fn);document.removeEventListener('keydown',key);};
+ const offKey=onKey(key,{late:true});
+ return ()=>{close();for(const [event,fn] of bindings)container.removeEventListener(event,fn);offKey();};
 }

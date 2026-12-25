@@ -22,6 +22,7 @@ import {
   CreateLayerCommand,
   ExplodeCommand,
 } from '../core/commands/cad/index.js';
+import { CadModifyController } from '../js/renderer/cad-modify-controller.js';
 import { DxfEntity } from '../formats/dxf/model/dxf-entity.js';
 import { DxfDocumentWriter } from '../formats/dxf/writer/dxf-document-writer.js';
 import { DxfDocumentParser } from '../formats/dxf/parser/dxf-document-parser.js';
@@ -248,6 +249,12 @@ test('Alpha Phase 2: Macro bridge BLOCK/INSERT/LAY* & BM1 hidden on boot contrac
 
   const appSrc = fs.readFileSync(path.resolve(__dirname, '../core/app.js'), 'utf8');
   assert.match(appSrc, /_bm1DashboardApi\?\.hide\?\.\(\)/);
-  const modifySrc = fs.readFileSync(path.resolve(__dirname, '../js/renderer/cad-modify-controller.js'), 'utf8');
-  assert.match(modifySrc, /!\(ev\.ctrlKey\s*\|\|\s*ev\.metaKey\s*\|\|\s*ev\.altKey\)/);
+  // No letter starts a modify tool from here, with or without Ctrl: letters are words of the command line.
+  const modify = new CadModifyController({ cadSession: session });
+  for (const key of 'MSRBJTEOFX') for (const ctrlKey of [false, true]) {
+    let taken = false;
+    modify.handleKeyDown({ key, ctrlKey, preventDefault() { taken = true; }, stopPropagation() {} });
+    assert.equal(modify.isToolActive() || taken, false, `${ctrlKey ? 'Ctrl+' : ''}${key}`);
+  }
+  modify.destroy();
 });

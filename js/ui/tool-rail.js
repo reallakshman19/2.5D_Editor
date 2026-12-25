@@ -1,5 +1,6 @@
 import {icon} from './icons.js';
 import {COMMON_PALETTE} from './shared-palette-intents.js';
+import {commandOf,shortName} from '../commands/list.js';
 // The left rail. Which tools it shows, and in which order, comes from the workspace, for each mode
 // (core/workspaces/). The buttons are in index.html and keep their ids; here they are only
 // arranged, so nothing is bound twice.
@@ -12,18 +13,19 @@ const NAMES={select:['select','Select'],line:['line','Line'],polyline:['poly','P
 const EXTRA={select:'hifi-tool-select',profile:'hifi-tool-profile',equipment:'hifi-btn-equipment-3d',catalogue:'hifi-btn-masterdb',...Object.fromEntries(['wall','slab','opening','extrude','object','material','tray'].map(id=>[id,'hifi-tool-'+id]))};
 const elementId=new Map([...COMMON_PALETTE.map(d=>[d.id,d.elementId]),...Object.entries(EXTRA)]);
 export function createToolRail(host){
- const buttons=new Map([...elementId].map(([id,el])=>[id,document.getElementById(el)]).filter(([,el])=>el));let shown=null,groups=[];
+ const buttons=new Map([...elementId].map(([id,el])=>[id,document.getElementById(el)]).filter(([,el])=>el));let shown=null,groups=[];const tips=new Map([...buttons].map(([id,b])=>[id,b.title.replace(/\s*\([^)]*\)$/,'')]));
  const label=(b,[image,name])=>{b.innerHTML=icon(image,20)+'<span></span>';b.lastChild.textContent=name;};
- const place=(id,names)=>{const b=buttons.get(id);label(b,names[id]||NAMES[id]);b.setAttribute('aria-label',(names[id]||NAMES[id])[1]);return b;};
- function show(tools){
+ // The tip ends with the short name that starts the same tool from the keyboard.
+ const place=(id,names,mode)=>{const b=buttons.get(id),short=shortName(commandOf('tool:'+id,mode)||commandOf('button:'+b.id,mode));label(b,names[id]||NAMES[id]);b.setAttribute('aria-label',(names[id]||NAMES[id])[1]);if(id!=='select')b.title=(names[id]?.[1]||tips.get(id)||NAMES[id][1])+(short?' ('+short+')':'');return b;};
+ function show(tools,mode){
   if(tools===shown)return;shown=tools;const {items,names}=tools;host.querySelectorAll('[popover]').forEach(p=>p.matches(':popover-open')&&p.hidePopover());host.replaceChildren();groups=[];
   for(const item of items){
    if(item==='-'){host.append(document.createElement('hr'));continue;}
-   if(typeof item==='string'){if(buttons.has(item))host.append(place(item,names));continue;}
+   if(typeof item==='string'){if(buttons.has(item))host.append(place(item,names,mode));continue;}
    const menu=document.createElement('div'),open=document.createElement('button'),id='hifi-rail-'+item.name.toLowerCase().replaceAll(' ','-');
    open.type='button';open.className='hifi-palette-btn hifi-rail-group';open.setAttribute('popovertarget',id);open.setAttribute('aria-haspopup','menu');label(open,[item.image,item.name]);
-   menu.id=id;menu.popover='auto';menu.className='hifi-menu hifi-rail-side hifi-rail-menu';menu.append(...item.items.map(i=>place(i,names)));
-   if(item.more){const h=document.createElement('p');h.textContent=item.more[0];menu.append(h,...item.more[1].map(i=>place(i,names)));}
+   menu.id=id;menu.popover='auto';menu.className='hifi-menu hifi-rail-side hifi-rail-menu';menu.append(...item.items.map(i=>place(i,names,mode)));
+   if(item.more){const h=document.createElement('p');h.textContent=item.more[0];menu.append(h,...item.more[1].map(i=>place(i,names,mode)));}
    host.append(open,menu);groups.push({open,menu});
   }
   // All other tools stay in the page, out of sight.

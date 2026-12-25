@@ -6,12 +6,13 @@ import {el,select,number,readNumber} from '../ui/steel-fields.js';
 import {createModelGhost} from './model-ghost.js';
 import {toolPanel} from './tool-panel.js';
 import {lastOptions,keepOptions} from '../ui/last-options.js';
+import {onKey} from '../commands/keys.js';
 const FIRST={kind:'GRID',columns:3,rows:1,count:6,angle:360},gap=v=>Math.max(100,Math.ceil(v*1.2/100)*100);
 export function openArrayPanel({host,renderer,getEngine,ids,status}){
  const last=lastOptions('array',FIRST),engine=getEngine(),model=engine.getState().model,parts=model.components.filter(c=>ids.includes(c.id)&&isSolidRecord(c));if(!parts.length){status('Select a wall, a slab or an object first','active');return null;}
  const pts=parts.flatMap(c=>solidOutline(c)?.corners||[c.geometry.origin]),lo=k=>Math.min(...pts.map(p=>p[k])),hi=k=>Math.max(...pts.map(p=>p[k])),ghost=createModelGhost(renderer),copyId=crypto.randomUUID();
- const done=()=>{off?.();window.removeEventListener('keydown',keys,true);ghost.clear();root.remove();},keys=e=>{if(e.key==='Escape'&&root.isConnected){e.stopPropagation();e.preventDefault();done();}};
- const {root,form,hint,problem}=toolPanel(host,'Array',{close:done}),off=engine.subscribe?.(()=>{if(engine.getState().model!==model)done();});window.addEventListener('keydown',keys,true);
+ let offKeys=null;const done=()=>{off?.();offKeys?.();ghost.clear();root.remove();},keys=e=>{if(e.key==='Escape'&&root.isConnected){e.stopPropagation();e.preventDefault();done();}};
+ const {root,form,hint,problem}=toolPanel(host,'Array',{close:done}),off=engine.subscribe?.(()=>{if(engine.getState().model!==model)done();});offKeys=onKey(keys);
  const kind=select(form,'Arrange',[['GRID','In rows and columns'],['ROUND','Around a point']],last.kind),grid=el('div'),round=el('div'),apply=el('button','Create copies');form.append(grid,round,apply);apply.type='button';apply.className='edit-apply';
  const f={columns:number(grid,'Columns, to the east',last.columns),dx:number(grid,'Distance between columns (mm)',gap(hi('x')-lo('x'))),rows:number(grid,'Rows, to the north',last.rows),dy:number(grid,'Distance between rows (mm)',gap(hi('y')-lo('y'))),count:number(round,'Number, with the first one',last.count),angle:number(round,'Angle to fill (degrees)',last.angle),cx:number(round,'Centre X (mm)',Math.round((lo('x')+hi('x'))/2)),cy:number(round,'Centre Y (mm)',Math.round(lo('y')-gap(hi('y')-lo('y'))))};
  const whole=i=>{const v=readNumber(i);if(!Number.isInteger(v)||v<1)throw Error('Enter a whole number for: '+i.getAttribute('aria-label'));return v;};

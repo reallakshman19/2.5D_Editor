@@ -122,13 +122,15 @@ test('Mini-Phase 8: Graceful try/catch error guards & T/E/O/F/C shortcuts + +/- 
   session.executeCommand(new AddEntityCommand(p1));
   session.executeCommand(new AddEntityCommand(p2));
 
-  // Verify T, E, O, F, C keyboard activation & +/- tuning
+  // Letters are words of the command line; + and - tune the running tool
   modify.handleKeyDown({ key: 't', preventDefault() {} });
+  assert.equal(modify.isToolActive(), false);
+  modify.activateTool(CadModifyTool.TRIM);
   assert.equal(modify.activeTool, CadModifyTool.TRIM);
   modify.handleKeyDown({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
   assert.equal(modify.isToolActive(), false);
 
-  modify.handleKeyDown({ key: 'f', preventDefault() {} });
+  modify.activateTool(CadModifyTool.FILLET);
   assert.equal(modify.activeTool, CadModifyTool.FILLET);
   const oldR = modify.params.filletRadius;
   modify.handleKeyDown({ key: '+', preventDefault() {} });

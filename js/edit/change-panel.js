@@ -13,6 +13,7 @@ import {createModelGhost} from './model-ghost.js';
 import {movable} from './tool-panel.js';
 import {editStyle} from './edit-style.js';
 import {scenePoint} from '../../core/engineering/scene-axes.js';
+import {onKey} from '../commands/keys.js';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;},GHOST_PARTS=600;
 const keyOf=p=>(p.routeId||'')+'\n'+p.id,plural=(n,w)=>n+' '+w+(n===1?'':'s');
 const SCOPE={PARTS:b=>b.one?'this part':'picked parts',TO_REDUCER:()=>'to next reducer',LINE:()=>'whole line',CLASS:()=>'whole class',PICKED:b=>b.one?'this '+b.name.toLowerCase():'picked parts',ALIKE:b=>'all alike',LEVEL:()=>'alike on this level',FRAME:()=>'alike in this frame'};
@@ -117,7 +118,8 @@ export function openChangePanel({host,renderer,engine,resolver,components,ids,se
    status([name+': '+what+' · '+plural(p.count,'part')+(added?', '+plural(added,'new reducer'):''),...notes,fresh.length?plural(fresh.length,'joint')+' to check: '+fresh[0].text:'',' Ctrl+Z undoes it'].filter(Boolean).join(' · ').replace('·  ','· '),fresh.length||notes.length?'active':'ok');onDone();
   }catch(e){if(!gone){say(e.message,true);apply.disabled=false;}else status(e.message,'error');}finally{busy=false;}
  }
- function close(){if(gone)return;gone=true;ticket++;ghost.clear();shown(null);off?.();window.removeEventListener('keydown',keys,true);root.remove();onClose();}
+ let offKeys=null;
+ function close(){if(gone)return;gone=true;ticket++;ghost.clear();shown(null);off?.();offKeys?.();root.remove();onClose();}
  // Typing in the panel is for the panel. Esc and Enter also work when the focus is on the drawing.
  // The first Enter ends what was typed, also in a list of choices. Only the next one applies: the person has seen then what follows.
  let typedIn=null;
@@ -133,7 +135,7 @@ export function openChangePanel({host,renderer,engine,resolver,components,ids,se
  }
  /** Alt and an arrow: one size up or down from what is chosen now. */
  function step(by){if(!basis)return;const k=basis.kind==='PIPING'?'size':'section',from={...basis,now:{...basis.now,[k]:state.to[k]?[state.to[k]]:basis.now[k]}},v=k==='size'?nextSize(from,by):nextSection(from,by);if(!v)return say('There is no '+(by>0?'bigger':'smaller')+' one in the catalogue',true);const c=fields.querySelector('[data-field="'+k+'"]');c.value=v;c.onchange();}
- x.onclick=cancel.onclick=()=>{close();status('Nothing changed','idle');};apply.onclick=()=>void commit();root.addEventListener('retire',close);window.addEventListener('keydown',keys,true);
+ x.onclick=cancel.onclick=()=>{close();status('Nothing changed','idle');};apply.onclick=()=>void commit();root.addEventListener('retire',close);offKeys=onKey(keys);
  const off=engine.subscribe(()=>{if(!busy&&!current())queueMicrotask(()=>{if(!gone&&!busy){close();status('The model changed, so the change panel closed','active');}});});
  settle();say('Reading the catalogue…');start().catch(e=>say(e.message,true));
  return {close,isOpen:()=>!gone};

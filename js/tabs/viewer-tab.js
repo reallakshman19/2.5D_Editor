@@ -45,8 +45,9 @@ import { EngineeringWorkScheduler } from '../../runtime/engineering/work-schedul
 import { createViewerCadCoordinator } from './viewer-cad-coordinator.js';
 import {updateHeatmapLegend,changeViewerHeatmap} from '../ui/heatmap.js';
 import { autoBendRouteOp, autoTeeRouteOp, deleteSelectedRouteComponentOp, openSjsonModelOp, handleNonCadDeleteKey } from './viewer-route-ops.js';
+import {onKey} from '../commands/keys.js';
 let _sceneRenderer = null;
-let _cad = createViewerCadCoordinator(),_sharedEdit=null,_selectionBar=null,_viewerActive=true;const sharedSelection=createSharedGeometrySelection(()=>_cad.session);
+let _cad = createViewerCadCoordinator(),_sharedEdit=null,_selectionBar=null,_viewerActive=true,_offKeys=null;const sharedSelection=createSharedGeometrySelection(()=>_cad.session);
 let _components = [];
 let _selectedComponentId = null, _selectedComponent = null;
 let _lastLoadMeta = null;
@@ -329,7 +330,7 @@ function onNonCadKeyDown(ev) {
 }
 function destroyViewerTab() {
   beginSourceIntent();glbImport.invalidate();
-  if (typeof window !== 'undefined') window.removeEventListener('keydown', onNonCadKeyDown);
+  _offKeys?.();_offKeys=null;
   const container = byId(VIEWER_UI_IDS.canvas);const topo=container?.parentElement?.querySelector('[aria-label="Open shared TopoFix"]');topo?.dispatchEvent(new Event('geometry-dispose'));topo?.remove();
   _sharedEdit?.destroy();_sharedEdit=null;_selectionBar?.destroy();_selectionBar=null;sharedSelection.clearEngineering();_disposeDesignerInteractions?.();_disposeDesignerInteractions=null;_designerCatalogue?.destroy();_designerCatalogue=null;
   if (_resizeObserver && container) _resizeObserver.unobserve(container);
@@ -406,6 +407,7 @@ export function getViewerShellApi() {
     createEditorCommand: (type, payload = {}, meta = {}) => createCommand(type, payload, meta),
     fitAll: () => _sceneRenderer?.fitAll?.(),
     setView: (preset) => _sceneRenderer?.setView?.(preset),
+    drawing:()=>_cad,selectionBar:()=>_selectionBar,launchTool:id=>_viewerUiBindings?.activatePalette(id)??false,
     getHudApi:()=>_hudApi,getHudState: () => _hudApi?.getState?.() || null,
     showHudLineMode: () => _hudApi?.showLineMode?.(),
     showHudPolylineMode: () => _hudApi?.showPolylineMode?.(),
@@ -525,10 +527,7 @@ export function initViewerTab() {
     commitDrawing:command=>window.__viewerShell.commitThreeEditNative(command),selectDrawing:id=>applySharedSelection([id],id),selectNone:()=>applySharedSelection([],null),status:setViewerStatus,showModel:()=>byId('hifi-btn-piping')?.click(),openTool:id=>byId('hifi-tool-'+id)?.click(),canPick:canDesignerPick,selectMany:applySharedSelection,resolver:()=>_masterDbResolver});attachObjectLibrary({getEngine:getRouteEngine,status:setViewerStatus,changed:()=>{_sceneRenderer?.invalidatePresentation();document.dispatchEvent(new Event('placed-files-ready'));}});
   _sharedEdit=createSharedEngineeringEditController({onSolid:op=>_selectionBar?.solid(op),stage:container,renderer:_sceneRenderer,getEngine:getRouteEngine,getSelected:getSelectedComponent,getSourceContext:()=>({active:_viewerActive&&!_cad.hasDocument(),engine:_routeEngine,model:_routeEngine?.getState().model,revision:engineeringDraftRevision(_routeEngine,sharedSelection.revision()),selectionIds:sharedSelection.read()}),active:()=>_viewerActive&&!_cad.hasDocument(),status:(message,kind)=>setViewerStatus(message,kind==='error'?'error':'active'),onChange:showInspector,onClose:()=>{if(_hudApi?.getState?.()?.mode==='external-edit')_hudApi?.cancel?.();},onAttachmentChange:()=>{if(_viewerActive&&_selectedComponent&&!_cad.hasDocument())openComponentPanel(_selectedComponent);},querySpatial:(p,o)=>_routeSpatial?.query(p,o),getReferenceRoot:()=>_sceneRenderer?._glbReference?.root,getVisibleComponents:getSceneComponents,onCatalogue:c=>{_sharedEdit?.close();_designerCatalogue?.open(c.type,c.attributes?.ENGINEERING_ATTACHMENT_ID?'replace':'browse');}});
   const topoButton=document.createElement('button');topoButton.type='button';topoButton.className='hifi-btn designer-context-menu';topoButton.dataset.geometryControls='true';topoButton.textContent='TopoFix';topoButton.setAttribute('aria-label','Open shared TopoFix');topoButton.classList.add('workspace-docked-action');(container.parentElement?.querySelector('#hifi-stage-top-left')||container).append(topoButton);const syncTopoButton=()=>{topoButton.hidden=_cad.hasDocument();topoButton.style.display=topoButton.hidden?'none':'';};const unsubscribeTopo=_cad.session.subscribe(syncTopoButton);topoButton.addEventListener('geometry-dispose',unsubscribeTopo,{once:true});syncTopoButton();topoButton.onclick=()=>openCommonGeometryEdit(getSelectedComponent(),'topofix');_disposeDesignerInteractions=installDesignerInteractions(container,{getCanvas:()=>_sceneRenderer?._renderer?.domElement,canPick:canDesignerPick,pick:pickDesigner,select:selectComponent,showInspector,getSelected:getSelectedComponent,onCatalogue:(type,mode)=>_designerCatalogue?.open(type,mode),onInsert:type=>_hudApi?.showInsertMode?.(type),onDelete:deleteSelectedRouteComponent,onFit:()=>_sceneRenderer?.fitAll?.(),onEditEndpoint:comp=>openCommonGeometryEdit(comp,'endpoint'),onEditGeometry:openCommonGeometryEdit,toggle:c=>{const ids=sharedSelection.read(),next=ids.includes(c.id)?ids.filter(id=>id!==c.id):[...ids,c.id];applySharedSelection(next,next.at(-1)||null);},whole:(c,alone)=>_selectionBar.whole(c,alone)});
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('keydown', onNonCadKeyDown);
-    window.addEventListener('keydown', onNonCadKeyDown);
-  }
+  _offKeys?.();_offKeys=onKey(onNonCadKeyDown,{late:true});
   _viewerUiStore = createViewerUiStore({
     activeMode: VIEWER_UI_MODES.draft2d, lineDiagramEnabled: false,
     panelVisibility: { leftPalette: true, rightViewbar: true, inspector: true, macro: false, hud: true },

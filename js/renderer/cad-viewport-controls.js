@@ -4,6 +4,7 @@
  * Manages CAD viewport mouse bindings, Spacebar temporary pan, viewport lock,
  * and safe GLB blob download delivery without bloating SceneRenderer.
  */
+import {onKey} from '../commands/keys.js';
 
 export function applyCadMouseMapping(controls, THREE, {
   profileName = 'draft2d',
@@ -159,7 +160,7 @@ export function installSpacePanArbitrator({
     if (cadSession?.hasDocument?.()) ev.preventDefault();
   };
 
-  window.addEventListener('keydown', onKeyDown);
+  const offKeys = onKey(onKeyDown, { late: true });
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
   container.addEventListener('pointerdown', onPointerDown, true);
@@ -170,7 +171,7 @@ export function installSpacePanArbitrator({
     // While the left button moves or turns the view, it neither drags parts nor draws a rectangle.
     isSpacePanning: () => spaceHeld || Boolean(renderer?._orbitTool),
     destroy() {
-      window.removeEventListener('keydown', onKeyDown);
+      offKeys();
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
       container.removeEventListener('pointerdown', onPointerDown, true);

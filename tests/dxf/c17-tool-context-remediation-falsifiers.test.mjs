@@ -231,8 +231,8 @@ test('F20 & F21: Delete sync, Command Bar E=EXTEND/B=BREAK/D=DELETE, HUD non-CAD
 
   const toolCalls = [];
   const bar = new CadCommandBar({ coordinator: { hasDocument: () => true, activateModifyTool: (t) => toolCalls.push(t) } });
-  bar.submit('E'); bar.submit('B'); bar.submit('D');
-  assert.deepEqual(toolCalls, ['EXTEND', 'BREAK', 'DELETE']);
+  bar.submit('EX'); bar.submit('B'); bar.submit('D'); bar.submit('E');
+  assert.deepEqual(toolCalls, ['EXTEND', 'BREAK', 'DELETE', 'DELETE']);
   bar.destroy();
 
   const html = fs.readFileSync(path.resolve('index.html'), 'utf8');

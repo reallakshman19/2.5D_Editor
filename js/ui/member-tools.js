@@ -9,7 +9,7 @@ import {installOrbit} from './orbit-tool.js';
 const ROUTE=/^route:(.*):seg:[^:]*$/;
 export function createMemberTools(shell){
  const status=(text,tone)=>shell.setViewerStatus(text,tone),load=()=>import('../edit/index.js'),failed=e=>status('This tool could not be loaded: '+e.message,'error');
- const openProfile=(section=null,trays=false)=>whileOpening(load().then(m=>{shell.cancelTool();m.openProfileTool({trays,host:document.getElementById('hifi-viewer-stage'),hud:()=>shell.getHudApi(),renderer:shell.renderer,getEngine:()=>shell.getRouteEngine(),selected:()=>shell.getSelectedComponent(),status,section});}).catch(failed));
+ const openProfile=(section=null,trays=false,role=null)=>whileOpening(load().then(m=>{shell.cancelTool();m.openProfileTool({trays,role,host:document.getElementById('hifi-viewer-stage'),hud:()=>shell.getHudApi(),renderer:shell.renderer,getEngine:()=>shell.getRouteEngine(),selected:()=>shell.getSelectedComponent(),status,section});}).catch(failed));
  /** With members selected, a section can also be given to them. */
  function assignment(){
   const engine=shell.getRouteEngine(),steel=new Set(engine.getRoutes().filter(r=>r.spec?.custom?.['STEEL-SECTION']&&!isTrayRoute(r)).map(r=>r.id)),ids=[...new Set(shell.getSharedSelection().map(id=>ROUTE.exec(id)?.[1]).filter(id=>steel.has(id)))];if(!ids.length)return null;
@@ -30,5 +30,5 @@ export function createMemberTools(shell){
   if(mode!==shown){shown=mode;strip?.close();strip=null;if(mode)void load().then(m=>{if(shown===mode&&!strip)strip=m.openPipeStrip({...common(),resolver});}).catch(failed);}else strip?.update(state);};
  const orbitButton=document.getElementById('hifi-btn-orbit'),orbit=orbitButton&&installOrbit({button:orbitButton,renderer:()=>shell.renderer,status,canUse:()=>document.getElementById('hifi-shell')?.dataset.mode!=='draw'});
  const record=document.getElementById('hifi-btn-change-record');if(record)record.onclick=()=>load().then(m=>m.openChangeRecord({model:shell.getRouteEngine().getState().model,name:document.querySelector('#hifi-document>:first-child')?.textContent})).catch(failed);
- return {openProfile:()=>openProfile(),openSections,room,status,orbit};
+ return {openProfile:()=>openProfile(),openSteel:role=>openProfile(null,false,role),openSections,room,status,orbit};
 }
