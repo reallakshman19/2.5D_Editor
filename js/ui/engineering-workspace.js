@@ -165,6 +165,17 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
  if(rvm)on(rvm,'click',async()=>{try{const {openRvmExport}=await import('./rvm-export-dialog.js');if(closed)return;closeRvm?.();closeRvm=openRvmExport({getComponents,getSolidSnapshot,projectName:()=>client.name,download,status,start:{el,select,ownWorkspaceDialog,namedMaterial,OVERLAYS,shownParts}});}catch(e){if(!closed)status('RVM export could not be started: '+e.message,'error');}});
  listeners.push(()=>closeRvm?.());
  listeners.push(addSteelExport(lafea,{getModel:()=>engine.getState().model,getSelectedId,download,status}));
+ const getSelectionIds=()=>{const shared=globalThis.__viewerShell?.getSharedSelection?.();if(Array.isArray(shared)&&shared.length)return shared.filter(Boolean);const single=getSelectedId?.();return single?[single]:[];};
+ const isoBtn=document.createElement('button');isoBtn.className='hifi-btn';isoBtn.type='button';isoBtn.textContent='Isometric Studio (Popup)…';isoBtn.id='hifi-btn-iso-studio';
+ const planBtn=document.createElement('button');planBtn.className='hifi-btn';planBtn.type='button';planBtn.textContent='Plan Drawing Studio (Popup)…';planBtn.id='hifi-btn-plan-studio';
+ const exportMenu=document.getElementById('hifi-menu-export'),popupAnchor=document.getElementById('hifi-btn-export-steel')||lafea;
+ if(exportMenu&&popupAnchor.parentElement===exportMenu){popupAnchor.insertAdjacentElement('afterend',isoBtn);isoBtn.insertAdjacentElement('afterend',planBtn);}
+ else if(exportMenu){exportMenu.append(isoBtn,planBtn);}
+ else{lafea.insertAdjacentElement('afterend',isoBtn);isoBtn.insertAdjacentElement('afterend',planBtn);}
+ let closeIsoPopup=null,closePlanPopup=null;
+ on(isoBtn,'click',async()=>{try{const {openIsoStudioPopup}=await import('../popups/iso-studio-popup.js');if(closed)return;closeIsoPopup?.();const handle=await openIsoStudioPopup({getComponents,getSolidSnapshot,getSelectionIds,projectName:()=>client.name,ownWorkspaceDialog,status});if(closed){handle?.close?.();return;}closeIsoPopup=handle?.close||null;}catch(e){if(!closed)status('ISO Studio could not be opened: '+e.message,'error');}});
+ on(planBtn,'click',async()=>{try{const {openPlanStudioPopup}=await import('../popups/plan-studio-popup.js');if(closed)return;closePlanPopup?.();const handle=await openPlanStudioPopup({getExportSnapshot,getSelectionIds,projectName:()=>client.name,ownWorkspaceDialog,status});if(closed){handle?.close?.();return;}closePlanPopup=handle?.close||null;}catch(e){if(!closed)status('Plan Studio could not be opened: '+e.message,'error');}});
+ listeners.push(()=>{closeIsoPopup?.();closePlanPopup?.();isoBtn.remove();planBtn.remove();});
  const disposeEquipment=attachEquipmentWorkspace(document.getElementById('hifi-btn-equipment-3d'),engine,{activate:()=>{if(!switchPiping())return false;onEquipmentView?.();return true;},isCurrent:()=>!closed&&!isCadActive(),getSelectedId,select:onEquipmentSelect,fit:onEquipmentFit,exportLafea:id=>disposeLafea.openForSelection(id),status});
  listeners.push(disposeEquipment);
  const disposeDiagnostics=attachDiagnosticsPanel(document.getElementById('hifi-btn-engineering-diagnostics'),engine,scheduler,getSolidSnapshot,runtimeSettings,onSelectContactSource);

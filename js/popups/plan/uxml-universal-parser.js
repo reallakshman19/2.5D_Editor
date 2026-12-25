@@ -1,0 +1,332 @@
+// Universal parser and validator for both uxml-topology-v1 and uxml-topology-v2.1,
+// plus full uxml-topology-v2.1 XML serialization. Runs in browser and Node without external XML libs.
+import { steelSection } from '../../../data/catalogue/steel-catalogue.js';
+
+const FALLBACK_SECTIONS = {
+  'UC 203x203x46': { sectionId: 'UC 203x203x46', profileShape: 'I_SECTION', D_mm: 203.2, B_mm: 203.6, tw_mm: 7.2, tf_mm: 11.0, massKgPerM: 46.1 },
+  'UB 254x146x31': { sectionId: 'UB 254x146x31', profileShape: 'I_SECTION', D_mm: 251.4, B_mm: 146.1, tw_mm: 6.0, tf_mm: 8.6, massKgPerM: 31.1 },
+  'TRAY 300x50x1.5': { sectionId: 'TRAY 300x50x1.5', profileShape: 'U_TRAY', D_mm: 50.0, B_mm: 300.0, tw_mm: 1.5, tf_mm: 1.5, massKgPerM: 4.7 },
+};
+
+function decodeXmlEntities(s) {
+  return String(s || '')
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+function escapeAttrJson(obj) {
+  return JSON.stringify(obj).replace(/&/g, '&amp;').replace(/'/g, '&apos;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function extractXmlSectionsRegex(xmlText) {
+  const rootMatch = /<UXML\b([^>]*)>/i.exec(xmlText);
+  if (!rootMatch) throw new Error('Expected <UXML> root element');
+  const attr = (str, k) => {
+    const m = new RegExp(`\\b${k}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(str);
+    return m ? decodeXmlEntities(m[1] ?? m[2] ?? '') : '';
+  };
+  const schemaVersion = attr(rootMatch[1], 'schemaVersion') || 'uxml-topology-v1';
+  const profile = attr(rootMatch[1], 'profile') || '';
+  const readSingle = tag => {
+    const m = new RegExp(`<${tag}\\b([^>]*)/?>`, 'i').exec(xmlText);
+    if (!m) return {};
+    const d = attr(m[1], 'data');
+    return d ? JSON.parse(d) : {};
+  };
+  const readItems = tag => {
+    const secRe = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i');
+    const sec = secRe.exec(xmlText);
+    if (!sec) return [];
+    const items = [], itemRe = /<Item\b([^>]*)\/?>/gi;
+    let im;
+    while ((im = itemRe.exec(sec[1]))) {
+      const d = attr(im[1], 'data');
+      if (d) items.push(JSON.parse(d));
+    }
+    return items;
+  };
+  return { schemaVersion, profile, readSingle, readItems };
+}
+
+export function resolveSectionProps(designationRaw, warnings = []) {
+  const id = String(designationRaw || '').trim();
+  if (id) {
+    const cat = steelSection(id);
+    if (cat) {
+      return {
+        sectionId: cat.id,
+        profileShape: cat.use === 'TRAY' ? 'U_TRAY' : (cat.shape === 'I' ? 'I_SECTION' : String(cat.shape || 'I_SECTION')),
+        D_mm: Number(cat.D), B_mm: Number(cat.B),
+        tw_mm: Number(cat.t ?? cat.tw ?? 6), tf_mm: Number(cat.T ?? cat.tf ?? cat.t ?? 8),
+        massKgPerM: Number(cat.massKgM || 0),
+        catalogueRef: cat.use === 'TRAY' ? 'generic-tray/1' : 'SteelSections@pinned',
+      };
+    }
+    if (FALLBACK_SECTIONS[id]) return { ...FALLBACK_SECTIONS[id], catalogueRef: 'builtin-fallback' };
+    const mTray = /TRAY\s+(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/i.exec(id);
+    if (mTray) {
+      const B = Number(mTray[1]), D = Number(mTray[2]), t = Number(mTray[3]);
+      return { sectionId: id, profileShape: 'U_TRAY', D_mm: D, B_mm: B, tw_mm: t, tf_mm: t, massKgPerM: +(((B + 2 * (D - t)) * t * 7850) / 1e6).toFixed(2), catalogueRef: 'parsed-tray' };
+    }
+    const mUb = /\b(UB|UC|W)\s*(\d+)/i.exec(id);
+    if (mUb) {
+      const d = Number(mUb[2]), b = mUb[1].toUpperCase() === 'UC' ? d : Math.round(d * 0.58);
+      warnings.push(`Nominal section "${id}" approximated from nominal depth ${d} mm`);
+      return { sectionId: id, profileShape: 'I_SECTION', D_mm: d, B_mm: b, tw_mm: 5.5, tf_mm: 7.5, massKgPerM: +((d * 0.12)).toFixed(1), catalogueRef: 'nominal-fallback' };
+    }
+  }
+  warnings.push(`Unrecognized section "${id || '(none)'}" — fallback UB 254x146x31 used`);
+  return { ...FALLBACK_SECTIONS['UB 254x146x31'], sectionId: id || 'UB 254x146x31', catalogueRef: 'default-fallback' };
+}
+
+function clusterCoords(values, tol = 50) {
+  const sorted = [...values].filter(Number.isFinite).sort((a, b) => a - b);
+  const out = [];
+  for (const v of sorted) {
+    if (!out.length || Math.abs(v - out[out.length - 1]) > tol) out.push(Math.round(v));
+  }
+  return out;
+}
+
+const DEFAULT_TEMPLATES = {
+  'TPL-BP-4M20-PINNED': {
+    templateId: 'TPL-BP-4M20-PINNED', detailRef: 'D1', family: 'PINNED_BASE_PLATE', fixity: 'PINNED_BASE',
+    parts: [{ partKey: 'BASE_PLATE', shape: 'BASE_PLATE', material: 'S355', thicknessMm: 20, lengthXjMm: 350, widthYjMm: 350, heightZjMm: 20, originLocalMm: { xj: 0, yj: 0, zj: 0 } }, { partKey: 'GROUT_PAD', shape: 'GROUT_PAD', material: 'NON_SHRINK_GROUT', thicknessMm: 25, lengthXjMm: 350, widthYjMm: 350, heightZjMm: 25, originLocalMm: { xj: 0, yj: 0, zj: -25 } }],
+    boltGroups: [{ groupKey: 'ANCHOR_BOLTS', grade: 'ISO 898-1 8.8', diameterMm: 20, holeDiameterMm: 26, rows: 2, cols: 2, firstBoltXjMm: -125, gaugeXjMm: 250, gaugeYjMm: 250, minEdgeEndMm: 50, embedmentMm: 350, projectionMm: 75 }],
+    welds: [{ weldKey: 'COL_SHAFT_TO_BASE_PLATE', legMm: 6, sides: 'ARROW_SIDE', allAround: true, seamStartLocalMm: { xj: -101.6, yj: -101.8, zj: 20 }, seamEndLocalMm: { xj: 101.6, yj: 101.8, zj: 20 } }],
+  },
+  'TPL-FIN-MAJOR-3M20': {
+    templateId: 'TPL-FIN-MAJOR-3M20', detailRef: 'D2A', family: 'FIN_PLATE', fixity: 'PINNED_SHEAR',
+    setbackRule: { mode: 'FACE_PLUS_CLEARANCE', clearanceMm: 10 },
+    parts: [{ partKey: 'FIN_PLATE', shape: 'RECT_PLATE', material: 'S355', thicknessMm: 10, lengthXjMm: 100, heightZjMm: 180, originLocalMm: { xj: 101.6, yj: 3, zj: 0 } }],
+    boltGroups: [{ groupKey: 'WEB_BOLTS', grade: 'ISO 898-1 8.8', diameterMm: 20, holeDiameterMm: 22, rows: 3, cols: 1, firstBoltXjMm: 151.6, pitchZjMm: 60, minEdgeEndMm: 30 }],
+    welds: [{ weldKey: 'FIN_PLATE_TO_COL_FLANGE', legMm: 6, sides: 'BOTH_SIDES', allAround: false, seamStartLocalMm: { xj: 101.6, yj: 3, zj: -90 }, seamEndLocalMm: { xj: 101.6, yj: 3, zj: 90 } }],
+  },
+  'TPL-EXTFIN-MINOR-3M20': {
+    templateId: 'TPL-EXTFIN-MINOR-3M20', detailRef: 'D2B', family: 'EXTENDED_FIN_PLATE', fixity: 'PINNED_SHEAR',
+    setbackRule: { mode: 'FLANGE_TIP_PLUS_CLEARANCE', clearanceMm: 10 },
+    parts: [{ partKey: 'EXTENDED_FIN_PLATE', shape: 'RECT_PLATE', material: 'S355', thicknessMm: 10, lengthXjMm: 195, heightZjMm: 180, originLocalMm: { xj: 3.6, yj: 3, zj: 0 } }],
+    boltGroups: [{ groupKey: 'WEB_BOLTS', grade: 'ISO 898-1 8.8', diameterMm: 20, holeDiameterMm: 22, rows: 3, cols: 1, firstBoltXjMm: 153.6, pitchZjMm: 60, minEdgeEndMm: 30 }],
+    welds: [{ weldKey: 'EXT_FIN_PLATE_TO_COL_WEB', legMm: 6, sides: 'BOTH_SIDES', allAround: false, seamStartLocalMm: { xj: 3.6, yj: 3, zj: -90 }, seamEndLocalMm: { xj: 3.6, yj: 3, zj: 90 } }],
+  },
+  'TPL-COPED-FIN-3M20': {
+    templateId: 'TPL-COPED-FIN-3M20', detailRef: 'D3', family: 'COPED_FIN_PLATE', fixity: 'PINNED_SHEAR',
+    setbackRule: { mode: 'FACE_PLUS_CLEARANCE', clearanceMm: 10 },
+    parts: [{ partKey: 'FIN_PLATE', shape: 'RECT_PLATE', material: 'S355', thicknessMm: 10, lengthXjMm: 100, heightZjMm: 170, originLocalMm: { xj: 3, yj: 3, zj: 0 } }],
+    boltGroups: [{ groupKey: 'WEB_BOLTS', grade: 'ISO 898-1 8.8', diameterMm: 20, holeDiameterMm: 22, rows: 3, cols: 1, firstBoltXjMm: 53, pitchZjMm: 55, minEdgeEndMm: 30 }],
+    welds: [{ weldKey: 'FIN_PLATE_TO_MAIN_BEAM_WEB', legMm: 6, sides: 'BOTH_SIDES', allAround: false, seamStartLocalMm: { xj: 3, yj: 3, zj: -85 }, seamEndLocalMm: { xj: 3, yj: 3, zj: 85 } }],
+  },
+  'TPL-TRAY-CLIP-M10': {
+    templateId: 'TPL-TRAY-CLIP-M10', detailRef: 'D4', family: 'TRAY_HOLD_DOWN_CLIP', fixity: 'BEARING_CLIP',
+    setbackRule: { mode: 'BEARING_GAP_MM', clearanceMm: 14.3 },
+    parts: [{ partKey: 'NEOPRENE_ISOLATION_PAD', shape: 'CLIP_BRACKET', material: 'EPDM_SHORE_70A', thicknessMm: 14.3, lengthXjMm: 60, widthYjMm: 300, heightZjMm: 14.3 }],
+    boltGroups: [{ groupKey: 'HOLD_DOWN_CLIPS', grade: 'SS316', diameterMm: 10, holeDiameterMm: 11, rows: 1, cols: 2, gaugeYjMm: 320 }],
+    welds: [],
+  },
+};
+
+export function validateUxmlV21Doc(doc) {
+  const dot = (a, b) => Math.round((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) * 1e6) / 1e6;
+  const errors = [];
+  const sections = doc.SectionCatalog || {}, comps = doc.ComponentsById || {}, tpls = doc.ConnectionTemplates || {}, conns = doc.Connections || [];
+  for (const c of conns) {
+    const tpl = tpls[c.templateId], sup = comps[c.supportingComponentId], bm = comps[c.supportedComponentId];
+    if (tpl && c.overrides != null && c.detailRef === tpl.detailRef) errors.push(`Rule 1 failed on ${c.id}: override without suffixed detailRef`);
+    if (sup && bm && sup.localFrame && bm.localFrame) {
+      if (c.entryFace === 'COLUMN_FLANGE_MAJOR' && Math.abs(dot(bm.localFrame.memberAxis, sup.localFrame.webPlaneAxis)) < 0.99) errors.push(`Rule 2 failed on ${c.id}: flange parity`);
+      if (c.entryFace === 'COLUMN_WEB_MINOR' && Math.abs(dot(bm.localFrame.memberAxis, sup.localFrame.majorAxis)) < 0.99) errors.push(`Rule 2 failed on ${c.id}: web parity`);
+    }
+    if (c.entryFace === 'COLUMN_WEB_MINOR' && sup && tpl?.boltGroups?.length) {
+      const supSec = sections[sup.sectionRef];
+      if (supSec && tpl.boltGroups[0].firstBoltXjMm < supSec.D_mm / 2 + 25) errors.push(`Rule 3 failed on ${c.id}: wrench clearance`);
+    }
+    if (sup && bm && sup.orientation === 'HORIZONTAL' && bm.orientation === 'HORIZONTAL' && bm.type === 'STEEL-MEMBER') {
+      const sSec = sections[sup.sectionRef], bSec = sections[bm.sectionRef];
+      if (sSec && bSec && sSec.D_mm < bSec.D_mm + 2 * sSec.tf_mm + 20 && !c.resolvedGeometry?.cope) errors.push(`Rule 4 failed on ${c.id}: missing cope`);
+    }
+    if (c.designForces?.basis === 'GENERAL_NOTE_DEFAULT' && c.designForces?.showOnGaPlan) errors.push(`Rule 5 failed on ${c.id}: GA clutter`);
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+export function parseUxmlToPlanDocument(xmlText, sourceFilename = 'model.uxml') {
+  const { schemaVersion, profile, readSingle, readItems } = extractXmlSectionsRegex(xmlText);
+  const warnings = [], header = readSingle('Header'), units = readSingle('Units'), adapter = readSingle('Adapter');
+  const rawComps = readItems('Components'), rawAnchors = readItems('Anchors'), rawPipes = readItems('Pipelines');
+  const rawPorts = readItems('Ports'), rawSegs = readItems('Segments');
+  const anchors = Object.fromEntries(rawAnchors.map(a => [a.id, a]));
+  const isV21 = /^uxml-topology-v2/i.test(schemaVersion);
+
+  const sectionCatalog = {};
+  if (isV21) {
+    for (const s of readItems('SectionCatalog')) sectionCatalog[s.sectionId] = s;
+  }
+
+  const getAttr = (c, k) => c[k] ?? c.rawAttributes?.[k] ?? c.derived?.engineeringAttributes?.[k];
+  const components = rawComps.map(c => {
+    const rawType = String(c.type || c.normalizedType || 'PIPE').toUpperCase();
+    const secRef = String(c.sectionRef || getAttr(c, 'STEEL-SECTION') || '');
+    const catRef = String(getAttr(c, 'STEEL-CATALOGUE') || '');
+    const isTray = rawType === 'CABLE-TRAY' || (rawType === 'STEEL-MEMBER' && (/TRAY/i.test(secRef) || /tray/i.test(catRef)));
+    const a1 = anchors[c.anchorIds?.[0]]?.point, a2 = anchors[c.anchorIds?.[1]]?.point;
+    const dx = a1 && a2 ? a2.x - a1.x : 0, dy = a1 && a2 ? a2.y - a1.y : 0, dz = a1 && a2 ? a2.z - a1.z : 0;
+    const wpLen = Math.hypot(dx, dy, dz);
+    const u = wpLen > 1e-6 ? [dx / wpLen, dy / wpLen, dz / wpLen] : [1, 0, 0];
+    const orient = c.orientation || (Math.abs(u[2]) > 0.7 ? 'VERTICAL' : 'HORIZONTAL');
+    const normType = isTray ? 'CABLE-TRAY' : rawType;
+    if ((normType === 'STEEL-MEMBER' || normType === 'CABLE-TRAY') && secRef && !sectionCatalog[secRef]) {
+      sectionCatalog[secRef] = resolveSectionProps(secRef, warnings);
+    }
+    const localFrame = c.localFrame || {
+      memberAxis: u,
+      majorAxis: Math.abs(u[2]) > 0.7 ? [0, -1, 0] : (Math.abs(u[0]) > 0.7 ? [0, 1, 0] : [-1, 0, 0]),
+      webPlaneAxis: Math.abs(u[2]) > 0.7 ? [1, 0, 0] : [0, 0, 1],
+      rollDeg: Number(getAttr(c, 'STEEL-ROLL-DEG') || 0),
+      insertionPoint: String(getAttr(c, 'STEEL-INSERTION-POINT') || (normType === 'CABLE-TRAY' ? 'BOTTOM-CENTRE' : 'CENTROID')),
+    };
+    const mark = c.draftingRole?.memberMark || getAttr(c, 'STEEL-MARK') || c.name || c.id;
+    const material = c.material || getAttr(c, 'MATERIAL') || (normType === 'CABLE-TRAY' ? 'Galvanised steel' : 'S355');
+    return {
+      ...c,
+      type: normType,
+      sectionRef: secRef || c.sectionRef,
+      material,
+      orientation: orient,
+      localFrame,
+      draftingRole: c.draftingRole || { discipline: normType === 'CABLE-TRAY' ? 'ELECTRICAL_REFERENCE' : 'STRUCTURAL_PRIMARY', memberMark: mark },
+      physicalEnds: c.physicalEnds || { startSetbackMm: 0, endSetbackMm: 0, workPointLengthMm: +wpLen.toFixed(1), cutLengthMm: +wpLen.toFixed(1), startCope: null, endCope: null },
+      _wpLenMm: wpLen,
+    };
+  });
+  const compsById = Object.fromEntries(components.map(c => [c.id, c]));
+  const cols = components.filter(c => c.type === 'STEEL-MEMBER' && c.orientation === 'VERTICAL');
+  const beams = components.filter(c => c.type === 'STEEL-MEMBER' && c.orientation !== 'VERTICAL');
+  const trays = components.filter(c => c.type === 'CABLE-TRAY');
+  const pipes = components.filter(c => ['PIPE', 'ELBOW', 'BEND', 'TEE', 'REDUCER', 'FLANGE', 'VALVE', 'SUPPORT'].includes(c.type));
+
+  let gridSystem = isV21 ? readSingle('GridSystem') : null;
+  if (!gridSystem || !gridSystem.xGrids?.length) {
+    const colPts = cols.map(c => anchors[c.anchorIds?.[0]]?.point).filter(Boolean);
+    const allPts = colPts.length ? colPts : components.flatMap(c => (c.anchorIds || []).map(id => anchors[id]?.point).filter(Boolean));
+    const xs = clusterCoords(allPts.map(p => p.x)), ys = clusterCoords(allPts.map(p => p.y));
+    const xGrids = (xs.length ? xs : [0, 6000]).map((x, i) => ({ label: String(i + 1), coordMm: x, source: 'DERIVED_FROM_ANCHORS' }));
+    const yGrids = (ys.length ? ys : [0, 4000]).map((y, i) => ({ label: String.fromCharCode(65 + i), coordMm: y, source: 'DERIVED_FROM_ANCHORS' }));
+    const zs = clusterCoords(beams.map(b => anchors[b.anchorIds?.[0]]?.point?.z));
+    const maxBmD = beams.length ? Math.max(...beams.map(b => sectionCatalog[b.sectionRef]?.D_mm || 251.4)) : 251.4;
+    const levels = [{ id: 'LVL-0', name: 'BASE PLATE UNDERSIDE', nominalZMm: 0, actualTosMm: 0, referenceKind: 'BASE' }];
+    zs.forEach((z, idx) => levels.push({ id: `LVL-${idx + 1}`, name: idx === zs.length - 1 ? 'UPPER MAIN TIER' : `TIER ${idx + 1}`, nominalZMm: z, actualTosMm: +(z + maxBmD / 2).toFixed(1), referenceKind: 'STEEL_TIER' }));
+    const trayZ = clusterCoords(trays.map(t => anchors[t.anchorIds?.[0]]?.point?.z))[0];
+    if (trayZ !== undefined) levels.push({ id: 'LVL-CT', name: 'CABLE TRAY UNDERSIDE', nominalZMm: trayZ, actualTosMm: null, referenceKind: 'CABLE_TRAY_BOT' });
+    gridSystem = { xGrids, yGrids, levels };
+    warnings.push(`Synthesized ${xGrids.length}x${yGrids.length} grid system and ${zs.length} tier level(s) from ${schemaVersion}`);
+  }
+
+  let connectionTemplates = isV21 ? Object.fromEntries(readItems('ConnectionTemplates').map(t => [t.templateId, t])) : { ...DEFAULT_TEMPLATES };
+  let connections = isV21 ? readItems('Connections') : [];
+  let supports = isV21 ? readItems('Supports') : [];
+  let nodes = isV21 ? readItems('Nodes') : [];
+  let holds = isV21 ? readItems('HoldLedger') : [];
+
+  if (!isV21 && (cols.length || beams.length)) {
+    const colSec = cols[0] ? sectionCatalog[cols[0].sectionRef] : null;
+    const bmSec = beams[0] ? sectionCatalog[beams[0].sectionRef] : null;
+    const sbFl = colSec ? colSec.D_mm / 2 + 10 : 111.6, sbWb = colSec ? colSec.B_mm / 2 + 10 : 111.8, sbCp = bmSec ? bmSec.tw_mm / 2 + 10 : 13;
+    const isNear = (p, q) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < 30;
+    const endToCol = p => cols.find(col => {
+      const ca = anchors[col.anchorIds?.[0]]?.point, cb = anchors[col.anchorIds?.[1]]?.point;
+      return ca && cb && Math.hypot(p.x - ca.x, p.y - ca.y) < 30 && p.z >= Math.min(ca.z, cb.z) - 20 && p.z <= Math.max(ca.z, cb.z) + 20;
+    });
+    for (const col of cols) {
+      const p0 = anchors[col.anchorIds?.[0]]?.point;
+      supports.push({ id: `sup:${col.id}:base`, nodeId: `node:${col.id}:base`, componentId: col.id, templateId: 'TPL-BP-4M20-PINNED', detailRef: 'D1', groutMm: 25, status: 'PROVISIONAL_DEFAULT_HOLD', pointMm: p0 || { x: 0, y: 0, z: 0 } });
+    }
+    for (const bm of beams) {
+      const p1 = anchors[bm.anchorIds?.[0]]?.point, p2 = anchors[bm.anchorIds?.[1]]?.point;
+      if (!p1 || !p2) continue;
+      const ends = [[p1, 'EP1', 'startSetbackMm'], [p2, 'EP2', 'endSetbackMm']];
+      let cut = bm._wpLenMm;
+      for (const [pt, endName, sbKey] of ends) {
+        const hostCol = endToCol(pt);
+        if (hostCol) {
+          const isX = Math.abs(bm.localFrame.memberAxis[0]) > 0.7;
+          const entryFace = isX ? 'COLUMN_FLANGE_MAJOR' : 'COLUMN_WEB_MINOR';
+          const sb = isX ? sbFl : sbWb;
+          bm.physicalEnds[sbKey] = sb; cut -= sb;
+          connections.push({ id: `conn:${bm.id}:${endName}`, templateId: isX ? 'TPL-FIN-MAJOR-3M20' : 'TPL-EXTFIN-MINOR-3M20', detailRef: isX ? 'D2A' : 'D2B', supportingComponentId: hostCol.id, supportedComponentId: bm.id, supportedEnd: endName, entryFace, resolvedGeometry: { setbackMm: sb, cope: null }, designForces: { basis: 'GENERAL_NOTE_DEFAULT', showOnGaPlan: false } });
+        } else {
+          const hostBm = beams.find(ob => ob.id !== bm.id && (isNear(pt, anchors[ob.anchorIds?.[0]]?.point || pt) === false) && Math.hypot(pt.z - (anchors[ob.anchorIds?.[0]]?.point?.z ?? -1), 0) < 30);
+          bm.physicalEnds[sbKey] = sbCp; cut -= sbCp;
+          const cope = { topFlange: true, bottomFlange: true, depthMm: 25, lengthMm: 85, radiusMm: 15 };
+          bm.physicalEnds[endName === 'EP1' ? 'startCope' : 'endCope'] = cope;
+          connections.push({ id: `conn:${bm.id}:${endName}`, templateId: 'TPL-COPED-FIN-3M20', detailRef: 'D3', supportingComponentId: hostBm?.id || beams[0].id, supportedComponentId: bm.id, supportedEnd: endName, entryFace: 'BEAM_WEB_COPED', resolvedGeometry: { setbackMm: sbCp, cope }, designForces: { basis: 'GENERAL_NOTE_DEFAULT', showOnGaPlan: false } });
+        }
+      }
+      bm.physicalEnds.cutLengthMm = +Math.max(0, cut).toFixed(1);
+    }
+    trays.forEach((tr, idx) => connections.push({ id: `conn:tray:${idx}`, templateId: 'TPL-TRAY-CLIP-M10', detailRef: 'D4', supportingComponentId: beams[0]?.id || '', supportedComponentId: tr.id, entryFace: 'TOP_FLANGE_SEATING', resolvedGeometry: { setbackMm: 14.3, cope: null }, designForces: { basis: 'GENERAL_NOTE_DEFAULT', showOnGaPlan: false } }));
+  }
+
+  const doc = {
+    schemaVersion, detectedMajor: isV21 ? 'v2.1' : 'v1', upgradedTo: 'uxml-topology-v2.1', profile, sourceFilename,
+    Header: header, Units: units, Adapter: adapter, GridSystem: gridSystem, SectionCatalog: sectionCatalog,
+    Pipelines: rawPipes, Components: components, Anchors: anchors, Ports: rawPorts, Segments: rawSegs, Nodes: nodes,
+    ConnectionTemplates: connectionTemplates, Connections: connections, Supports: supports, DrawingContract: readSingle('DrawingContract'),
+    HoldLedger: holds, ComponentsById: compsById, columns: cols, beams, trays, pipes,
+    warnings, validation: null,
+  };
+  doc.validation = validateUxmlV21Doc(doc);
+  return doc;
+}
+
+export function serializePlanDocToFullUxmlV21(state, loadedDoc, meta, mto) {
+  const webX = state.decisions.H5.value === 'WEB_PARALLEL_TO_X_GRID_AB';
+  const hdr = {
+    ...(loadedDoc?.Header || {}),
+    projectId: meta.projectId, modelId: meta.modelId, calcDocumentRef: meta.calcRef,
+    createdBy: 'GLB-PCF-2.5-Editor/PlanStudio', createdAt: '2026-12-25T00:00:00.000Z',
+    axes: {
+      version: 'uxml-axes/2.1',
+      stored: { id: 'PSI116_XYZ_MM', up: '+Z', unit: 'mm', handedness: 'RIGHT_HANDED' },
+      plantTieIn: { plantNorthDegFromPlusY: state.plantNorthDeg, originEastMm: meta.originE, originNorthMm: meta.originN, originElevMm: meta.originEL, status: state.decisions.H4.confirmed ? 'CONFIRMED' : 'ASSUMED_HOLD' },
+      verticalZeroRollRule: { webDirAtRollZero: webX ? [1, 0, 0] : [0, 1, 0], majorAxisDirAtRollZero: webX ? [0, -1, 0] : [1, 0, 0], notationStandard: 'BS_EN_YY_MAJOR', status: state.decisions.H5.confirmed ? 'CONFIRMED' : 'ASSUMED_HOLD' },
+    },
+    datumContract: { zZeroMeaning: state.decisions.H4.value, beamElevationReference: state.decisions.H1.value === 'SHIFT_BEAMS_TO_4500_TOS' ? 'TOP_OF_STEEL' : 'CENTROID', status: state.decisions.H4.confirmed ? 'CONFIRMED' : 'ASSUMED_HOLD' },
+  };
+  const wrapItems = (tag, arr) => !arr.length ? `  <${tag}/>` : `  <${tag}>\n${arr.map(x => `    <Item data='${escapeAttrJson(x)}'/>`).join('\n')}\n  </${tag}>`;
+  const grid = loadedDoc?.GridSystem || {
+    xGrids: meta.xLabels.map((l, i) => ({ label: l, coordMm: i * meta.s.bayLen })),
+    yGrids: meta.yLabels.map((l, i) => ({ label: l, coordMm: i * meta.s.width })),
+    levels: meta.s.levels.map(l => ({ id: l.id, name: l.label, nominalZMm: l.z, referenceKind: l.hasTrays ? 'STEEL_TIER' : 'STEEL_TIER' })),
+  };
+  const secs = loadedDoc ? Object.values(loadedDoc.SectionCatalog) : [
+    { sectionId: meta.p.colSec, profileShape: 'I_SECTION', D_mm: meta.p.colD, B_mm: meta.p.colB, tw_mm: meta.p.colTw, tf_mm: meta.p.colTf, massKgPerM: meta.p.colKgM },
+    { sectionId: meta.p.beamSec, profileShape: 'I_SECTION', D_mm: meta.p.bmD, B_mm: meta.p.bmB, tw_mm: meta.p.bmTw, tf_mm: meta.p.bmTf, massKgPerM: meta.p.bmKgM },
+  ];
+  const holds = Object.entries(state.decisions).map(([holdId, d]) => ({
+    holdId, category: d.cat, status: d.confirmed ? 'RESOLVED' : 'SKIPPED_USING_DEFAULT',
+    skipAllowed: true, activeValue: d.value, defaultApplied: d.fallback,
+    description: (d.options.find(o => o.v === d.value) || d.options[0]).txt,
+  }));
+  const mtoSnap = { grossSteelKg: +mto.mGross.toFixed(3), rolledSteelKg: +mto.rolledMass.toFixed(3), plateSteelKg: +mto.mPl.toFixed(3), structuralBolts: mto.totalBolts, declaredLinearWeldM: +mto.linearWeldM.toFixed(3) };
+  return [
+    '<?xml version="1.0" encoding="utf-8"?>',
+    '<UXML schemaVersion="uxml-topology-v2.1" profile="UXML-STRUCTURAL-CAD-FULL">',
+    `  <Header data='${escapeAttrJson(hdr)}'/>`,
+    `  <Units data='${escapeAttrJson(loadedDoc?.Units || { coordinates: 'MM', length: 'MM', weight: 'KG', force: 'kN', moment: 'kN-m' })}'/>`,
+    `  <Adapter data='${escapeAttrJson({ ...(loadedDoc?.Adapter || {}), schema: 'piping-adapter/v2.1', upgradedFrom: loadedDoc?.schemaVersion || 'preset' })}'/>`,
+    `  <GridSystem data='${escapeAttrJson(grid)}'/>`,
+    wrapItems('SectionCatalog', secs),
+    wrapItems('Pipelines', loadedDoc?.Pipelines || []),
+    wrapItems('Components', loadedDoc?.Components || []),
+    wrapItems('Anchors', loadedDoc ? Object.values(loadedDoc.Anchors) : []),
+    wrapItems('Ports', loadedDoc?.Ports || []),
+    wrapItems('Segments', loadedDoc?.Segments || []),
+    wrapItems('Nodes', loadedDoc?.Nodes || []),
+    wrapItems('ConnectionTemplates', Object.values(loadedDoc?.ConnectionTemplates || DEFAULT_TEMPLATES)),
+    wrapItems('Connections', loadedDoc?.Connections || []),
+    wrapItems('Supports', loadedDoc?.Supports || []),
+    `  <DrawingContract data='${escapeAttrJson({ ...(loadedDoc?.DrawingContract || {}), sheets: ['SHT-01 GA', 'SHT-02 Details', 'SHT-03 MTO & Holds'] })}'/>`,
+    wrapItems('HoldLedger', holds),
+    `  <MtoSnapshot data='${escapeAttrJson(mtoSnap)}'/>`,
+    '</UXML>\n',
+  ].join('\n');
+}
