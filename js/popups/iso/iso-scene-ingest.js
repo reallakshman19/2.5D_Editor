@@ -40,9 +40,11 @@ export function weldTriMesh(verts, faces, creaseDeg = 28) {
   const vmap = new Map(), nv = [], remap = new Int32Array(verts.length);
   for (let i = 0; i < verts.length; i++) {
     const [x, y, z] = verts[i];
-    const key = `${Math.round(x * 20)},${Math.round(y * 20)},${Math.round(z * 20)}`;
-    let id = vmap.get(key);
-    if (id === undefined) { id = nv.length / 3; vmap.set(key, id); nv.push(x, y, z); }
+    const qx = Math.round(x * 20), qy = Math.round(y * 20), qz = Math.round(z * 20);
+    let my = vmap.get(qx); if (!my) { my = new Map(); vmap.set(qx, my); }
+    let mz = my.get(qy); if (!mz) { mz = new Map(); my.set(qy, mz); }
+    let id = mz.get(qz);
+    if (id === undefined) { id = nv.length / 3; mz.set(qz, id); nv.push(x, y, z); }
     remap[i] = id;
   }
   const tris = [], fnorms = [], ef = new Map();
@@ -114,12 +116,17 @@ export function makeIsoInstance(id, layer, line, comp, color, vw, fnw, tris, edg
 }
 
 export function finalizeIsoScene(title, rawInstances, metaInfo = {}) {
-  const instances = rawInstances.filter(Boolean);
-  const adj = Array.from({ length: instances.length }, () => new Set());
-  for (let i = 0; i < instances.length; i++) {
-    const a = instances[i];
-    for (let j = i + 1; j < instances.length; j++) {
-      const b = instances[j];
+  const instances = rawInstances.filter(Boolean), n = instances.length;
+  const adj = Array.from({ length: n }, () => new Set());
+  // 1D Sweep-and-Prune on X bounds turns O(N^2) adjacency lookup into O(N log N + E).
+  const order = new Int32Array(n);
+  for (let i = 0; i < n; i++) order[i] = i;
+  order.sort((a, b) => instances[a].bmin[0] - instances[b].bmin[0]);
+  for (let ii = 0; ii < n; ii++) {
+    const i = order[ii], a = instances[i], limitX = a.bmax[0] + 25;
+    for (let jj = ii + 1; jj < n; jj++) {
+      const j = order[jj], b = instances[j];
+      if (b.bmin[0] >= limitX) break;
       const gx = Math.max(0, a.bmin[0] - b.bmax[0], b.bmin[0] - a.bmax[0]);
       const gy = Math.max(0, a.bmin[1] - b.bmax[1], b.bmin[1] - a.bmax[1]);
       const gz = Math.max(0, a.bmin[2] - b.bmax[2], b.bmin[2] - a.bmax[2]);

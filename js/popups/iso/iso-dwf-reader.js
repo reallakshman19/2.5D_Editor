@@ -97,16 +97,34 @@ export function parseDwfObjectProperties(xmlText) {
   };
 
   const parsed = typeof DOMParser !== 'undefined' ? new DOMParser().parseFromString(xmlText, 'application/xml') : null;
-  if (parsed && !parsed.getElementsByTagName('parsererror').length) {
-    for (const obj of Array.from(parsed.getElementsByTagName('*')).filter(el => el.localName === 'Object')) {
-      const props = {};
-      for (const p of Array.from(obj.getElementsByTagName('*')).filter(el => el.localName === 'Property')) {
-        if (p.getAttribute('category') !== 'hidden') {
-          const k = p.getAttribute('name');
-          if (k) props[k] = p.getAttribute('value') ?? '';
+  if (parsed && !parsed.getElementsByTagName('parsererror').length && parsed.documentElement) {
+    // Single-pass DFS avoids O(N^2) getElementsByTagName('*') scans per nested <Object>.
+    const objStack = [], frameStack = [[parsed.documentElement, 0]];
+    while (frameStack.length) {
+      const top = frameStack[frameStack.length - 1], node = top[0];
+      if (top[1] === 0) {
+        top[1] = 1;
+        const ln = node.localName;
+        if (ln === 'Object') {
+          objStack.push({ id: node.getAttribute('id') || '', props: {} });
+        } else if (ln === 'Property' && objStack.length && node.getAttribute('category') !== 'hidden') {
+          const k = node.getAttribute('name');
+          if (k) {
+            const val = node.getAttribute('value') ?? '';
+            for (let i = 0; i < objStack.length; i++) objStack[i].props[k] = val;
+          }
+        }
+        const kids = node.children;
+        if (kids && kids.length) {
+          for (let i = kids.length - 1; i >= 0; i--) frameStack.push([kids[i], 0]);
+        }
+      } else {
+        frameStack.pop();
+        if (node.localName === 'Object') {
+          const done = objStack.pop();
+          normalizeProps(done.props, done.id);
         }
       }
-      normalizeProps(props, obj.getAttribute('id') || '');
     }
   } else {
     const objRe = /<(?:[\w-]+:)?Object\b([^>]*)>([\s\S]*?)<\/(?:[\w-]+:)?Object>/g;

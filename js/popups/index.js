@@ -5,3 +5,4 @@ export {openPlanStudioPopup} from './plan-studio-popup.js';
 export {readUxmlContainer} from './shared/uxml-transport.js';
 export {exportEditorUxml} from '../ui/uxml-export-actions.js';
 export {openSteelExport} from '../ui/steel-export-dialog.js';
+export {exportCegToDXF,exportToDXF} from '../glb/exportToDXF.js';

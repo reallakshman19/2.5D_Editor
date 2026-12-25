@@ -55,11 +55,11 @@ const leaves = (fields, path = '') => Object.entries(fields).flatMap(([k, v]) =>
 export function applyPlanChoices(state, source, { header: withHeader = false } = {}) {
   const edits = new Map(), header = {}, records = [], choice = id => explicitChoice(state, id);
   if (['H1', 'H2', 'H3', 'H4', 'H5', 'H6'].every(id => choice(id) === FROM_SOURCE) && !withHeader && !typedForces(state)) return { doc: source, edits, header, records, grid: null };
-  const doc = { ...source, Components: [...source.Components], Connections: [...source.Connections], Supports: [...source.Supports] };
+  const doc = { ...source, Components: [...source.Components], Connections: [...source.Connections], Supports: [...source.Supports], ComponentsById: source.ComponentsById ? { ...source.ComponentsById } : {} };
   const change = (tag, item, fields, touched) => {
     const i = doc[tag].indexOf(item), key = `${tag}/${item.id}`, next = mergeFields(item, fields);
     doc[tag][i] = next;
-    if (tag === 'Components') doc.ComponentsById = { ...doc.ComponentsById, [item.id]: next };
+    if (tag === 'Components') doc.ComponentsById[item.id] = next;
     edits.set(key, { tag, id: item.id, fields: mergeFields(edits.get(key)?.fields || {}, fields) });
     touched.push(...leaves(fields).map(f => `${key}/${f}`));
     return next;

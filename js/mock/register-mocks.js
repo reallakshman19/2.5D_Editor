@@ -19,9 +19,12 @@
  * Production builds never load this file.
  */
 
-import { capabilities }                from '../capabilities/capability-registry.js';
 import { MOCK_PCF_TEXT, MOCK_DXF_TEXT, MOCK_EXPECTED, runAssertions }
                                         from './mock-data.js';
+import { runSceneRendererSelfCheck } from '../renderer/scene-self-check.js';
+
+let _deps = null;
+const _dom = () => _deps?.domain;
 
 // ── Silent logger (suppresses placeholder console.warn during mock runs) ───────
 const _noop = () => {};
@@ -30,15 +33,13 @@ const _silentLog = { info: _noop, warn: _noop, error: _noop, count: () => 0, dum
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /** Load mock PCF via the piping domain.parse() and return GenericComponent[] */
-async function _parseMockPcf() {
-  const { domain } = await import('../../domains/piping/index.js');
-  return domain.parse(MOCK_PCF_TEXT, 'mock.pcf', _silentLog);
+function _parseMockPcf() {
+  return _dom().parse(MOCK_PCF_TEXT, 'mock.pcf', _silentLog);
 }
 
 /** Load mock DXF via the piping domain.parse() and return GenericComponent[] */
-async function _parseMockDxf() {
-  const { domain } = await import('../../domains/piping/index.js');
-  return domain.parse(MOCK_DXF_TEXT, 'mock.dxf', _silentLog);
+function _parseMockDxf() {
+  return _dom().parse(MOCK_DXF_TEXT, 'mock.dxf', _silentLog);
 }
 
 /** Count components by type */
@@ -52,9 +53,9 @@ function _byType(components) {
 function _renderer() { return window._sceneRenderer || null; }
 
 /** Load mock into the 3D scene (parse + loadComponents). Returns components. */
-async function _loadMockIntoScene() {
-  const { domain } = await import('../../domains/piping/index.js');
-  const components = await _parseMockPcf();
+function _loadMockIntoScene() {
+  const domain = _dom();
+  const components = _parseMockPcf();
   const r = _renderer();
   if (r && components.length) {
     r.loadComponents(components, domain);
@@ -94,16 +95,20 @@ function _distinctColors() {
 }
 
 /** Render info panel sections for first PIPE component */
-async function _panelForFirstPipe(components) {
-  const { domain } = await import('../../domains/piping/index.js');
+function _panelForFirstPipe(components) {
+  const domain = _dom();
   const pipe = components.find(c => c.type === 'PIPE');
   if (!pipe) return [];
   return domain.getInfoPanelSections(pipe);
 }
 
+export function registerDevMocks(deps) {
+  _deps = deps;
+  const { capabilities, domain } = deps;
+
 // ─── CAPABILITY: pcf-parse ────────────────────────────────────────────────────
 capabilities.registerMock('pcf-parse', async () => {
-  const components = await _parseMockPcf();
+  const components = _parseMockPcf();
   const byType     = _byType(components);
   const elbow0     = components.find(c => c.type === 'ELBOW');
   const support    = components.find(c => c.type === 'SUPPORT');
@@ -114,7 +119,6 @@ capabilities.registerMock('pcf-parse', async () => {
   const sDir = (support?.attributes?.['SUPPORT-DIRECTION'] || '').toUpperCase();
   const supportKind = support?.attributes?.['SUPPORT-KIND'] || _DIR_KIND[sDir] || 'REST';
 
-  const { domain } = await import('../../domains/piping/index.js');
   const validation = domain.validate(components);
   const errCount   = validation.filter(r => r.severity === 'error').length;
   const warnCount  = validation.filter(r => r.severity === 'warn').length;
@@ -178,7 +182,7 @@ capabilities.registerMock('heatmap', async () => {
   }
 
   // Apply OD heatmap
-  const { applyHeatmap, clearHeatmap } = await import('../ui/heatmap.js');
+  const { applyHeatmap, clearHeatmap } = deps;
   const r = _renderer();
   if (r) {
     applyHeatmap(r._scene, 'OD', components);
@@ -225,7 +229,7 @@ capabilities.registerMock('component-panel', async () => {
 
   // Also render panel to DOM (simulate click)
   if (sections.length) {
-    const { renderPanel } = await import('../ui/component-panel.js').catch(() => ({ renderPanel: null }));
+    const { renderPanel } = deps;
     const container = document.getElementById('hifi-viewer-inspector');
     if (renderPanel && container) renderPanel(sections, container);
   }
@@ -355,11 +359,10 @@ capabilities.registerMock('glb-load', async () => {
 
 // ─── CAPABILITY: dxf-import ───────────────────────────────────────────────────
 capabilities.registerMock('dxf-import', async () => {
-  const components = await _parseMockDxf();
+  const components = _parseMockDxf();
   const byType     = _byType(components);
 
   // Also load into scene
-  const { domain } = await import('../../domains/piping/index.js');
   const r = _renderer();
   if (r && components.length) r.loadComponents(components, domain);
 
@@ -382,7 +385,7 @@ capabilities.registerMock('dxf-export', async () => {
   let exportOk     = false;
 
   try {
-    const { exportToDXF } = await import('../glb/exportToDXF.js');
+    const { exportToDXF } = await import('../popups/index.js');
 
     // Monkey-patch Blob + URL.createObjectURL for inspection (non-destructive)
     const origBlob        = window.Blob;
@@ -429,10 +432,9 @@ capabilities.registerMock('dxf-export', async () => {
 // ─── CAPABILITY: debug-tab ────────────────────────────────────────────────────
 capabilities.registerMock('debug-tab', async () => {
   // Load mock into scene (triggers model-loaded event which debug tab subscribes to)
-  const { emit } = await import('../../core/event-bus.js');
-  const { domain } = await import('../../domains/piping/index.js');
-  const components  = await _parseMockPcf();
-  await _loadMockIntoScene();
+  const { emit } = deps;
+  const components  = _parseMockPcf();
+  _loadMockIntoScene();
 
   // Emit the event that debug-tab listens to
   emit('model-loaded', { components, domain, fileName: 'mock.pcf' });
@@ -466,4 +468,24 @@ capabilities.registerMock('debug-tab', async () => {
   ]);
 });
 
-console.info('[mock-runners] All mock runners registered. Click any 🔬 button to run.');
+  console.info('[mock-runners] All mock runners registered. Click any 🔬 button to run.');
+
+  const comps = domain.parse(MOCK_PCF_TEXT, 'mock.pcf', _silentLog);
+  const pcfOk = comps.length === MOCK_EXPECTED.pcf.componentCount
+    && comps.filter(c => c.type === 'PIPE').length === MOCK_EXPECTED.pcf.byType.PIPE
+    && comps.every(c => typeof c.id === 'string' && typeof c.type === 'string');
+  if (pcfOk) capabilities.ready('pcf-parse');
+  else capabilities.fail('pcf-parse', ['Mock PCF parse mismatch']);
+
+  if (deps.buildSupportSymbol) {
+    const sup = comps.find(c => c.type === 'SUPPORT');
+    const sym = sup ? deps.buildSupportSymbol(sup) : null;
+    if (sym?.userData?.kind === MOCK_EXPECTED.pcf.supportKind) capabilities.ready('support-symbols');
+    else capabilities.fail('support-symbols', ['SUPPORT symbol self-check failed']);
+  }
+
+  if (deps.SceneRenderer) {
+    void runSceneRendererSelfCheck(deps.SceneRenderer, capabilities, { domain, parsePcf: (t, l) => domain.parse(t, 'mock.pcf', l) });
+  }
+  capabilities.ready('heatmap');
+}

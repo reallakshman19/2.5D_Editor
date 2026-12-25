@@ -86,7 +86,20 @@ export function readUxmlData(element, label, warnings) {
   try { return JSON.parse(data.value); }
   catch (err) { warnings.push(`Malformed JSON in ${label}: ${err?.message || 'parse error'} (skipped)`); return null; }
 }
-export const uxmlSection = (scan, tag) => scan.sections.find(s => localName(s.tag) === tag.toLowerCase());
+const sectionIndexCache = new WeakMap();
+export const uxmlSection = (scan, tag) => {
+  if (!scan?.sections) return undefined;
+  let index = sectionIndexCache.get(scan.sections);
+  if (!index) {
+    index = new Map();
+    for (const s of scan.sections) {
+      const name = localName(s.tag);
+      if (!index.has(name)) index.set(name, s);
+    }
+    sectionIndexCache.set(scan.sections, index);
+  }
+  return index.get(tag.toLowerCase());
+};
 
 /**
  * Applies changes to the text itself. `changes`: [{tag, value}] for a single-record section, [{tag, index, value}] for

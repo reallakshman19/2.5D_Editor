@@ -9,7 +9,11 @@ const hexToRgb = hex => { const h = String(hex || '#2e7dc7').replace('#', ''); r
 const rgbToHex = rgb => '#' + rgb.map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('');
 
 export function getSheetStyle(state, sheet) {
-  const m = JSON.parse(JSON.stringify(DEFAULT_PAGE_STYLE));
+  const m = {
+    ...DEFAULT_PAGE_STYLE,
+    mtoIncludeCats: { ...DEFAULT_PAGE_STYLE.mtoIncludeCats },
+    mtoColumns: [...DEFAULT_PAGE_STYLE.mtoColumns],
+  };
   for (const src of [state.globalDefaults || {}, sheet?.overrides || {}]) {
     for (const [k, v] of Object.entries(src)) {
       if (v === undefined || v === null) continue;

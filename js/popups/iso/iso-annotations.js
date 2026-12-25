@@ -25,17 +25,21 @@ export function truncateForCol(text, colWMm, fzMm, bold) {
 }
 
 const rectOverlap = (a, b, pad = 1.0) => !(a[2] + pad <= b[0] || b[2] + pad <= a[0] || a[3] + pad <= b[1] || b[3] + pad <= a[1]);
-const segsIntersect = (a0, a1, b0, b1) => {
-  const cr = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-  const d1 = cr(a0, a1, b0), d2 = cr(a0, a1, b1), d3 = cr(b0, b1, a0), d4 = cr(b0, b1, a1);
-  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+const segsIntersectCoords = (ax, ay, bx, by, cx, cy, dx, dy) => {
+  const ux = bx - ax, uy = by - ay, vx = dx - cx, vy = dy - cy;
+  const d1 = ux * (cy - ay) - uy * (cx - ax), d2 = ux * (dy - ay) - uy * (dx - ax);
+  if (!((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))) return false;
+  const d3 = vx * (ay - cy) - vy * (ax - cx), d4 = vx * (by - cy) - vy * (bx - cx);
+  return (d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0);
 };
 const segHitsRect = (x0, y0, x1, y1, r, pad = 0) => {
   const rx0 = r[0] - pad, ry0 = r[1] - pad, rx1 = r[2] + pad, ry1 = r[3] + pad;
-  if (Math.max(x0, x1) < rx0 || Math.min(x0, x1) > rx1 || Math.max(y0, y1) < ry0 || Math.min(y0, y1) > ry1) return false;
+  if ((x0 < rx0 && x1 < rx0) || (x0 > rx1 && x1 > rx1) || (y0 < ry0 && y1 < ry0) || (y0 > ry1 && y1 > ry1)) return false;
   if ((x0 >= rx0 && x0 <= rx1 && y0 >= ry0 && y0 <= ry1) || (x1 >= rx0 && x1 <= rx1 && y1 >= ry0 && y1 <= ry1)) return true;
-  const p = [x0, y0], q = [x1, y1], c = [[rx0, ry0], [rx1, ry0], [rx1, ry1], [rx0, ry1]];
-  return [[c[0], c[1]], [c[1], c[2]], [c[2], c[3]], [c[3], c[0]]].some(([a, b]) => segsIntersect(p, q, a, b));
+  return segsIntersectCoords(x0, y0, x1, y1, rx0, ry0, rx1, ry0)
+    || segsIntersectCoords(x0, y0, x1, y1, rx1, ry0, rx1, ry1)
+    || segsIntersectCoords(x0, y0, x1, y1, rx1, ry1, rx0, ry1)
+    || segsIntersectCoords(x0, y0, x1, y1, rx0, ry1, rx0, ry0);
 };
 
 export function boundsOfSegs(segs, includeIds) {
@@ -324,14 +328,15 @@ export function solveSheetAnnotations(vp, reserved, allGeoSegs, dimChains, callo
       continue;
     }
     let best = null;
+    const ax = spec.anchor[0], ay = spec.anchor[1], hw = spec.bw / 2, hh = spec.bh / 2;
     for (const r of [minLdr, minLdr + 10, minLdr + 22, minLdr + 36]) {
       for (let a = 0; a < 16; a++) {
-        const th = (a * Math.PI) / 8, cx = spec.anchor[0] + r * Math.cos(th), cy = spec.anchor[1] + r * Math.sin(th);
-        const box = [cx - spec.bw / 2, cy - spec.bh / 2, cx + spec.bw / 2, cy + spec.bh / 2];
+        const th = (a * Math.PI) / 8, cx = ax + r * Math.cos(th), cy = ay + r * Math.sin(th);
+        const box = [cx - hw, cy - hh, cx + hw, cy + hh];
         const oob = pillOob(box) ? 1 : 0;
-        let blk = 0; for (const o of occupied) if (rectOverlap(box, o, 0.8)) blk++;
-        let gHit = 0; for (let i = 0; i < allGeoSegs.length; i += 2) if (segHitsRect(...allGeoSegs[i], box, 0.3)) gHit++;
-        let lCross = 0; for (const l of leaderSegs) if (segsIntersect(spec.anchor, [cx, cy], [l[0], l[1]], [l[2], l[3]])) lCross++;
+        let blk = 0; for (let oi = 0; oi < occupied.length; oi++) if (rectOverlap(box, occupied[oi], 0.8)) blk++;
+        let gHit = 0; for (let i = 0; i < allGeoSegs.length; i += 2) { const gs = allGeoSegs[i]; if (segHitsRect(gs[0], gs[1], gs[2], gs[3], box, 0.3)) gHit++; }
+        let lCross = 0; for (let li = 0; li < leaderSegs.length; li++) { const l = leaderSegs[li]; if (segsIntersectCoords(ax, ay, cx, cy, l[0], l[1], l[2], l[3])) lCross++; }
         const pen = oob * 1e6 + blk * 1e4 + lCross * 900 + gHit * 75 + r * 0.4;
         if (!best || pen < best.pen) best = { pen, box, cx, cy, blk };
         if (pen < 15) break;
