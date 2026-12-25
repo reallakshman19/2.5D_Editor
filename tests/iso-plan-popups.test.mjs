@@ -264,7 +264,7 @@ test('Plan popup bridge: captures selected routes cleanly vs full snapshot', asy
   const emptyRes = await capturePlanUxmlFromEditor({
     getExportSnapshot: () => ({ sourceGraph: null, sourceComponents: [], model: { routes: [], components: [] } }),
     getSelectionIds: () => [],
-    projectName: () => 'Blank.eng25d',
+    projectName: () => 'Blank.solidplan',
   }, true, { allowEmptyNull: true });
   assert.equal(emptyRes.xml, null);
 
@@ -278,7 +278,7 @@ test('Plan popup bridge: captures selected routes cleanly vs full snapshot', asy
       components: [], connections: [], guides: [],
     },
   };
-  const selOut = await capturePlanUxmlFromEditor({ getExportSnapshot: () => snapshot, getSelectionIds: () => ['route:R1:s1'], projectName: () => 'TwoLines.eng25d' }, true);
+  const selOut = await capturePlanUxmlFromEditor({ getExportSnapshot: () => snapshot, getSelectionIds: () => ['route:R1:s1'], projectName: () => 'TwoLines.solidplan' }, true);
   assert.ok(selOut.xml.includes('L-SEL') && !selOut.xml.includes('L-OTHER'));
 });
 
@@ -413,7 +413,7 @@ test('UXML importers handle any schema version without blockers and proceed with
   assert.ok(cegV21Text.ceg.uxmlDocument.issues.some(i => i.includes('uxml-topology-v2.1') || i.includes('AXES_SCHEMA_COMPAT')));
   assert.ok(cegV21Blob.ceg.uxmlDocument.issues.length > 0);
   const hydratedV21 = hydrateEditableUxml(cegV21Text, 'v21.uxml');
-  assert.equal(hydratedV21.project.model.routes.length, 2, 'Both STEEL-MEMBER and CABLE-TRAY import into editable 2.5D routes');
+  assert.equal(hydratedV21.project.model.routes.length, 2, 'Both STEEL-MEMBER and CABLE-TRAY import into editable Smart 2D routes');
 
   const weirdFutureXml = `<?xml version="1.0"?><!DOCTYPE UXML><UXML schemaVersion="custom-plant-v99"><!-- ok --><FutureMeta data='{"note":1}'/><Anchors><Item data='{"id":"P1:1","componentId":"P1","role":"EP1","x":0,"y":0,"z":0}'/><Item data='{"id":"P1:2","componentId":"P1","role":"EP2","x":2500,"y":0,"z":0}'/></Anchors><Components><Item data='{broken-json'/><Item data='{"id":"P1","type":"PIPE","bore":100,"anchorIds":["P1:1","P1:2"]}'/><AlienTag foo="1"/></Components></UXML>`;
   const cegFuture = await uxmlBlobToCeg(new Blob([weirdFutureXml]), { skipCatalogueEnrichment: true });

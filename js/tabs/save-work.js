@@ -1,4 +1,4 @@
-import {canWriteFiles,targetFile,writeFile} from '../ui/work-files.js';
+import {canWriteFiles,projectFileName,targetFile,writeFile} from '../ui/work-files.js';
 import {chooseDwgSave} from '../ui/cad/dwg-save.js';
 // Save for the drawing and for the model: back into the file it came from where the browser can
 // do that (Chrome, Edge), a download elsewhere. The file dialog comes first, because the browser
@@ -14,6 +14,6 @@ export async function saveDrawing(cad,status,{as=false}={}){
 }
 export async function saveModel(workspace,status,{as=false}={}){
  if(!canWriteFiles())return Boolean(await workspace.saveProject());
- const name=workspace.projectName().replace(/[\\/:*?"<>|]+/g,'-').replace(/\.eng25d$/i,'')+'.eng25d';
+ const name=projectFileName(workspace.projectName());
  return intoFile('model',name,as,status,async handle=>{const {text,model}=await workspace.serializeProject();await writeFile('model',handle,text);workspace.markFiled(model);});
 }

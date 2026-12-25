@@ -53,7 +53,7 @@ F-C01 actual split/join; F-C02 delete + subsequent rigid move; F-C03 legacy + fi
 1. Inspect seven core falsifiers on exact current HEAD (7/7 target).
 2. Inspect eighteen actual browser mesh projections (18/18).
 3. Actual ASIM-1835 and SJSON import/geometry/undo/reopen across both views (2 sources, 2 views).
-4. Examine ENG25D and UXML exported evidence (2 formats), fix any unsafe loss of source/geometry; advisory association may remain editor-only if interchange cannot represent it without fabricating topology.
+4. Examine SOLIDPLAN and UXML exported evidence (2 formats), fix any unsafe loss of source/geometry; advisory association may remain editor-only if interchange cannot represent it without fabricating topology.
 5. Update same work report; one focused corrective PR, no merge until explicit Approved.
 
 Source audit: https://docs.google.com/document/d/1lvTHgSrrHDlwREWrqHSr_rx97eA1Mv8V/edit

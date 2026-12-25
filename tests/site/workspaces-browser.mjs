@@ -31,7 +31,7 @@ async function remembering(){
  await choose(page,'general-3d');const saved=await download(page,'hifi-btn-save'),file=JSON.parse(saved.bytes);assert.equal(file.workspace,'general-3d');assert.deepEqual(file.model,old.model);
  const glb=readGlb((await download(page,'hifi-btn-export-glb')).bytes);assert.ok(glb.json.meshes.length>0);
  await openProject(page);await shows(page,'plant');done('an older project opens in Plant');
- const input=await page.evaluate(()=>[...document.querySelectorAll('input[type=file]')].find(i=>/eng25d/.test(i.accept)).id);await page.setInputFiles('#'+input,{name:'room.eng25d',mimeType:'application/json',buffer:saved.bytes});await shows(page,'general-3d');
+ const input=await page.evaluate(()=>document.getElementById('hifi-input-project').id);await page.setInputFiles('#'+input,{name:'room.solidplan',mimeType:'application/json',buffer:saved.bytes});await shows(page,'general-3d');
  await page.waitForFunction(()=>/Recovery saved/.test(document.getElementById('hifi-document').textContent));await page.waitForTimeout(500);await page.evaluate(()=>localStorage.removeItem('editor.workspace'));await page.reload();await ready(page);await shows(page,'plant');
  await page.evaluate(()=>document.getElementById('hifi-btn-project-recover').click());await page.getByRole('button',{name:'Resume recovery'}).click();await shows(page,'general-3d');assert.equal((await members(page)).length,11);
  await end(page,context,errors);done('the project file and its recovery copy bring their workspace back');

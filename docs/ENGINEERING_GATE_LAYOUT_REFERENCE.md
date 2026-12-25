@@ -12,4 +12,4 @@ Open the shared Component catalogue, choose **Valve → GATE → NPS 8 → BW**,
 - The same revision generates all existing catalogue packs plus six class-coded references (150, 300, 600, 900, 1500, 2500).
 - 8-inch Class 150 is 419 mm weld-end to weld-end; 122 kg is reference only. These are source values, not vendor approval. The 292 mm RF source remains a separate production record.
 - Reject files lacking an explicit BW column, duplicate or wrong size rows, inconsistent mirrored mass/length, no catalogue insertion or replacement permission, RF/ball/size/class mismatches, and attempts to commit the snapshot's read-only comparison commands.
-- Actual-header replay opens the original ENG25D and tests both preview modes. The existing project model and occurrence MTO must remain unchanged.
+- Actual-header replay opens the original SOLIDPLAN and tests both preview modes. The existing project model and occurrence MTO must remain unchanged.

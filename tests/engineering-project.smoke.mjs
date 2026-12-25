@@ -277,7 +277,7 @@ test('A42 H01 optional collection presence survives 3 fields x 2 directions and 
   }
  }
 });
-test('A42 H02 first actual guide creation on a legacy ENG25D, rotate, undo/redo, saved history and exact absent collection',async()=>{
+test('A42 H02 first actual guide creation on a legacy SOLIDPLAN, rotate, undo/redo, saved history and exact absent collection',async()=>{
  const engine=createRouteEngine(),restored=createRouteEngine();
  try{
   const original={routes:[],components:[],connections:[]};

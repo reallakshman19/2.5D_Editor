@@ -16,7 +16,12 @@ import {useMatchingPipeEndWalls,useMatchingPipeEndOds} from '../../data/catalogu
 import {createDiscoveryIndex,contextCompatibility,preferredRecordComponent} from '../../data/catalogue/discovery.js';
 import {catalogueReplacement,gateLayoutComparison} from '../../data/catalogue/replacement.js';
 import {PCD_FAMILIES,familyForComponent} from '../../data/catalogue/source-pin.js';
+import {catalogueSourceUrl} from '../../core/engineering/catalogue-source-link.js';
 const node=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
+function addSourceLink(host,label,revision,row){
+ const href=catalogueSourceUrl(revision,row.source,row.sourceRow);if(!href)return;
+ const link=node('a',label);link.href=href;link.target='_blank';link.rel='noopener';host.append(link);
+}
 const option=(value,label=value)=>{const e=node('option',label);e.value=value;return e;};
 const insertable=new Set(['ELBOW','TEE','VALVE','FLANGE','REDUCER','SUPPORT']);
 // WT-01 E-20: olet rows name the outlet size and its schedule or class.
@@ -71,7 +76,7 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
      node('p','Catalogue mass: '+refMass+' kg (reference only; not assigned to MTO)'),
      node('p',r.source+' · row '+r.sourceRow+' · BW-F/F'),
      node('p','Alternate source: '+alternative?.length?.value+' in · '+alternative?.source+' · row '+alternative?.line));
-    const link=node('a','Open pinned BW source row');link.href='https://github.com/reallakshman19/PipeComponentData/blob/'+r.revision+'/'+r.source+'#L'+r.sourceRow;link.target='_blank';link.rel='noopener';source.append(link);
+    addSourceLink(source,'Open pinned BW source row',r.revision,r);
     if(!onPreviewReplacement||!gateLayoutComparison(r,selection,'keep')){
      source.append(node('p','Select an existing NPS 8 butt-weld gate of the same class, or with no class assigned, to preview the fit.'));return;
     }
@@ -102,7 +107,7 @@ export function createDesignerCatalogue({library,getSelected,getSourceContext,on
     const h=r.placementHold;
     const warning=node('p','Placement unavailable: the catalogue weld-neck length ('+h.suppliedMm+' mm) matches the stud-bolt column ('+h.matchingStudColumns.join(', ')+'). The weld-neck column reads '+h.weldNeckColumnMm+' mm. Neither value is assigned to the model.');
     warning.setAttribute('role','status');source.append(warning);
-    const link=node('a','Inspect the pinned source row');link.href='https://github.com/reallakshman19/PipeComponentData/blob/'+r.revision+'/'+h.source+'#L'+h.sourceRow;link.target='_blank';link.rel='noopener';source.append(link);
+    addSourceLink(source,'Inspect the pinned source row',r.revision,h);
     return;
    }
    if(library.hasConflict(r.id))source.append(node('p','Upstream source conflict: selected canonical record must be reviewed.'));

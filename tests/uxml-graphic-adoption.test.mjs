@@ -26,7 +26,7 @@ const reopen = imported => fromUxmlXml(serializeEngineeringUxml({model: hydrateE
 test('headers qualify legacy inputs and preserve source provenance without rotating stored points', async () => {
   const canonical = doc();
   const {axes, ...legacyHeader} = canonical.header;
-  assert.deepEqual(axes, axesBlock('GLB-PCF-2.5-Editor', '+Z'));
+  assert.deepEqual(axes, axesBlock('3D Solid Plan', '+Z'));
   const legacy = {...canonical, header: legacyHeader};
   const imported = await uxmlBlobToCeg(new Blob([toUxmlXml(legacy)]), options);
   assert.ok(imported.ceg.uxmlDocument.issues.some(w => w.startsWith('AXES_NOT_STATED')));

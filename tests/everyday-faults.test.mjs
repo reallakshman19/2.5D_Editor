@@ -7,7 +7,7 @@ import {nominalInventoryGroup,CORNER_WITHOUT_FITTING} from '../core/engineering/
 import {steelSummaryText} from '../js/ui/steel-schedule-section.js';
 import {historyShortcut} from '../js/ui/history-shortcuts.js';
 
-const frame=JSON.parse(readFileSync(new URL('./fixtures/steel/portal-frame.eng25d',import.meta.url),'utf8')).model;
+const frame=JSON.parse(readFileSync(new URL('./fixtures/steel/portal-frame.solidplan',import.meta.url),'utf8')).model;
 
 test('Auto Tee refuses steel, also when a candidate is handed in',()=>{
  const engine=createRouteEngine({});engine.execute({type:'EDIT_STEEL_MEMBERS',payload:{operation:'add',add:frame.routes}});

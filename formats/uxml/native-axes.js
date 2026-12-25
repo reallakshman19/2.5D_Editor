@@ -56,7 +56,7 @@ export function publishNativeAxes(adapter, graph) {
   // A legacy file with an unknown coordinate unit must remain visibly unqualified.
   if (!adapter.header.axes && mm.test(String(adapter.units?.coordinates).trim())) {
     const format = graph.uxmlDocument ? 'UXML without axes' :
-      graph.document?.sourceFormat === 'STAGED-SJSON' ? 'Staged JSON' : 'GLB-PCF-2.5-Editor';
+      graph.document?.sourceFormat === 'STAGED-SJSON' ? 'Staged JSON' : '3D Solid Plan';
     adapter.header = {...adapter.header, axes: axesBlock(format, '+Z')};
   }
   return adapter;

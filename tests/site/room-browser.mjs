@@ -41,7 +41,7 @@ const vertices=glb=>glb.json.meshes.reduce((n,m)=>n+m.primitives.reduce((k,p)=>k
 
 async function plan(){
  const {page,context,errors,dialogs}=await start();await general(page);
- const input=await page.evaluate(()=>[...document.querySelectorAll('input[type=file]')].find(i=>/pcfx/.test(i.accept)).id);await page.setInputFiles('#'+input,{name:'room.dxf',mimeType:'application/dxf',buffer:Buffer.from(PLAN)});await page.waitForFunction(()=>window.__cadCoordinator.session.document?.entities.length===6);await page.click('#hifi-btn-fit-main');await page.waitForTimeout(300);
+ const input=await page.evaluate(()=>document.getElementById('hifi-input-pcf').id);await page.setInputFiles('#'+input,{name:'room.dxf',mimeType:'application/dxf',buffer:Buffer.from(PLAN)});await page.waitForFunction(()=>window.__cadCoordinator.session.document?.entities.length===6);await page.click('#hifi-btn-fit-main');await page.waitForTimeout(300);
  await convert(page,'WALLS','Walls',{'Height (mm)':'2700','Thickness (mm)':'150'},'Create walls','4 walls created');await shot(page,'1-plan-to-walls');
  await convert(page,'WALLS','Slabs',{'Thickness (mm)':'200',Material:'Oak'},'Create slabs','1 slab created');
  await convert(page,'WINDOWS','Openings',{Make:'WINDOW'},'Create openings','2 openings made');await convert(page,'DOORS','Openings',{Make:'DOOR'},'Create openings','1 opening made');
@@ -63,7 +63,7 @@ async function plan(){
  assert.equal(await page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model.objectFiles.length),3);done('three files placed, one of them four times in an array');
  await page.keyboard.press('Escape');await page.evaluate(()=>document.querySelector('[data-view-preset="iso"],#hifi-btn-view-iso')?.click());
 
- const saved=await download(page,'hifi-btn-save'),glb=readGlb((await download(page,'hifi-btn-export-glb')).bytes),{out,paths}=sizes(glb);if(shots)writeFileSync(`${shots}/room.eng25d`,saved.bytes);
+ const saved=await download(page,'hifi-btn-save'),glb=readGlb((await download(page,'hifi-btn-export-glb')).bytes),{out,paths}=sizes(glb);if(shots)writeFileSync(`${shots}/room.solidplan`,saved.bytes);
  const want={'South wall':[6150,150,2700],'North wall':[6150,150,2700],'West wall':[150,4650,2700],'East wall':[150,4650,2700],Floor:[6000,4500,200],Rug:[2600,1800,10],'Table top':[900,1400,40],sofa:[900,2100,800],plant:[500,500,1200],chair:[450,500,850],'chair 2':[450,500,850],'chair 3':[450,500,850],'chair 4':[450,500,850]};
  for(const [name,size] of Object.entries(want)){const got=out.get(name);assert.ok(got,'missing in the GLB: '+name+' of '+[...out.keys()]);got.size.forEach((v,k)=>assert.ok(Math.abs(v-size[k])<=1,name+' '+got.size+' instead of '+size));}
  assert.deepEqual(out.get('Floor').from,[0,0,-200]);assert.deepEqual(out.get('chair 4').from,[4675,2950,0]);assert.match(paths.get('South wall'),/Walls\/South wall$/);assert.match(paths.get('chair 3'),/Furniture\/chair 3$/);
@@ -75,7 +75,7 @@ async function plan(){
  assert.deepEqual(errors,[]);assert.deepEqual(dialogs,[]);done('the exported GLB has every part with its name, group, material and size');
 
  // Saved, opened again and recovered: the same room, with its files.
- const before=await parts(page),reopen=await start(),again=reopen.page,project=await again.evaluate(()=>[...document.querySelectorAll('input[type=file]')].find(i=>/eng25d/.test(i.accept)).id);await again.setInputFiles('#'+project,{name:'room.eng25d',mimeType:'application/json',buffer:saved.bytes});await count(again,13);assert.deepEqual(await parts(again),before);
+ const before=await parts(page),reopen=await start(),again=reopen.page,project=await again.evaluate(()=>document.getElementById('hifi-input-project').id);await again.setInputFiles('#'+project,{name:'room.solidplan',mimeType:'application/json',buffer:saved.bytes});await count(again,13);assert.deepEqual(await parts(again),before);
  const second=readGlb((await download(again,'hifi-btn-export-glb')).bytes);assert.deepEqual([...sizes(second).out],[...out]);
  await again.waitForFunction(()=>/Recovery saved/.test(document.getElementById('hifi-document').textContent));await again.waitForTimeout(500);await again.reload();await ready(again);await again.evaluate(()=>document.getElementById('hifi-btn-project-recover').click());await again.getByRole('button',{name:'Resume recovery'}).click();await count(again,13);assert.deepEqual(await parts(again),before);
  const third=readGlb((await download(again,'hifi-btn-export-glb')).bytes);assert.deepEqual([...sizes(third).out],[...out]);assert.deepEqual(reopen.errors,[]);done('saved, opened and recovered, the room and its GLB stay the same');
@@ -102,7 +102,7 @@ async function editing(){
  // 3D Edit: the same wall, the same bar; delete and undo.
  await page.click('#hifi-tab-three-edit');await page.waitForTimeout(1000);await page.getByText('Walls (4)').click();await page.getByText(/^Wall 2 · 4000 mm/).click();const bar=page.locator('.edit-bar:visible');await bar.waitFor();await bar.getByRole('button',{name:'Move selection'}).click();await page.locator('.edit-box:visible').getByLabel('ΔX').fill('500');await page.keyboard.press('Enter');await until(()=>parts(page),v=>assert.equal(v[1].geometry.origin.x,5500),'moved in 3D');assert.equal((await parts(page))[0].geometry.lengthMm,5500);await shot(page,'7-three');
  await page.keyboard.press('Control+z');await until(()=>parts(page),v=>assert.equal(v[1].geometry.origin.x,5000),'undone in 3D');
- assert.deepEqual(errors,[]);assert.deepEqual(dialogs,[]);await context.close();done('walls, openings and outlines are drawn, changed, scaled, coloured and undone in 2.5D and 3D');
+ assert.deepEqual(errors,[]);assert.deepEqual(dialogs,[]);await context.close();done('walls, openings and outlines are drawn, changed, scaled, coloured and undone in Smart 2D and 3D');
 }
 async function views(){
  const {page,context,errors}=await start();await page.click('#hifi-btn-piping');await general(page);await page.click('#hifi-tool-wall');for(const p of ['0,0','@5000,0','@0,4000','@-5000,0','@0,-4000'])await typed(page,p);await count(page,4);await page.keyboard.press('Escape');

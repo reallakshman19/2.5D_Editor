@@ -7,7 +7,7 @@ import {attachThreeEditEvidence} from './three-edit-browser-evidence.mjs';
 // inventories. The full kernel/round-trip witness runs in the adjacent suite.
 export async function runRawSjsonSupportBrowser(context,address){
  const {bytes,receipt}=readRawSjsonFixture(),rows=[];
- for(const entry of ['3D','2.5D']){
+ for(const entry of ['3D','Smart 2D']){
   const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'A42-raw-'+entry),row={entry,status:'FAIL'};
   try{
    page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
@@ -17,9 +17,9 @@ export async function runRawSjsonSupportBrowser(context,address){
    await page.locator(entry==='3D'?'#hifi-three-edit-import':'#hifi-input-pcf').setInputFiles({name:'Sjson.json',mimeType:'application/json',buffer:bytes});
    await page.waitForFunction(()=>window.__viewerShell.getRouteEngine().getState().model.uxmlSource?.graph?.document?.sjsonInventory?.rows?.length===279,null,{timeout:90000});
    row.views=[];
-   for(const v of ['3D','2.5D']){
+   for(const v of ['3D','Smart 2D']){
     await page.locator(v==='3D'?'#hifi-tab-three-edit':'#hifi-mode-switch [data-source]').click();
-    if(v==='2.5D'){await page.locator('#hifi-btn-mode-draft2d').click();await page.locator('#hifi-btn-toggle-stick').click();}
+    if(v==='Smart 2D'){await page.locator('#hifi-btn-mode-draft2d').click();await page.locator('#hifi-btn-toggle-stick').click();}
     await page.waitForFunction(v=>{const s=v==='3D'?window.__threeEdit.getComponents():window.__viewerShell.getSceneComponents();return s.filter(c=>c.type==='SUPPORT').length===139;},v,{timeout:30000});
     const witness=await page.evaluate(async v=>{
      const {resolveAdvisoryHost}=await import('/core/engineering/advisory-support-association.js'),m=window.__viewerShell.getRouteEngine().getState().model,byRoute=new Map(m.routes.map(r=>[r.id,r])),rows=m.components.filter(c=>c.type==='SUPPORT'),view=(v==='3D'?window.__threeEdit.getComponents():window.__viewerShell.getSceneComponents()).filter(c=>c.type==='SUPPORT'),byId=new Map(view.map(c=>[c.id,c]));

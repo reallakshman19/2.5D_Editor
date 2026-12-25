@@ -30,7 +30,7 @@ test('support symbols: gone from every view when switched off, back when switche
  await assert.rejects(showOverlay('nothing',true),/Unknown overlay/);
 });
 test('the body of a support is a part: it stays in the solid view',async()=>{
- const model=JSON.parse(gunzipSync(readFileSync(new URL('fixtures/pr41-benchmark/R22-final.eng25d.gz',import.meta.url)))).model,shoe=routeModelToComponents(model.routes).find(c=>c.type==='SUPPORT'&&piping.buildMesh(c,'NavisDark',{visualProfile:'3d'}));assert.ok(shoe);
+ const model=JSON.parse(gunzipSync(readFileSync(new URL('fixtures/pr41-benchmark/R22-final.solidplan.gz',import.meta.url)))).model,shoe=routeModelToComponents(model.routes).find(c=>c.type==='SUPPORT'&&piping.buildMesh(c,'NavisDark',{visualProfile:'3d'}));assert.ok(shoe);
  try{await showOverlay('support-symbols',false);const {mesh,symbol}=drawn(shoe,'3d');assert.ok(mesh);assert.equal(symbol,null);}finally{await showOverlay('support-symbols',true);}
 });
 test('another overlay: one entry draws its marks in their own colours, at their place, in every view',async()=>{

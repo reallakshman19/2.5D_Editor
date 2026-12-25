@@ -1,8 +1,13 @@
 // The file on disk behind the open drawing and the open model. Chrome and Edge can write
 // back to it; other browsers have no such API and keep downloading.
 const open={drawing:null,model:null};
-const TYPES={drawing:[{description:'DXF drawing',accept:{'application/dxf':['.dxf']}}],model:[{description:'3D Solid Plan project',accept:{'application/json':['.eng25d']}}]};
-export const ACCEPTED='.dxf,.dwg,.eng25d,.glb,.gltf,.pcf,.pcfx,.uxml,.uxmlgz,.uxmlz,.gz,.xml,.json,.sjson';
+const TYPES={drawing:[{description:'DXF drawing',accept:{'application/dxf':['.dxf']}}],model:[{description:'3D Solid Plan project',accept:{'application/json':['.solidplan']}}]};
+const EXTENSIONS=/\.(dxf|dwg|glb|gltf|pcf|pcfx|uxml|uxmlgz|uxmlz|gz|xml|json|sjson)$/i,PROJECT=/\.(solidplan|eng\d+d)$/i;
+/** A saved project, also one saved under the extension used before the product was renamed. */
+export const isProjectFile=name=>PROJECT.test(name);
+/** The file dialogs do not filter by extension: that would hide projects saved under the earlier one. */
+export const canOpen=name=>EXTENSIONS.test(name)||isProjectFile(name);
+export const projectFileName=name=>name.replace(/[\\/:*?"<>|]+/g,'-').replace(PROJECT,'')+'.solidplan';
 export const canWriteFiles=()=>typeof globalThis.showSaveFilePicker==='function';
 export const fileName=kind=>open[kind]?.name||null;
 export const forgetFile=kind=>{open[kind]=null;};
@@ -21,5 +26,5 @@ export async function writeFile(kind,handle,data){
 }
 /** Opens the browser's file dialog (Chrome and Edge). Resolves {file,handle} or null. */
 export async function chooseFile(){
- try{const [handle]=await globalThis.showOpenFilePicker({id:'open',types:[{description:'Drawings and models',accept:{'application/octet-stream':ACCEPTED.split(',')}}]});return {file:await handle.getFile(),handle};}catch(e){if(cancelled(e))return null;throw e;}
+ try{const [handle]=await globalThis.showOpenFilePicker({id:'open'});return {file:await handle.getFile(),handle};}catch(e){if(cancelled(e))return null;throw e;}
 }

@@ -9,7 +9,7 @@ export async function replayStaged20Views(context,address,file){
  const persist=()=>writeFile('artifacts/three-edit/R21-views-receipt.json',JSON.stringify(receipt,null,2));
  try{
   await page.setViewportSize({width:1800,height:1100});await page.goto(address.replace('/__engineering-test','/index.html'),{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>!!window.__viewerShell?.getRouteEngine?.(),null,{timeout:60000});await page.locator('#hifi-btn-piping').click();
-  await page.locator('#hifi-input-project').setInputFiles({name:'R19-final.eng25d',mimeType:'application/json',buffer:bytes});await page.waitForFunction(()=>window.__viewerShell.getRouteEngine().getDerivedComponents().length===20,null,{timeout:30000});
+  await page.locator('#hifi-input-project').setInputFiles({name:'R19-final.solidplan',mimeType:'application/json',buffer:bytes});await page.waitForFunction(()=>window.__viewerShell.getRouteEngine().getDerivedComponents().length===20,null,{timeout:30000});
   const original=await page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model);assert.equal(original.routes.length,1);
   const capture=async(name,three,preset,range=null)=>{
    const row=await page.evaluate(async({three,preset,range})=>{

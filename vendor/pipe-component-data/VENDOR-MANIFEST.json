@@ -4,7 +4,7 @@
   "vendoredAt": "2026-06-20",
   "source": {
     "type": "git-snapshot",
-    "repository": "github.com/reallaksh19/PipeComponentData",
+    "repository": "PipeComponentData",
     "branch": "main",
     "publicIndexBlobSha": "f4e1346bd344fb5092be01ad9e2714718231ba4d",
     "policy": "exact upstream re-vendor only; no downstream shims, wrappers, or local source mutations"
@@ -99,7 +99,7 @@
     "src/validate/assertUniversalInvariants.js": "6856f427499feca939b11feb0ebd545399f9734a8a79f339cf24036e9ce3f232"
   },
   "hashTreeSha256": "fbb70efc7bc7d5a46be82ce572fccc4eb35b2ba4b9f2da20eaacae092952db88",
-  "packageTests": "npm run test:pcd in GLB-PCF-2.5-Editor",
+  "packageTests": "npm run test:pcd in this repository",
   "constraints": {
     "node": ">=20",
     "noBuildStep": true,

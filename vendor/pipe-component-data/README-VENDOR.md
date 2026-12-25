@@ -1,7 +1,7 @@
 # Vendored: pipe-component-data
 
-Snapshot of https://github.com/reallaksh19/PipeComponentData
-(`PipeComponentData-main.zip` archived in reallaksh19/3D_Viewer at commit `1a33ec0`),
+Snapshot of the PipeComponentData repository
+(`PipeComponentData-main.zip` archived in the 3D_Viewer repository at commit `1a33ec0`),
 with `fromUxmlXml-plain-attr-header.patch` applied.
 
 - Integrity: `VENDOR-MANIFEST.json` (sha256 per file + treeSha256), verified by

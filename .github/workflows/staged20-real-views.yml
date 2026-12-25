@@ -25,7 +25,7 @@ jobs:
           path: staged-source
       - uses: actions/checkout@v4
         with:
-          repository: reallakshman19/PipeComponentData
+          repository: ${{ vars.PCD_REPOSITORY || format('{0}/PipeComponentData', github.repository_owner) }}
           ref: 85e2c1ae0c49703ebbe3e23ae42942852d24ba7d
           path: .pcd-upstream
           persist-credentials: false
@@ -45,7 +45,7 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: |
-          $env:STAGED20_REPLAY = (Resolve-Path staged-source/R19-final.eng25d).Path
+          $env:STAGED20_REPLAY = (Get-ChildItem staged-source -Filter 'R19-final.*' | Where-Object Extension -NotIn '.uxml','.json','.png' | Select-Object -First 1).FullName
           node tests/engineering-browser-r09.mjs --staged20
       - name: Retain full unaltered browser screenshots and receipts
         if: always()

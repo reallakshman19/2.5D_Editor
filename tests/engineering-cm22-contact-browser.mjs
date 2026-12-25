@@ -44,7 +44,7 @@ export async function runCm22ContactBrowser(context,address){
    await page.evaluate(async()=>{if(!await window.__viewerShell.getRouteEngine().undoAsync())throw Error('Undo before native reopen failed');});
    const baseline=await scan();await dialog.getByRole('button',{name:'Close',exact:true}).click();
    const native=await page.evaluate(async()=>{const {createProject,serializeProject}=await import('/core/engineering/project-format.js');const state=window.__viewerShell.getRouteEngine().getState();window.__cm22BeforeReopen=state.model;return serializeProject(createProject(state));});
-   await page.locator('#hifi-input-project').setInputFiles({name:'cm22-contact.eng25d',mimeType:'application/json',buffer:Buffer.from(native)});await page.locator('dialog.unsaved-work-dialog').getByRole('button',{name:"Don't save"}).click();
+   await page.locator('#hifi-input-project').setInputFiles({name:'cm22-contact.solidplan',mimeType:'application/json',buffer:Buffer.from(native)});await page.locator('dialog.unsaved-work-dialog').getByRole('button',{name:"Don't save"}).click();
    await page.waitForFunction(()=>window.__viewerShell.getRouteEngine().getState().model!==window.__cm22BeforeReopen&&window.__viewerShell.getRouteEngine().getState().model.components.some(c=>c.id==='S'));
    await page.locator('#hifi-btn-engineering-diagnostics').click();await dialog.getByLabel('Surface clearance search (mm)').fill('30');const reopened=await scan();assert.deepEqual(signature(reopened),signature(baseline));await dialog.getByRole('button',{name:'Close',exact:true}).click();
    // Existing independently dimensioned connected fitting fixtures (not

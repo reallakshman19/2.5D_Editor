@@ -3,7 +3,7 @@
 |---|---|
 | Mission | Real engineering command execution and physical topology, no icon patches |
 | Source issue | Owner screenshot, almost all icons appear nonfunctional; ASIM-1885 gaps |
-| PR | [#37](https://github.com/reallakshman19/GLB-PCF-2.5-Editor/pull/37), draft OPEN |
+| PR | [#37](../../../pull/37), draft OPEN |
 | Branch | fix/3d-edit-command-architecture-r01 |
 | Base | daa5f69224c0cd872a3c8fc8c732bd38ddf4b4f2 |
 | Prior implementation HEAD | 13f97b540eff0233101d8608bf3ffef1c410dfd8 |

@@ -9,7 +9,7 @@ import {fromUxmlXml,toCanonicalGeometry} from '../vendor/pipe-component-data/src
 import {reconcileCompactPhysical} from './compact20-physical-reconciliation.mjs';
 import {applyCataloguePipeRow,applyCataloguePipeRowToLine} from '../core/engineering/catalogue-authoring.js';
 const read=(name,sha)=>{const b=gunzipSync(readFileSync(new URL('./fixtures/pr41-benchmark/'+name+'.gz',import.meta.url)));assert.equal(createHash('sha256').update(b).digest('hex'),sha);return b.toString('utf8');};
-const project=JSON.parse(read('R22-final.eng25d','f3519a0a8b439624ecfbbea7464d8c1d2a3b0d3d473bf4b60ccfa1228615d01a'));
+const project=JSON.parse(read('R22-final.solidplan','f3519a0a8b439624ecfbbea7464d8c1d2a3b0d3d473bf4b60ccfa1228615d01a'));
 const old=fromUxmlXml(read('R22-final.uxml','dc9e77769519cad8ebb2663f3185e4c9448b0d8d3255f5c16b95d3532992b7ea'));
 const receipt=JSON.parse(read('R22-staged20-receipt.json','02b558de0ff3a66637ce251e3d203e6be15a39ab7640f6d556ba3a11922f982a'));
 const publish=()=>fromUxmlXml(serializeEngineeringUxml({model:project.model}).text),fresh=publish();

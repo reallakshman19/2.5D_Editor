@@ -77,7 +77,7 @@ symbols compose rest, guide, axial stop and spring using the existing renderer.
 Limit-stop direction can be explicitly chosen as axial/lateral; unset direction
 is not guessed. Draft 2D support glyph remains the existing simplified cross.
 
-R05 increment 1: explicit Piping 2.5D mode prevents empty plan workspace from
+R05 increment 1: explicit Piping Smart 2D mode prevents empty plan workspace from
 automatically becoming a native DXF document. Engineering project files preserve
 authored route records (not external imported reference documents). Explicit
 save/open and recovery copy UI use an independent worker. IndexedDB atomic
@@ -203,7 +203,7 @@ R13-04: detailed mesh analysis checks enclosed solids even without surface inter
 
 R13-05: production viewer prewarms the empty authority after UI initialization. Small-model worker seed adopts transferred state without redundant clone. Recovery diff/history encoding occurs only after its background scheduler lease and uses latest snapshot; no repeated idle timers. Spatial update building coalesces outside publication callback, while an explicit spatial query flushes the current revision immediately. Full app browser reports queue, transport, worker CPU and UI subscriber timings for each edit. No thresholds relaxed.
 
-R14-01: live source GLB capture and recovery now retain ArrayBuffer bytes, without Base64 encoding on import or IndexedDB load. Portable .eng25d JSON serializes the reference to Base64 explicitly; editable GLB stores original bytes in an optional EREF application chunk (unknown chunks are ignored by compliant GLB readers), with a JSON descriptor and source-byte recovery. Re-embedding replaces old EREF chunk. Legacy JSON/GLB references remain readable; malformed asset chunks produce advisory warning and preserve authored project. Third-party preservation of custom chunks is not guaranteed. Added byte-parity tests.
+R14-01: live source GLB capture and recovery now retain ArrayBuffer bytes, without Base64 encoding on import or IndexedDB load. Portable .solidplan JSON serializes the reference to Base64 explicitly; editable GLB stores original bytes in an optional EREF application chunk (unknown chunks are ignored by compliant GLB readers), with a JSON descriptor and source-byte recovery. Re-embedding replaces old EREF chunk. Legacy JSON/GLB references remain readable; malformed asset chunks produce advisory warning and preserve authored project. Third-party preservation of custom chunks is not guaranteed. Added byte-parity tests.
 
 R14-02: explicit, undoable historical fitting-port recovery command in engineering diagnostics. Recognizes only native Auto Bend/Tee source IDs, corroborating converted-center flags, unique exact trimmed endpoint/branch identities and no competing port claims. Ambiguous or unrecognized geometry remains unchanged. Production auxiliary worker performs recovery; user sees count and warning details. No geometric proximity guesses or automatic edits on project load.
 

@@ -37,7 +37,7 @@ async function tray(){
 }
 async function drawing(){
  const e=await start(),{page}=e,line=(a,b)=>['0','LINE','8','TRAYS','10',a[0],'20',a[1],'11',b[0],'21',b[1]].map(String),dxf=['0','SECTION','2','HEADER','9','$ACADVER','1','AC1015','9','$INSUNITS','70','4','0','ENDSEC','0','SECTION','2','ENTITIES',...line([0,0],[4000,0]),...line([4000,0],[4000,2500]),'0','ENDSEC','0','EOF'].join('\n');
- const input=await page.evaluate(()=>[...document.querySelectorAll('input[type=file]')].find(i=>/pcfx/.test(i.accept)).id);await page.setInputFiles('#'+input,{name:'trays.dxf',mimeType:'application/dxf',buffer:Buffer.from(dxf)});await page.waitForFunction(()=>window.__cadCoordinator.session.document?.entities.length===2);
+ const input=await page.evaluate(()=>document.getElementById('hifi-input-pcf').id);await page.setInputFiles('#'+input,{name:'trays.dxf',mimeType:'application/dxf',buffer:Buffer.from(dxf)});await page.waitForFunction(()=>window.__cadCoordinator.session.document?.entities.length===2);
  await page.evaluate(()=>{const s=window.__cadCoordinator.session;s.selectionManager.set(s.document.entities.map(x=>x.id));});await page.locator('.edit-bar:visible').getByRole('button',{name:'To model',exact:true}).click();
  const form=page.locator('.edit-to-model');await form.getByRole('button',{name:'Cable tray',exact:true}).click();await form.getByLabel('Level').first().fill('3000');await form.getByLabel('Size',{exact:true}).selectOption(T);assert.equal(await form.getByLabel('Size family').isVisible(),false);await shot(page,'tray-from-lines');await form.getByRole('button',{name:'Create trays'}).click();await form.getByText('2 cable trays created').waitFor();
  assert.deepEqual(await trays(page,2),[[T,'0,0,3000','4000,0,3000'],[T,'4000,0,3000','4000,2500,3000']]);await end(e,'drawing lines become cable tray');
@@ -45,10 +45,10 @@ async function drawing(){
 /** The files of a ZIP archive without compression. */
 function unzip(b){const out=new Map();for(let at=0;b.readUInt32LE(at)===0x04034b50;){const size=b.readUInt32LE(at+18),name=b.readUInt16LE(at+26),from=at+30+name;out.set(b.subarray(at+30,from).toString(),b.subarray(from,from+size));at=from+size;}return out;}
 async function files(){
- const e=await start(),{page}=e,steel=JSON.parse(readFileSync(frame)).model,pipe=JSON.parse(gunzipSync(readFileSync(repo+'tests/fixtures/pr41-benchmark/R22-final.eng25d.gz'))).model,P=(x,y,z)=>({x,y,z});
+ const e=await start(),{page}=e,steel=JSON.parse(readFileSync(frame)).model,pipe=JSON.parse(gunzipSync(readFileSync(repo+'tests/fixtures/pr41-benchmark/R22-final.solidplan.gz'))).model,P=(x,y,z)=>({x,y,z});
  // Its large end has no outside diameter, so the canvas draws it from the nominal size.
  const loose={id:'RED-9',type:'REDUCER',geometry:{origin:P(9076,0,0),ep1:P(9000,0,0),ep2:P(9152,0,0),bore:200,reducerSmallOdMm:168.3},attributes:{NAME:'RED-9'}};
- await openProject(page,{name:'Unit 12.eng25d',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(createProject({model:{...steel,routes:[...steel.routes,...pipe.routes],components:[...(steel.components||[]),loose]},selection:{ids:[]}},'Unit 12')))},12);
+ await openProject(page,{name:'Unit 12.solidplan',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(createProject({model:{...steel,routes:[...steel.routes,...pipe.routes],components:[...(steel.components||[]),loose]},selection:{ids:[]}},'Unit 12')))},12);
  await page.click('#hifi-tool-tray');const form=panel(page);await form.waitFor();await form.getByLabel('Size',{exact:true}).selectOption(T);await typed(page,'0,1000,4700');await typed(page,'@6000,0,0');await trays(page,1);await page.keyboard.press('Escape');
  const loaded=()=>page.evaluate(()=>[...new Set(performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.endsWith('.js')))]),before=await loaded(),got=[];page.on('download',d=>got.push(d));const dialog=page.locator('.rvm-export-dialog'),open=async()=>{await page.click('#hifi-btn-export-rvm');await dialog.waitFor();};
  const collect=async n=>{await until(async()=>got.length,v=>assert.equal(v,n),'downloads');const out=new Map();for(const d of got.splice(0))out.set(d.suggestedFilename(),readFileSync(await d.path()));return out;};
@@ -78,7 +78,7 @@ async function files(){
 async function overlays(){
  const support=(id,kind,fraction)=>({id,type:'SUPPORT',anchor:{segmentId:'S',fraction},payload:{id,component:'SUPPORT',supportType:kind,supportName:id},restraints:supportRestraints(kind)}),kinds=['REST','GUIDE','LINESTOP','ANCHOR','SPRING'];
  const line={id:'L-7',spec:{pipeline:'L-7',size:150,odMm:168.3,wallThicknessMm:7.11},nodes:[{id:'A',x:0,y:0,z:3000},{id:'B',x:6000,y:0,z:3000}],segments:[{id:'S',from:'A',to:'B',kind:'PIPE'}],engineering:kinds.map((k,i)=>support('S-0'+(i+1),k,(i+1)/6))};
- const e=await start(),{page}=e;await openProject(page,{name:'Supports.eng25d',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(createProject({model:{routes:[line],components:[],guides:[]},selection:{ids:[]}},'Supports')))},1);
+ const e=await start(),{page}=e;await openProject(page,{name:'Supports.solidplan',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(createProject({model:{routes:[line],components:[],guides:[]},selection:{ids:[]}},'Supports')))},1);
  // A symbol is a drawn object of its support; the name label stays whatever the switch says.
  const drawn=()=>page.evaluate(()=>{const r=window.__viewerShell.renderer,own=id=>[...(r._componentRoots.roots.get(id)||[])];return [1,2,3,4,5].map(n=>own('S-0'+n).filter(o=>o.parent!==r._labelGroup).length+'/'+own('S-0'+n).filter(o=>o.parent===r._labelGroup).length).join(' ');});
  const menu=page.locator('#hifi-menu-display'),flip=async on=>{await page.click('#hifi-menu-display-button');const box=menu.getByRole('checkbox',{name:'Support symbols'});assert.equal(await box.isChecked(),!on);await box.setChecked(on);assert.equal(await menu.isVisible(),true,'the menu stays open');await page.keyboard.press('Escape');};
@@ -124,7 +124,7 @@ async function review(page){
 const entities=bytes=>{const l=bytes.toString().split(/\r?\n/),all=[],v=x=>Math.round(x*10)/10+0;for(let i=l.indexOf('ENTITIES')+1;l[i+1]!=='ENDSEC';){const type=l[i+1],g={};for(i+=2;l[i]!=='0';i+=2)g[l[i]]=l[i+1];if(type==='LINE')all.push([type,v(g[10])+','+v(g[20]),v(g[11])+','+v(g[21])]);if(type==='ARC')all.push([type,v(g[10])+','+v(g[20]),v(g[40])]);}return all;};
 async function corners(){
  const P=[[0,0,0],[2500,0,0],[2500,2000,0],[2500,2000,1800]],line={id:'L-9',spec:{pipeline:'L-9',size:'NPS8',schedule:'40',odMm:OD,wallThicknessMm:8.18},nodes:P.map(([x,y,z],i)=>({id:'N'+i,x,y,z})),segments:[0,1,2].map(i=>({id:'S'+i,from:'N'+i,to:'N'+(i+1),kind:'PIPE'}))};
- const e=await start(),{page}=e;await openProject(page,{name:'Run.eng25d',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(createProject({model:{routes:[line],components:[],guides:[]},selection:{ids:[]}},'Run')))},1);
+ const e=await start(),{page}=e;await openProject(page,{name:'Run.solidplan',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(createProject({model:{routes:[line],components:[],guides:[]},selection:{ids:[]}},'Run')))},1);
  const {drawn,click,look,chosen,lets}=canvas(page),first='ELBOW route:L-9:elbow:S0:S1';
  await look('hifi-btn-mode-draft2d','plan');await drawn([on(R+half),on(R-half),[1000,half,0],[1000,-half,0]],[on(R+half*.5),sharp],'Draft 2D shows a bend');await click(on(R));await until(chosen,v=>assert.equal(v,first),'a click on the bend');await shot(page,'corner-draft');
  // From the front the pipes are as wide as from above. The last one goes up, and the bend below it is seen from the side.
@@ -162,7 +162,7 @@ async function corners(){
 /** A branch from the middle of a pipe, with a run that has no point there. */
 async function tees(){
  const run=(id,a,b)=>({id,spec:{pipeline:id,size:'NPS8',schedule:'40',odMm:OD,wallThicknessMm:8.18},nodes:[a,b].map(([x,y],i)=>({id:'N'+i,x,y,z:0})),segments:[{id:'S0',from:'N0',to:'N1',kind:'PIPE'}]});
- const e=await start(),{page}=e;await openProject(page,{name:'Tee.eng25d',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(createProject({model:{routes:[run('H',[0,0],[5000,0]),run('B',[2500,0],[2500,2000])],components:[],guides:[]},selection:{ids:[]}},'Tee')))},2);
+ const e=await start(),{page}=e;await openProject(page,{name:'Tee.solidplan',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(createProject({model:{routes:[run('H',[0,0],[5000,0]),run('B',[2500,0],[2500,2000])],components:[],guides:[]},selection:{ids:[]}},'Tee')))},2);
  const {click,look,chosen,lets,drawn}=canvas(page),status=()=>page.locator('#hifi-status-text').innerText(),count=()=>page.evaluate(()=>{const {routes,components}=window.__viewerShell.getRouteEngine().getState().model;return routes.map(r=>r.segments.length).join('+')+' pipes, '+components.length+' parts';}),undo=async()=>{await page.keyboard.press('Control+z');await until(count,v=>assert.equal(v,'1+1 pipes, 0 parts'),'undo');};
  await look('hifi-btn-mode-3d','plan');const stocked=await page.evaluate(()=>fetch('data/catalogue/snapshot/fitting.json').then(r=>r.ok)),want=stocked?'Placed an equal tee (BW) for NPS 8 (DN 200), schedule 40':/^No tee yet: the catalogue is not available/,after=stocked?'2+1 pipes, 1 parts':'1+1 pipes, 0 parts';
  // The branch, the run, or nothing at all may be selected.
@@ -183,12 +183,12 @@ async function tees(){
  await page.keyboard.press('Control+k');const find=page.getByRole('dialog').filter({has:page.getByRole('button',{name:/^auto tee/i})});await find.locator('input').fill('auto tee');await find.getByRole('button',{name:/^auto tee/i}).click();
  await until(()=>page.locator('.three-edit-operation-status').innerText(),v=>assert.match(v,stocked?/^Placed an equal tee/:want),'the message in 3D Edit');assert.equal(await count(),after);
  if(stocked)await until(()=>page.evaluate(()=>window.__viewerShell.getSharedSelection().join()),v=>assert.match(v,/^route:H:auto-tee:/),'the tee in 3D Edit');await shot(page,'tee-3d-edit');
- await end(e,'Auto tee joins a branch to the middle of a pipe with the tee of the catalogue, in 2.5D and in 3D Edit');
+ await end(e,'Auto tee joins a branch to the middle of a pipe with the tee of the catalogue, in Smart 2D and in 3D Edit');
 }
 /** Each line of a drawing becomes a pipe of its own. Where two of them meet the model has no part at all. */
 async function lines(){
  const e=await start(),{page}=e,line=(a,b)=>['0','LINE','8','PIPES','10',a[0],'20',a[1],'11',b[0],'21',b[1]].map(String),dxf=['0','SECTION','2','HEADER','9','$ACADVER','1','AC1015','9','$INSUNITS','70','4','0','ENDSEC','0','SECTION','2','ENTITIES',...line([0,0],[2500,0]),...line([2500,2000],[2500,0]),'0','ENDSEC','0','EOF'].join('\n');
- const input=await page.evaluate(()=>[...document.querySelectorAll('input[type=file]')].find(i=>/pcfx/.test(i.accept)).id);await page.setInputFiles('#'+input,{name:'pipes.dxf',mimeType:'application/dxf',buffer:Buffer.from(dxf)});await page.waitForFunction(()=>window.__cadCoordinator.session.document?.entities.length===2);
+ const input=await page.evaluate(()=>document.getElementById('hifi-input-pcf').id);await page.setInputFiles('#'+input,{name:'pipes.dxf',mimeType:'application/dxf',buffer:Buffer.from(dxf)});await page.waitForFunction(()=>window.__cadCoordinator.session.document?.entities.length===2);
  await page.evaluate(()=>{const s=window.__cadCoordinator.session;s.selectionManager.set(s.document.entities.map(x=>x.id));});await page.locator('.edit-bar:visible').getByRole('button',{name:'To model',exact:true}).click();const form=page.locator('.edit-to-model');await form.waitFor();
  // Without the pipe table the page asks for the three values.
  if(await form.getByLabel('Nominal size',{exact:true}).count())await form.getByLabel('Nominal size',{exact:true}).selectOption('8');else for(const [name,value] of [['Nominal size (DN)','200'],['Outside diameter (mm)',String(OD)],['Wall (mm)','8.18']])await form.getByLabel(name).fill(value);

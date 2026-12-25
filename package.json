@@ -1,7 +1,7 @@
 {
-  "name": "editor-25d",
+  "name": "solid-plan-editor",
   "version": "1.0.0",
-  "description": "Domain-agnostic 2.5D engineering viewer. Piping domain ships day one.",
+  "description": "Domain-agnostic Smart 2D engineering viewer. Piping domain ships day one.",
   "type": "module",
   "scripts": {
     "build:uxml-worker": "npx --yes esbuild@0.25.12 formats/engineering/export-uxml.js --bundle --format=esm --platform=browser --minify --alias:node:assert/strict=./vendor/shims/node-assert.js --alias:node:assert=./vendor/shims/node-assert.js --outfile=runtime/engineering/generated-uxml-export.js",

@@ -5,12 +5,17 @@ import {applyRouteRecordDelta} from '../../core/engineering/route-record-delta.j
 import {assembleProject} from '../../core/engineering/project-format.js';
 import {OBJECT_FILE_KIND,binaryObjectFile} from '../../core/engineering/object-files.js';
 const objectAsset=id=>'object:'+id;
-const DB='engineering-2.5d-projects-v1';
+const DB='solid-plan-projects-v1',EARLIER_DB=/^engineering-[\d.]+d-projects-v1$/;
+// A browser that already holds recovery copies under the earlier name keeps using that database.
+async function databaseName(factory){
+ let names=[];try{names=(await factory.databases?.()||[]).map(d=>d.name);}catch{}
+ return names.includes(DB)?DB:names.find(n=>EARLIER_DB.test(n))||DB;
+}
 const req=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
 const done=t=>new Promise((resolve,reject)=>{t.oncomplete=()=>resolve();t.onabort=t.onerror=()=>reject(t.error||Error('Project storage transaction failed'));});
 export async function openProjectDb(factory=globalThis.indexedDB){
  if(!factory)throw Error('Browser project storage unavailable');
- const request=factory.open(DB,2);
+ const request=factory.open(await databaseName(factory),2);
  request.onupgradeneeded=event=>{
   const db=request.result;
   if(event.oldVersion<1){db.createObjectStore('projects',{keyPath:'id'});const records=db.createObjectStore('records',{keyPath:['projectId','kind','id']});records.createIndex('project','projectId');db.createObjectStore('journal',{keyPath:['projectId','revision']});}

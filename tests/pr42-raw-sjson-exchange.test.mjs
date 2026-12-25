@@ -42,7 +42,7 @@ function expectedRows(roots){
  }
  return result;
 }
-test('B02 raw Sjson original 139 support coordinates, 135 advisory stations, 4 unresolved; actual ENG25D and UXML two-cycle exchange',()=>{
+test('B02 raw Sjson original 139 support coordinates, 135 advisory stations, 4 unresolved; actual SOLIDPLAN and UXML two-cycle exchange',()=>{
  const {parsed,receipt}=readRawSjsonFixture(),expected=expectedRows(parsed);
  assert.equal(parsed.length,13);assert.equal(expected.size,139);assert.equal([...expected.values()].filter(s=>s.host).length,135);
  const original=readStagedSjson(parsed,'Sjson.json').project.model;
