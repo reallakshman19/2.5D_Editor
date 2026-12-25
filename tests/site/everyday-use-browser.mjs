@@ -28,7 +28,7 @@ async function clash(){
  // One pipe goes straight through column C1. Nothing else clashes: members that meet are joints.
  const project=JSON.parse(readFileSync(frame,'utf8')),node=(id,x)=>({id,x,y:0,z:1000});
  project.model.routes.push({...project.model.routes[0],id:'P1',nodes:[node('a',-800),node('b',800)],segments:[{id:'s1',from:'a',to:'b',kind:'PIPE'}],spec:{size:'DN100',pipeline:'L-1',custom:{odMm:114.3,wallThicknessMm:6.02}}});
- const {page,context,errors}=await openEditor(browser,site.url);await openProject(page,{name:'pipe-through-column.eng25d',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))},12);
+ const {page,context,errors}=await openEditor(browser,site.url);await openProject(page,{name:'pipe-through-column.solidplan',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))},12);
  await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>/^(Engineering )?diagnostics$/i.test(b.textContent.trim())).click());
  await page.getByRole('button',{name:'Detailed physical contacts'}).click();await page.waitForFunction(()=>document.querySelector('.engineering-contact-results')?.childElementCount>0,null,{timeout:30000});
  const report=await page.locator('dialog[open]').innerText();assert.match(report,/OPEN_END: 2\b/,'only the pipe has open ends');assert.match(report,/12 solids/);
@@ -53,9 +53,9 @@ async function undo(){
  await page.locator('body').press('Control+y');await page.waitForFunction(()=>window.__viewerShell.getRouteEngine().getState().model.routes.find(r=>r.id==='C1').nodes[0].x===100);
  await page.click('#hifi-tab-three-edit');await page.waitForSelector('#hifi-panel-three-edit.active canvas');await page.waitForTimeout(500);
  await page.evaluate(()=>document.activeElement?.blur());await page.keyboard.press('Control+z');await page.waitForFunction(()=>window.__viewerShell.getRouteEngine().getState().model.routes.find(r=>r.id==='C1').nodes[0].x===0);
- await page.keyboard.press('Control+Shift+z');await page.waitForFunction(()=>window.__viewerShell.getRouteEngine().getState().model.routes.find(r=>r.id==='C1').nodes[0].x===100);await page.waitForTimeout(300);assert.equal(await z(),100,'one key press is one step');await page.click('#hifi-mode-switch [data-source]');done('Ctrl+Z and Ctrl+Y in the 2.5D model and in 3D Edit');
+ await page.keyboard.press('Control+Shift+z');await page.waitForFunction(()=>window.__viewerShell.getRouteEngine().getState().model.routes.find(r=>r.id==='C1').nodes[0].x===100);await page.waitForTimeout(300);assert.equal(await z(),100,'one key press is one step');await page.click('#hifi-mode-switch [data-source]');done('Ctrl+Z and Ctrl+Y in the Smart 2D model and in 3D Edit');
  // The model is changed now: opening another project asks, an unchanged one does not.
- const input=await page.evaluate(()=>[...document.querySelectorAll('input[type=file]')].find(i=>/eng25d/.test(i.accept)).id);
+ const input=await page.evaluate(()=>document.getElementById('hifi-input-project').id);
  await page.setInputFiles('#'+input,frame);await page.locator('.unsaved-work-dialog').getByRole('button',{name:"Don't save"}).click();await page.waitForFunction(()=>window.__viewerShell.getRouteEngine().getState().model.routes.find(r=>r.id==='C1').nodes[0].x===0);
  await page.setInputFiles('#'+input,frame);await page.waitForTimeout(600);assert.equal(await page.locator('.unsaved-work-dialog').count(),0);done('Opening a project asks only when the model has changed');
 assert.deepEqual(errors,[]);await context.close();

@@ -110,7 +110,7 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
  };
  on(piping,'click',()=>{if(switchPiping()){onChange?.();onPipingPlanView?.();status('Smart 2D Model — Plan view; plan input creates engineering pipes','ok');}});
  const serializeProject=async()=>{const state=engine.getState();savingWorkspace=client.workspace;return {text:await client.serialize(state),model:state.model};},markFiled=model=>{filed=model;filedWorkspace=savingWorkspace;client.retry();onChange?.();};
- const saveProject=async()=>{try{const {text,model}=await serializeProject();if(closed)return false;download(text,'piping-project.eng25d');markFiled(model);return true;}catch(e){status(e.message,'error');return false;}};
+ const saveProject=async()=>{try{const {text,model}=await serializeProject();if(closed)return false;download(text,'piping-project.solidplan');markFiled(model);return true;}catch(e){status(e.message,'error');return false;}};
  on(save,'click',saveProject);
  on(open,'click',()=>file.click());
  const openProject=async f=>{const id=++epoch,current=onSourceIntent?.()||(()=>true);try{const text=await f.text(),result=/\.dxf$/i.test(f.name)?readEngineeringDxfProject(text):await client.parse(text);if(!closed&&id===epoch&&current()){if(result.project)return await restore({...result,sourceCurrent:current});status(result.warnings.join('; '),'active');}}catch(e){if(current())status(e.message,'error');}return false;};

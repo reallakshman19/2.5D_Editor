@@ -18,7 +18,7 @@ import {writeReviewFiles} from '../formats/rvm/review-files.js';
 import {colourOf,standardColour} from '../formats/rvm/standard-colours.js';
 import {crc32,zipFiles} from '../formats/zip-store.js';
 import {readAtt,readRvm} from './rvm-read-back.mjs';
-const file=p=>new URL(p,import.meta.url),frame=JSON.parse(readFileSync(file('fixtures/steel/portal-frame.eng25d'))).model,piping=JSON.parse(gunzipSync(readFileSync(file('fixtures/pr41-benchmark/R22-final.eng25d.gz')))).model;
+const file=p=>new URL(p,import.meta.url),frame=JSON.parse(readFileSync(file('fixtures/steel/portal-frame.solidplan'))).model,piping=JSON.parse(gunzipSync(readFileSync(file('fixtures/pr41-benchmark/R22-final.solidplan.gz')))).model;
 const P=(x,y,z)=>({x,y,z}),list=p=>[p.x,p.y,p.z],far=(a,b)=>Math.hypot(...a.map((v,k)=>v-b[k])),tray=(id,a,b)=>createSteelMemberRoute({id,section:'TRAY 300x50x1.5',start:a,end:b,grade:'Galvanised steel',insertionPoint:'BOTTOM-CENTRE'});
 async function write(model,{each=false,shift=0,marks=false,date}={}){
  const components=[...routeModelToComponents(model.routes||[],model.guides||[]),...(model.components||[])],snap=await captureSolidContactSnapshot(components,{name:'piping',buildMesh},null,{engineeringModel:model,asShown:true});

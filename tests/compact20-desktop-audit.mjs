@@ -12,7 +12,7 @@ import {reconcileCompactPhysical} from './compact20-physical-reconciliation.mjs'
 import {auditSpatialGuideApplies} from './compact20-desktop-spatial-guides.mjs';
 
 const expected={
- 'R22-final.eng25d':'f3519a0a8b439624ecfbbea7464d8c1d2a3b0d3d473bf4b60ccfa1228615d01a',
+ 'R22-final.solidplan':'f3519a0a8b439624ecfbbea7464d8c1d2a3b0d3d473bf4b60ccfa1228615d01a',
  'R22-final.uxml':'dc9e77769519cad8ebb2663f3185e4c9448b0d8d3255f5c16b95d3532992b7ea',
  'R22-staged20-receipt.json':'02b558de0ff3a66637ce251e3d203e6be15a39ab7640f6d556ba3a11922f982a'
 };
@@ -27,7 +27,7 @@ export async function runDesktopToolAudit(context,address,{width=1440,height=900
  const read=()=>page.evaluate(()=>{const e=window.__viewerShell.getRouteEngine();return {model:e.getState().model,components:e.getDerivedComponents().map(c=>({id:c.id,type:c.type,geometry:c.geometry,attributes:c.attributes})),selection:window.__viewerShell.getSharedSelection()};});
  const panel=page.locator('#hifi-panel-three-edit'),btn=label=>panel.getByRole('button',{name:label,exact:true});
  const frames=()=>page.evaluate(async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);});
- const load=async()=>{await page.locator('#hifi-tab-three-edit').click();const before=await page.evaluate(()=>{const s=window.__viewerShell;window.__desktopBefore=s.getRouteEngine().getState().model;});const chooser=page.waitForEvent('filechooser');await btn('Open project').click();await(await chooser).setFiles({name:'R22-final.eng25d',mimeType:'application/json',buffer:files['R22-final.eng25d']});await page.waitForFunction(()=>window.__viewerShell.getRouteEngine().getState().model!==window.__desktopBefore&&window.__threeEdit.getComponents().length===20,null,{timeout:20000});await frames();};
+ const load=async()=>{await page.locator('#hifi-tab-three-edit').click();const before=await page.evaluate(()=>{const s=window.__viewerShell;window.__desktopBefore=s.getRouteEngine().getState().model;});const chooser=page.waitForEvent('filechooser');await btn('Open project').click();await(await chooser).setFiles({name:'R22-final.solidplan',mimeType:'application/json',buffer:files['R22-final.solidplan']});await page.waitForFunction(()=>window.__viewerShell.getRouteEngine().getState().model!==window.__desktopBefore&&window.__threeEdit.getComponents().length===20,null,{timeout:20000});await frames();};
  const capture=async name=>{await page.screenshot({path:join(output,name.replace(/[^a-z0-9_-]+/gi,'-')+'.png')});};
  const run=async(group,name,fn,{reset=false}={})=>{const row={viewport:{width,height},group,name,status:'FAIL'};try{if(reset)await load();const errorCount=errors.length;row.observed=await fn();assert.equal(errors.length,errorCount,'Uncaught page error');row.status='PASS';}catch(e){row.error=String(e.message||e);row.stack=e.stack||null;await capture('FAIL-'+group+'-'+name).catch(()=>{});}finally{rows.push(row);console.log('PR41_DESKTOP_TOOL '+JSON.stringify(row));await persist();}return row;};
  const native=async xml=>page.evaluate(xml=>{const d=new DOMParser().parseFromString(xml,'application/xml');if(d.querySelector('parsererror'))throw Error('Invalid UXML');const sections=['Components','Anchors','Ports','Segments','Supports'];return Object.fromEntries(sections.map(k=>[k,[...d.querySelectorAll(k+' > Item')].map(x=>JSON.parse(x.getAttribute('data'))).sort((a,b)=>a.id.localeCompare(b.id))]));},xml);

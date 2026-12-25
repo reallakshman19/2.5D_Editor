@@ -1,6 +1,6 @@
 import {paletteToolId} from './palette-activation.js';
 import {COMMON_PALETTE,dispatchPaletteIntent} from './shared-palette-intents.js';
-import {ACCEPTED} from './work-files.js';
+import {canOpen} from './work-files.js';
 import {workspaceOverlays} from './workspace-overlay-lifecycle.js';
 import {
   VIEWER_UI_IDS,
@@ -282,7 +282,7 @@ export function initViewerUiBindings(config) {
       ev.preventDefault();
       // The handle must be asked for while the drop is still being handled.
       const handle = ev.dataTransfer.items?.[0]?.getAsFileSystemHandle?.();
-      if (ACCEPTED.split(',').some((type) => file.name.toLowerCase().endsWith(type))) await onOpenFile?.(file, await handle);
+      if (canOpen(file.name)) await onOpenFile?.(file, await handle);
     };
     canvasEl.addEventListener('dragover', onDragOver);
     canvasEl.addEventListener('drop', onDrop);

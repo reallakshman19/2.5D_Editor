@@ -9,7 +9,7 @@ import {chromium} from '@playwright/test';
 import {throughMenus} from '../menu-clicks.mjs';
 
 export const repo=fileURLToPath(new URL('../../',import.meta.url)),BASE='/cad-editor/';
-export const frame=path.join(repo,'tests/fixtures/steel/portal-frame.eng25d');
+export const frame=path.join(repo,'tests/fixtures/steel/portal-frame.solidplan');
 export const option=(name,fallback)=>{const i=process.argv.indexOf(name);return i<0?fallback&&path.resolve(fallback):path.resolve(process.argv[i+1]);};
 const MIME={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.wasm':'application/wasm'};
 export async function serve(root,{unpacked=false}={}){
@@ -35,7 +35,7 @@ export async function openEditor(browser,url,{width=1440,height=900,deviceScaleF
  await page.goto(url);await ready(page);return {context,page,errors,dialogs};
 }
 export async function openProject(page,file=frame,routes=11){
- const input=await page.evaluate(()=>[...document.querySelectorAll('input[type=file]')].find(i=>/eng25d/.test(i.accept)).id);
+ const input=await page.evaluate(()=>document.getElementById('hifi-input-project').id);
  await page.setInputFiles('#'+input,file);await page.waitForFunction(n=>window.__viewerShell.getRouteEngine().getState().model.routes.length===n,routes);await page.waitForTimeout(500);
 }
 /** Clicks by id, also when the button sits in a closed menu, and returns the downloaded file. */

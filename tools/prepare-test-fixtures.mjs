@@ -4,6 +4,7 @@
 // Usage: npm run prepare:test-fixtures
 import {execFileSync} from 'node:child_process';
 import {existsSync,mkdirSync,writeFileSync} from 'node:fs';
+import {siblingRepository} from './sibling-repository.mjs';
 import {ASIM_1835} from '../tests/benchmark-source-manifest.mjs';
 const target='.aa3-upstream',run=(command,args,options={})=>execFileSync(command,args,{stdio:['ignore','pipe','inherit'],encoding:'utf8',...options});
 const git=(...args)=>run('git',['-C',target,...args]).trim();
@@ -12,7 +13,7 @@ if(existsSync(target)){
  // Never repair or replace a folder this script did not finish creating.
  if(!existsSync(target+'/.git')||head()!==ASIM_1835.commit)throw Error(target+' exists but is not AA3 at '+ASIM_1835.commit+'. Move it away and run this again.');
 }else{
- mkdirSync(target);run('git',['init','-q',target]);git('remote','add','origin','https://github.com/'+ASIM_1835.repo+'.git');
+ mkdirSync(target);run('git',['init','-q',target]);git('remote','add','origin',siblingRepository(ASIM_1835.repo));
  git('config','core.sparseCheckout','true');
  writeFileSync(target+'/.git/info/sparse-checkout',['/benchmarks/1885Sjson','/benchmarks/Sjson.json','/'+ASIM_1835.path].join('\n')+'\n');
  git('fetch','-q','--depth','1','--filter=blob:none','origin',ASIM_1835.commit);git('checkout','-q','--detach','FETCH_HEAD');

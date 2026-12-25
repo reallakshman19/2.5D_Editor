@@ -73,6 +73,7 @@ function initTheme() {
   document.documentElement.setAttribute('data-theme', stored);
 
   const applyShell=next=>{document.documentElement.setAttribute('data-theme',next);localStorage.setItem(APP_STORAGE_KEYS.theme,next);};
+  readBrandStorage(localStorage,APP_THEME_LINK_KEY);
   const linked=bindWorkspaceTheme({shell:()=>document.documentElement.getAttribute('data-theme'),canvas:document.getElementById('hifi-select-theme'),link:document.getElementById('hifi-link-canvas-theme'),storage:localStorage,key:APP_THEME_LINK_KEY,applyShell});
   document.getElementById('hifi-theme-toggle')?.addEventListener('click', () => {
     applyShell(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark');

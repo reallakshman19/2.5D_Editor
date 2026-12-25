@@ -4,10 +4,11 @@ import {readFile,mkdir,rename,rm,mkdtemp} from 'node:fs/promises';
 import {resolve,join,dirname} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {siblingRepository} from './sibling-repository.mjs';
 import {PCD_REVISION,PCD_FAMILIES} from '../data/catalogue/source-pin.js';
 const arg=name=>{const i=process.argv.indexOf(name);return i<0?undefined:process.argv[i+1];};
 const source=resolve(arg('--source')||process.env.PCD_SOURCE||'.pcd-upstream'),target=resolve(arg('--target')||'.');
-const snapshot=join(target,'data/catalogue/snapshot'),repository=process.env.PCD_REPOSITORY_URL||'https://github.com/reallakshman19/PipeComponentData.git';
+const snapshot=join(target,'data/catalogue/snapshot'),repository=()=>process.env.PCD_REPOSITORY_URL||siblingRepository('PipeComponentData');
 const run=(cmd,args)=>execFileSync(cmd,args,{stdio:'inherit'});
 async function verified(path){
  try{const m=JSON.parse(await readFile(join(path,'manifest.json'),'utf8'));
@@ -20,7 +21,7 @@ async function verified(path){
 }
 async function prepareCatalogue(){
  if(await verified(snapshot)){console.log('Catalogue verified at '+PCD_REVISION);return;}
- if(!existsSync(source)){await mkdir(source,{recursive:true});run('git',['-C',source,'init']);run('git',['-C',source,'remote','add','origin',repository]);}
+ if(!existsSync(source)){await mkdir(source,{recursive:true});run('git',['-C',source,'init']);run('git',['-C',source,'remote','add','origin',repository()]);}
  let head='';try{head=execFileSync('git',['-C',source,'rev-parse','HEAD'],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();}catch{}
  if(head!==PCD_REVISION){
   if(arg('--source')||process.env.PCD_SOURCE||head)throw Error('Use a separate PipeComponentData checkout at '+PCD_REVISION);

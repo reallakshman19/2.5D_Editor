@@ -12,7 +12,9 @@ import {localRouteChange} from './route-dependencies.js';
 import {routeRecordDelta} from './route-record-delta.js';
 import {assembleStoredHistory} from './history-storage.js';
 import {OBJECT_FILE_KIND,portableObjectModel,checkedObjectModel,binaryObjectFile} from './object-files.js';
-export const PROJECT_FORMAT='engineering-2.5d-project';
+export const PROJECT_FORMAT='solid-plan-project';
+// Projects saved before the product was renamed. They open as before and are saved under the new name.
+const EARLIER_FORMAT=/^engineering-[\d.]+d-project$/;
 export const PROJECT_VERSION=1;
 const kinds=['routes','components','guides'];
 const finitePoint=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
@@ -23,6 +25,7 @@ function unique(items,label){
  return seen;
 }
 export function validateProject(project){
+ if(EARLIER_FORMAT.test(project?.format))project={...project,format:PROJECT_FORMAT};
  if(project?.format!==PROJECT_FORMAT||project.version!==PROJECT_VERSION)throw Error('Unsupported engineering project format');
  const model=project.model;
  if(!model||typeof model!=='object')throw Error('Missing engineering model');

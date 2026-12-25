@@ -1,3 +1,4 @@
+import {PROJECT_FORMAT,PROJECT_VERSION} from '../../core/engineering/project-format.js';
 import {ADVISORY_SUPPORT_HOST,restoreAdvisorySupport} from './advisory-support-exchange.js';
 import {exactGuideFromDerived,hasExactGuideBasis} from '../../geometry/engineering-guide-exchange.js';
 import {createEmptyRoute,createRouteNode,createRouteSegment} from '../../editor/route-contract.js';
@@ -97,5 +98,5 @@ export function hydrateEditableUxml({ceg,components},name='UXML',{takeOwnership=
  }
  restoreEquipmentShellOwnership(inline,warnings);
  bindImportedElbowCenters({ceg,inline,routes,used,warnings});
- return {project:{format:'engineering-2.5d-project',version:1,name,model:{routes,components:inline,guides,connections,uxmlSource:{version:1,graph:takeOwnership?ceg:structuredClone(ceg),projectionIds,managedLinks}},selection:{ids:[]}},warnings};
+ return {project:{format:PROJECT_FORMAT,version:PROJECT_VERSION,name,model:{routes,components:inline,guides,connections,uxmlSource:{version:1,graph:takeOwnership?ceg:structuredClone(ceg),projectionIds,managedLinks}},selection:{ids:[]}},warnings};
 }

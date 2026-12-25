@@ -30,7 +30,7 @@ function volume({vertices:p,faces}){
 const area=id=>outlineProperties(steelOutline(steelSection(id))).area;
 
 test('every member of a frame is a line with its mark and section, on the layer of its line',()=>{
- const frame=JSON.parse(readFileSync(new URL('fixtures/steel/portal-frame.eng25d',import.meta.url))).model,m={...frame,routes:[...frame.routes,member('CT1',P(0,1000,4640),P(6000,1000,4640),{section:TRAY})]},r=exportDxf(m),d=drawn(r.text);
+ const frame=JSON.parse(readFileSync(new URL('fixtures/steel/portal-frame.solidplan',import.meta.url))).model,m={...frame,routes:[...frame.routes,member('CT1',P(0,1000,4640),P(6000,1000,4640),{section:TRAY})]},r=exportDxf(m),d=drawn(r.text);
  assert.deepEqual([r.metrics.omitted,r.metrics.meshes,r.warnings],[0,0,[]]);assert.deepEqual([...d.types],['LINE','TEXT']);assert.equal(d.lines.length,m.routes.length);
  for(const [i,route] of m.routes.entries()){const {a,b,layer}=d.lines[i],xyz=p=>[p.x,p.y,p.z],c=route.spec.custom;assert.deepEqual([a,b],route.nodes.map(xyz));assert.equal(layer,c[F.section]===TRAY?'CABLE TRAY':'STEEL');assert.equal(d.texts[i].text,c[F.mark]+' '+c[F.section]);assert.equal(d.texts[i].layer,layer);}
  // The project inside the file opens again, and the lines alone make the same members in another project.

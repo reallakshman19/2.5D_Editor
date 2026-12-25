@@ -1,7 +1,7 @@
 # PR77 — DWG-01–05 engineering work report
-Repository: reallakshman19/GLB-PCF-2.5-Editor; base main 0014047c63641f199bea6baa28e081f5390cce18.
-Branch feat/dwg-binary-editor; draft PR https://github.com/reallakshman19/GLB-PCF-2.5-Editor/pull/77. **No merge/deploy approved.**
-Owner-approved hygiene: prompt and complete implementation plan reviewed; existing private Master Index workstream 2.5D DWG used. No timed Owner Input.
+Repository: this repository; base main 0014047c63641f199bea6baa28e081f5390cce18.
+Branch feat/dwg-binary-editor; draft PR pull/77. **No merge/deploy approved.**
+Owner-approved hygiene: prompt and complete implementation plan reviewed; existing private Master Index workstream Smart 2D DWG used. No timed Owner Input.
 
 ## Design and decisions
 - Reuse native DXF document authority, commands, history, renderer, recovery and exporter. DWG source remains immutable; bind projection handles, owner/space and SHA-256; reopen original bytes for each native patch.
@@ -94,7 +94,7 @@ Evidence and concept/status: https://drive.google.com/file/d/1M9VHOC8PwubhcjVG54
 ## Final W4 verification and independent review
 
 ### DWG PR77 — W4/R4/C4/V4/IR4 verified status
-18 December 2026, Asia/Muscat. Draft [PR77](https://github.com/reallakshman19/GLB-PCF-2.5-Editor/pull/77); production checkpoint bfa6dd1b1f35b6d3161cd0e1c3ecd6e3444fc702; exact tree e70e42c034ef79cdf002af5b25bdbccb5335c9eb. No merge or deployment. The final follow-up is limited to work report and replay tools; IR did not modify production code.
+18 December 2026, Asia/Muscat. Draft [PR77](../../../pull/77); production checkpoint bfa6dd1b1f35b6d3161cd0e1c3ecd6e3444fc702; exact tree e70e42c034ef79cdf002af5b25bdbccb5335c9eb. No merge or deployment. The final follow-up is limited to work report and replay tools; IR did not modify production code.
 
 ## Engineering results
 - W4 target met at readable binary scope: actual newly encoded forced rewrites of 30/30 real DWGs across AC1015/18/21/24/27/32 decoded by standalone pinned LibreDWG; 28/30 separate typed writer/reader and two explicitly differentiated native recovery/self-read (D02,D04). Recovered 9/9 prior unreadable outputs, two prior zero-entity cases now nonempty. R2004 multipage literal compression, physical arrangement/checksums, compound handle reservation, scoped duplicate callback qualification, modern BYLAYER/BYBLOCK inheritance fixed; no primitive-only workaround.

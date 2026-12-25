@@ -1,7 +1,7 @@
 import {applyView,parkDrawing,readView,resumeDrawing,drawingDirty} from './drawing-park.js';
 import {mayCloseDrawing} from '../ui/unsaved-work-dialog.js';
 import {saveDrawing,saveModel} from './save-work.js';
-import {chooseFile,fileName,rememberFile} from '../ui/work-files.js';
+import {canOpen,chooseFile,fileName,isProjectFile,rememberFile} from '../ui/work-files.js';
 // Which of the two open documents is on screen, and one Open, New and Save for both.
 export function createWorkModes({cad,engine,workspace,beginSourceIntent,hasShownModel,showReference,cancelHud,select,refresh,openText,openGlb,showOpen,status,mayClose=mayCloseDrawing}){
  let modelView=null;
@@ -20,11 +20,12 @@ export function createWorkModes({cad,engine,workspace,beginSourceIntent,hasShown
  async function newModel(){if(await workspace().newProject())status('New model','ok');changed();}
  /** Opens any file the app knows. The drawing or the model it replaces is asked about, the other stays open. */
  async function openFile(file,handle=null){
+  if(!canOpen(file.name)){status('This file type cannot be opened: '+file.name,'error');return;}
   const type=file.name.toLowerCase().split('.').pop();
   if(type==='dxf'||type==='dwg'){
    if(!await mayReplaceDrawing())return;
    await openText(file,file.name);if(cad.session.sourceName===file.name)rememberFile('drawing',type==='dxf'?handle:null);
-  }else if(type==='eng25d'){if(await workspace().openProject(file))rememberFile('model',handle);}
+  }else if(isProjectFile(file.name)){if(await workspace().openProject(file))rememberFile('model',handle);}
   else if(type==='glb'||type==='gltf')await openGlb(file);
   else await openText(file,file.name);
   changed();

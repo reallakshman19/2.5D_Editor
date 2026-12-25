@@ -59,7 +59,7 @@ async function modelling(width,three){
  await page.click('#hifi-btn-fit-main');await page.waitForTimeout(400);
  if(three){await page.click('#hifi-tab-three-edit');await page.waitForTimeout(800);}await page.waitForTimeout(400);
  const steel=await page.evaluate(()=>Object.fromEntries(window.__viewerShell.getRouteEngine().getState().model.routes.filter(r=>r.spec.custom?.['STEEL-MARK']).map(r=>[r.spec.custom['STEEL-MARK'],r.id]))),where=p=>at(page,p,three);
- const step=async(act,want,what)=>{const before=await model(page);await act();await until(()=>model(page),m=>assert.deepEqual(shifts(before,m),want),width+(three?' 3D ':' 2.5D ')+what);};
+ const step=async(act,want,what)=>{const before=await model(page);await act();await until(()=>model(page),m=>assert.deepEqual(shifts(before,m),want),width+(three?' 3D ':' Smart 2D ')+what);};
  const both=d=>[d,d];
  // In 3D the guide is pulled away from the frame, where nothing is near enough to snap to.
  for(const [id,p,d] of [['pipe',[1000,-2500,4000],600],['guide',[1000,-3500,0],three?-600:600],[steel.S1,[1500,2000,4500],600]]){
@@ -71,7 +71,7 @@ async function modelling(width,three){
   await until(()=>model(page),m=>{const s=shifts(before,m)[id];assert.ok(s,'moved');assert.deepEqual(s[0],s[1]);assert.ok(s[0][0]>200&&!s[0][1]&&!s[0][2],JSON.stringify(s));},id+' arrow');
   await page.keyboard.press('Control+z');await until(()=>model(page),m=>assert.deepEqual(m,before),id+' undo');
  }
- // With something selected the 2.5D canvas still thins its labels and rests; the arrows ask for their own redraws.
+ // With something selected the Smart 2D canvas still thins its labels and rests; the arrows ask for their own redraws.
  if(!three){const r=await page.evaluate(async()=>{const r=window.__viewerShell.renderer,wait=ms=>new Promise(f=>setTimeout(f,ms));await wait(300);const n=r._engineeringFrames;await wait(500);return {arrows:r._externalOverlays.size,busy:r.hasPipingOverlays(),thinned:r._labelPublication.policy.dedicated,drawn:r._engineeringFrames-n};});assert.ok(r.arrows>0,'arrows shown');assert.deepEqual({busy:r.busy,thinned:r.thinned,drawn:r.drawn},{busy:false,thinned:true,drawn:0});}
  // An arrow that is pressed but not pulled is a plain click on the part behind it.
  {const mid=[1500,2000,4500];await pick(page,await where(mid));await tip(page,'X',three);const before=await model(page),seen=()=>page.evaluate(()=>[window.__threeEdit.getLastPick()?.sequence||0,window.__viewerShell.getSharedSelection().length]),[picks]=await seen(),p=await where([mid[0]+60,mid[1],mid[2]]);

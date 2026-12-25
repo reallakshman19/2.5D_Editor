@@ -32,7 +32,7 @@ test('real stateless I/O worker pool bounds physical workers, reuses them and re
  const scheduler=new ConfigurableScheduler({cores:8,memoryGB:8,settings});let starts=0;
  const factory=()=>{starts++;const w=new Worker(new URL('./engineering-worker-thread.mjs',import.meta.url),{workerData:{module:new URL('../runtime/engineering/project-io-worker.js',import.meta.url).href}});const a={postMessage:(m,transfer)=>w.postMessage(m,transfer),terminate:()=>w.terminate()};w.on('message',data=>a.onmessage?.({data}));w.on('error',e=>a.onerror?.(e));return a;};
  const pool=new StatelessEngineeringPool({factory,scheduler,settings});try{
- const project={format:'engineering-2.5d-project',version:1,name:'Pool test',model:{routes:[],components:[],guides:[]},selection:{ids:[]}};
+ const project={format:'solid-plan-project',version:1,name:'Pool test',model:{routes:[],components:[],guides:[]},selection:{ids:[]}};
  const text=JSON.stringify(project),requests=Array.from({length:5},()=>pool.run('parse',{text}));
  assert.equal(pool.snapshot().workers,2);assert.equal(pool.snapshot().busy,2);assert.equal(pool.snapshot().queued,3);
  const results=await Promise.all(requests);for(const r of results)assert.deepEqual(r.project,project);

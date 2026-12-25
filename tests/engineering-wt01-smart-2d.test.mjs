@@ -1,4 +1,4 @@
-// WT-01 2.5D audit quick fixes (E-32 and later items).
+// WT-01 Smart 2D audit quick fixes (E-32 and later items).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {heatmapValue,buildHeatmapRange,componentHeatmapColor} from '../geometry/component-heatmap.js';

@@ -8,7 +8,7 @@ export async function runAsim1835OwnerBrowser(context,address){
  const page=await context.newPage(),evidence=await attachThreeEditEvidence(page,'R03-ASIM1835-owners'),rows=[],errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await discardUnsavedWork(page);
  const three=page.locator('#hifi-panel-three-edit'),viewer=page.locator('#hifi-panel-viewer'),scope=page.getByRole('region',{name:'Delete engineering scope'});
- const view=async v=>{await page.locator(v==='3D'?'#hifi-tab-three-edit':'#hifi-mode-switch [data-source]').click();if(v==='2.5D'){await page.locator('#hifi-btn-mode-draft2d').click();await page.locator('#hifi-btn-toggle-stick').click();}await page.evaluate(()=>new Promise(requestAnimationFrame));};
+ const view=async v=>{await page.locator(v==='3D'?'#hifi-tab-three-edit':'#hifi-mode-switch [data-source]').click();if(v==='Smart 2D'){await page.locator('#hifi-btn-mode-draft2d').click();await page.locator('#hifi-btn-toggle-stick').click();}await page.evaluate(()=>new Promise(requestAnimationFrame));};
  const openDelete=async(v,id)=>{if(v==='3D'){await page.evaluate(id=>window.__threeEdit.select(id),id);await three.getByRole('button',{name:'Delete',exact:true}).click();}
  else{await page.evaluate(id=>{const s=window.__viewerShell,c=s.getSceneComponents().find(x=>x.id===id);if(!c)throw Error('Missing source owner '+id);s.selectComponent(c);},id);await viewer.getByLabel('Common geometry commands').getByRole('button',{name:'Delete',exact:true}).click();}
  await scope.waitFor({timeout:15000});};
@@ -20,7 +20,7 @@ export async function runAsim1835OwnerBrowser(context,address){
   await page.waitForFunction(()=>window.__viewerShell.getRouteEngine().getState().model.uxmlSource?.graph?.document?.sjsonInventory?.rows?.length===4884,null,{timeout:120000});
   await page.waitForFunction(()=>window.__threeEdit.getComponents().length===4608,null,{timeout:120000});
   const owners=await page.evaluate(families=>{const m=window.__viewerShell.getRouteEngine().getState().model;window.__r03OwnerBaseline=JSON.stringify(m);window.__r03OwnerBefore=m;return families.flatMap(types=>m.components.filter(c=>types.includes(c.type)&&Object.values(c.metadata?.portRefs||{}).some(Boolean)).slice(0,3).map(c=>({id:c.id,type:c.type})));},families);assert.ok(owners.length>=7);console.log('P9_ASIM_OWNER_INVENTORY '+JSON.stringify({target:21,available:owners.length,owners}));
-  for(const [from,to] of [['3D','2.5D'],['2.5D','3D']])for(const owner of owners){
+  for(const [from,to] of [['3D','Smart 2D'],['Smart 2D','3D']])for(const owner of owners){
    const row={owner,from,to,status:'FAIL'};let current=from;try{
     await view(from);await openDelete(from,owner.id);
     await scope.getByRole('button',{name:'Preview deletion',exact:true}).click();await scope.getByText('Deletion preview:',{exact:false}).waitFor({timeout:30000});assert.ok(await unchanged(),'Preview mutated source');
