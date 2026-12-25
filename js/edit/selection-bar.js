@@ -131,6 +131,8 @@ export function createSelectionBar(options){
  let clearable=false;
  const field=t=>/^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName||'')||t?.isContentEditable;
  function keys(ev){
+  // Esc can come before the bar has seen the click that picked the part.
+  if(ev.key==='Escape'&&!subject&&!mode&&!drag)refresh();
   if(!mode&&!drag&&live()&&changer.can(subject)&&changer.keys(ev))return own(ev);
   modifiers(ev);clearable=ev.key==='Escape'&&!mode&&!drag&&!subject?.native&&live()&&!field(ev.target)&&!document.querySelector(':popover-open,dialog[open]');if(!mode&&!drag)return;const inside=box.contains(ev.target);
   if(ev.key==='Escape'){own(ev);ev.preventDefault();return cancel();}
