@@ -7,29 +7,63 @@
 
 export function applyCadMouseMapping(controls, THREE, {
   profileName = 'draft2d',
-  isCadMode = false,
   spacePanning = false,
   viewLocked = false,
+  orbit = false,
 } = {}) {
   if (!controls || !THREE?.MOUSE) return;
   const is3d = profileName === '3d';
 
   controls.enabled = !viewLocked;
-  controls.enableRotate = is3d;
+  controls.enableRotate = is3d || Boolean(orbit);
   controls.screenSpacePanning = !is3d;
 
-  if (isCadMode) {
-    controls.mouseButtons = spacePanning
-      ? { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }
-      : (is3d
-        ? { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN }
-        : { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN });
-    return;
-  }
+  // The same in every view: the left button picks, the middle button moves the view.
+  // The controls themselves turn the view while Shift is held with a button that moves it.
+  controls.mouseButtons = { LEFT: spacePanning ? THREE.MOUSE.PAN : null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+}
 
-  controls.mouseButtons = is3d
-    ? { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
-    : { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+/**
+ * Alt + left drag turns a 3D view, and a double click with the middle button fits it.
+ * Works on the canvas's parent in the capture phase, just before the view controls see the press.
+ */
+export function installViewDrag(renderer, THREE) {
+  const canvas = renderer._renderer.domElement, host = canvas.parentElement;
+  if (!host?.addEventListener) return () => {};
+  let lastMiddle = 0, drag = null;
+  const down = (ev) => {
+    drag = null;
+    if (ev.target !== canvas || renderer._viewLocked) return;
+    if (ev.button === 0) {
+      const turn = (ev.altKey || renderer._orbitTool) && renderer._controls.enableRotate && !renderer._spacePanning;
+      renderer._controls.mouseButtons.LEFT = renderer._spacePanning ? THREE.MOUSE.PAN : (turn ? THREE.MOUSE.ROTATE : null);
+      if (turn && renderer._orbitTool) { drag = { x: ev.clientX, y: ev.clientY, moved: false }; standUpright(renderer); }
+    }
+    if (ev.button !== 1) return;
+    if (ev.timeStamp - lastMiddle < 350) { lastMiddle = 0; renderer.fitAll?.(); } else lastMiddle = ev.timeStamp;
+  };
+  // The browser's own scrolling with the middle button would get in the way.
+  const mouse = (ev) => { if (ev.button === 1 && ev.target === canvas) ev.preventDefault(); };
+  // Turning the view ends with a click on the page. It must not pick or place anything.
+  const move = (ev) => { if (drag && ev.buttons & 1 && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) > 4) drag.moved = true; };
+  const click = (ev) => { if (drag?.moved && ev.target === canvas) { ev.preventDefault(); ev.stopImmediatePropagation(); } drag = null; };
+  const all = [['pointerdown', down], ['mousedown', mouse], ['pointermove', move], ['click', click]];
+  for (const [name, run] of all) host.addEventListener(name, run, true);
+  return () => { for (const [name, run] of all) host.removeEventListener(name, run, true); };
+}
+
+// A plan is seen with north at the top. To turn it, the height of the model has to be the upright of the view.
+function standUpright(renderer) {
+  const camera = renderer._camera;
+  if (renderer._isCadMode || camera.up.y === 1) return;
+  camera.up.set(0, 1, 0); renderer._controls.update();
+}
+
+/** Left-button dragging turns the view, in the flat views too, until it is switched off. */
+export function setOrbitTool(renderer, on) {
+  renderer._orbitTool = Boolean(on);
+  renderer._applyControlsForProfile(renderer._visualProfile);
+  renderer._renderer.domElement.style.cursor = renderer._orbitTool ? 'grab' : '';
 }
 
 export function setViewportLocked(controls, locked, setViewerStatus = null) {
@@ -44,6 +78,7 @@ export function installSpacePanArbitrator({
   renderer,
   cadSession,
   onRightClick = null,
+  isActive = () => Boolean(cadSession?.hasDocument?.()),
 } = {}) {
   if (!container || typeof window === 'undefined') {
     return { isSpacePanning: () => false, destroy() {} };
@@ -67,9 +102,10 @@ export function installSpacePanArbitrator({
 
   const onKeyDown = (ev) => {
     if (ev.code !== 'Space') return;
-    const tag = document.activeElement?.tagName?.toUpperCase();
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (!cadSession?.hasDocument?.()) return;
+    const focus = document.activeElement, tag = focus?.tagName?.toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || focus?.isContentEditable) return;
+    // A button reached with the keyboard keeps its Space key.
+    if (!isActive() || focus?.matches?.('button:focus-visible,summary:focus-visible,a:focus-visible,[role="menuitem"]')) return;
     ev.preventDefault();
     deferredRelease = false;
     setSpaceState(true);
@@ -131,7 +167,8 @@ export function installSpacePanArbitrator({
   container.addEventListener('contextmenu', onContextMenu);
 
   return {
-    isSpacePanning: () => spaceHeld,
+    // While the left button moves or turns the view, it neither drags parts nor draws a rectangle.
+    isSpacePanning: () => spaceHeld || Boolean(renderer?._orbitTool),
     destroy() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

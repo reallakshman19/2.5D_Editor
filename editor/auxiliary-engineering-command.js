@@ -1,7 +1,8 @@
+import {withChangeRecord} from '../core/engineering/change-record.js';
 import {advisoryOnly} from '../core/engineering/advisory-support-association.js';
 import {boundElbowRouteScope} from '../core/engineering/bound-elbow-edit.js';
 import {equipmentEditScope} from '../core/engineering/equipment-edit.js';
-import {isSteelRoute} from '../core/engineering/steel-member-edit.js';
+import {isSteelRoute,isSteelChange} from '../core/engineering/steel-member-edit.js';
 import {STEEL_EDITS} from '../core/engineering/steel-frame-edit.js';
 import {partsOfLines} from '../core/engineering/line-number.js';
 import {isSolidRecord} from '../core/engineering/solid-edit.js';
@@ -45,7 +46,7 @@ export function captureAuxiliaryCommand(state,command){
  else if(command.type===CommandTypes.EDIT_STEEL_MEMBERS){
   // Joined members follow an edit, so moving, copying and deleting read every steel member.
   const {add,routeIds,operation}=command.payload,byId=routeRecords(model.routes);
-  if(STEEL_EDITS.includes(operation)){scoped.routes=(model.routes||[]).filter(r=>isSteelRoute(r)||routeIds?.includes(r.id));const ids=new Set(scoped.routes.map(r=>r.id));scoped.connections=(model.connections||[]).filter(l=>[l.a,l.b].some(r=>ids.has(r?.routeId)));}
+  if(STEEL_EDITS.includes(operation)||isSteelChange(command.payload)){scoped.routes=(model.routes||[]).filter(r=>isSteelRoute(r)||routeIds?.includes(r.id));const ids=new Set(scoped.routes.map(r=>r.id));scoped.connections=(model.connections||[]).filter(l=>[l.a,l.b].some(r=>ids.has(r?.routeId)));}
   else scoped.routes=[...new Set([...(routeIds||[]),...(add||[]).map(r=>r?.id)])].map(id=>byId.get(id)).filter(Boolean);
  }
  else if(command.type===CommandTypes.RECOVER_LEGACY_FITTINGS){scoped.routes=model.routes||[];scoped.components=model.components||[];full.push('routes','components');}
@@ -92,5 +93,5 @@ export function mergeAuxiliaryCommand(state,capture,result){
   model[k]=order.map(id=>index.get(id));
  }
  const diagnostics={...state.diagnostics,...((fittings.has(capture.request.command.type)||[CommandTypes.EDIT_AUTHORED_EQUIPMENT,CommandTypes.ROUTE_DELETE,CommandTypes.EDIT_INLINE_COMPONENT,CommandTypes.EDIT_STEEL_MEMBERS].includes(capture.request.command.type))?{networkWarnings:result.diagnostics?.networkWarnings||[]}:{}),...(capture.request.command.type===CommandTypes.RECOVER_LEGACY_FITTINGS?{legacyFittingRecovery:result.diagnostics?.legacyFittingRecovery??0,networkWarnings:result.diagnostics?.networkWarnings||[]}:{}),metrics:{...state.diagnostics?.metrics,lastRouteId:result.diagnostics?.metrics?.lastRouteId??state.selection?.activeRouteId,lastCommandType:capture.request.command.type}};
- return {model,selection:result.selection||state.selection,diagnostics};
+ return withChangeRecord({model,selection:result.selection||state.selection,diagnostics},state.model,capture.request.command.payload?.record);
 }

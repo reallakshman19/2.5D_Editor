@@ -18,6 +18,7 @@ function touch([h1,h2],[g1,g2]){
  for(let i=0;i<4;i++){const [s1,t1]=p[i],[s2,t2]=p[(i+1)%4];if(Math.abs(t1)<1e-9)best=Math.max(best,s1);else if(t1<0!==t2<0&&Math.abs(t2)>=1e-9)best=Math.max(best,s1+(s2-s1)*t1/(t1-t2));}
  return best;
 }
+const known=new Map();
 const edges=points=>points.map((p,i)=>[p,points[(i+1)%points.length]]);
 /**
  * Distance from the joint, along the guest, to the square cut that just clears the host; negative when the
@@ -33,29 +34,47 @@ export function steelFaceDistance(guest,host,atEnd){
  const inset=1-2*SKIN/(high-low),shape=wide.map(([s,t])=>[s,(low+high)/2+(t-(low+high)/2)*inset]);
  // The host may be off its own line by up to the joint tolerance, so its position is taken from the joint.
  const line=st(seen({x:host.at.x-guest.at.x,y:host.at.y-guest.at.y,z:host.at.z-guest.at.z})),face=host.outline.outer.map(p=>{const q=st(p);return [q[0]+line[0],q[1]+line[1]];});
+ // A frame repeats a few joints many times over, so the result is kept for the same two sections in the same position.
+ const key=guest.key&&host.key?[guest.key,host.key,...u,...wide.flat(),...line].map(v=>typeof v==='number'?Math.round(v*1e6)/1e6:v).join('|'):null;if(key&&known.has(key))return {distance:known.get(key)/sine};
  let best=-Infinity;const moving=edges(shape);for(const h of edges(face))for(const g of moving)best=Math.max(best,touch(h,g));
- return best===-Infinity?{straight:true}:{distance:best/sine};
+ if(best===-Infinity)return {straight:true};
+ if(key){if(known.size>=5000)known.clear();known.set(key,best);}return {distance:best/sine};
 }
 
-export function fitMembers(joints,command,nameOf){
- const {members,position,point,mates,hostsOf}=joints,clearance=command.clearanceMm??0,remove=command.cuts==='NONE';
- if(!remove&&!(Number.isFinite(clearance)&&clearance>=0))throw Error('Enter a clearance of 0 mm or more');
- const cache=new Map(),solid=i=>{if(!cache.has(i)){const m=members[i],r=recordOf(m.route),frame=steelFrame(m.a,m.b,r.rollDeg??0);cache.set(i,r.problems.length||!frame?null:{frame,at:m.a,outline:placedSteelOutline(r.section,r.insertionPoint)});}return cache.get(i);};
- const routes=[],unknown=new Set(),open=new Set(),sharp=new Set();let ends=0;
+/**
+ * The calculated cut-back of any end, with the members it could not be worked out for.
+ * `side` says what the end meets: 'flange', 'web' or 'other'.
+ */
+export function steelEndCuts(joints,{clearanceMm=0}={}){
+ const {members,point,mates,hostsOf}=joints,unknown=new Set(),open=new Set(),sharp=new Set();
+ const cache=new Map(),solid=i=>{if(!cache.has(i)){const m=members[i],r=recordOf(m.route),frame=steelFrame(m.a,m.b,r.rollDeg??0);cache.set(i,r.problems.length||!frame?null:{frame,at:m.a,key:r.sectionId?r.sectionId+' '+(r.insertionPoint??''):null,shape:r.section.shape,outline:placedSteelOutline(r.section,r.insertionPoint)});}return cache.get(i);};
+ /** The members that this end is cut to. */
+ function hosts(e){
+  const i=e>>1,mine=rank(members[i]),tray=isTrayRoute(members[i].route),alike=j=>isTrayRoute(members[j].route)===tray,meeting=mates(e).map(x=>x>>1).filter(alike);
+  return {meeting,mine,through:new Set([...hostsOf(e).filter(alike),...meeting.filter(j=>rank(members[j])<mine)])};
+ }
+ const sideOf=(guest,host)=>{if(host.shape!=='I')return 'other';const d=guest.frame.axis;return Math.abs(dot(d,host.frame.up))>=Math.abs(dot(d,host.frame.right))?'flange':'web';};
  function cutAt(e){
-  const i=e>>1,mine=rank(members[i]),tray=isTrayRoute(members[i].route),alike=j=>isTrayRoute(members[j].route)===tray,meeting=mates(e).map(x=>x>>1).filter(alike),blockers=new Set([...hostsOf(e).filter(alike),...meeting.filter(j=>rank(members[j])<mine)]);let far=-Infinity;
-  if(!blockers.size){const me=solid(i);if(me&&meeting.some(j=>{const o=solid(j);return o&&rank(members[j])===mine&&Math.hypot(...Object.values(cross(me.frame.axis,o.frame.axis)))>=STRAIGHT;}))open.add(i);return null;}
-  for(const j of blockers){
+  const i=e>>1,{meeting,mine,through}=hosts(e);let far=-Infinity,side='other';
+  if(!through.size){const me=solid(i);if(me&&meeting.some(j=>{const o=solid(j);return o&&rank(members[j])===mine&&Math.hypot(...Object.values(cross(me.frame.axis,o.frame.axis)))>=STRAIGHT;}))open.add(i);return null;}
+  for(const j of through){
    const g=solid(i),h=solid(j);if(!g||!h){unknown.add(g?j:i);continue;}
    const r=steelFaceDistance({...g,at:point(e)},h,Boolean(e&1));
    if(r.distance===undefined){if(!r.straight)sharp.add(i);continue;}
-   far=Math.max(far,r.distance);
+   if(r.distance>far){far=r.distance;side=sideOf(g,h);}
   }
-  return far===-Infinity?null:Math.round(Math.max(0,far+clearance)*1000)/1000;
+  return far===-Infinity?null:{mm:Math.round(Math.max(0,far+clearanceMm)*1000)/1000,side};
  }
+ return {cutAt,hosts:e=>hosts(e).through,unknown,open,sharp};
+}
+
+export function fitMembers(joints,command,nameOf){
+ const {members,position}=joints,clearance=command.clearanceMm??0,remove=command.cuts==='NONE';
+ if(!remove&&!(Number.isFinite(clearance)&&clearance>=0))throw Error('Enter a clearance of 0 mm or more');
+ const routes=[],{cutAt,unknown,open,sharp}=steelEndCuts(joints,{clearanceMm:clearance});let ends=0;
  for(const id of command.routeIds){
   const i=position.get(id),{route}=members[i],now=recordOf(route),values={};
-  for(const [key,e] of [['cutStartMm',2*i],['cutEndMm',2*i+1]]){const v=remove?0:cutAt(e);if(v===null)continue;if(!remove)ends++;if(Math.abs(v-now[key])>5e-4)values[key]=v;}
+  for(const [key,e] of [['cutStartMm',2*i],['cutEndMm',2*i+1]]){const v=remove?0:cutAt(e)?.mm??null;if(v===null)continue;if(!remove)ends++;if(Math.abs(v-now[key])>5e-4)values[key]=v;}
   if(!Object.keys(values).length)continue;
   const next=assignSteel(route,values);checkSteelLength(next,nameOf(route));routes.push(next);
  }

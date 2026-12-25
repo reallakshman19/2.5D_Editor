@@ -97,17 +97,35 @@ export function parseDwfObjectProperties(xmlText) {
   };
 
   const parsed = typeof DOMParser !== 'undefined' ? new DOMParser().parseFromString(xmlText, 'application/xml') : null;
-  if (parsed && !parsed.getElementsByTagName('parsererror').length) {
-    for (const obj of Array.from(parsed.getElementsByTagName('*')).filter(el => el.localName === 'Object')) {
-      const props = {};
-      for (const p of Array.from(obj.getElementsByTagName('*')).filter(el => el.localName === 'Property')) {
-        if (p.getAttribute('category') !== 'hidden') {
-          const k = p.getAttribute('name');
-          if (k) props[k] = p.getAttribute('value') ?? '';
+  if (parsed && !parsed.getElementsByTagName('parsererror').length && parsed.documentElement) {
+    // Single-pass DFS avoids O(N^2) getElementsByTagName('*') scans per nested <Object>.
+    // The objects are kept in the order of the document: the first one with a name wins.
+    const found = [], objStack = [], frameStack = [[parsed.documentElement, 0]];
+    while (frameStack.length) {
+      const top = frameStack[frameStack.length - 1], node = top[0];
+      if (top[1] === 0) {
+        top[1] = 1;
+        const ln = node.localName;
+        if (ln === 'Object') {
+          const obj = { id: node.getAttribute('id') || '', props: {} };
+          found.push(obj); objStack.push(obj);
+        } else if (ln === 'Property' && objStack.length && node.getAttribute('category') !== 'hidden') {
+          const k = node.getAttribute('name');
+          if (k) {
+            const val = node.getAttribute('value') ?? '';
+            for (let i = 0; i < objStack.length; i++) objStack[i].props[k] = val;
+          }
         }
+        const kids = node.children;
+        if (kids && kids.length) {
+          for (let i = kids.length - 1; i >= 0; i--) frameStack.push([kids[i], 0]);
+        }
+      } else {
+        frameStack.pop();
+        if (node.localName === 'Object') objStack.pop();
       }
-      normalizeProps(props, obj.getAttribute('id') || '');
     }
+    for (const obj of found) normalizeProps(obj.props, obj.id);
   } else {
     const objRe = /<(?:[\w-]+:)?Object\b([^>]*)>([\s\S]*?)<\/(?:[\w-]+:)?Object>/g;
     const propRe = /category="([^"]*)"\s+name="([^"]*)"\s+value="([^"]*)"/g;
@@ -227,6 +245,12 @@ export function parseW3dToScene(w3dBytes, xmlText = null, fileName = 'model.dwf'
     }
   }
 
+  // A file of this editor tells what is up and where the line of a pipe runs. The box of a sloping pipe does not.
+  const up = byObjId.get('obj_0')?.UpAxis;
+  const place = text => {
+    const p = String(text || '').trim().split(/\s+/).map(Number);
+    return p.length !== 3 || !p.every(Number.isFinite) ? null : up === 'Z' ? p : up === 'Y' ? [p[0], p[2], -p[1]] : null;
+  };
   const rawInstances = [];
   for (const d of draws) {
     const geom = d.kind === 'include' ? protos.get(d.target) : d.shell;
@@ -259,8 +283,9 @@ export function parseW3dToScene(w3dBytes, xmlText = null, fileName = 'model.dwf'
       ...xmlProps,
     };
     const orig = [m[12], m[13], m[14]];
+    const p0 = place(xmlProps.FROM_MM), p1 = place(xmlProps.TO_MM);
     const color = d.color || DEFAULT_COMP_COLORS[comp] || [46, 125, 199];
-    rawInstances.push(makeIsoInstance(rawInstances.length, `${line}_${comp}`, line, comp, color, welded.v, welded.n, welded.t, welded.e, [minX, minY, minZ], [maxX, maxY, maxZ], orig, meta));
+    rawInstances.push(makeIsoInstance(rawInstances.length, `${line}_${comp}`, line, comp, color, welded.v, welded.n, welded.t, welded.e, [minX, minY, minZ], [maxX, maxY, maxZ], orig, meta, p0 && p1 ? { p0, p1 } : null));
   }
-  return finalizeIsoScene(String(fileName || 'model').replace(/\.(dwf|xml)$/i, ''), rawInstances, { rotAxis: 'Y', sourceKind: 'dwf-w3d' });
+  return finalizeIsoScene(String(fileName || 'model').replace(/\.(dwf|xml)$/i, ''), rawInstances, { rotAxis: up === 'Z' ? 'Z' : 'Y', sourceKind: 'dwf-w3d' });
 }

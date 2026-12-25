@@ -7,8 +7,9 @@ import {steelConversionHost} from '../ui/cad/steel-conversion-panel.js';
 import {el,select,text,number,readNumber,sectionPicker,INSERTION_CHOICES} from '../ui/steel-fields.js';
 import {createModelGhost} from './model-ghost.js';
 import {openSectionCatalogue} from './section-catalogue.js';
-// The last values, so that the next member starts from them.
-const lasts={steel:{kind:'SPAN',height:3000,level:0,grade:''},tray:{kind:'SPAN',height:3000,level:0,grade:'Galvanised steel',point:'BOTTOM-CENTRE'}};
+import {lastOptions,keepOptions} from '../ui/last-options.js';
+// The first values. Later ones start from what was used last.
+const FIRST={steel:{kind:'SPAN',height:3000,level:0,grade:''},tray:{kind:'SPAN',height:3000,level:0,grade:'Galvanised steel',point:'BOTTOM-CENTRE'}};
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite),mm=n=>Math.round(n*10)/10+' mm';
 
 /** The two ends of the member that these points and this form stand for. */
@@ -19,20 +20,20 @@ export function memberEnds(kind,points,height){
 }
 export function openProfileTool({host,hud,renderer,getEngine,selected,status,section=null,trays=false}){
  host.querySelector('.edit-to-model')?.dispatchEvent(new Event('retire'));
- const last=lasts[trays?'tray':'steel'],name=trays?'Cable tray':activeSettings().tools.model.names.profile[1],picked=selected?.()?.type===STEEL_MEMBER&&isTrayMember(selected().attributes)===trays?readSteelMember(selected().attributes):null;
+ const memory=trays?'tray':'steel',last=lastOptions('member.'+memory,FIRST[memory]),name=trays?'Cable tray':activeSettings().tools.model.names.profile[1],picked=selected?.()?.type===STEEL_MEMBER&&isTrayMember(selected().attributes)===trays?readSteelMember(selected().attributes):null;
  if(section)last.section=section;else if(picked?.section)Object.assign(last,{section:picked.section.id,grade:picked.grade||last.grade,point:picked.insertionPoint});
  const root=el('section'),head=el('header'),close=el('button','×'),form=el('div'),hint=el('p'),problem=el('p'),browse=el('button',trays?'Browse sizes':'Browse sections'),ghost=createModelGhost(renderer);let made=0;
  root.className='edit-to-model edit-profile';root.dataset.geometryControls='true';root.setAttribute('aria-label',name);
  for(const e of ['pointerdown','pointerup','click','dblclick','wheel'])root.addEventListener(e,ev=>ev.stopPropagation());
  // Typing in the form is not a shortcut for another tool; Esc still ends this one.
- root.addEventListener('keydown',ev=>{if(ev.key!=='Escape')ev.stopPropagation();});
+ root.addEventListener('keydown',ev=>{ev.stopPropagation();if(ev.key==='Escape'){ev.preventDefault();hud().cancel();}});
  close.type=browse.type='button';close.setAttribute('aria-label','Close');close.onclick=()=>hud().cancel();hint.setAttribute('role','status');problem.setAttribute('role','alert');problem.className='edit-problem';browse.className='edit-plain';
  const title=el('strong',name);head.append(title,close);root.append(head,hint,problem,form);
  const sections=sectionPicker(form,trays?'Size':'Section',last.section,{trays});sections.section.closest('label').after(browse);
  const kind=select(form,'Draw',[['SPAN','From point to point'],['UPRIGHT','Upright, from one point']],last.kind),height=number(form,'Height (mm)',last.height),level=number(form,'Level of the first point (mm)',last.level),grade=text(form,'Grade or material',last.grade);
  const more=el('details');more.append(el('summary','Position and mark'));form.append(more);
  const point=select(more,'Point of the section on the line',INSERTION_CHOICES,last.point),roll=number(more,'Roll (degrees, clockwise)',last.roll??0),prefix=text(more,'Mark prefix, for example B',last.prefix);
- const upright=()=>kind.value==='UPRIGHT',keep=()=>{Object.assign(last,{section:sections.section.value,kind:kind.value,height:Number(height.value),level:Number(level.value)||0,grade:grade.value.trim(),point:point.value,roll:Number(roll.value),prefix:prefix.value.trim()});height.parentNode.hidden=!upright();};
+ const upright=()=>kind.value==='UPRIGHT',keep=()=>{Object.assign(last,{section:sections.section.value,kind:kind.value,height:Number(height.value),level:Number(level.value)||0,grade:grade.value.trim(),point:point.value,roll:Number(roll.value),prefix:prefix.value.trim()});keepOptions('member.'+memory);height.parentNode.hidden=!upright();};
  const say=(points=[],preview=null)=>{
   const from=points.at(-1),length=from&&finite(preview)?Math.hypot(preview.x-from.x,preview.y-from.y,preview.z-from.z):0;
   hint.textContent=(made?made+(trays?made===1?' tray':' trays':made===1?' member':' members')+' drawn. ':'')+(!sections.section.value?trays?'Choose a size first.':'Choose a section first.':!grade.value.trim()?'Enter the grade or material.':upright()?'Click the foot of each upright.':!from?'Click the start, or type x,y,z below.':'Click the end, or type @dx,dy,dz. '+(length?'Length '+mm(length)+'. ':'')+'Double-click ends the row.')+' Esc finishes.';

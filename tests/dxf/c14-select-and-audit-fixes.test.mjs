@@ -217,9 +217,11 @@ test('CadViewportControls assigns LEFT=null in CAD modes, PAN when Space held, a
   applyCadMouseMapping(controls, fakeThree, { profileName: 'draft2d', isCadMode: true, spacePanning: true });
   assert.equal(controls.mouseButtons.LEFT, MOUSE.PAN);
 
+  // One mouse for every view: the middle button moves a 3D view too, and turns it while Shift is held.
   applyCadMouseMapping(controls, fakeThree, { profileName: '3d', isCadMode: true, spacePanning: false });
   assert.equal(controls.mouseButtons.LEFT, null);
-  assert.equal(controls.mouseButtons.MIDDLE, MOUSE.ROTATE);
+  assert.equal(controls.mouseButtons.MIDDLE, MOUSE.PAN);
+  assert.equal(controls.enableRotate, true);
   assert.equal(controls.mouseButtons.RIGHT, MOUSE.PAN);
 
   let statusMsg = '';

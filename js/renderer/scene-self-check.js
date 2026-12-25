@@ -4,10 +4,11 @@
  * Self-check runner for SceneRenderer capability registration in development mode.
  */
 
-export async function runSceneRendererSelfCheck(SceneRenderer, capabilities) {
+export async function runSceneRendererSelfCheck(SceneRenderer, capabilities, deps = null) {
   const { MOCK_PCF_TEXT, MOCK_EXPECTED } = await import('../../js/mock/mock-data.js');
-  const { parsePcf } = await import('../../domains/piping/parser.js');
-  const { domain } = await import('../../domains/piping/index.js');
+  const domain = deps?.domain;
+  const parsePcf = deps?.parsePcf;
+  if (!domain || !parsePcf) return { pass: false, failures: ['Missing piping domain for self-check'] };
   const failures = [];
   const container = document.createElement('div');
   container.style.width = '800px';

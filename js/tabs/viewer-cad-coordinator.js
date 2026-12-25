@@ -25,7 +25,7 @@ import { CadInputRouter } from '../renderer/cad-input-router.js';
 import { installSpacePanArbitrator } from '../renderer/cad-viewport-controls.js';
 import { CadInsertController } from '../renderer/cad-insert-controller.js';
 import { CadAnnotateController } from '../renderer/cad-annotate-controller.js';
-import { CadOcrConvertController } from '../renderer/cad-ocr-convert-controller.js';
+import { CadOcrConvertControllerCore } from '../renderer/cad-ocr-convert-core.js';
 import { CadContextMenu } from '../ui/cad/cad-context-menu.js';
 import { CadViewCube } from '../ui/cad/cad-view-cube.js';
 import { installCadTextDblClickEditor, openInlineBlockCreatePrompt, openInlineTextEditForEntity } from '../ui/cad/cad-text-edit-helper.js';
@@ -133,7 +133,7 @@ export class ViewerCadCoordinator {
     });
     this.contextMenu = new CadContextMenu({ container, coordinator: this, renderer, standaloneKeyEvents: false });
     this._panArbitrator = installSpacePanArbitrator({
-      container, renderer, cadSession: this.session,
+      container, renderer, cadSession: this.session,isActive:()=>this.hasDocument()||Boolean(this._ctx?.isViewerActive?.()),
       onRightClick: (ev) => this.contextMenu?.openAt?.(ev),
     });
     this.viewCube = new CadViewCube({
@@ -162,7 +162,7 @@ export class ViewerCadCoordinator {
       onPromptChange, emit,
     });
     this.annotateController = new CadAnnotateController({ container, renderer, cadSession: this.session, gripController: this.gripController, standaloneKeyEvents: false, onPromptChange, emit });
-    this.ocrConvertController = new CadOcrConvertController({ container, renderer, cadSession: this.session, onPromptChange, emit });
+    this.ocrConvertController = new CadOcrConvertControllerCore({ container, renderer, cadSession: this.session, onPromptChange, emit });
     this.marqueeController.insertController = this.insertController;
     this.marqueeController.annotateController = this.annotateController;
     this.commandBar = new CadCommandBar({

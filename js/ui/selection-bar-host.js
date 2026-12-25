@@ -22,12 +22,24 @@ export function lazySelectionBar(options){
   close(){bar?.close();},isOpen:()=>Boolean(bar?.isOpen()),captureDraft:()=>bar?.captureDraft()??null,
   destroy(){gone=true;for(const e of ['pointerup','keyup'])window.removeEventListener(e,first,true);bar?.destroy();bar=null;}};
 }
+/**
+ * Picking with a rectangle, loaded when the pointer first comes over the view. whole() picks everything that belongs to a part.
+ */
+export function lazyMarquee({container,engine,...options}){
+ let marquee=null,gone=false;const {components,select,status,native=()=>false}=options,failed=e=>status('Picking could not be loaded: '+e.message,'error');
+ const words=(m,ids)=>{if(native())return ids.length+' drawing part'+(ids.length===1?'':'s')+' picked';const chosen=new Set(ids);return m.pickText(engine().getState().model,components().filter(c=>chosen.has(c.id)));};
+ const load=()=>void import('../edit/index.js').then(m=>{if(!gone)marquee=m.createModelMarquee({...options,container,describe:ids=>words(m,ids)});}).catch(failed);
+ container.addEventListener('pointermove',load,{once:true});
+ return {isOpen:()=>Boolean(marquee?.isOpen()),
+  whole(part,alone=()=>{}){void import('../edit/index.js').then(m=>{const ids=m.wholeScope(engine().getState().model,components(),part);if(ids.length<2)return alone();select(ids,part.id);status(words(m,ids),'ok');}).catch(failed);},
+  destroy(){gone=true;container.removeEventListener('pointermove',load);marquee?.destroy();}};
+}
 const DRAWING_MORE=[['Stretch','stretch'],['Scale','scale'],['Array','array'],['Trim','trim'],['Extend','extend'],['Join','join'],['Explode','explode'],['Match properties','matchprop']];
 const SOLID_ICONS={opening:'opening',array:'array',material:'material'};
 /** What a selected part offers besides the buttons the bar has itself. */
 export const partActions=(part,run)=>part?sharedGeometryActions(part).filter(([label])=>!['Move','Rotate','Copy','Delete','Stretch'].includes(label)).map(([label,op])=>({label:label==='Edit attachment'?'Position on pipe':label,run:()=>run(part,op),...(op==='elbow'?{icon:'fillet',primary:true}:SOLID_ICONS[op]&&isRoomPart(part)?{icon:SOLID_ICONS[op]}:{})})):[];
 
-export function createViewerSelectionBar({container,renderer,cad,engine,selection,isActive,components,pick,hud,sharedEdit,edit,commitDrawing,selectDrawing,selectNone,status,showModel,openTool}){
+export function createViewerSelectionBar({container,renderer,cad,engine,selection,isActive,components,pick,hud,sharedEdit,edit,commitDrawing,selectDrawing,selectNone,status,showModel,openTool,canPick,selectMany,resolver}){
  const host=container.parentElement;
  let watched=null,unwatch=null;
  const watch=()=>{const m=cad().session?.selectionManager;if(m!==watched){unwatch?.();watched=m;unwatch=m?.subscribe?.(()=>bar.refresh());}};
@@ -37,7 +49,7 @@ export function createViewerSelectionBar({container,renderer,cad,engine,selectio
   const ids=selection();return ids.length&&engine()?{native:false,engine:engine(),owner:engine().getState().model,ids}:null;
  };
  const busy=()=>{const h=hud()?.getState?.();return cad().isAnyToolActive()||Boolean(sharedEdit()?.isOpen())||Boolean(h&&!['idle','cad-tool',undefined].includes(h.mode));};
- const bar=lazySelectionBar({host,container,renderer,source,busy,status,components,commitDrawing,openTool,
+ const bar=lazySelectionBar({host,container,renderer,source,busy,status,components,commitDrawing,openTool,resolver,choose:selectMany,
   panning:()=>Boolean(cad()._panArbitrator?.isSpacePanning?.()),snapOn:()=>cad().getSnapController()?.isSnapEnabled?.()??true,
   grip:ev=>cad().hasDocument()&&cad().gripController?.pickScreenGrip?.(ev),pickId:ev=>pick(ev)?.comp?.id,removeModelPart:part=>edit(part,'delete'),clear:selectNone,
   // In the drawing a press never reaches the selection rectangle, so a plain click is passed on here. In the model the page's own click does it.
@@ -48,6 +60,7 @@ export function createViewerSelectionBar({container,renderer,cad,engine,selectio
    if(subject.entities.some(e=>['LINE','POLYLINE','LWPOLYLINE','POINT','CIRCLE','INSERT'].includes(String(e.type).toUpperCase())))list.push({label:'To model',icon:'model',primary:true,run:async()=>{const m=await import('../edit/index.js');m.openToModel(host,{session:subject.session,entities:subject.entities,getEngine:engine,status,showModel});}});
    return list;
   }});
+ const marquee=lazyMarquee({container,renderer,engine,components,selected:selection,select:selectMany,status,active:()=>canPick()&&!bar.isOpen(),panning:()=>Boolean(cad()._panArbitrator?.isSpacePanning?.())});
  const off=[cad().session?.subscribe?.(()=>bar.refresh()),engine()?.subscribe?.(()=>bar.refresh())];
- return {...bar,destroy(){for(const f of off)f?.();unwatch?.();bar.destroy();}};
+ return {...bar,whole:marquee.whole,destroy(){marquee.destroy();for(const f of off)f?.();unwatch?.();bar.destroy();}};
 }

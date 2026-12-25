@@ -40,9 +40,11 @@ export function weldTriMesh(verts, faces, creaseDeg = 28) {
   const vmap = new Map(), nv = [], remap = new Int32Array(verts.length);
   for (let i = 0; i < verts.length; i++) {
     const [x, y, z] = verts[i];
-    const key = `${Math.round(x * 20)},${Math.round(y * 20)},${Math.round(z * 20)}`;
-    let id = vmap.get(key);
-    if (id === undefined) { id = nv.length / 3; vmap.set(key, id); nv.push(x, y, z); }
+    const qx = Math.round(x * 20), qy = Math.round(y * 20), qz = Math.round(z * 20);
+    let my = vmap.get(qx); if (!my) { my = new Map(); vmap.set(qx, my); }
+    let mz = my.get(qy); if (!mz) { mz = new Map(); my.set(qy, mz); }
+    let id = mz.get(qz);
+    if (id === undefined) { id = nv.length / 3; mz.set(qz, id); nv.push(x, y, z); }
     remap[i] = id;
   }
   const tris = [], fnorms = [], ef = new Map();
@@ -114,18 +116,25 @@ export function makeIsoInstance(id, layer, line, comp, color, vw, fnw, tris, edg
 }
 
 export function finalizeIsoScene(title, rawInstances, metaInfo = {}) {
-  const instances = rawInstances.filter(Boolean);
-  const adj = Array.from({ length: instances.length }, () => new Set());
-  for (let i = 0; i < instances.length; i++) {
-    const a = instances[i];
-    for (let j = i + 1; j < instances.length; j++) {
-      const b = instances[j];
+  const instances = rawInstances.filter(Boolean), n = instances.length;
+  const adj = Array.from({ length: n }, () => new Set());
+  // 1D Sweep-and-Prune on X bounds turns O(N^2) adjacency lookup into O(N log N + E).
+  // A part without a finite place has no neighbours, and must not disturb the order of the others.
+  const order = instances.map((_, i) => i).filter(i => Number.isFinite(instances[i].bmin[0]) && Number.isFinite(instances[i].bmax[0]))
+    .sort((a, b) => instances[a].bmin[0] - instances[b].bmin[0]);
+  for (let ii = 0; ii < order.length; ii++) {
+    const i = order[ii], a = instances[i], limitX = a.bmax[0] + 25;
+    for (let jj = ii + 1; jj < order.length; jj++) {
+      const j = order[jj], b = instances[j];
+      if (b.bmin[0] >= limitX) break;
       const gx = Math.max(0, a.bmin[0] - b.bmax[0], b.bmin[0] - a.bmax[0]);
       const gy = Math.max(0, a.bmin[1] - b.bmax[1], b.bmin[1] - a.bmax[1]);
       const gz = Math.max(0, a.bmin[2] - b.bmax[2], b.bmin[2] - a.bmax[2]);
       if (gx * gx + gy * gy + gz * gz < 625) { adj[i].add(j); adj[j].add(i); }
     }
   }
+  // Walks along a line follow this order, so it must not depend on where the parts are.
+  for (let i = 0; i < n; i++) if (adj[i].size > 1) adj[i] = new Set([...adj[i]].sort((a, b) => a - b));
   const votes = [0, 0, 0];
   for (const inst of instances) {
     // Only a rest is reliably taller than it is wide; a valve is longest along its pipe.
@@ -409,6 +418,33 @@ export function applyDwfXmlMetadataToScene(scene, xmlText) {
   return matched;
 }
 
+/** What the studio knows about a part of the editor besides its shape. A DWF file of the editor carries the same. */
+export function isoPartMeta(c, ent = {}) {
+  const a = c?.attributes || {}, g = c?.geometry || {}, ownerId = ent.ownerId || ent.id || c?.id;
+  const line = String(a['PIPELINE-REFERENCE'] || a.PIPELINE || c?.layer || 'GENERAL').trim() || 'GENERAL';
+  const rawType = String(c?.type || ent.type || 'PIPE').toUpperCase();
+  const isTray = rawType === 'STEEL-MEMBER' && /TRAY/i.test(String(a['STEEL-SECTION'] || a.CATALOGUE || ''));
+  const support = rawType === 'SUPPORT' ? editorSupportKind(a) : null;
+  const comp = rawType === 'BEND' ? 'ELBOW' : support ? support.comp : isTray ? 'CABLE-TRAY' : rawType;
+  const meta = {
+    Type: SUPPORT_CATS.has(comp) ? 'SUPPORT' : comp,
+    ComponentId: a['SOURCE-ID'] || a.NAME || a['STEEL-MARK'] || ownerId,
+    Pipeline: line,
+    Name: a.NAME || ownerId,
+    NominalBore: a.SIZE ?? g.bore ?? '',
+    BranchBore: a.BRANCH_BORE ?? g.branchBore ?? '',
+    SCHEDULE: a.SCHEDULE ?? g.schedule ?? '',
+    'PIPING-CLASS': a['PIPING-CLASS'] ?? a.CLASS ?? '',
+    RATING: a.RATING ?? '',
+    Material: a.MATERIAL ?? a['MATERIAL-GRADE'] ?? '',
+    odMm: g.odMm ?? a.OD_MM ?? '',
+    wallMm: g.wallThicknessMm ?? a.WALL_THICKNESS_MM ?? '',
+    SupportKind: support?.label ?? '',
+    'STEEL-SECTION': a['STEEL-SECTION'] ?? '',
+  };
+  return { comp, line, meta };
+}
+
 export function captureEditorSelectionToIsoScene({ components = [], snapshot, selectionIds = [], title = 'Smart 2D selection' }) {
   const selSet = selectionIds.length ? new Set(selectionIds) : null;
   const compById = new Map(components.filter(Boolean).map(c => [c.id, c]));
@@ -448,27 +484,7 @@ export function captureEditorSelectionToIsoScene({ components = [], snapshot, se
       if (y < minY) minY = y; if (y > maxY) maxY = y;
       if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
     }
-    const line = String(a['PIPELINE-REFERENCE'] || a.PIPELINE || c?.layer || 'GENERAL').trim() || 'GENERAL';
-    const rawType = String(c?.type || ent.type || 'PIPE').toUpperCase();
-    const isTray = rawType === 'STEEL-MEMBER' && /TRAY/i.test(String(a['STEEL-SECTION'] || a.CATALOGUE || ''));
-    const support = rawType === 'SUPPORT' ? editorSupportKind(a) : null;
-    const comp = rawType === 'BEND' ? 'ELBOW' : support ? support.comp : isTray ? 'CABLE-TRAY' : rawType;
-    const meta = {
-      Type: SUPPORT_CATS.has(comp) ? 'SUPPORT' : comp,
-      ComponentId: a['SOURCE-ID'] || a.NAME || a['STEEL-MARK'] || ownerId,
-      Pipeline: line,
-      Name: a.NAME || ownerId,
-      NominalBore: a.SIZE ?? g.bore ?? '',
-      BranchBore: a.BRANCH_BORE ?? g.branchBore ?? '',
-      SCHEDULE: a.SCHEDULE ?? g.schedule ?? '',
-      'PIPING-CLASS': a['PIPING-CLASS'] ?? a.CLASS ?? '',
-      RATING: a.RATING ?? '',
-      Material: a.MATERIAL ?? a['MATERIAL-GRADE'] ?? '',
-      odMm: g.odMm ?? a.OD_MM ?? '',
-      wallMm: g.wallThicknessMm ?? a.WALL_THICKNESS_MM ?? '',
-      SupportKind: support?.label ?? '',
-      'STEEL-SECTION': a['STEEL-SECTION'] ?? '',
-    };
+    const { comp, line, meta } = isoPartMeta(c, ent);
     const orig = toIsoMmPt(g.origin || g.cp || g.ep1) || [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2];
     const p0 = toIsoMmPt(g.ep1), p1 = toIsoMmPt(g.ep2);
     rawInstances.push(makeIsoInstance(rawInstances.length, `${line}_${comp}`, line, comp, DEFAULT_COMP_COLORS[comp] || [46, 125, 199], welded.v, welded.n, welded.t, welded.e, [minX, minY, minZ], [maxX, maxY, maxZ], orig, meta, p0 && p1 ? { p0, p1 } : null));

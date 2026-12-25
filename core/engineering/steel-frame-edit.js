@@ -7,6 +7,7 @@
 import {STEEL_FIELDS,readSteelMember,steelFrame} from './steel-member.js';
 import {assignSteel,checkSteelLength,isSteelRoute} from './steel-member-edit.js';
 import {fitMembers} from './steel-end-cuts.js';
+import {recutTurned} from './steel-change-plan.js';
 import {JOINT_TOLERANCE_MM,createPointIndex,steelJoints,stationOn,isPlumb,isLevel,sub,length} from './steel-joints.js';
 import {rotationTransform} from './network-rigid-transform.js';
 export const STEEL_EDITS=Object.freeze(['move','stretch','length','rotate','copy','fit','delete']);
@@ -141,11 +142,16 @@ function deleteMembers(joints,command){
  return {routes:[],removedRouteIds:[...command.routeIds],warnings:loose.size?[count(loose.size,'member')+' left with a free end: '+names(loose)]:[],notes:[count(gone.size,'member')+' deleted']};
 }
 
+// A brace that turns with the edit gets the cut-back of its new angle, unless its cut was typed by hand.
+function recut(routes,joints,command,plan){
+ if(command.recut===false||!plan.routes.length)return plan;
+ const cut=recutTurned(joints,routes,plan.routes);return {...plan,routes:cut.routes,warnings:[...plan.warnings,...cut.warnings],notes:[...plan.notes,...(cut.notes||[])]};
+}
 export function planSteelEdit(model,command){
  if(!STEEL_EDITS.includes(command?.operation))throw Error('Unknown steel operation: '+command?.operation);
  const routeIds=[...new Set(command.routeIds||[])];if(!routeIds.length)throw Error('No steel members selected');
  const joints=steelJoints(model.routes);for(const id of routeIds)if(!joints.position.has(id))throw Error((model.routes||[]).some(r=>r.id===id&&!isSteelRoute(r))?'Not a single steel member: '+id:'A selected steel member no longer exists');
- const next={...command,routeIds};return command.operation==='copy'?copyMembers(joints,next):command.operation==='delete'?deleteMembers(joints,next):command.operation==='fit'?fitMembers(joints,next,steelName):moveMembers(joints,next,model.connections);
+ const next={...command,routeIds};return command.operation==='copy'?copyMembers(joints,next):command.operation==='delete'?deleteMembers(joints,next):command.operation==='fit'?fitMembers(joints,next,steelName):recut(model.routes,joints,next,moveMembers(joints,next,model.connections));
 }
 /** The route list after a plan. Untouched routes keep their identity and order. */
 export function applySteelPlan(routes,plan){

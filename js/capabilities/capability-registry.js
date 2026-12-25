@@ -47,6 +47,7 @@ Object.keys(CAP_ELEMENTS).forEach(id => { _status[id] = 'placeholder'; });
 
 // ── DOM helpers ───────────────────────────────────────────────────────────────
 function _elementsFor(capId) {
+  if (typeof document === 'undefined') return [];
   const selectors = CAP_ELEMENTS[capId] || [];
   return selectors.flatMap(sel =>
     [...document.querySelectorAll(`[data-cap="${sel}"]`)]
@@ -86,6 +87,7 @@ function _applyFailed(capId) {
 }
 
 function _updateChip(capId, status) {
+  if (typeof document === 'undefined') return;
   const chip = document.querySelector(`[data-cap-chip="${capId}"]`);
   if (!chip) return;
   chip.textContent = status === 'ready'  ? '●'
@@ -173,10 +175,12 @@ export const capabilities = {
    */
   ready(capId) {
     _status[capId] = 'ready';
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', () => _applyReady(capId));
-    } else {
-      _applyReady(capId);
+    if (typeof document !== 'undefined') {
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => _applyReady(capId));
+      } else {
+        _applyReady(capId);
+      }
     }
     _subs.forEach(fn => fn({ capId, status: 'ready' }));
     console.info(`[capabilities] ✅ ${capId} ready`);
@@ -190,10 +194,12 @@ export const capabilities = {
   fail(capId, reasons = []) {
     _status[capId]   = 'failed';
     _failures[capId] = reasons;
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', () => _applyFailed(capId));
-    } else {
-      _applyFailed(capId);
+    if (typeof document !== 'undefined') {
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => _applyFailed(capId));
+      } else {
+        _applyFailed(capId);
+      }
     }
     _subs.forEach(fn => fn({ capId, status: 'failed', reasons }));
     console.error(`[capabilities] ✗ ${capId} failed:`, reasons);
@@ -259,8 +265,10 @@ function _boot() {
   });
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', _boot);
-} else {
-  _boot();
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', _boot);
+  } else {
+    _boot();
+  }
 }

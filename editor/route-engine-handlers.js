@@ -10,7 +10,8 @@ import {editInlinePort} from '../core/engineering/explicit-inline-port-edit.js';
 import {bindNativeCopyPorts} from '../core/engineering/native-copy-port-binding.js';
 import {editBoundElbow} from '../core/engineering/bound-elbow-edit.js';
 import {refreshNativePipingRoute,refreshNativePipingComponent} from '../formats/dxf/semantic/native-piping-conversion.js';
-import {editSteelMembers} from '../core/engineering/steel-member-edit.js';
+import {editSteelMembers,isSteelChange} from '../core/engineering/steel-member-edit.js';
+import {planSteelChange} from '../core/engineering/steel-change-plan.js';
 import {planSolidEdit,applySolidPlan} from '../core/engineering/solid-edit.js';
 import {STEEL_EDITS,planSteelEdit,applySteelPlan} from '../core/engineering/steel-frame-edit.js';
 import {editEquipmentRecords,equipmentEditScope,equipmentConnectionWarnings} from '../core/engineering/equipment-edit.js';
@@ -53,7 +54,7 @@ export function registerDefaultRouteHandlers() {
   if (defaultHandlersRegistered()) return;
   registerCommandHandler(CommandTypes.RECOVER_LEGACY_FITTINGS,(state)=>{const result=recoverFittingIdentities(state.model);return {model:{...state.model,components:result.components},diagnostics:{...state.diagnostics,networkWarnings:result.warnings,legacyFittingRecovery:result.recovered}};});
   registerCommandHandler(CommandTypes.EDIT_STEEL_MEMBERS,(state,command)=>{
-    const p=command.payload,plan=STEEL_EDITS.includes(p.operation)?planSteelEdit(state.model,p):null,routes=plan?applySteelPlan(state.model.routes,plan):editSteelMembers(state.model.routes,p);
+    const p=command.payload,plan=STEEL_EDITS.includes(p.operation)?planSteelEdit(state.model,p):isSteelChange(p)?planSteelChange(state.model.routes,p):null,routes=plan?applySteelPlan(state.model.routes,plan):editSteelMembers(state.model.routes,p);
     return {model:{...state.model,routes},diagnostics:{...buildDiagnostics(state,state.selection?.activeRouteId,command.type),networkWarnings:plan?.warnings||[]}};
   });
   registerCommandHandler(CommandTypes.EDIT_SOLIDS,(state,command)=>{

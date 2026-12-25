@@ -1,3 +1,4 @@
+import {nominalDn} from '../core/engineering/nominal-size.js';
 import {extendCollinearLine} from './collinear-line-continuation.js';
 import {inheritElevation} from './route-elevation.js';
 import {appendTee} from './route-append-tee.js';
@@ -20,6 +21,8 @@ function segmentProperties(route,prior,overrides){
  for(const [k,d] of [['material','materialDensityKgM3'],['insulation','insulationDensityKgM3']])if(Object.hasOwn(overrides,k)&&old[k]!==overrides[k]&&!Object.hasOwn(overrides,d))next[d]=null;
  return next;
 }
+// Rounding between catalogue tables is not another size: 168.275 for an elbow and 168.3 for its pipe, 47.6 and 48.3 at DN 40.
+const sameSize=(a,b)=>nominalDn(a)!==null&&nominalDn(a)===nominalDn(b);
 export function appendRouteRecord(route,command,lookup=null){
  const p=command.payload,index=routeDependencies(route),get=lookup||((k,id)=>route[k]?.[(k==='nodes'?index.nodes:index.segments).get(id)]);
  const a=p.fromNodeId?get('nodes',p.fromNodeId):route.nodes.at(-1);
@@ -47,7 +50,7 @@ export function appendRouteRecord(route,command,lookup=null){
  let reason;
  if(p.bend.sourceWarning)reason=p.bend.sourceWarning;
  else if(!old||incident.length!==1||protectedCorner||a.fixed||a.locked||p.hasUnboundRouteComponents)reason='Corner has additional or unresolved constraints';
- else if(p.bend.catalogue&&(!source||!(source.odMm>0)||dims.odMm&&Math.abs(source.odMm-dims.odMm)>1e-6))reason='Source elbow outside diameter does not match the adjacent pipe';
+ else if(p.bend.catalogue&&(!source||!(source.odMm>0)||dims.odMm&&Math.abs(source.odMm-dims.odMm)>(sameSize(source.size,left.size)?1:1e-6)))reason='Source elbow outside diameter does not match the adjacent pipe';
  else if(!Number.isFinite(angle)||angle<=1e-6||angle>=Math.PI-1e-6||p.bend.angle!=null&&Math.abs(angle*180/Math.PI-Number(p.bend.angle))>1e-4||expected&&dot(expected,dir)<1-1e-8)reason='Requested elbow direction or angle differs from actual spans';
  else if(!(radius>0&&trim>1e-6&&trim<l-1e-6&&trim<r-1e-6))reason='Explicit elbow radius missing or tangent trim exceeds available pipe';
  else if(dims.odMm!==other.odMm||dims.wallThicknessMm!==other.wallThicknessMm||dims.odMm&&radius<=dims.odMm/2)reason='Pipe dimensions differ or bend radius is smaller than pipe radius';

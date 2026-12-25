@@ -4,7 +4,7 @@
 const MM=1000,MICRON=.001;
 
 /** Points on a grid of thousandths of a millimetre; equal ones get one number. `grid` is packed in place. */
-function weld(grid,count){
+export function weld(grid,count){
  let size=16;while(size<count*2)size*=2;
  const mask=size-1,table=new Int32Array(size).fill(-1),ids=new Int32Array(count);let kept=0;
  for(let i=0;i<count;i++){

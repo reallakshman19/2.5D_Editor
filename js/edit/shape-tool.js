@@ -8,10 +8,12 @@ import {scenePoint,modelPoint} from '../../core/engineering/scene-axes.js';
 import {el,select,number,readNumber} from '../ui/steel-fields.js';
 import {createModelGhost} from './model-ghost.js';
 import {toolPanel,drawnPoint,same,materialChoices,mm} from './tool-panel.js';
-// The last values, so that the next wall starts from them.
-const last={WALL:{heightMm:2700,thicknessMm:150,level:0,material:'Plaster',line:'CENTRE'},SLAB:{heightMm:150,level:0,material:'Concrete',by:'BOX'},EXTRUSION:{heightMm:750,level:0,material:'White laminate',by:'BOX'},OPENING:{kind:'DOOR',DOOR:{...OPENING_SIZES.DOOR},WINDOW:{...OPENING_SIZES.WINDOW},OPENING:{...OPENING_SIZES.OPENING}}};
+import {lastOptions,keepOptions} from '../ui/last-options.js';
+// The first values. The next wall starts from what was used last.
+const FIRST={WALL:{heightMm:2700,thicknessMm:150,level:0,material:'Plaster',line:'CENTRE'},SLAB:{heightMm:150,level:0,material:'Concrete',by:'BOX'},EXTRUSION:{heightMm:750,level:0,material:'White laminate',by:'BOX'},OPENING:{kind:'DOOR',DOOR:{...OPENING_SIZES.DOOR},WINDOW:{...OPENING_SIZES.WINDOW},OPENING:{...OPENING_SIZES.OPENING}}};
 const TITLE={WALL:'Wall',SLAB:'Slab',EXTRUSION:'Extrude',OPENING:'Opening'},names=NAMED_MATERIALS.map(m=>m.name);
-export const lastShapeValues=kind=>last[kind];
+const last=kind=>lastOptions('shape.'+kind.toLowerCase(),FIRST[kind]);
+export const lastShapeValues=last;
 
 /** The outline of a rectangle from two corners. */
 export const boxOutline=(a,b)=>[a,{...a,x:b.x},{...b,z:a.z},{...a,y:b.y}];
@@ -23,7 +25,7 @@ function pointOnWall(renderer,component,ev){
  if(Math.abs(ray.ray.direction.dot(normal))<.02)return null;const hit=ray.ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(normal,new T.Vector3(o.x,o.y,o.z)),new T.Vector3());return hit&&modelPoint(hit);
 }
 export function openShapeTool({kind,host,hud,renderer,getEngine,selected,status}){
- const was=last[kind],{form,hint,problem,root}=toolPanel(host,TITLE[kind],{close:()=>hud().cancel()}),ghost=createModelGhost(renderer),send=(p,isCurrent)=>getEngine().executeAsync(createCommand(CommandTypes.EDIT_SOLIDS,p,{source:'shape-tool'}),{isCurrent});
+ const was=last(kind),{form,hint,problem,root}=toolPanel(host,TITLE[kind],{close:()=>hud().cancel()}),ghost=createModelGhost(renderer),send=(p,isCurrent)=>getEngine().executeAsync(createCommand(CommandTypes.EDIT_SOLIDS,p,{source:'shape-tool'}),{isCurrent});
  const picked=selected?.();if(isShape(picked)&&picked.geometry.kind===kind)Object.assign(was,{heightMm:picked.geometry.heightMm,level:picked.geometry.origin.z,material:picked.attributes.MATERIAL??'',...(kind==='WALL'?{thicknessMm:picked.geometry.thicknessMm}:{})});
  let made=0,points=[],preview=null,start=null,fields={},hover=null;
  const n=(key,label,holder=was)=>{const i=number(form,label,holder[key]);fields[key]=i;i.addEventListener('input',()=>{const v=Number(i.value);if(i.value.trim()!==''&&Number.isFinite(v))holder[key]=v;});return i;},pickOne=(key,label,choices)=>{const s=select(form,label,choices,was[key]);fields[key]=s;s.addEventListener('change',()=>{was[key]=s.value;say();});return s;};
@@ -75,7 +77,7 @@ export function openShapeTool({kind,host,hud,renderer,getEngine,selected,status}
    }
    if(!done)return false;made++;const list2=getEngine().getInlineComponents();status((kind==='OPENING'?OPENING_WORDS[was.kind]:list2.at(-1).label)+' added · Ctrl+Z undoes it','ok');return true;
   },
-  closed(){ghost.clear();root.remove();},
+  closed(){ghost.clear();root.remove();keepOptions('shape.'+kind.toLowerCase());},
  };
  if(kind==='OPENING')openingForm();else shapeForm();form.addEventListener('input',()=>{say();draw();});
  hud().showPathMode(owner);say();

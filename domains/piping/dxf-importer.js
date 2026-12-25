@@ -1,4 +1,5 @@
 import DxfParser from 'dxf-parser';
+import { capabilities } from '../../js/capabilities/capability-registry.js';
 import { parseDxfToRawModel } from '../../formats/dxf/dxf-parser-adapter.js';
 import { dxfToCeg }           from '../../formats/dxf/dxf-to-ceg.js';
 import { graphToGenericComponents } from '../../core/geometry/geometry-view.js';
@@ -223,9 +224,7 @@ export function parseDxf(text, log) {
   });
 
   if (components.length > 0) {
-    import('../../js/capabilities/capability-registry.js').then(({ capabilities }) => {
-      capabilities.ready('dxf-import');
-    }).catch(() => {});
+    capabilities.ready('dxf-import');
   }
 
   return components;

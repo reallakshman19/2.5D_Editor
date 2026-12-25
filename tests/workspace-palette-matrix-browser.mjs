@@ -11,14 +11,14 @@ async function read(page){
   const native=s.hasDocument(),doc=s.document;
   const model=shell.getRouteEngine().getState().model;
   return {native,count:native?doc.entities.length:(model.routes?.length||0)+(model.guides?.length||0)+(model.components?.length||0),source:native?await (await import('/tests/native-source-witness.mjs')).nativeSourceWitness(s,{selection:false}):JSON.stringify(model),
-   hudMode:h.mode,tool:h.cadToolState?.tool||null,active:h.activeTool||null,guide:h.guideType||null,insert:h.insertContext?.component||null,
+   hudMode:h.mode,tool:h.cadToolState?.tool||null,active:h.activeTool||null,guide:h.guideType||null,path:h.mode==='planar-guide'&&h.pathOwner?.tool||null,insert:h.insertContext?.component||null,
    pills:[...document.querySelectorAll('#hifi-left-palette button.active[data-hifi-tool]')].map(e=>e.dataset.hifiTool),
-   icons:[...document.querySelectorAll('.hud-header-icon svg[data-command-icon]')].map(e=>e.dataset.commandIcon),
+   icons:h.mode==='planar-guide'&&h.pathOwner?[...document.querySelectorAll('.edit-strip[data-tool]')].map(e=>e.dataset.tool):[...document.querySelectorAll('.hud-header-icon svg[data-command-icon]')].map(e=>e.dataset.commandIcon),
    form:!!document.querySelector('.shared-engineering-edit-panel,.viewport-endpoint-editor'),
    chooser:!!document.querySelector('dialog.cad-block-chooser[open]')};
  });
 }
-const activeOf=s=>s.native?(s.hudMode==='cad-tool'?paletteToolId(s.tool):null):s.hudMode==='idle'||s.hudMode==='cad-tool'?null:s.hudMode==='external-edit'||s.hudMode==='modify-tool'?paletteToolId(s.active):s.hudMode==='insert-component'?paletteToolId(s.insert):s.hudMode==='planar-guide'?paletteToolId(s.guide):paletteToolId(s.hudMode.replace(/-draw$/,''));
+const activeOf=s=>s.native?(s.hudMode==='cad-tool'?paletteToolId(s.tool):null):s.hudMode==='idle'||s.hudMode==='cad-tool'?null:s.hudMode==='external-edit'||s.hudMode==='modify-tool'?paletteToolId(s.active):s.hudMode==='insert-component'?paletteToolId(s.insert):s.hudMode==='planar-guide'?paletteToolId(s.path||s.guide):paletteToolId(s.hudMode.replace(/-draw$/,''));
 /** Actual UI activation/cancellation witness; each row records failure independently.
  * Loaded engineering auto conversions may commit an intended route edit, then
  * undo via production toolbar before moving to the next command. */
@@ -50,7 +50,7 @@ export async function verifyPaletteMatrix(page,{native,loaded,onReceipt=async()=
     await frame(page);const after=await read(page),active=activeOf(after),expected=paletteToolId(d.id);
     assert.equal(after.native,native);
     assert.equal(after.pills.length,active?1:0,'Actual controller/active palette mismatch');
-    if(active){assert.equal(active,expected,'Wrong command activated');assert.equal(paletteToolId(after.pills[0]),active);assert.deepEqual(after.icons,[hudIconKey(active)]);assert.equal(await b.getAttribute('aria-pressed'),'true');}
+    if(active){assert.equal(active,expected,'Wrong command activated');assert.equal(paletteToolId(after.pills[0]),active);assert.deepEqual(after.icons.map(hudIconKey),[hudIconKey(active)]);assert.equal(await b.getAttribute('aria-pressed'),'true');}
     if(draw.has(d.id)||annotations.has(d.id)||(!native&&['valve','flange','tee','support'].includes(d.id)))assert.equal(active,expected,'Required drafting/annotation intent not active');
     if(after.chooser){assert.equal(d.id,'block');await page.getByRole('dialog',{name:'Insert named block'}).getByRole('button',{name:'Cancel',exact:true}).click();}
     if(active){await page.keyboard.press('Escape');await frame(page);}

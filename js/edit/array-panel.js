@@ -5,9 +5,10 @@ import {solidOutline} from '../../core/engineering/solid-outline.js';
 import {el,select,number,readNumber} from '../ui/steel-fields.js';
 import {createModelGhost} from './model-ghost.js';
 import {toolPanel} from './tool-panel.js';
-const last={kind:'GRID',columns:3,rows:1,count:6,angle:360},gap=v=>Math.max(100,Math.ceil(v*1.2/100)*100);
+import {lastOptions,keepOptions} from '../ui/last-options.js';
+const FIRST={kind:'GRID',columns:3,rows:1,count:6,angle:360},gap=v=>Math.max(100,Math.ceil(v*1.2/100)*100);
 export function openArrayPanel({host,renderer,getEngine,ids,status}){
- const engine=getEngine(),model=engine.getState().model,parts=model.components.filter(c=>ids.includes(c.id)&&isSolidRecord(c));if(!parts.length){status('Select a wall, a slab or an object first','active');return null;}
+ const last=lastOptions('array',FIRST),engine=getEngine(),model=engine.getState().model,parts=model.components.filter(c=>ids.includes(c.id)&&isSolidRecord(c));if(!parts.length){status('Select a wall, a slab or an object first','active');return null;}
  const pts=parts.flatMap(c=>solidOutline(c)?.corners||[c.geometry.origin]),lo=k=>Math.min(...pts.map(p=>p[k])),hi=k=>Math.max(...pts.map(p=>p[k])),ghost=createModelGhost(renderer),copyId=crypto.randomUUID();
  const done=()=>{off?.();window.removeEventListener('keydown',keys,true);ghost.clear();root.remove();},keys=e=>{if(e.key==='Escape'&&root.isConnected){e.stopPropagation();e.preventDefault();done();}};
  const {root,form,hint,problem}=toolPanel(host,'Array',{close:done}),off=engine.subscribe?.(()=>{if(engine.getState().model!==model)done();});window.addEventListener('keydown',keys,true);
@@ -22,6 +23,6 @@ export function openArrayPanel({host,renderer,getEngine,ids,status}){
   grid.hidden=kind.value!=='GRID';round.hidden=!grid.hidden;problem.textContent='';
   try{const p=planSolidEdit(model.components,command());ghost.follow(p.added);hint.textContent=p.added.length+(p.added.length===1?' copy':' copies')+', shown in blue.';apply.disabled=false;}catch(e){ghost.follow([]);hint.textContent='';problem.textContent=e.message;apply.disabled=true;}
  }
- apply.onclick=async()=>{apply.disabled=true;try{const c=command(),n=planSolidEdit(model.components,c).added.length;Object.assign(last,{kind:kind.value,columns:Number(f.columns.value),rows:Number(f.rows.value),count:Number(f.count.value),angle:Number(f.angle.value)});if(await engine.executeAsync(createCommand(CommandTypes.EDIT_SOLIDS,c,{source:'array'}),{isCurrent:()=>engine.getState().model===model}))status(n+(n===1?' copy':' copies')+' made · Ctrl+Z undoes it','ok');done();}catch(e){problem.textContent=e.message;apply.disabled=false;}};
+ apply.onclick=async()=>{apply.disabled=true;try{const c=command(),n=planSolidEdit(model.components,c).added.length;Object.assign(last,{kind:kind.value,columns:Number(f.columns.value),rows:Number(f.rows.value),count:Number(f.count.value),angle:Number(f.angle.value)});keepOptions('array');if(await engine.executeAsync(createCommand(CommandTypes.EDIT_SOLIDS,c,{source:'array'}),{isCurrent:()=>engine.getState().model===model}))status(n+(n===1?' copy':' copies')+' made · Ctrl+Z undoes it','ok');done();}catch(e){problem.textContent=e.message;apply.disabled=false;}};
  root.addEventListener('input',preview);root.addEventListener('change',preview);preview();return done;
 }

@@ -4,6 +4,8 @@ import {createCommand,CommandTypes} from '../../editor/command-types.js';
 import {readObjectFile} from '../glb/object-library-host.js';
 import {isTrayRoute} from '../../core/engineering/steel-member-edit.js';
 import {whileOpening} from './tool-opening.js';
+import {hudTools} from './hud-tools.js';
+import {installOrbit} from './orbit-tool.js';
 const ROUTE=/^route:(.*):seg:[^:]*$/;
 export function createMemberTools(shell){
  const status=(text,tone)=>shell.setViewerStatus(text,tone),load=()=>import('../edit/index.js'),failed=e=>status('This tool could not be loaded: '+e.message,'error');
@@ -20,5 +22,13 @@ export function createMemberTools(shell){
  const room=Object.fromEntries([['wall','WALL'],['slab','SLAB'],['extrude','EXTRUSION'],['opening','OPENING']].map(([id,kind])=>[id,start(m=>m.openShapeTool({kind,...common()}))]));
  room.object=start(m=>m.openObjectTool({...common(),readFile:readObjectFile}));room.material=start(m=>m.openMaterialPanel({...common(),selection:()=>shell.getSharedSelection()}));
  room.tray=()=>openProfile(null,true);
- return {openProfile:()=>openProfile(),openSections,room,status};
+ // Fittings find the pipe themselves. The pipe tools show their size, schedule and class as long as they run.
+ const resolver=()=>shell.getCatalogueResolver(),elbow=corner=>shell.autoBendRoute({source:'corner',view:{selectedComponent:corner}});
+ hudTools.place=kind=>start(m=>m.openPlaceTool({kind,...common(),resolver,elbow,open:hudTools.place}))();
+ let strip=null,shown='';
+ hudTools.state=state=>{const mode=state.visible&&['line-draw','polyline-draw'].includes(state.mode)?state.mode:'';
+  if(mode!==shown){shown=mode;strip?.close();strip=null;if(mode)void load().then(m=>{if(shown===mode&&!strip)strip=m.openPipeStrip({...common(),resolver});}).catch(failed);}else strip?.update(state);};
+ const orbitButton=document.getElementById('hifi-btn-orbit'),orbit=orbitButton&&installOrbit({button:orbitButton,renderer:()=>shell.renderer,status,canUse:()=>document.getElementById('hifi-shell')?.dataset.mode!=='draw'});
+ const record=document.getElementById('hifi-btn-change-record');if(record)record.onclick=()=>load().then(m=>m.openChangeRecord({model:shell.getRouteEngine().getState().model,name:document.querySelector('#hifi-document>:first-child')?.textContent})).catch(failed);
+ return {openProfile:()=>openProfile(),openSections,room,status,orbit};
 }

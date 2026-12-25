@@ -15,7 +15,10 @@ function fittingEnd(e,role){
  if(!['VALVE','FLANGE','TEE','REDUCER','ELBOW'].includes(e.type))return null;
  return {size:branch||small?p.branchSize:p.size,odMm:branch?p.branchOdMm:small?p.reducerSmallOdMm:p.odMm,wallThicknessMm:branch?p.branchWallThicknessMm:small?p.reducerSmallWallThicknessMm:p.wallThicknessMm};
 }
-const conflict=(a,b)=>{const x=norm(a.size),y=norm(b.size);return !!(x&&y&&!x.startsWith('NPS')&&!y.startsWith('NPS')&&x!==y||differs(a.odMm,b.odMm)||differs(a.wallThicknessMm,b.wallThicknessMm));};
+// Catalogue rows round the same outside diameter differently: 168.275 for an elbow and
+// 168.3 for its pipe, or 47.6 and 48.3 at DN 40.
+const rounded=(a,b)=>known(a.odMm)&&known(b.odMm)&&norm(a.size)&&norm(a.size)===norm(b.size)&&Math.abs(a.odMm-b.odMm)<=1;
+const conflict=(a,b)=>{const x=norm(a.size),y=norm(b.size);return !!(x&&y&&!x.startsWith('NPS')&&!y.startsWith('NPS')&&x!==y||differs(a.odMm,b.odMm)&&!rounded(a,b)||differs(a.wallThicknessMm,b.wallThicknessMm));};
 export function reconcileClassPipeEdits(routes,baseline,connections,pipeEdits){
  const changed=new Map(),warnings=[],rejected=[],links=createEndpointLinkIndex(connections??[]);
  for(const e of pipeEdits){const r=routes.get(e.routeId),base=baseline.get(e.routeId),i=r?.segments.findIndex(s=>s.id===e.id),prior=base?.segments.find(s=>s.id===e.id);if(i>=0&&prior&&r.segments[i].properties!==prior.properties&&r.segments[i].properties?.custom?.['CATALOGUE-RECORD-ID']===e.row.id)changed.set(JSON.stringify([e.routeId,e.id]),{routeId:e.routeId,id:e.id,prior});}

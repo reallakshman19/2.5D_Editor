@@ -1,11 +1,10 @@
 // Reads a GLB file for placing: one mesh per material, in the file's own place and size, so that a
 // chair of two hundred parts is drawn as a handful.
 import * as THREE from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {accelerateStaticReferencePicking} from '../renderer/glb-reference-picking.js';
 import {modelPoint} from '../../core/engineering/scene-axes.js';
-const parse=bytes=>new Promise((resolve,reject)=>new GLTFLoader().parse(bytes instanceof ArrayBuffer?bytes:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'',resolve,reject));
+const parse=async bytes=>{const {GLTFLoader}=await import('./gltf-addons.js');return new Promise((resolve,reject)=>new GLTFLoader().parse(bytes instanceof ArrayBuffer?bytes:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'',resolve,reject));};
 const point=new THREE.Vector3();
 /** The geometry of one mesh in scene directions, without skin, instances or shape keys. */
 function* baked(node){

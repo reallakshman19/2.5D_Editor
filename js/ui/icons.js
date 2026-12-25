@@ -7,6 +7,6 @@ const PATHS={select:'M5 3l14 8-6 2-3 6z',line:'M5 19L19 5M5 19h.01M19 5h.01',pol
  more:'M5 12h.01M12 12h.01M19 12h.01',steel:'M6 4h12M6 20h12M12 4v16',tray:'M4 7v9h16V7M8 13h.01M12 13h.01M16 13h.01M8 9.5h.01M12 9.5h.01M16 9.5h.01',
  undo:'M8 5L4 9l4 4M4 9h10a6 6 0 010 12h-3',redo:'M16 5l4 4-4 4M20 9H10a6 6 0 000 12h3',search:'M11 4a7 7 0 100 14 7 7 0 000-14zM16.5 16.5L21 21',down:'M7 10l5 5 5-5',gear:'M4 7h10M18 7h2M4 17h2M10 17h10M14 4.5v5h4v-5zM6 14.5v5h4v-5z',magnet:'M6 4v8a6 6 0 0012 0V4M6 8h4M14 8h4',
  d2:'M4 5h16v14H4zM4 14l6-5 4 4 6-6',d25:'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',d3:'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5'};
-export const icon=(name,size=18)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
+export const icon=(name,size=18)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PATHS[name]||name}"/></svg>`;
 /** Puts the picture into every element that asks for one with data-icon. */
 export function drawIcons(root=document){for(const e of root.querySelectorAll('[data-icon]'))if(!e.querySelector(':scope>svg'))e.insertAdjacentHTML('afterbegin',icon(e.dataset.icon,Number(e.dataset.iconSize)||18));}

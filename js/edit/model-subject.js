@@ -11,6 +11,9 @@ import {viewportEndpointCommand} from '../../editor/viewport-endpoint-intent.js'
 import {planSteelEdit,steelName} from '../../core/engineering/steel-frame-edit.js';
 import {steelPointFeatures} from '../../core/engineering/steel-joints.js';
 import {createModelGhost} from './model-ghost.js';
+import {partRefs,pickText} from './pick-scope.js';
+import {slideOf} from '../../core/engineering/slide-part.js';
+import '../../core/engineering/delete-parts.js'; // adds the operation deleteParts
 import {add} from './view-frame.js';
 const STEEL_RULES={joined:'FOLLOW',columns:'PLUMB'},finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite),xyz=p=>({x:p.x,y:p.y,z:p.z});
 const nothing=Object.freeze({move:false,rotate:false,copy:false,stretch:false,delete:false}),plural=(n,w)=>n+' '+w+(n===1?'':'s');
@@ -24,12 +27,14 @@ export function createModelSubject({engine,ids,components,renderer,pickId,remove
  const chosen=new Set(ids),extent=parts.flatMap(pointsOf);if(!extent.length)return null;
  const min={},max={};for(const k of ['x','y','z']){min[k]=Math.min(...extent.map(p=>p[k]));max[k]=Math.max(...extent.map(p=>p[k]));}
  const ends=one&&(kind==='steel'||kind==='span')?owner.nodes.map(xyz):null,anchor=ends?{x:(min.x+max.x)/2,y:(min.y+max.y)/2,z:(min.z+max.z)/2}:one&&finite(part.geometry?.origin)?xyz(part.geometry.origin):{x:(min.x+max.x)/2,y:(min.y+max.y)/2,z:(min.z+max.z)/2};
- const shell=equipment&&part.type==='EQUIPMENT-SHELL',free=kind==='inline'&&placement;
+ const shell=equipment&&part.type==='EQUIPMENT-SHELL',free=kind==='inline'&&placement,[ref]=one&&kind==='attachment'?partRefs(model,parts):[],slide=ref?.routeId?slideOf(model,ref):null;
  const can=steel?{move:true,rotate:true,copy:true,stretch:one,delete:true}:kind==='span'?{move:true,rotate:true,copy:true,stretch:true,delete:true}:kind==='guide'?{move:true,rotate:true,copy:true,stretch:false,delete:true}
-  :kind==='inline'?{...nothing,move:shell||free,rotate:free,delete:!equipment}:kind==='attachment'?{...nothing,delete:true}:nothing;
+  :kind==='mixed'?{...nothing,delete:partRefs(model,parts).length>0}:kind==='inline'?{...nothing,move:shell||free,rotate:free,delete:!equipment}:kind==='attachment'?{...nothing,move:Boolean(slide),delete:true}:nothing;
  const name=steel?one?steelName(owner.route):parts.every(p=>isTrayMember(p.attributes))?plural(parts.length,'cable tray'):parts.some(p=>isTrayMember(p.attributes))?plural(parts.length,'member'):plural(parts.length,'steel member'):kind==='corner'?'Corner without elbow':one?part.type==='PIPE'?'Pipe':part.type==='GUIDE'?'Guide':part.type.toLowerCase().replaceAll('-',' ').replace(/^./,c=>c.toUpperCase()):plural(parts.length,'part');
  const routeIds=steel?[...new Set(owners.map(o=>o.owner.route.id))]:owner.route?[owner.route.id]:[],ghost=createModelGhost(renderer);
- let companions=null,copyId=null,note='';
+ const joined=slide?components.filter(c=>c.id!==part.id&&slide.ids.includes(c.attributes?.ENGINEERING_ATTACHMENT_ID||c.id)&&c.attributes?.ROUTE_ID===ref.routeId):[];
+ let companions=slide?joined:null,copyId=null,note='';
+ const sides=mm=>{const a=slide.before+mm,b=slide.after-mm;return a<0||b<0?'Only '+Math.floor(mm<0?slide.before:slide.after)+' mm of pipe on this side':'Pipe before '+Math.round(a)+' mm, after '+Math.round(b)+' mm';};
 
  /** The engine command for an intent. */
  function plan(intent){
@@ -40,6 +45,7 @@ export function createModelSubject({engine,ids,components,renderer,pickId,remove
   }
   const send=(type,payload)=>({run:o=>engine.executeAsync(createCommand(type,payload,{source:'selection-bar'}),o)}),network=c=>({network:c,run:o=>engine.executeNetwork(c,o)}),d=delta&&{dx:delta.x,dy:delta.y,dz:delta.z};
   if(kind==='span')return network(op==='stretch'?viewportEndpointCommand(owner,end,add(ends[end],delta)):op==='rotate'?{type:'rotateNetwork',routeId:owner.route.id,pivot,axis,angle}:op==='copy'?{type:'copyNetwork',copyId:copyId??=uid('copy'),routeId:owner.route.id,...d}:{type:'translate',routeId:owner.route.id,...d});
+  if(slide){const mm=delta.x*slide.axis.x+delta.y*slide.axis.y+delta.z*slide.axis.z,c=slide.command(mm);return slide.kind==='SUPPORT'?send(CommandTypes.EDIT_INLINE_COMPONENT,c):network(c);}
   if(kind==='guide')return op==='delete'?send(CommandTypes.GUIDE_DELETE,{id:part.id}):send(CommandTypes.GUIDE_TRANSFORM,{id:part.id,...(op==='copy'?{copyIds:[copyId??=uid('guide')]}:{}),transform:op==='rotate'?{kind:op,pivot,axis:{x:+(axis==='X'),y:+(axis==='Y'),z:+(axis==='Z')},angle}:{kind:op,delta}});
   if(shell)return send(CommandTypes.EDIT_AUTHORED_EQUIPMENT,{id:part.id,operation:'translate',delta,releasePipe:false});
   return send(CommandTypes.EDIT_INLINE_COMPONENT,{id:part.id,...(op==='rotate'?{operation:'rotate',pivot,axis,angle}:{operation:'translate',delta})});
@@ -56,8 +62,8 @@ export function createModelSubject({engine,ids,components,renderer,pickId,remove
   try{const p=planSteelEdit(model,plan(intent).steel),own=new Set(intent.kind==='move'?routeIds:[]),changed=p.routes.filter(r=>!own.has(r.id));ghost.follow(routeModelToComponents(changed,[]));note=changed.length&&intent.kind==='move'?plural(changed.length,'joined member')+' follow':'';}catch{ghost.follow([]);}
   last=performance.now();cost=last-now;
  }
- return {native:false,name,min,max,anchor,points:ends||extent.slice(0,40),ends,part,can,kind,get note(){return note;},
-  why:kind==='corner'?asCornerPoint(part).label:kind==='attachment'?'It sits on its pipe. Use Position on pipe to move it.':kind==='mixed'?'Different parts move one at a time.':kind==='inline'&&!can.move?'It is connected. Move the pipe it belongs to.':'',
+ return {native:false,name,along:slide&&{axis:slide.axis,note:sides},changeable:parts.some((p,i)=>!owners[i].equipment&&!['SUPPORT','GUIDE'].includes(p.type)&&!isSolidRecord(p)&&!isVisualRouteCorner(p)),min,max,anchor,points:ends||extent.slice(0,40),ends,part,can,kind,get note(){return note||(slide?sides(0):'');},
+  why:kind==='corner'?asCornerPoint(part).label:kind==='attachment'?'It sits on its pipe. Use Position on pipe to move it.':kind==='mixed'?pickText(model,parts):kind==='inline'&&!can.move?'It is connected. Move the pipe it belongs to.':'',
   hit(ev){const id=pickId(ev);return id&&chosen.has(id)?id:null;},
   *targets(){
    const moving=new Set(routeIds),along=new Set((companions||[]).map(c=>c.id));
@@ -68,10 +74,14 @@ export function createModelSubject({engine,ids,components,renderer,pickId,remove
   preview(intent){
    if(intent.kind==='stretch'){const a=ends[1-intent.end],b=add(ends[intent.end],intent.delta);ghost.line([a,b]);}
    else ghost.show([...parts,...(companions||[])],intent,anchor);
-   followers(intent);
+   followers(intent);if(slide)note=sides(intent.delta.x*slide.axis.x+intent.delta.y*slide.axis.y+intent.delta.z*slide.axis.z);
   },
-  clear(){ghost.clear();},
+  clear(){ghost.clear();if(slide)note='';},
   async commit(intent){
+   if(intent.kind==='delete'&&kind==='mixed'){
+    const refs=partRefs(model,parts),r=await engine.executeNetwork({type:'deleteParts',routeId:refs[0].routeId,parts:refs},{isCurrent:()=>engine.getState().model===model});if(!r)throw Error('Not changed: the model changed meanwhile');
+    return {text:[pickText(model,parts).replace(/ picked$/,'')+' deleted',...(engine.getState().diagnostics?.networkWarnings||[])].join('; '),warning:false};
+   }
    if(intent.kind==='delete'&&!steel&&kind!=='guide'){remove(part);return null;}
    const p=plan(intent),notes=p.steel?planSteelEdit(model,p.steel).notes:[],done=await p.run({isCurrent:()=>engine.getState().model===model});copyId=null;
    if(!done)throw Error('Not changed: the model changed meanwhile');
