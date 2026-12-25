@@ -178,6 +178,7 @@ export function initViewerUiBindings(config) {
     onExportDxf,
     onSaveDwg,
     onDxfVersion,
+    onExportDwf,
     onExportUxml,
     onExportUxmlGz,
     onExportUxmlZ,
@@ -330,6 +331,7 @@ export function initViewerUiBindings(config) {
   bindClick('hifi-btn-save-dwg', () => onSaveDwg?.(), unsubs);
   bindClick(VIEWER_UI_IDS.exportDxf, () => onExportDxf?.(), unsubs);
   const exportDxf=byId(VIEWER_UI_IDS.exportDxf);if(exportDxf&&onDxfVersion){const b=document.createElement('button');b.type='button';b.className=exportDxf.className;b.textContent='DXF version';b.title='Export forward-version native DXF copy';b.addEventListener('click',onDxfVersion);exportDxf.after(b);unsubs.push(()=>{b.removeEventListener('click',onDxfVersion);b.remove();});}
+  bindClick(VIEWER_UI_IDS.exportDwf, () => onExportDwf?.(), unsubs);
   bindClick(VIEWER_UI_IDS.exportUxml, () => onExportUxml?.(), unsubs);
   const exportUxml=byId(VIEWER_UI_IDS.exportUxml);
   if(exportUxml&&onExportUxmlGz&&onExportUxmlZ){

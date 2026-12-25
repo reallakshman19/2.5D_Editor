@@ -72,6 +72,7 @@ async function run() {
   await page.locator('#hifi-btn-iso-studio').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#hifi-btn-iso-studio').isVisible(), true);
   assert.equal(await page.locator('#hifi-btn-plan-studio').isVisible(), true);
+  assert.equal(await page.locator('#hifi-btn-export-dwf').isVisible(), true);
   assert.equal(await page.locator('#hifi-btn-export-uxmlgz').isVisible(), true);
   assert.equal(await page.locator('#hifi-btn-export-uxmlz').isVisible(), true);
   await page.keyboard.press('Escape');
@@ -82,6 +83,7 @@ async function run() {
   await openExportMenu();
   assert.equal(await page.locator('#hifi-btn-iso-studio').isVisible(), false);
   assert.equal(await page.locator('#hifi-btn-plan-studio').isVisible(), false);
+  assert.equal(await page.locator('#hifi-btn-export-dwf').isVisible(), false);
   assert.equal(await page.locator('#hifi-btn-export-uxmlgz').isVisible(), false);
   assert.equal(await page.locator('#hifi-btn-export-uxmlz').isVisible(), false);
   await page.keyboard.press('Escape');
@@ -238,6 +240,27 @@ async function run() {
   await page.waitForFunction(() => window.__viewerShell.getLastLoadMeta?.().sourceName === 'plan-v21.uxmlz');
   assert.match(await page.locator('#hifi-status-text').textContent(), /uxml-topology-v2\.1|AXES_SCHEMA_COMPAT|\[UXMLZ\]/);
   done('Main editor UXML.GZ / UXMLZ export and v1/v2.1/compat import verified');
+
+  // 5. Export DWF modal dialog, axis/support configuration, reconciliation audit & .dwf roundtrip
+  await openExportMenu();
+  await page.locator('#hifi-btn-export-dwf').click();
+  await page.locator('#dwf-reconcile-box').waitFor({ state: 'visible' });
+  assert.match(await page.locator('#dwf-reconcile-box').textContent(), /Exported:/);
+  await page.selectOption('#dwf-orientation-preset', 'zUpToYUp');
+  await page.selectOption('#dwf-support-mode', 'hybrid');
+  await page.check('#dwf-include-2d');
+  await page.click('#dwf-btn-preview');
+  assert.match(await page.locator('#dwf-reconcile-box').textContent(), /Axis: zUpToYUp/);
+  const dwfDl = await triggerDownload(page, page.locator('#dwf-btn-download'));
+  assert.ok(dwfDl.name.endsWith('.dwf'));
+  assert.equal(new TextDecoder().decode(dwfDl.bytes.slice(0, 12)), '(DWF V06.01)');
+  await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 0);
+  const { extractDwfArchive, parseW3dToScene } = await import('../../js/popups/iso/iso-dwf-reader.js');
+  const dwfArch = await extractDwfArchive(dwfDl.bytes);
+  assert.ok(dwfArch.entryNames.some(n => n.endsWith('.w2d')));
+  const dwfScene = parseW3dToScene(dwfArch.w3dBytes);
+  assert.ok(dwfScene.instances.length > 0);
+  done('Main editor Export DWF dialog, reconciliation audit & .dwf W3D/W2D archive verified');
 
   assert.deepEqual(errors, []);
   assert.deepEqual(dialogs, []);

@@ -213,6 +213,7 @@ function ensureCadWorkspace() {
   return false;
 }
 const runUxmlExport = async (format) => (await import('../popups/index.js')).exportEditorUxml(format, { cad: _cad, routeEngine: _routeEngine, engineeringWorkspace: _engineeringWorkspace, cegGraph: _cegGraph, components: _components, sceneComponents: getSceneComponents(), bridge: { exportModelToUXML, prepareModelUXML, cegToUxmlXml }, status: setViewerStatus });
+const runDwfExport = async () => (await import('../popups/index.js')).openDwfExport({ getModel: () => _routeEngine?.getState?.().model ?? null, getSelectionIds: () => globalThis.__viewerShell?.getSharedSelection?.()?.filter(Boolean) || (_engineeringWorkspace?.getSelectedId?.() ? [_engineeringWorkspace.getSelectedId()] : []), getCadDoc: () => (_cad.hasDocument() ? _cad.getDocument() : null), getSourceName: () => _cad.session?.sourceName || _engineeringWorkspace?.projectName?.() || 'model', getCegGraph: () => _cegGraph, getSceneComponents: () => getSceneComponents(), bridge: { prepareModelUXML, cegToUxmlXml }, status: setViewerStatus });
 function buildViewerUiBindingsConfig() {
   return {
     store: _viewerUiStore,
@@ -264,6 +265,7 @@ function buildViewerUiBindingsConfig() {
         }catch(e){setViewerStatus(e.message,'error');}
       }
     },
+    onExportDwf: runDwfExport,
     onExportUxml: () => runUxmlExport('uxml'),
     onExportUxmlGz: () => runUxmlExport('uxmlgz'),
     onExportUxmlZ: () => runUxmlExport('uxmlz'),

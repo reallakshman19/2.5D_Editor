@@ -54,6 +54,7 @@ export const VIEWER_UI_IDS = Object.freeze({
   redo: 'hifi-btn-redo',
   exportGlb: 'hifi-btn-export-glb',
   exportDxf: 'hifi-btn-export-dxf',
+  exportDwf: 'hifi-btn-export-dwf',
   exportUxml: 'hifi-btn-export-uxml',
   openMasterDb: 'hifi-btn-masterdb',
 
