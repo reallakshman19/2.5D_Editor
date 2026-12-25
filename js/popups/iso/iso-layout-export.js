@@ -175,7 +175,7 @@ export function renderSheetToTarget(scene, hlrCache, state, sheet, sIdx, totalSh
 
   const dimChains = buildDimensionChains(scene, incIds), calloutSpecs = [];
   const asc = Math.max(0.6, Math.min(2.2, Number(st.annoScale) || 1)), active = idSet ? scene.instances.filter(x => idSet.has(x.id)) : scene.instances;
-  const lf = Math.max(1.4, (Number(st.lineFontSizeMm) || 3.2) * asc), sf = Math.max(1.4, (Number(st.suppFontSizeMm) || 5.38) * asc), ff = Math.max(1.4, (Number(st.fitFontSizeMm) || 2.4) * asc), cf = Math.max(1.4, (Number(st.contFontSizeMm) || 2.75) * asc);
+  const lf = Math.max(1.4, (Number(st.lineFontSizeMm) || 2.8) * asc), sf = Math.max(1.4, (Number(st.suppFontSizeMm) || 2.6) * asc), ff = Math.max(1.4, (Number(st.fitFontSizeMm) || 2.4) * asc), cf = Math.max(1.4, (Number(st.contFontSizeMm) || 2.5) * asc);
   if (st.showLineLabels) {
     const seen = new Set();
     for (const inst of active) {
@@ -191,7 +191,7 @@ export function renderSheetToTarget(scene, hlrCache, state, sheet, sIdx, totalSh
       if (inst.meta.Type !== 'SUPPORT') continue;
       const lbl = evalTemplate(st.suppTemplate, inst.meta); if (!lbl) continue;
       const piv = [Math.min(Math.max(inst.orig[0], inst.bmin[0]), inst.bmax[0]), Math.min(Math.max(inst.orig[1], inst.bmin[1]), inst.bmax[1]), Math.min(Math.max(inst.orig[2], inst.bmin[2]), inst.bmax[2])];
-      const sc = Number(st.supportScale) || 3;
+      const sc = Number(st.supportScale) || 1;
       calloutSpecs.push({ keyId: `S:${inst.meta.ComponentId || inst.id}`, prio: 0, isSup: true, anchor: w3p([piv[0] + (inst.center[0] - piv[0]) * sc, piv[1] + (inst.center[1] - piv[1]) * sc, piv[2] + (inst.center[2] - piv[2]) * sc]), lines: [lbl], fzMm: sf, color: resolveCol(inst.comp, inst.color) });
     }
   }
@@ -201,13 +201,15 @@ export function renderSheetToTarget(scene, hlrCache, state, sheet, sIdx, totalSh
   const reserved = []; if (mtoRect) reserved.push(mtoRect);
   if (state.optNorthArrow) reserved.push([vp.x + vp.w - 30, vp.y + vp.h - 26, vp.x + vp.w - 2, vp.y + vp.h - 2]);
   if (state.optScaleBar) reserved.push([vp.x + vp.w - 70, vp.y + 2, vp.x + vp.w - 2, vp.y + 14]);
-  const lgList = Array.from(legend.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  const lgList = Array.from(legend.entries()).sort((a, b) => a[0].localeCompare(b[0])).slice(0, 8);
+  let legendRect = null;
   if (state.optLegend && lgList.length) {
-    const lx = st.mtoPos === 'bl' ? vp.x + vp.w - 60 : vp.x + 3, ly = vp.y + 3;
-    reserved.push([lx, ly, lx + 56, ly + 6 + Math.min(8, lgList.length) * 3.8]);
+    const lx = st.mtoPos === 'bl' ? vp.x + vp.w - 58 : vp.x + 3, ly = vp.y + 3, lh = 5.5 + lgList.length * 3.8;
+    legendRect = [lx, ly, lx + 54, ly + lh];
+    reserved.push(legendRect);
   }
   const anno = solveSheetAnnotations(vp, reserved, allGeoPaper, dimChains, calloutSpecs, w3p, st, sheet.labelOffsets);
-  const extOv = Math.max(0.8, Math.min(6, Number(st.dimExtOvershootMm) || 3.2)), dimLw = Math.max(0.1, Math.min(0.6, Number(st.dimLineWidthMm) || 0.3)), annoLw = Math.max(0.1, Math.min(0.6, Number(st.annoLineWidthMm) || 0.28));
+  const extOv = Math.max(0.8, Math.min(6, Number(st.dimExtOvershootMm) || 2.4)), dimLw = Math.max(0.1, Math.min(0.6, Number(st.dimLineWidthMm) || 0.25)), annoLw = Math.max(0.1, Math.min(0.6, Number(st.annoLineWidthMm) || 0.25));
   for (const d of anno.placedDims) {
     const c = resolveCol('PIPE', d.color);
     target.line(d.p0[0], d.p0[1], d.d0[0] + d.nx * extOv, d.d0[1] + d.ny * extOv, c, dimLw * 0.72);
@@ -262,6 +264,18 @@ export function renderSheetToTarget(scene, hlrCache, state, sheet, sIdx, totalSh
     }
   }
 
+  if (legendRect) {
+    const [lx0, ly0, lx1, ly1] = legendRect;
+    target.fillRect(lx0, ly0, lx1 - lx0, ly1 - ly0, pal.bg);
+    target.strokeRect(lx0, ly0, lx1 - lx0, ly1 - ly0, pal.muted, 0.25);
+    target.fillRect(lx0, ly1 - 4.8, lx1 - lx0, 4.8, pal.panel);
+    target.text(lx0 + 2, ly1 - 3.4, 'LEGEND', 2.2, pal.ink, 'left', true);
+    lgList.forEach(([comp, info], idx) => {
+      const ry = ly1 - 5.2 - (idx + 1) * 3.8;
+      target.fillRect(lx0 + 2, ry + 0.6, 3.2, 2.2, info.color);
+      target.text(lx0 + 6.5, ry + 0.9, `${comp} (${info.count})`, 2.0, pal.ink, 'left', false);
+    });
+  }
   if (state.optNorthArrow) {
     const nx = vp.x + vp.w - 15, ny = vp.y + vp.h - 14;
     const nd = [dot3([0, 0, -1], proj.R), dot3([0, 0, -1], proj.U)], nl = Math.hypot(nd[0], nd[1]) || 1;

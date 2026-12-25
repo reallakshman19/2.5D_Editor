@@ -53,10 +53,10 @@ export function weldTriMesh(verts, faces, creaseDeg = 28) {
       }
     }
   }
-  const edges = [];
+  const edges = [], MISSING_FACE = 0xFFFFFFFF;
   for (const [ek, fl] of ef.entries()) {
     const [u, w] = ek.split(',').map(Number);
-    if (fl.length === 1) edges.push(u, w, fl[0], 65535, 1);
+    if (fl.length === 1) edges.push(u, w, fl[0], MISSING_FACE, 1);
     else if (fl.length === 2) {
       const f1 = fl[0], f2 = fl[1];
       const d = fnorms[f1 * 3] * fnorms[f2 * 3] + fnorms[f1 * 3 + 1] * fnorms[f2 * 3 + 1] + fnorms[f1 * 3 + 2] * fnorms[f2 * 3 + 2];
@@ -156,10 +156,16 @@ function transformWeldedProto(p, m) {
     if (wy < minY) minY = wy; if (wy > maxY) maxY = wy;
     if (wz < minZ) minZ = wz; if (wz > maxZ) maxZ = wz;
   }
+  const c00 = m[5] * m[10] - m[6] * m[9], c01 = m[6] * m[8] - m[4] * m[10], c02 = m[4] * m[9] - m[5] * m[8];
+  const c10 = m[2] * m[9] - m[1] * m[10], c11 = m[0] * m[10] - m[2] * m[8], c12 = m[1] * m[8] - m[0] * m[9];
+  const c20 = m[1] * m[6] - m[2] * m[5], c21 = m[2] * m[4] - m[0] * m[6], c22 = m[0] * m[5] - m[1] * m[4];
+  const detSign = (m[0] * c00 + m[1] * c01 + m[2] * c02) < 0 ? -1 : 1;
   const nt = p.n.length / 3, fnw = new Float32Array(p.n.length);
   for (let i = 0; i < nt; i++) {
     const x = p.n[i * 3], y = p.n[i * 3 + 1], z = p.n[i * 3 + 2];
-    const wx = m[0] * x + m[1] * y + m[2] * z, wy = m[4] * x + m[5] * y + m[6] * z, wz = m[8] * x + m[9] * y + m[10] * z;
+    const wx = (c00 * x + c01 * y + c02 * z) * detSign;
+    const wy = (c10 * x + c11 * y + c12 * z) * detSign;
+    const wz = (c20 * x + c21 * y + c22 * z) * detSign;
     const l = Math.hypot(wx, wy, wz) || 1;
     fnw[i * 3] = wx / l; fnw[i * 3 + 1] = wy / l; fnw[i * 3 + 2] = wz / l;
   }
@@ -248,26 +254,73 @@ export function parseDxfTextToScene(text, fileName = 'model.dxf') {
     const { layer, line, comp } = splitLayerName(mh.layer);
     instances.push(makeIsoInstance(instances.length, layer, line, comp, DEFAULT_COMP_COLORS[comp] || [46, 125, 199], p.v, p.n, p.t, p.e, [minX, minY, minZ], [maxX, maxY, maxZ], [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2], null));
   });
+  for (const ln of looseLines) {
+    const a = [parseFloat(ln['10'] || '0'), parseFloat(ln['20'] || '0'), parseFloat(ln['30'] || '0')];
+    const b = [parseFloat(ln['11'] || '0'), parseFloat(ln['21'] || '0'), parseFloat(ln['31'] || '0')];
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz);
+    if (L < 1) continue;
+    const u = [dx / L, dy / L, dz / L], up = Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    let rx = up[1] * u[2] - up[2] * u[1], ry = up[2] * u[0] - up[0] * u[2], rz = up[0] * u[1] - up[1] * u[0];
+    const rl = Math.hypot(rx, ry, rz) || 1; rx /= rl; ry /= rl; rz /= rl;
+    const sx = u[1] * rz - u[2] * ry, sy = u[2] * rx - u[0] * rz, sz = u[0] * ry - u[1] * rx, r = 12;
+    const vs = [a, b].flatMap(p => [
+      [p[0] - rx * r - sx * r, p[1] - ry * r - sy * r, p[2] - rz * r - sz * r],
+      [p[0] + rx * r - sx * r, p[1] + ry * r - sy * r, p[2] + rz * r - sz * r],
+      [p[0] + rx * r + sx * r, p[1] + ry * r + sy * r, p[2] + rz * r + sz * r],
+      [p[0] - rx * r + sx * r, p[1] - ry * r + sy * r, p[2] - rz * r + sz * r],
+    ]);
+    const p = weldTriMesh(vs, [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]]);
+    if (!p.t.length) continue;
+    const { layer, line, comp } = splitLayerName(ln['8']);
+    const bmin = [0, 1, 2].map(k => Math.min(a[k], b[k]) - r), bmax = [0, 1, 2].map(k => Math.max(a[k], b[k]) + r);
+    instances.push(makeIsoInstance(instances.length, layer, line, comp, DEFAULT_COMP_COLORS[comp] || [46, 125, 199], p.v, p.n, p.t, p.e, bmin, bmax, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], null, { p0: a, p1: b }));
+  }
   return finalizeIsoScene(String(fileName || 'model').replace(/\.(dxf|dwf|xml)$/i, ''), instances, { sourceKind: 'dxf' });
 }
 
 export async function extractDwfXmlText(fileOrBytes) {
   if (typeof fileOrBytes === 'string') return fileOrBytes;
-  const ab = fileOrBytes.arrayBuffer ? await fileOrBytes.arrayBuffer() : (fileOrBytes.buffer || fileOrBytes);
-  const head = new TextDecoder().decode(new Uint8Array(ab, 0, Math.min(256, ab.byteLength)));
-  if (head.trimStart().startsWith('<')) return new TextDecoder().decode(ab);
-  const u8 = new Uint8Array(ab), dv = new DataView(ab); let pos = 0;
-  while (pos + 30 < u8.length) {
+  const ab = fileOrBytes.arrayBuffer ? await fileOrBytes.arrayBuffer() : (fileOrBytes.buffer
+    ? fileOrBytes.buffer.slice(fileOrBytes.byteOffset, fileOrBytes.byteOffset + fileOrBytes.byteLength)
+    : fileOrBytes);
+  const dec = new TextDecoder();
+  const head = dec.decode(new Uint8Array(ab, 0, Math.min(256, ab.byteLength)));
+  if (head.trimStart().startsWith('<')) return dec.decode(ab);
+  const u8 = new Uint8Array(ab), dv = new DataView(ab);
+  const inflate = async (raw, method) => {
+    if (method === 0) return dec.decode(raw);
+    if (method === 8 && typeof DecompressionStream !== 'undefined') {
+      const st = new DecompressionStream('deflate-raw'), w = st.writable.getWriter();
+      const done = new Response(st.readable).text();
+      await w.write(new Uint8Array(raw)); await w.close();
+      return await done;
+    }
+    return '';
+  };
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65560); i--) {
+    if (u8[i] === 0x50 && u8[i + 1] === 0x4B && u8[i + 2] === 0x05 && u8[i + 3] === 0x06) { eocd = i; break; }
+  }
+  if (eocd >= 0) {
+    const cdSize = dv.getUint32(eocd + 12, true), cdOff = dv.getUint32(eocd + 16, true);
+    for (let p = cdOff, end = Math.min(u8.length, cdOff + cdSize); p + 46 <= end && u8[p] === 0x50 && u8[p + 1] === 0x4B && u8[p + 2] === 0x01 && u8[p + 3] === 0x02;) {
+      const method = dv.getUint16(p + 10, true), cSize = dv.getUint32(p + 20, true), nLen = dv.getUint16(p + 28, true), xLen = dv.getUint16(p + 30, true), cLen = dv.getUint16(p + 32, true), lfh = dv.getUint32(p + 42, true);
+      const name = dec.decode(u8.subarray(p + 46, p + 46 + nLen)).toLowerCase();
+      if (name.endsWith('.xml') && !name.endsWith('manifest.xml') && !name.endsWith('descriptor.xml') && lfh + 30 <= u8.length) {
+        const ds = lfh + 30 + dv.getUint16(lfh + 26, true) + dv.getUint16(lfh + 28, true);
+        const xml = await inflate(u8.subarray(ds, ds + cSize), method);
+        if (xml) return xml;
+      }
+      p += 46 + nLen + xLen + cLen;
+    }
+  }
+  for (let pos = 0; pos + 30 < u8.length;) {
     if (u8[pos] === 0x50 && u8[pos + 1] === 0x4B && u8[pos + 2] === 0x03 && u8[pos + 3] === 0x04) {
       const method = dv.getUint16(pos + 8, true), cSize = dv.getUint32(pos + 18, true), nLen = dv.getUint16(pos + 26, true), xLen = dv.getUint16(pos + 28, true);
-      const name = new TextDecoder().decode(u8.subarray(pos + 30, pos + 30 + nLen)), ds = pos + 30 + nLen + xLen, raw = u8.subarray(ds, ds + cSize);
+      const name = dec.decode(u8.subarray(pos + 30, pos + 30 + nLen)).toLowerCase(), ds = pos + 30 + nLen + xLen;
       if (name.endsWith('.xml') && !name.endsWith('manifest.xml') && !name.endsWith('descriptor.xml')) {
-        if (method === 0) return new TextDecoder().decode(raw);
-        if (method === 8 && typeof DecompressionStream !== 'undefined') {
-          const st = new DecompressionStream('deflate-raw'), w = st.writable.getWriter();
-          w.write(raw); w.close();
-          return await new Response(st.readable).text();
-        }
+        const xml = await inflate(u8.subarray(ds, ds + cSize), method);
+        if (xml) return xml;
       }
       pos = ds + Math.max(0, cSize);
     } else pos++;
@@ -286,13 +339,7 @@ export function applyDwfXmlMetadataToScene(scene, xmlText) {
       for (const p of Array.from(obj.getElementsByTagName('*')).filter(el => el.localName === 'Property')) {
         if (p.getAttribute('category') !== 'hidden') props[p.getAttribute('name')] = p.getAttribute('value');
       }
-      if (props.Type) {
-        if (props.Type === 'SUPPORT') {
-          const rf = props.RESTRAINT_FAMILY || '';
-          props.SupportKind = rf === 'LINE_STOP' ? 'LINESTOP' : rf === 'SPRING_CAN' ? 'SPRING' : (rf || props['SUPPORT-KIND'] || 'SUPPORT');
-        }
-        comps.push(props);
-      }
+      if (props.Type) comps.push(props);
     }
   } else {
     const objRe = /<(?:[\w-]+:)?Object\b[\s\S]*?<\/(?:[\w-]+:)?Object>/g;
@@ -304,15 +351,25 @@ export function applyDwfXmlMetadataToScene(scene, xmlText) {
       if (props.Type) comps.push(props);
     }
   }
+  for (const props of comps) {
+    if (props.Type === 'SUPPORT') {
+      const rf = props.RESTRAINT_FAMILY || '';
+      props.SupportKind = rf === 'LINE_STOP' ? 'LINESTOP' : rf === 'SPRING_CAN' ? 'SPRING' : (rf || props['SUPPORT-KIND'] || 'SUPPORT');
+    }
+  }
   if (!comps.length) return 0;
   const byKey = new Map();
-  for (const p of comps) for (const k of [p.ComponentId, p.Name, p.UxmlName].filter(Boolean)) if (!byKey.has(k)) byKey.set(k, p);
+  for (const p of comps) for (const k of [p.ComponentId, p.UxmlName, p.Name].filter(Boolean)) if (!byKey.has(k)) byKey.set(k, p);
   let matched = 0;
-  scene.instances.forEach((inst, i) => {
-    const keyHit = byKey.get(inst.meta.ComponentId) || byKey.get(inst.meta.Name);
-    const props = keyHit || comps[i];
-    if (props) { Object.assign(inst.meta, props); matched++; }
-  });
+  for (const inst of scene.instances) {
+    const props = byKey.get(inst.meta.ComponentId) || byKey.get(inst.meta.UxmlName) || byKey.get(inst.meta.Name);
+    if (props) {
+      Object.assign(inst.meta, props);
+      if (props.Pipeline && (!inst.line || inst.line === 'GENERAL')) inst.line = String(props.Pipeline).trim();
+      matched++;
+    }
+  }
+  if (matched) scene.lines = Array.from(new Set(scene.instances.map(x => x.line))).sort();
   return matched;
 }
 
@@ -321,11 +378,6 @@ export function captureEditorSelectionToIsoScene({ components = [], snapshot, se
   const compById = new Map(components.filter(Boolean).map(c => [c.id, c]));
   const rawInstances = [];
   const toIsoMmPt = p => (p && [p.x, p.y, p.z].every(Number.isFinite)) ? [p.x, p.z, -p.y] : null;
-  const mat3Cof = m => [
-    m[5] * m[10] - m[9] * m[6], m[8] * m[6] - m[4] * m[10], m[4] * m[9] - m[8] * m[5],
-    m[9] * m[2] - m[1] * m[10], m[0] * m[10] - m[8] * m[2], m[8] * m[1] - m[0] * m[9],
-    m[1] * m[6] - m[5] * m[2], m[4] * m[2] - m[0] * m[6], m[0] * m[5] - m[4] * m[1],
-  ];
 
   for (const ent of snapshot?.entities || []) {
     const ownerId = ent.ownerId || ent.id;
@@ -382,8 +434,6 @@ export function captureEditorSelectionToIsoScene({ components = [], snapshot, se
     };
     const orig = toIsoMmPt(g.origin || g.cp || g.ep1) || [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2];
     const p0 = toIsoMmPt(g.ep1), p1 = toIsoMmPt(g.ep2);
-    const cof = mat3Cof(ent.parts[0].matrix);
-    void cof;
     rawInstances.push(makeIsoInstance(rawInstances.length, `${line}_${comp}`, line, comp, DEFAULT_COMP_COLORS[comp] || [46, 125, 199], welded.v, welded.n, welded.t, welded.e, [minX, minY, minZ], [maxX, maxY, maxZ], orig, meta, p0 && p1 ? { p0, p1 } : null));
   }
   const warnings = selSet ? [`Filtered to ${rawInstances.length} selected part(s) from 2.5D editor`] : [`Loaded all ${rawInstances.length} parts from 2.5D editor`];

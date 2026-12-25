@@ -1,11 +1,9 @@
-// Standalone popup launcher for UXML Plan Drawing Studio (window.open popup with inline modal fallback)
+// Standalone isolated dialog launcher for UXML Plan Drawing Studio
 // supporting uxml-topology-v1, uxml-topology-v2.1, and 2.5D/3D Editor geometry selection.
 import { serializeEngineeringExport } from '../../formats/engineering/export-snapshot.js';
 import { PLAN_STUDIO_CSS, buildPlanStudioBodyHtml } from './plan/plan-studio-template.js';
 import { mountPlanStudioApp } from './plan/plan-studio-app.js';
-
-let activePopup = null;
-let fallbackDialog = null;
+import { escHtml, openIsolatedStudioModal } from './shared/popup-dialog-host.js';
 
 function filterSnapshotBySelection(snapshot, selectionIds) {
   const selSet = new Set(selectionIds.map(String));
@@ -101,7 +99,7 @@ export async function capturePlanUxmlFromEditor({ getExportSnapshot, getSelectio
   if (!hasContent) {
     if (allowEmptyNull) return { xml: null, name: `${title}.uxml`, title, count: 0 };
     return {
-      xml: `<?xml version="1.0" encoding="utf-8"?><UXML schemaVersion="uxml-topology-v1"><Header data='${JSON.stringify({ projectName: title }).replace(/'/g, '&apos;')}'/><Components/><Anchors/></UXML>`,
+      xml: `<?xml version="1.0" encoding="utf-8"?><UXML schemaVersion="uxml-topology-v1"><Header data='${escHtml(JSON.stringify({ projectName: title }))}'/><Components/><Anchors/></UXML>`,
       name: `${title}_empty.uxml`,
       title,
       count: 0,
@@ -123,46 +121,13 @@ export async function openPlanStudioPopup(ctx) {
     syncSelection: () => capturePlanUxmlFromEditor(ctx, true),
     syncAll: () => capturePlanUxmlFromEditor(ctx, false),
   };
-  let win = null;
-  try {
-    if (activePopup && !activePopup.closed) activePopup.close();
-    win = window.open('', 'editor25dPlanStudioPopup', 'width=1440,height=900,menubar=no,toolbar=no,location=no,status=no,resizable=yes,scrollbars=yes');
-  } catch { win = null; }
-
-  if (win && win.document) {
-    activePopup = win;
-    const d = win.document;
-    d.open();
-    d.write(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><title>UXML Plan Drawing Studio — ${initial.title}</title><style>${PLAN_STUDIO_CSS}</style></head><body>${buildPlanStudioBodyHtml()}</body></html>`);
-    d.close();
-    const app = mountPlanStudioApp(d, { initialUxmlText: initial.xml, initialFileName: initial.name, editorBridge });
-    win.focus?.();
-    ctx.status?.(initial.xml ? `Opened Plan Studio popup (${initial.name})` : 'Opened Plan Studio popup (Preset + UXML Upload mode)', 'ok');
-    return { mode: 'window', window: win, app, close: () => { if (!win.closed) win.close(); } };
-  }
-
-  // Fallback standalone fullscreen popup dialog when window.open is blocked
-  if (fallbackDialog?.open) fallbackDialog.close();
-  fallbackDialog?.remove();
-  const dlg = document.createElement('dialog');
-  fallbackDialog = dlg;
-  dlg.className = 'standalone-popup-dialog plan-studio-dialog';
-  dlg.style.cssText = 'width:96vw;height:92vh;max-width:96vw;max-height:92vh;padding:0;border:1px solid #94a3b8;border-radius:10px;background:#eef2f6;color:#1e293b;overflow:hidden;';
-  const styleEl = document.createElement('style');
-  styleEl.textContent = `.plan-studio-dialog .app-shell{margin:0;border:none;border-radius:0;max-width:none;height:92vh;display:flex;flex-direction:column;} .plan-studio-dialog .workspace{flex:1;min-height:0;overflow:auto;} .plan-close-x{position:absolute;right:10px;top:10px;z-index:200;background:#991b1b;color:#fff;border:1px solid #ef4444;border-radius:6px;padding:4px 9px;cursor:pointer;font-size:11px;font-weight:700;}`;
-  const closeBtn = document.createElement('button');
-  closeBtn.type = 'button'; closeBtn.className = 'plan-close-x'; closeBtn.textContent = 'Close';
-  const wrap = document.createElement('div');
-  wrap.style.cssText = 'width:100%;height:100%;position:relative;';
-  wrap.innerHTML = `<style>${PLAN_STUDIO_CSS}</style>${buildPlanStudioBodyHtml()}`;
-  dlg.append(styleEl, closeBtn, wrap);
-  document.body.appendChild(dlg);
-  const cleanup = () => { if (dlg.open) dlg.close(); dlg.remove(); if (fallbackDialog === dlg) fallbackDialog = null; };
-  closeBtn.onclick = cleanup;
-  dlg.addEventListener('close', cleanup, { once: true });
-  ctx.ownWorkspaceDialog?.(dlg, cleanup);
-  dlg.showModal();
-  const app = mountPlanStudioApp(document, { initialUxmlText: initial.xml, initialFileName: initial.name, editorBridge });
-  ctx.status?.(initial.xml ? `Opened Plan Studio dialog (${initial.name})` : 'Opened Plan Studio dialog (Preset + UXML Upload mode)', 'ok');
-  return { mode: 'dialog', dialog: dlg, app, close: cleanup };
+  return openIsolatedStudioModal({
+    title: `Plan Drawing Studio — ${initial.title}`,
+    cssText: PLAN_STUDIO_CSS,
+    bodyHtml: buildPlanStudioBodyHtml(),
+    dialogClass: 'plan-studio-dialog',
+    ownWorkspaceDialog: ctx.ownWorkspaceDialog,
+    mountApp: doc => mountPlanStudioApp(doc, { initialUxmlText: initial.xml, initialFileName: initial.name, editorBridge }),
+    onStatus: () => ctx.status?.(initial.xml ? `Opened Plan Studio (${initial.name})` : 'Opened Plan Studio (Preset + UXML Upload mode)', 'ok'),
+  });
 }

@@ -1,5 +1,6 @@
-// Reconciled 16-row source-derived MTO engine supporting both live uploaded UXML (v1 & v2.1)
-// documents and built-in Plant Sample 4 / PR-101 structural presets.
+// Reconciled 16-row source-derived MTO engine reading active ConnectionTemplates and holds H1-H6
+// for both uploaded UXML (v1 & v2.1) documents and built-in Plant Sample 4 / PR-101 structural presets.
+import { DEFAULT_TEMPLATES } from './uxml-universal-parser.js';
 
 export const RHO_STEEL = 7850.0;
 
@@ -41,15 +42,15 @@ export function makeInitialPlanState() {
   return {
     sample: 'sample4', preset: 'BS_EN', mode: 'bent',
     activeArchetype: 'BENT-A', activeLevel: 'LVL-2', activeZone: 'Z1',
-    blastRadius: 'ALL_TYPICAL', focusedHold: 'H5', plantNorthDeg: 0,
+    focusedHold: 'H5', plantNorthDeg: 0,
     bayRoles: { '1-2': 'TYPICAL' },
     decisions: {
-      H1: { cat: 'GEOMETRY_CLASH', label: 'Col Top vs Beam TOS', value: 'KEEP_CENTROID_4500_WITH_HOLD', fallback: 'KEEP_CENTROID_4500_WITH_HOLD', confirmed: false, options: [{ v: 'KEEP_CENTROID_4500_WITH_HOLD', txt: 'Keep CL +4500 (125.7 mm overhang — HOLD H1)' }, { v: 'EXTEND_COLUMNS_TO_4626', txt: 'Extend Columns to +4625.7 TOS (+bmD/2 per col)' }, { v: 'SHIFT_BEAMS_TO_4500_TOS', txt: 'Drop Beams to TOP-CENTRE +4500 TOS' }] },
-      H2: { cat: 'CABLE_TRAY_INTERFACE', label: 'Tray Gap (14.3 mm)', value: 'DIRECT_CLIP_14MM_GAP', fallback: 'DIRECT_CLIP_14MM_GAP', confirmed: false, options: [{ v: 'DIRECT_CLIP_14MM_GAP', txt: 'Direct Clip + 14.3 mm gap (Reference D4)' }, { v: 'UNISTRUT_41MM_RAISE_TRAY', txt: '41 mm Unistrut Sub-Channel (Raise Tray)' }, { v: 'HOLD_PENDING_ELECTRICAL', txt: 'HOLD Pending Electrical Interface' }] },
-      H3: { cat: 'CABLE_TRAY_INTERFACE', label: 'CT1 6.0 m Span', value: 'NONE_SKIP', fallback: 'NONE_SKIP', confirmed: false, options: [{ v: 'NONE_SKIP', txt: '0 Intermediate Stubs (6000 mm span — HOLD H3)' }, { v: 'STUB_1_3000', txt: '1 Stub Beam/Bay @ 3000 mm (+2 D3 coped joints)' }, { v: 'STUB_2_2000', txt: '2 Stub Beams/Bay @ 2000 mm (+4 D3 coped joints)' }, { v: 'STUB_3_1500', txt: '3 Stub Beams/Bay @ 1500 mm (+6 D3 coped joints)' }] },
+      H1: { cat: 'GEOMETRY_CLASH', label: 'Col Top vs Beam TOS', value: 'KEEP_CENTROID_4500_WITH_HOLD', fallback: 'KEEP_CENTROID_4500_WITH_HOLD', confirmed: false, options: [{ v: 'KEEP_CENTROID_4500_WITH_HOLD', txt: 'Keep Beam Workpoint Centerline (Overhang Hold)' }, { v: 'EXTEND_COLUMNS_TO_4626', txt: 'Extend Columns to Flush TOS (+bmD/2 per column)' }, { v: 'SHIFT_BEAMS_TO_4500_TOS', txt: 'Drop Beams to Top-Of-Steel Reference' }] },
+      H2: { cat: 'CABLE_TRAY_INTERFACE', label: 'Tray Interface', value: 'DIRECT_CLIP_14MM_GAP', fallback: 'DIRECT_CLIP_14MM_GAP', confirmed: false, options: [{ v: 'DIRECT_CLIP_14MM_GAP', txt: 'Direct Hold-Down Clip + Isolation Pad (D4)' }, { v: 'UNISTRUT_41MM_RAISE_TRAY', txt: 'Add 41x41 Unistrut Sub-Channel (+2.4 kg/m)' }, { v: 'HOLD_PENDING_ELECTRICAL', txt: 'Hold Pending Electrical Interface' }] },
+      H3: { cat: 'CABLE_TRAY_INTERFACE', label: 'Tray Span Support', value: 'NONE_SKIP', fallback: 'NONE_SKIP', confirmed: false, options: [{ v: 'NONE_SKIP', txt: '0 Intermediate Stubs (Full Bay Span — Hold H3)' }, { v: 'STUB_1_3000', txt: '1 Intermediate Stub/Bay (Mid-Span +2 D3)' }, { v: 'STUB_2_2000', txt: '2 Intermediate Stubs/Bay (Third-Points +4 D3)' }, { v: 'STUB_3_1500', txt: '3 Intermediate Stubs/Bay (Quarter-Points +6 D3)' }] },
       H4: { cat: 'PLANT_DATUM', label: 'Base Datum & North', value: 'UNDERSIDE_BASE_PLATE', fallback: 'UNDERSIDE_BASE_PLATE', confirmed: false, options: [{ v: 'UNDERSIDE_BASE_PLATE', txt: 'Z=0 Underside Base Plate (TOBP)' }, { v: 'TOP_OF_GROUT', txt: 'Z=0 Top of Grout (TOG)' }, { v: 'TOP_OF_CONCRETE', txt: 'Z=0 Top of Concrete (TOC)' }] },
-      H5: { cat: 'AXIS_ORIENTATION', label: 'Col Major/Minor Axis', value: 'WEB_PARALLEL_TO_X_GRID_AB', fallback: 'WEB_PARALLEL_TO_X_GRID_AB', confirmed: false, options: [{ v: 'WEB_PARALLEL_TO_X_GRID_AB', txt: 'Web || X (Grid A–B) -> X-Beams D2A Flange, Y-Beams D2B Web' }, { v: 'WEB_PARALLEL_TO_Y_GRID_12', txt: 'Web || Y (Grid 1–2) -> Y-Beams D2A Flange, X-Beams D2B Web' }] },
-      H6: { cat: 'CONNECTION_INTENT', label: 'Joint & Stability Intent', value: 'PINNED_PROVISIONAL_HOLD', fallback: 'PINNED_PROVISIONAL_HOLD', confirmed: false, options: [{ v: 'PINNED_PROVISIONAL_HOLD', txt: 'Provisional Pinned Fin Plates (D2A/D2B/D3)' }, { v: 'MOMENT_FRAME_X_AND_Y', txt: 'Rigid Moment End Plates + Stiffened Bases' }, { v: 'INTENT_ONLY_FABRICATOR', txt: 'INTENT_ONLY (Connections By Fabricator)' }] },
+      H5: { cat: 'AXIS_ORIENTATION', label: 'Col Major/Minor Axis', value: 'WEB_PARALLEL_TO_X_GRID_AB', fallback: 'WEB_PARALLEL_TO_X_GRID_AB', confirmed: false, options: [{ v: 'WEB_PARALLEL_TO_X_GRID_AB', txt: 'Web || X Grids -> X-Beams D2A Flange, Y-Beams D2B Web' }, { v: 'WEB_PARALLEL_TO_Y_GRID_12', txt: 'Web || Y Grids -> Y-Beams D2A Flange, X-Beams D2B Web' }] },
+      H6: { cat: 'CONNECTION_INTENT', label: 'Joint & Stability Intent', value: 'PINNED_PROVISIONAL_HOLD', fallback: 'PINNED_PROVISIONAL_HOLD', confirmed: false, options: [{ v: 'PINNED_PROVISIONAL_HOLD', txt: 'Provisional Pinned Fin Plates (D2A/D2B/D3)' }, { v: 'MOMENT_FRAME_X_AND_Y', txt: 'Rigid Moment End Plates + 8-Bolt Bases (D1M/D2M)' }, { v: 'INTENT_ONLY_FABRICATOR', txt: 'Design Intent Only (Connections by Fabricator)' }] },
     },
     kb: { projectId: '', modelId: '', calcRef: '', originE: '', originN: '', originEL: '', gridX: '', gridY: '', shearKn: '', momentKnm: '' },
   };
@@ -82,16 +83,14 @@ export function buildDynamicSampleFromUxmlDoc(doc) {
 
 export function getPlanMeta(state, loadedDoc = null) {
   const s = state.sample === 'uploaded' && loadedDoc ? buildDynamicSampleFromUxmlDoc(loadedDoc) : (SAMPLES[state.sample] || SAMPLES.sample4);
-  const baseP = PRESETS[state.preset] || PRESETS.BS_EN;
-  const p = { ...baseP };
+  const baseP = PRESETS[state.preset] || PRESETS.BS_EN, p = { ...baseP };
   if (state.sample === 'uploaded' && loadedDoc) {
     const col0 = loadedDoc.columns?.[0], bm0 = loadedDoc.beams?.[0];
     const colS = col0 && loadedDoc.SectionCatalog[col0.sectionRef], bmS = bm0 && loadedDoc.SectionCatalog[bm0.sectionRef];
     if (colS) { p.colSec = colS.sectionId; p.colD = colS.D_mm; p.colB = colS.B_mm; p.colTw = colS.tw_mm; p.colTf = colS.tf_mm; p.colKgM = colS.massKgPerM; p.grade = col0.material || p.grade; }
     if (bmS) { p.beamSec = bmS.sectionId; p.bmD = bmS.D_mm; p.bmB = bmS.B_mm; p.bmTw = bmS.tw_mm; p.bmTf = bmS.tf_mm; p.bmKgM = bmS.massKgPerM; }
   }
-  const gx0 = parseInt(state.kb.gridX, 10) || 1;
-  const gy0 = (state.kb.gridY || 'A').toUpperCase().charCodeAt(0);
+  const gx0 = parseInt(state.kb.gridX, 10) || 1, gy0 = (state.kb.gridY || 'A').toUpperCase().charCodeAt(0);
   const xLabels = [], yLabels = [];
   if (state.sample === 'uploaded' && loadedDoc?.GridSystem?.xGrids?.length && !state.kb.gridX) {
     for (const xg of loadedDoc.GridSystem.xGrids) xLabels.push(xg.label);
@@ -105,7 +104,7 @@ export function getPlanMeta(state, loadedDoc = null) {
   return {
     projectId: state.kb.projectId.trim() || s.defaultProject,
     modelId: state.kb.modelId.trim() || s.defaultModel,
-    calcRef: state.kb.calcRef.trim() || 'WARN: CALC-REF-PENDING',
+    calcRef: state.kb.calcRef.trim() || 'PENDING CALCULATION REF',
     originE: state.kb.originE !== '' ? Number(state.kb.originE) : 0,
     originN: state.kb.originN !== '' ? Number(state.kb.originN) : 0,
     originEL: state.kb.originEL !== '' ? Number(state.kb.originEL) : 0,
@@ -113,12 +112,41 @@ export function getPlanMeta(state, loadedDoc = null) {
   };
 }
 
+function tplPlateStats(tpls, id, fallbackL, fallbackW, fallbackH, fallbackBolts, fallbackWeldM) {
+  const tpl = tpls[id] || DEFAULT_TEMPLATES[id];
+  const steelPart = tpl?.parts?.find(pt => pt.shape !== 'GROUT_PAD' && pt.shape !== 'CLIP_BRACKET');
+  const T = steelPart ? Number(steelPart.thicknessMm || fallbackH) : fallbackH;
+  const dims = steelPart ? [Number(steelPart.lengthXjMm), Number(steelPart.widthYjMm), Number(steelPart.heightZjMm)].filter(v => Number.isFinite(v) && v > 0) : [];
+  const tIdx = dims.findIndex(v => Math.abs(v - T) < 1e-3);
+  if (tIdx >= 0) dims.splice(tIdx, 1);
+  const L = dims[0] || fallbackL, W = dims[1] || fallbackW;
+  const volEach = (L / 1000) * (W / 1000) * (T / 1000);
+  const bg = tpl?.boltGroups?.[0];
+  const bolts = bg ? Number(bg.rows || 1) * Number(bg.cols || 1) : fallbackBolts;
+  const wd = tpl?.welds?.[0];
+  let weldM = fallbackWeldM;
+  if (wd?.seamStartLocalMm && wd?.seamEndLocalMm) {
+    const d = Math.hypot(
+      (wd.seamEndLocalMm.xj - wd.seamStartLocalMm.xj) / 1000,
+      (wd.seamEndLocalMm.yj - wd.seamStartLocalMm.yj) / 1000,
+      (wd.seamEndLocalMm.zj - wd.seamStartLocalMm.zj) / 1000,
+    );
+    weldM = d * (wd.sides === 'BOTH_SIDES' ? 2 : 1);
+  }
+  return { volEach, bolts, weldM, dimLabel: `${Math.round(L)}x${Math.round(W)}x${Math.round(T)}` };
+}
+
 export function computeDynamicPlanMTO(state, loadedDoc = null) {
   const { p, s } = getPlanMeta(state, loadedDoc);
   const webX = state.decisions.H5.value === 'WEB_PARALLEL_TO_X_GRID_AB';
   const extendCol = state.decisions.H1.value === 'EXTEND_COLUMNS_TO_4626';
+  const fixity = state.decisions.H6.value;
+  const isMoment = fixity === 'MOMENT_FRAME_X_AND_Y', isIntentOnly = fixity === 'INTENT_ONLY_FABRICATOR';
+  const trayUnistrut = state.decisions.H2.value === 'UNISTRUT_41MM_RAISE_TRAY';
+  const trayHold = state.decisions.H2.value === 'HOLD_PENDING_ELECTRICAL';
   const stubMap = { NONE_SKIP: 0, STUB_1_3000: 1, STUB_2_2000: 2, STUB_3_1500: 3 };
   const stubsPerBay = stubMap[state.decisions.H3.value] || 0;
+  const tpls = loadedDoc?.ConnectionTemplates || DEFAULT_TEMPLATES;
 
   let colCount, colCutM, colWpM, colMass, totalBeams, bmCutM, bmWpM, bmMass;
   let d1Qty, d2aQty, d2bQty, d3Qty, d4Qty;
@@ -131,7 +159,7 @@ export function computeDynamicPlanMTO(state, loadedDoc = null) {
     colWpM = cols.reduce((sum, m) => sum + (m.physicalEnds?.workPointLengthMm || m._wpLenMm || 0) / 1000, 0);
     colMass = cols.reduce((sum, m) => sum + ((((m.physicalEnds?.cutLengthMm || m._wpLenMm || 0) + extEach) / 1000) * (secs[m.sectionRef]?.massKgPerM || p.colKgM)), 0);
 
-    const stubLenM = 2.0, stubAddCount = stubsPerBay * s.bays;
+    const stubLenM = Math.max(0.5, (s.width * 0.5) / 1000), stubAddCount = stubsPerBay * s.bays;
     totalBeams = beams.length + stubAddCount;
     bmCutM = beams.reduce((sum, m) => sum + (m.physicalEnds?.cutLengthMm || m._wpLenMm || 0) / 1000, 0) + stubAddCount * (stubLenM - (2 * (p.bmTw / 2 + 10)) / 1000);
     bmWpM = beams.reduce((sum, m) => sum + (m.physicalEnds?.workPointLengthMm || m._wpLenMm || 0) / 1000, 0) + stubAddCount * stubLenM;
@@ -151,55 +179,57 @@ export function computeDynamicPlanMTO(state, loadedDoc = null) {
     colWpM = (colCount * s.colH) / 1000;
     colMass = colCutM * p.colKgM;
     const sbFl = p.colD / 2 + 10, sbWb = p.colB / 2 + 10, sbCp = p.bmTw / 2 + 10;
-    let xC, yC, sC, stubC, bmCutMm, bmWpMm;
-    if (state.sample === 'sample4') {
-      xC = 3; yC = 3; sC = 1; stubC = stubsPerBay;
-      const sbX = webX ? sbFl : sbWb, sbY = webX ? sbWb : sbFl;
-      bmWpMm = xC * 6000 + yC * 4000 + sC * 6000 + stubC * 2000;
-      bmCutMm = xC * (6000 - 2 * sbX) + yC * (4000 - 2 * sbY) + sC * (6000 - 2 * sbCp) + stubC * (2000 - 2 * sbCp);
-      d4Qty = 3 + stubC;
-    } else {
-      xC = s.bays * 2 * 3; yC = (s.bays + 1) * 3; sC = s.bays; stubC = stubsPerBay * s.bays;
-      const sbX = webX ? sbFl : sbWb, sbY = webX ? sbWb : sbFl;
-      bmWpMm = xC * s.bayLen + yC * s.width + sC * s.bayLen + stubC * (s.width / 2);
-      bmCutMm = xC * (s.bayLen - 2 * sbX) + yC * (s.width - 2 * sbY) + sC * (s.bayLen - 2 * sbCp) + stubC * (s.width / 2 - 2 * sbCp);
-      d4Qty = s.bays * 2 + stubC;
-    }
+    const xC = state.sample === 'sample4' ? 3 : s.bays * 2 * 3;
+    const yC = state.sample === 'sample4' ? 3 : (s.bays + 1) * 3;
+    const sC = state.sample === 'sample4' ? 1 : s.bays;
+    const stubC = stubsPerBay * s.bays;
+    const sbX = webX ? sbFl : sbWb, sbY = webX ? sbWb : sbFl;
+    const stubSpanMm = s.width * 0.5;
+    const bmWpMm = xC * s.bayLen + yC * s.width + sC * s.bayLen + stubC * stubSpanMm;
+    const bmCutMm = xC * (s.bayLen - 2 * sbX) + yC * (s.width - 2 * sbY) + sC * (s.bayLen - 2 * sbCp) + stubC * (stubSpanMm - 2 * sbCp);
+    d4Qty = (state.sample === 'sample4' ? 3 : s.bays * 2) + stubC;
     totalBeams = xC + yC + sC + stubC;
     bmCutM = bmCutMm / 1000; bmWpM = bmWpMm / 1000; bmMass = bmCutM * p.bmKgM;
-    d1Qty = colCount;
-    d2aQty = webX ? xC * 2 : yC * 2;
-    d2bQty = webX ? yC * 2 : xC * 2;
-    d3Qty = sC * 2 + stubC * 2;
+    d1Qty = colCount; d2aQty = webX ? xC * 2 : yC * 2; d2bQty = webX ? yC * 2 : xC * 2; d3Qty = sC * 2 + stubC * 2;
   }
 
-  const rolledQty = colCount + totalBeams, rolledCutM = colCutM + bmCutM, rolledWpM = colWpM + bmWpM, rolledMass = colMass + bmMass;
-  const vD1 = 0.35 * 0.35 * 0.02 * d1Qty, mD1 = vD1 * RHO_STEEL;
-  const vD2A = 0.1 * 0.18 * 0.01 * d2aQty, mD2A = vD2A * RHO_STEEL;
-  const vD2B = 0.195 * 0.18 * 0.01 * d2bQty, mD2B = vD2B * RHO_STEEL;
-  const vD3 = 0.1 * 0.17 * 0.01 * d3Qty, mD3 = vD3 * RHO_STEEL;
-  const plQty = d1Qty + d2aQty + d2bQty + d3Qty, vPl = vD1 + vD2A + vD2B + vD3, mPl = mD1 + mD2A + mD2B + mD3;
-  const mGross = rolledMass + mPl, abQty = d1Qty * 4, wbJoints = d2aQty + d2bQty + d3Qty, wbQty = wbJoints * 3;
+  const sD1 = tplPlateStats(tpls, isMoment ? 'TPL-BP-STIFF-8M24' : 'TPL-BP-4M20-PINNED', 350, 350, 20, 4, 0);
+  const sD2a = tplPlateStats(tpls, isMoment ? 'TPL-MOMENT-ENDPLATE-6M20' : 'TPL-FIN-MAJOR-3M20', 100, 180, 10, 3, 0.36);
+  const sD2b = tplPlateStats(tpls, isMoment ? 'TPL-MOMENT-ENDPLATE-6M20' : 'TPL-EXTFIN-MINOR-3M20', 195, 180, 10, 3, 0.36);
+  const sD3 = tplPlateStats(tpls, 'TPL-COPED-FIN-3M20', 100, 170, 10, 3, 0.34);
+
+  const eD1 = isIntentOnly ? 0 : d1Qty, eD2a = isIntentOnly ? 0 : d2aQty, eD2b = isIntentOnly ? 0 : d2bQty, eD3 = isIntentOnly ? 0 : d3Qty;
+  const vD1 = sD1.volEach * eD1, mD1 = vD1 * RHO_STEEL;
+  const vD2A = sD2a.volEach * eD2a, mD2A = vD2A * RHO_STEEL;
+  const vD2B = sD2b.volEach * eD2b, mD2B = vD2B * RHO_STEEL;
+  const vD3 = sD3.volEach * eD3, mD3 = vD3 * RHO_STEEL;
+  const traySpanM = loadedDoc?.trays?.length ? loadedDoc.trays.reduce((a, t) => a + (t._wpLenMm || 0) / 1000, 0) : (s.bays * s.bayLen) / 1000;
+  const mUnistrut = trayUnistrut ? Math.max(1, d4Qty) * 0.8 * 2.4 : 0;
+
+  const rolledQty = colCount + totalBeams, rolledCutM = colCutM + bmCutM, rolledWpM = colWpM + bmWpM, rolledMass = colMass + bmMass + mUnistrut;
+  const plQty = eD1 + eD2a + eD2b + eD3, vPl = vD1 + vD2A + vD2B + vD3, mPl = mD1 + mD2A + mD2B + mD3;
+  const mGross = rolledMass + mPl;
+  const abQty = eD1 * sD1.bolts, wbJoints = eD2a + eD2b + eD3, wbQty = eD2a * sD2a.bolts + eD2b * sD2b.bolts + eD3 * sD3.bolts;
   const groutVol = 0.35 * 0.35 * 0.025 * d1Qty;
-  const linearWeldM = d2aQty * 0.18 * 2 + d2bQty * 0.18 * 2 + d3Qty * 0.17 * 2;
+  const linearWeldM = eD2a * sD2a.weldM + eD2b * sD2b.weldM + eD3 * sD3.weldM;
 
   const rows = [
-    { cat: 'Rolled steel', scope: 'Columns', size: `${p.colSec} (${p.grade})`, qty: colCount, unit: 'pcs', lv: `${colCutM.toFixed(3)} m`, mass: colMass.toFixed(3), basis: 'Provisional gross cut length x locked catalogue kg/m', cls: '' },
-    { cat: 'Rolled steel', scope: 'Beams', size: `${p.beamSec} (${p.grade})`, qty: totalBeams, unit: 'pcs', lv: `${bmCutM.toFixed(4)} m`, mass: bmMass.toFixed(3), basis: 'Provisional gross cuts excluding cope deductions', cls: '' },
-    { cat: 'Rolled steel subtotal', scope: `${rolledQty} marks / physical pieces`, size: '', qty: rolledQty, unit: 'pcs', lv: `${rolledCutM.toFixed(4)} m`, mass: rolledMass.toFixed(3), basis: `Workpoint length ${rolledWpM.toFixed(3)} m; not FE length change`, cls: 'sub' },
-    { cat: 'Base plate', scope: 'D1', size: `${p.grade} 350x350x20`, qty: d1Qty, unit: 'pcs', lv: `${vD1.toFixed(4)} m3`, mass: mD1.toFixed(3), basis: 'Illustrative gross steel density 7850 kg/m3; no hole deductions', cls: '' },
-    { cat: 'Fin plate', scope: 'D2A', size: `${p.grade} 100x180x10`, qty: d2aQty, unit: 'pcs', lv: `${vD2A.toFixed(5)} m3`, mass: mD2A.toFixed(3), basis: 'Illustrative gross density 7850 kg/m3', cls: '' },
-    { cat: 'Extended fin plate', scope: 'D2B', size: `${p.grade} 195x180x10`, qty: d2bQty, unit: 'pcs', lv: `${vD2B.toFixed(6)} m3`, mass: mD2B.toFixed(3), basis: 'Illustrative gross density 7850 kg/m3', cls: '' },
-    { cat: 'Coped fin plate', scope: 'D3', size: `${p.grade} 100x170x10`, qty: d3Qty, unit: 'pcs', lv: `${vD3.toFixed(5)} m3`, mass: mD3.toFixed(3), basis: 'Illustrative gross density 7850 kg/m3', cls: '' },
-    { cat: 'Plate subtotal', scope: 'Four structural template families', size: '', qty: plQty, unit: 'pcs', lv: `${vPl.toFixed(6)} m3`, mass: mPl.toFixed(3), basis: 'Provisional gross mass estimate', cls: 'sub' },
-    { cat: 'Gross steel subtotal', scope: 'Steel shapes plus plates', size: '', qty: rolledQty + plQty, unit: 'pcs', lv: '', mass: mGross.toFixed(3), basis: 'Not procurement or net fabricated tonnage', cls: 'total' },
-    { cat: 'Anchor bolts', scope: 'D1', size: p.abSpec, qty: abQty, unit: 'pcs', lv: '', mass: '', basis: 'Unqualified; embedment and projection from template only', cls: '' },
-    { cat: 'Web bolts', scope: 'D2A+D2B+D3', size: p.wbSpec, qty: wbQty, unit: 'pcs', lv: '', mass: '', basis: 'Unqualified; bolt grip length and washer/nut mass unknown', cls: '' },
-    { cat: 'Bolt subtotal', scope: 'Structural only', size: '', qty: abQty + wbQty, unit: 'pcs', lv: '', mass: '', basis: 'No bolt weights included', cls: 'sub' },
-    { cat: 'Grout', scope: 'D1', size: 'Non-shrink grout 350x350x25', qty: d1Qty, unit: 'pads', lv: `${groutVol.toFixed(5)} m3`, mass: '', basis: 'Source volume only; material density not given', cls: '' },
-    { cat: 'Declared linear weld', scope: 'D2A+D2B+D3', size: '6 mm fillet both sides', qty: wbJoints, unit: 'joints', lv: `${linearWeldM.toFixed(3)} m`, mass: '', basis: 'Declared seams not verified effective lengths', cls: '' },
-    { cat: 'All-around weld', scope: 'D1', size: '6 mm fillet', qty: d1Qty, unit: 'joints', lv: '', mass: '', basis: 'HOLD actual profile seam perimeter not supplied', cls: 'warn' },
-    { cat: 'Reference excluded', scope: loadedDoc?.pipes?.length ? `D4 trays & ${loadedDoc.pipes.length} piping` : 'D4 cable tray clips', size: 'Electrical / Piping', qty: d4Qty + (loadedDoc?.pipes?.length || 0), unit: 'instances', lv: '', mass: '', basis: 'Reference only; excluded from structural steel MTO', cls: 'warn' },
+    { cat: 'Rolled steel', scope: 'Columns', size: `${p.colSec} (${p.grade})`, qty: colCount, unit: 'pcs', lv: `${colCutM.toFixed(3)} m`, mass: colMass.toFixed(3), basis: 'Gross cut length x catalogue kg/m', cls: '' },
+    { cat: 'Rolled steel', scope: 'Beams', size: `${p.beamSec} (${p.grade})`, qty: totalBeams, unit: 'pcs', lv: `${bmCutM.toFixed(4)} m`, mass: (bmMass + mUnistrut).toFixed(3), basis: trayUnistrut ? 'Beams + 41x41 Unistrut tray supports (H2)' : 'Gross cuts excluding cope deductions', cls: '' },
+    { cat: 'Rolled steel subtotal', scope: `${rolledQty} physical members`, size: '', qty: rolledQty, unit: 'pcs', lv: `${rolledCutM.toFixed(4)} m`, mass: rolledMass.toFixed(3), basis: `Workpoint length ${rolledWpM.toFixed(3)} m`, cls: 'sub' },
+    { cat: 'Base plate', scope: isMoment ? 'D1M (Moment)' : 'D1', size: `${p.grade} ${sD1.dimLabel}`, qty: eD1, unit: 'pcs', lv: `${vD1.toFixed(4)} m3`, mass: mD1.toFixed(3), basis: isIntentOnly ? 'Excluded (H6 Intent Only)' : `From template (7850 kg/m3)`, cls: '' },
+    { cat: isMoment ? 'Moment end plate' : 'Fin plate', scope: isMoment ? 'D2M (Flange)' : 'D2A', size: `${p.grade} ${sD2a.dimLabel}`, qty: eD2a, unit: 'pcs', lv: `${vD2A.toFixed(5)} m3`, mass: mD2A.toFixed(3), basis: isIntentOnly ? 'Excluded (H6 Intent Only)' : 'Gross plate volume x 7850 kg/m3', cls: '' },
+    { cat: isMoment ? 'Moment end plate' : 'Extended fin plate', scope: isMoment ? 'D2M (Web)' : 'D2B', size: `${p.grade} ${sD2b.dimLabel}`, qty: eD2b, unit: 'pcs', lv: `${vD2B.toFixed(6)} m3`, mass: mD2B.toFixed(3), basis: isIntentOnly ? 'Excluded (H6 Intent Only)' : 'Gross plate volume x 7850 kg/m3', cls: '' },
+    { cat: 'Coped fin plate', scope: 'D3', size: `${p.grade} ${sD3.dimLabel}`, qty: eD3, unit: 'pcs', lv: `${vD3.toFixed(5)} m3`, mass: mD3.toFixed(3), basis: isIntentOnly ? 'Excluded (H6 Intent Only)' : 'Gross plate volume x 7850 kg/m3', cls: '' },
+    { cat: 'Plate subtotal', scope: 'Structural connection plates', size: '', qty: plQty, unit: 'pcs', lv: `${vPl.toFixed(6)} m3`, mass: mPl.toFixed(3), basis: isIntentOnly ? 'Connections by fabricator' : 'Provisional gross mass estimate', cls: 'sub' },
+    { cat: 'Gross steel subtotal', scope: 'Rolled members + plates', size: '', qty: rolledQty + plQty, unit: 'pcs', lv: '', mass: mGross.toFixed(3), basis: isMoment ? 'Moment frame basis (H6)' : isIntentOnly ? 'Intent only basis (H6)' : 'Provisional design gross tonnage', cls: 'total' },
+    { cat: 'Anchor bolts', scope: isMoment ? 'D1M' : 'D1', size: p.abSpec, qty: abQty, unit: 'pcs', lv: '', mass: '', basis: `${sD1.bolts} per column base template`, cls: '' },
+    { cat: 'Web / joint bolts', scope: isMoment ? 'D2M+D3' : 'D2A+D2B+D3', size: p.wbSpec, qty: wbQty, unit: 'pcs', lv: '', mass: '', basis: `${wbJoints} bolted joints`, cls: '' },
+    { cat: 'Bolt subtotal', scope: 'Fasteners only', size: '', qty: abQty + wbQty, unit: 'pcs', lv: '', mass: '', basis: 'Bolt counts without nut/washer mass', cls: 'sub' },
+    { cat: 'Grout', scope: 'D1 Base', size: `Grout ${sD1.dimLabel}`, qty: d1Qty, unit: 'pads', lv: `${groutVol.toFixed(5)} m3`, mass: '', basis: 'Source pad volume only', cls: '' },
+    { cat: 'Declared linear weld', scope: 'Joints', size: `${isMoment ? '8' : '6'} mm fillet`, qty: wbJoints, unit: 'joints', lv: `${linearWeldM.toFixed(3)} m`, mass: '', basis: 'Sum of template weld seams', cls: '' },
+    { cat: 'All-around weld', scope: isMoment ? 'D1M' : 'D1', size: `${isMoment ? '8' : '6'} mm fillet`, qty: eD1, unit: 'joints', lv: '', mass: '', basis: 'Column perimeter weld seam', cls: 'warn' },
+    { cat: 'Reference excluded', scope: loadedDoc?.pipes?.length ? `D4 trays (${traySpanM.toFixed(1)}m) & ${loadedDoc.pipes.length} pipe` : 'D4 cable tray clips', size: 'Electrical / Piping', qty: d4Qty + (loadedDoc?.pipes?.length || 0), unit: 'instances', lv: '', mass: '', basis: trayHold ? 'HOLD pending Electrical interface (H2)' : 'Reference discipline; excluded from structural MTO', cls: 'warn' },
   ];
-  return { rows, rolledMass, mPl, mGross, totalBolts: abQty + wbQty, linearWeldM, d1Qty, d2aQty, d2bQty, d3Qty, d4Qty };
+  return { rows, rolledMass, mPl, mGross, totalBolts: abQty + wbQty, linearWeldM, d1Qty, d2aQty, d2bQty, d3Qty, d4Qty, sD1, sD2a, sD2b, sD3 };
 }

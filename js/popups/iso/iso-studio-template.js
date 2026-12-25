@@ -1,30 +1,23 @@
-// Self-contained UI markup and stylesheet for the 3D ISO Studio v7 standalone popup.
+// Self-contained UI markup and stylesheet for the 3D ISO Studio popup using shared HiFi theme tokens.
+import { SHARED_HIFI_TOKENS } from '../shared/popup-dialog-host.js';
 
 export const ISO_STUDIO_CSS = `
-  :root {
-    --bg:#0f172a; --panel:#111827; --panel2:#1e293b; --border:#334155;
-    --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --accent2:#0284c7; --ok:#22c55e; --warn:#f59e0b;
-  }
-  * { box-sizing:border-box; margin:0; padding:0; }
-  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); font-size:12px; overflow:hidden; height:100vh; }
-  .app { display:grid; grid-template-columns:368px 1fr; grid-template-rows:50px 1fr 78px; height:100vh; }
+  ${SHARED_HIFI_TOKENS}
+  body { overflow:hidden; height:100vh; }
+  .app { display:grid; grid-template-columns:368px minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr) minmax(72px, auto); height:100vh; min-height:0; }
   header {
     grid-column:1 / -1; background:var(--panel); border-bottom:1px solid var(--border);
-    display:flex; align-items:center; justify-content:space-between; padding:0 12px; gap:8px; flex-wrap:nowrap; overflow-x:auto;
+    display:flex; align-items:center; justify-content:space-between; padding:6px 12px; gap:8px; flex-wrap:wrap; min-height:48px;
   }
   .brand { display:flex; align-items:center; gap:8px; font-weight:700; font-size:14px; white-space:nowrap; }
   .badge { background:rgba(56,189,248,0.16); color:var(--accent); border:1px solid rgba(56,189,248,0.35); padding:2px 8px; border-radius:999px; font-size:11px; }
   .clash-pill { padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; }
   .clash-pill.ok { background:rgba(34,197,94,0.16); color:#4ade80; border:1px solid rgba(34,197,94,0.4); }
   .clash-pill.warn { background:rgba(245,158,11,0.18); color:#fbbf24; border:1px solid rgba(245,158,11,0.4); }
-  .top-actions { display:flex; align-items:center; gap:6px; flex-wrap:nowrap; }
-  .btn { background:var(--panel2); color:var(--text); border:1px solid var(--border); padding:5px 9px; border-radius:6px; cursor:pointer; font-size:11px; font-weight:600; transition:0.12s; white-space:nowrap; }
-  .btn:hover { background:#334155; border-color:#475569; }
-  .btn.primary { background:var(--accent2); border-color:var(--accent); color:#fff; }
-  .btn.success { background:#15803d; border-color:#22c55e; color:#fff; }
-  .btn.danger { background:#991b1b; border-color:#ef4444; color:#fff; }
-  .btn.sm { padding:3px 7px; font-size:11px; }
-  aside { background:var(--panel); border-right:1px solid var(--border); overflow-y:auto; padding:10px; display:flex; flex-direction:column; gap:8px; }
+  .top-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .head-wrap { grid-column:1 / -1; display:flex; flex-direction:column; }
+  aside { background:var(--panel); border-right:1px solid var(--border); overflow-y:auto; min-height:0; padding:10px 10px 18px; display:flex; flex-direction:column; gap:8px; }
+  aside > .scope-banner, aside > .section { flex-shrink:0; }
   .scope-banner { background:linear-gradient(135deg, rgba(2,132,199,0.20), rgba(15,23,42,0.9)); border:1px solid rgba(56,189,248,0.42); border-radius:8px; padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
   .scope-top { display:flex; justify-content:space-between; align-items:center; font-weight:700; font-size:11px; color:var(--accent); }
   .section { background:var(--panel2); border:1px solid var(--border); border-radius:8px; overflow:hidden; }
@@ -45,8 +38,8 @@ export const ISO_STUDIO_CSS = `
   .layer-row input[type="color"] { width:28px; height:20px; border:none; background:none; cursor:pointer; }
   .subhead { font-size:10px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:0.35px; border-top:1px solid var(--border); padding-top:6px; margin-top:2px; }
   canvas#heatmapCanvas { width:100%; height:24px; border-radius:4px; border:1px solid var(--border); cursor:pointer; display:block; }
-  main { display:flex; flex-direction:column; background:#0b1120; overflow:hidden; position:relative; }
-  .toolbar { height:40px; background:rgba(17,24,39,0.92); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; padding:0 12px; gap:8px; }
+  main { display:flex; flex-direction:column; background:#0b1120; overflow:hidden; position:relative; min-height:0; min-width:0; }
+  .toolbar { min-height:40px; height:auto; background:rgba(17,24,39,0.92); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; padding:5px 12px; gap:8px; flex-wrap:wrap; flex-shrink:0; }
   .tool-group { display:flex; align-items:center; gap:5px; }
   .canvas-wrap { flex:1; display:flex; align-items:center; justify-content:center; padding:12px; overflow:hidden; background-image:radial-gradient(#1e293b 1px, transparent 1px); background-size:18px 18px; }
   canvas#preview { background:#fff; box-shadow:0 12px 42px rgba(0,0,0,0.65); border-radius:3px; cursor:grab; }
@@ -72,9 +65,10 @@ export function buildIsoStudioBodyHtml() {
   return `
 <div class="drop-overlay" id="dropOverlay">Drop 3D .DXF, .DWF/.XML metadata, or sheet_plan_v7.json</div>
 <div class="app">
+  <div class="head-wrap">
   <header>
     <div class="brand">
-      <span>3D ISO Studio v7</span>
+      <span>3D ISO Studio</span>
       <span class="badge" id="modelBadge">No model</span>
       <span class="clash-pill ok" id="clashHeaderPill">3D:0 | Hard:0</span>
       <span id="statsPill" style="font-size:11px;color:var(--muted)">Ready</span>
@@ -83,17 +77,20 @@ export function buildIsoStudioBodyHtml() {
       <input type="file" id="dxfFileInput" accept=".dxf" hidden />
       <input type="file" id="dwfFileInput" accept=".dwf,.xml" hidden />
       <input type="file" id="planFileInput" accept=".json" hidden />
-      <button class="btn sm primary" id="btnSyncSel" title="Pull current selected geometry from 2.5D editor">Sync 2.5D Selection</button>
-      <button class="btn sm" id="btnSyncAll" title="Pull full model from 2.5D editor">Load Full 2.5D</button>
+      <button class="btn sm primary" id="btnSyncSel" title="Pull current selected geometry from 2.5D editor">Sync Selection</button>
+      <button class="btn sm" id="btnSyncAll" title="Pull full model from 2.5D editor">Load 2.5D Model</button>
       <button class="btn sm" id="btnLoadDxf">Load .DXF</button>
       <button class="btn sm" id="btnLoadDwf">Load .DWF/.XML</button>
       <button class="btn sm" id="btnSavePlan">Save Plan</button>
       <button class="btn sm" id="btnLoadPlan">Load Plan</button>
       <button class="btn sm" id="btnExportCsv">MTO CSV</button>
-      <button class="btn sm" id="btnExportSvg">Sheet SVG</button>
-      <button class="btn success" id="btnExportPdf">Export Multi-Sheet PDF</button>
+      <button class="btn sm" id="btnExportSvg">SVG</button>
+      <button class="btn success" id="btnExportPdf">Export PDF</button>
+      <button class="btn sm danger" id="btnCloseStudio">Close</button>
     </div>
   </header>
+  <div class="studio-toast" id="isoErrorToast"><span id="isoErrorMsg"></span><button type="button" class="btn sm" id="isoDismissErr">Dismiss</button></div>
+  </div>
   <aside>
     <div class="scope-banner">
       <div class="scope-top"><span id="activeScopeBanner">Editing: Sheet 1</span><span class="badge" id="overrideCountBadge">Defaults</span></div>
@@ -122,10 +119,10 @@ export function buildIsoStudioBodyHtml() {
         </div>
         <div class="row"><label class="chk"><input type="checkbox" id="optLockIsoElev" checked /> Lock Iso (35.3°)</label></div>
         <div id="elevWrap" style="display:none"><label>Elevation <span id="elevVal">35.3°</span></label><input type="range" id="camElev" min="-75" max="75" step="0.5" value="35.264" /></div>
-        <label>3D Support Size <span id="suppScaleVal">3.0×</span></label>
-        <input type="range" id="supportScale" min="0.5" max="4.0" step="0.1" value="3.0" />
+        <label>3D Support Size <span id="suppScaleVal">1.0×</span></label>
+        <input type="range" id="supportScale" min="0.5" max="4.0" step="0.1" value="1.0" />
         <div class="row">
-          <button class="btn sm primary" id="btnPreset3x25x35x">3× / 2.5× / 3.5×</button><button class="btn sm" id="btnPreset1xStd">1× Std</button>
+          <button class="btn sm primary" id="btnPreset1xStd">1× CAD Std</button><button class="btn sm" id="btnPresetEnlarged">1.5× Enlarged</button>
           <button class="btn sm success" id="btnAutoOptPage">Auto 0-Clash</button>
         </div>
       </div>
@@ -151,11 +148,11 @@ export function buildIsoStudioBodyHtml() {
           <div class="field"><label>Dim Mode</label><select id="optDimMode"><option value="full" selected>Full Chains</option><option value="overall">Overall Only</option><option value="off">Off</option></select></div>
           <div class="field"><label>Terminator</label><select id="optDimTerminator"><option value="tick" selected>Tick</option><option value="arrow">Arrow</option></select></div>
         </div>
-        <label>Dim Text <span id="dimFontVal">7.70 mm</span></label><input type="range" id="dimFontSizeMm" min="1.4" max="10.0" step="0.1" value="7.7" />
+        <label>Dim Text <span id="dimFontVal">2.80 mm</span></label><input type="range" id="dimFontSizeMm" min="1.4" max="10.0" step="0.1" value="2.8" />
         <label>Line Callout</label><input type="text" id="lineTemplate" value="{NominalBore} -{Pipeline}" />
         <div class="row"><label class="chk"><input type="checkbox" id="optShowLineLbl" checked /> Lines</label><label class="chk"><input type="checkbox" id="optShowSuppLbl" checked /> Supports</label><label class="chk"><input type="checkbox" id="optShowFitLbl" /> Fittings</label><label class="chk"><input type="checkbox" id="optShowContLbl" checked /> Cont.</label></div>
         <label>Support Callout</label><input type="text" id="suppTemplate" value="{ComponentId} ({Type} / {SupportKind})" />
-        <label>Support Font <span id="suppFontVal">5.38 mm</span></label><input type="range" id="suppFontSizeMm" min="1.4" max="8.0" step="0.05" value="5.38" />
+        <label>Support Font <span id="suppFontVal">2.60 mm</span></label><input type="range" id="suppFontSizeMm" min="1.4" max="8.0" step="0.05" value="2.6" />
         <label>Text Scale <span id="annoScaleVal">1.00×</span></label><input type="range" id="annoScale" min="0.7" max="2.2" step="0.05" value="1.0" />
       </div>
     </div>

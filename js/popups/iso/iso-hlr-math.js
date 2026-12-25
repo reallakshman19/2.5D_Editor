@@ -25,18 +25,18 @@ export const MTO_COL_SPECS = {
 };
 export const DEFAULT_PAGE_STYLE = {
   rotAxis: 'Y', rotAngleDeg: -135.0, elevDeg: +ISO_ELEV_DEG.toFixed(3), lockIsoElev: true,
-  supportScale: 3.0,
+  supportScale: 1.0,
   pipeRepMode: 'profile', solidLineWidthMm: 0.85, fittingSymScale: 1.0, showWeldDots: true,
   lineTemplate: '{NominalBore} -{Pipeline}', lineLabelFreq: 'perBore', showLineLabels: true,
   suppTemplate: '{ComponentId} ({Type} / {SupportKind})', showSuppLabels: true,
   showFitLabels: false, showContLabels: true, nodeMode: 'terminals', coordStyle: 'plant',
-  dimMode: 'full', dimFontSizeMm: 7.70, dimTickSizeMm: 3.85, dimTerminator: 'tick',
-  dimOffsetMm: 18.0, dimStepMm: 14.0, dimExtOvershootMm: 3.2, dimLineWidthMm: 0.30,
-  annoScale: 1.0, lineFontSizeMm: 3.20, suppFontSizeMm: 5.38, nodeFontSizeMm: 2.30,
-  fitFontSizeMm: 2.40, contFontSizeMm: 2.75, annoLeaderTerm: 'dot', annoLeaderSizeMm: 1.05,
-  annoLeaderMinMm: 14.0, annoBoxPadMm: 2.0, annoLineWidthMm: 0.28,
+  dimMode: 'full', dimFontSizeMm: 2.80, dimTickSizeMm: 1.80, dimTerminator: 'tick',
+  dimOffsetMm: 14.0, dimStepMm: 10.0, dimExtOvershootMm: 2.4, dimLineWidthMm: 0.25,
+  annoScale: 1.0, lineFontSizeMm: 2.80, suppFontSizeMm: 2.60, nodeFontSizeMm: 2.20,
+  fitFontSizeMm: 2.40, contFontSizeMm: 2.50, annoLeaderTerm: 'dot', annoLeaderSizeMm: 0.85,
+  annoLeaderMinMm: 12.0, annoBoxPadMm: 1.4, annoLineWidthMm: 0.25,
   mtoPos: 'tl', mtoTitle: 'BILL OF MATERIALS', mtoColumns: ['pt', 'qty', 'size', 'desc', 'mat', 'wt'],
-  mtoScale: 1.0, mtoWidthMm: 152.0, mtoFontSizeMm: 2.65, mtoTitleFontSizeMm: 3.20, mtoRowHeightMm: 5.00,
+  mtoScale: 1.0, mtoWidthMm: 148.0, mtoFontSizeMm: 2.40, mtoTitleFontSizeMm: 2.90, mtoRowHeightMm: 4.50,
   mtoGroupSupports: true, mtoSplitFabErect: false, mtoShowTotalWeight: true,
   mtoIncludeCats: { pipe: true, fittings: true, valvesFlanges: true, supports: true },
   ghostOthers: true, ghostExtentPct: 25.0, ghostShowSupports: false, ghostDashed: false, scaleMode: 'auto',
@@ -118,7 +118,7 @@ export function snapNearestZeroClash(scene, curAngle, elevDeg, rotAxis, includeI
   return best;
 }
 
-export function getProjectedSegments(scene, hlrCache, rotAngleDeg, elevDeg, rotAxis, exactHlr, supportScale = 3.0) {
+export function getProjectedSegments(scene, hlrCache, rotAngleDeg, elevDeg, rotAxis, exactHlr, supportScale = 1.0) {
   const sSc = Math.max(0.25, Number(supportScale) || 1.0);
   const key = `${rotAngleDeg.toFixed(1)}|${Number(elevDeg).toFixed(1)}|${rotAxis}|${exactHlr ? 1 : 0}|${sSc.toFixed(2)}`;
   if (hlrCache.has(key)) return hlrCache.get(key);
@@ -167,7 +167,7 @@ export function getProjectedSegments(scene, hlrCache, rotAngleDeg, elevDeg, rotA
     const edges = inst.edges;
     for (let k = 0; k < edges.length; k += 5) {
       const va = edges[k], vb = edges[k + 1], f1 = edges[k + 2], f2 = edges[k + 3], isC = edges[k + 4];
-      const ff1 = front[f1] === 1, ff2 = f2 !== 65535 && f2 < nt ? front[f2] === 1 : false;
+      const ff1 = front[f1] === 1, ff2 = f2 !== 0xFFFFFFFF && f2 < nt ? front[f2] === 1 : false;
       if (!(isC ? (ff1 || ff2) : (ff1 !== ff2))) continue;
       const u0 = us[va], v0 = vs[va], d0 = ds[va], u1 = us[vb], v1 = vs[vb], d1 = ds[vb];
       if ((u1 - u0) ** 2 + (v1 - v0) ** 2 < 0.04) continue;

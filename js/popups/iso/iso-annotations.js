@@ -207,17 +207,25 @@ export function buildMtoRows(scene, includeIds, st, lineVisible) {
     const mat = m.Material || m.MATERIAL || '', sch = m.SCHEDULE || '', pcls = m['PIPING-CLASS'] || '';
     const section = FAB_TYPES.has(tp) ? 'FAB' : 'ERECT', secOrd = (!st.mtoSplitFabErect || section === 'FAB') ? 0 : 1;
     let desc = tp, key = '', isPipe = false, tag = '';
-    if (tp === 'PIPE') { isPipe = true; desc = sch ? `PIPE SMLS SCH ${sch} (${pcls})` : `PIPE SMLS (${pcls})`; key = `${secOrd}|1|${nb}|${desc}|${pcls}|${sch}|${mat}`; }
-    else if (tp === 'SUPPORT') { const sk = m.SupportKind || inst.comp; tag = m.ComponentId || ''; desc = st.mtoGroupSupports ? `SUPPORT / ${sk}` : `${tag} (${sk})`; key = `${secOrd}|9|${nb}|${desc}|${pcls}|${sch}|${mat}`; }
-    else {
-      if (tp === 'TEE') desc = `TEE ${nb}x${br || nb} SCH ${sch}`;
-      else if (tp === 'REDUCER') desc = nb && br ? `CONC REDUCER ${nb}x${br}` : (m.Name || 'REDUCER');
-      else if (tp === 'ELBOW') desc = `90 DEG LR ELBOW SCH ${sch}`;
-      else if (tp === 'VALVE') desc = `GATE VALVE FLGD #${m.RATING || '150'}`;
-      else if (tp === 'FLANGE') desc = `WN FLANGE #${m.RATING || '150'} RF`;
-      else if (tp === 'GASKET') desc = `SPIRAL WOUND GSKT #${m.RATING || '150'}`;
-      else if (tp === 'OLET') desc = `WELDOLET ${(m['CATALOGUE-RECORD-ID'] || '').split('|').pop()}`;
-      else if (tp === 'STEEL-MEMBER' || tp === 'CABLE-TRAY') desc = m['STEEL-SECTION'] || tp;
+    const explicitDesc = m.Description || m.DESCRIPTION || m['ITEM-DESCRIPTION'] || '';
+    if (tp === 'PIPE') {
+      isPipe = true;
+      desc = explicitDesc || ['PIPE', sch ? `SCH ${sch}` : '', pcls].filter(Boolean).join(' ');
+      key = `${secOrd}|1|${nb}|${desc}|${pcls}|${sch}|${mat}`;
+    } else if (tp === 'SUPPORT') {
+      const sk = m.SupportKind || inst.comp; tag = m.ComponentId || '';
+      desc = explicitDesc || (st.mtoGroupSupports ? `SUPPORT / ${sk}` : `${tag || 'SUPPORT'} (${sk})`);
+      key = `${secOrd}|9|${nb}|${desc}|${pcls}|${sch}|${mat}`;
+    } else {
+      if (explicitDesc) desc = explicitDesc;
+      else if (tp === 'TEE') desc = ['TEE', nb && br ? `${nb}x${br}` : nb, sch ? `SCH ${sch}` : ''].filter(Boolean).join(' ');
+      else if (tp === 'REDUCER') desc = ['REDUCER', nb && br ? `${nb}x${br}` : (m.Name || '')].filter(Boolean).join(' ');
+      else if (tp === 'ELBOW') desc = [m.ANGLE ? `${m.ANGLE} DEG` : '', m.Subtype || 'ELBOW', sch ? `SCH ${sch}` : ''].filter(Boolean).join(' ');
+      else if (tp === 'VALVE') desc = [m.Subtype || m.ComponentType || 'VALVE', m['END-TYPE'] || m.EndType || '', m.RATING ? `#${m.RATING}` : ''].filter(Boolean).join(' ');
+      else if (tp === 'FLANGE') desc = [m.Subtype || 'FLANGE', m.RATING ? `#${m.RATING}` : '', m.FACING || m.Facing || ''].filter(Boolean).join(' ');
+      else if (tp === 'GASKET') desc = [m.Subtype || 'GASKET', m.RATING ? `#${m.RATING}` : '', m.MATERIAL || mat].filter(Boolean).join(' ');
+      else if (tp === 'OLET') desc = [m.Subtype || 'OLET', (m['CATALOGUE-RECORD-ID'] || '').split('|').pop() || (br ? `x${br}` : '')].filter(Boolean).join(' ');
+      else desc = m['STEEL-SECTION'] || m.Name || tp;
       key = `${secOrd}|${order[tp] || 9}|${nb}|${desc}|${pcls}|${sch}|${mat}`;
     }
     let g = map.get(key);
@@ -254,8 +262,8 @@ export function solveSheetAnnotations(vp, reserved, allGeoSegs, dimChains, callo
   };
   if (st.dimMode !== 'off' && dimChains.length) {
     const chains = st.dimMode === 'overall' ? [...dimChains].sort((a, b) => b.overallMm - a.overallMm).slice(0, 6) : dimChains;
-    const baseOff = Math.max(4, Number(st.dimOffsetMm) || 18), stepOff = Math.max(3.5, Number(st.dimStepMm) || 14);
-    const dimFz = Math.max(1.4, Number(st.dimFontSizeMm) || 7.7), tickSz = Math.max(0.5, Number(st.dimTickSizeMm) || 3.85);
+    const baseOff = Math.max(4, Number(st.dimOffsetMm) || 14), stepOff = Math.max(3.5, Number(st.dimStepMm) || 10);
+    const dimFz = Math.max(1.4, Number(st.dimFontSizeMm) || 2.8), tickSz = Math.max(0.5, Number(st.dimTickSizeMm) || 1.8);
     for (const ch of chains) {
       const p0 = w3p(ch.pStart), p1 = w3p(ch.pEnd), dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy);
       if (L < 6) continue;

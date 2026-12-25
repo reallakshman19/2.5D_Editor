@@ -1,15 +1,17 @@
 // Interactive controller for 3D ISO Studio v7 popup window (zero global document dependency).
-import { DEFAULT_COMP_COLORS, applyDwfXmlMetadataToScene, extractDwfXmlText, parseDxfTextToScene } from './iso-scene-ingest.js';
+import { DEFAULT_COMP_COLORS, applyDwfXmlMetadataToScene, captureEditorSelectionToIsoScene, parseDxfTextToScene } from './iso-scene-ingest.js';
+import { extractDwfArchive, parseW3dToScene } from './iso-dwf-reader.js';
 import { DEFAULT_PAGE_STYLE, ISO_ELEV_DEG, scoreCamera, snapNearestZeroClash, wrapAngle180 } from './iso-hlr-math.js';
 import { deriveContinuations, findBestSplitJunction } from './iso-annotations.js';
 import { buildActiveSheetMtoCsv, buildActiveSheetSvg, buildMultiSheetPdfBytes, buildPlanJsonObject, getPaperDims, getSheetStyle, makeCanvasTarget, renderSheetToTarget } from './iso-layout-export.js';
+import { escHtml } from '../shared/popup-dialog-host.js';
 
 const rgbToHex = rgb => '#' + rgb.map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('');
 
 export function createInitialIsoState() {
   return {
     viewMode: 'single', tool: 'rot1axis', hlrMode: 'hlr', paperSize: 'A3', paperOrient: 'landscape',
-    tbTitle: '3D ANNOTATED PIPING ISOMETRIC', tbDwgNo: 'ISO-MODEL-3D', tbRev: '0', tbSpec: 'ASME B31.3', tbDate: '2026-12-25',
+    tbTitle: '3D ANNOTATED PIPING ISOMETRIC', tbDwgNo: 'ISO-MODEL-3D', tbRev: '0', tbSpec: 'ASME B31.3', tbDate: 'ISSUE STATIC',
     plotMode: 'color', lwPipe: 0.32, lwValve: 0.38, lwSupp: 0.24, lwGhost: 0.14,
     optNorthArrow: true, optScaleBar: true, optLegend: true, optZones: true,
     globalDefaults: JSON.parse(JSON.stringify(DEFAULT_PAGE_STYLE)),
@@ -22,7 +24,7 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
   const $ = id => doc.getElementById(id);
   const hlrCache = new Map(), heatmapCache = new Map();
   const state = createInitialIsoState();
-  let scene = null, lastLayout = null, lastPxPerMm = 2.0, isRotDragging = false;
+  let scene = null, lastLayout = null, lastPxPerMm = 2.0, isRotDragging = false, pendingDwfXml = null;
   let drag = false, dragMode = '', sx = 0, sy = 0, oPx = 0, oPy = 0, oAng = 0, activeLblDrag = null, cropDrag = null;
 
   const setSheetOverride = (k, v) => { const s = state.sheets[state.activeIdx]; if (!s) return; if (!s.overrides) s.overrides = {}; s.overrides[k] = v; };
@@ -32,12 +34,19 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
 
+  const showErr = msg => {
+    const t = $('isoErrorToast'), m = $('isoErrorMsg');
+    if (t && m) { m.textContent = String(msg); t.classList.add('show'); }
+  };
+  const clearErr = () => $('isoErrorToast')?.classList.remove('show');
+  if ($('isoDismissErr')) $('isoDismissErr').onclick = clearErr;
+
   function buildLayerControls() {
     const box = $('layerControls'); if (!box || !scene) return;
     box.innerHTML = '<div style="font-size:10px;font-weight:700;color:var(--muted)">LINES</div>' +
-      scene.lines.map(l => `<label class="chk"><input type="checkbox" data-line="${l}" ${state.lineVisible[l] ? 'checked' : ''}/> ${l}</label>`).join('') +
+      scene.lines.map(l => `<label class="chk"><input type="checkbox" data-line="${escHtml(l)}" ${state.lineVisible[l] ? 'checked' : ''}/> ${escHtml(l)}</label>`).join('') +
       '<div class="subhead">COMPONENTS</div>' +
-      scene.comps.map(c => `<div class="layer-row"><input type="checkbox" data-comp="${c}" ${state.compVisible[c] ? 'checked' : ''}/><span>${c}</span><input type="color" data-col="${c}" value="${state.compColors[c]}"/></div>`).join('');
+      scene.comps.map(c => `<div class="layer-row"><input type="checkbox" data-comp="${escHtml(c)}" ${state.compVisible[c] ? 'checked' : ''}/><span>${escHtml(c)}</span><input type="color" data-col="${escHtml(c)}" value="${escHtml(state.compColors[c])}"/></div>`).join('');
     box.querySelectorAll('input[data-line]').forEach(el => { el.onchange = () => { state.lineVisible[el.dataset.line] = el.checked; renderActiveView(); }; });
     box.querySelectorAll('input[data-comp]').forEach(el => { el.onchange = () => { state.compVisible[el.dataset.comp] = el.checked; renderActiveView(); }; });
     box.querySelectorAll('input[data-col]').forEach(el => { el.oninput = () => { state.compColors[el.dataset.col] = el.value; renderActiveView(); }; });
@@ -49,7 +58,7 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
     const opts = [];
     for (const inst of scene.instances) {
       if (idSet && !idSet.has(inst.id)) continue;
-      if (['TEE', 'REDUCER', 'VALVE', 'ELBOW'].includes(inst.comp)) opts.push(`<option value="${inst.id}">${inst.line} — ${inst.comp} (${inst.meta.ComponentId || inst.id})</option>`);
+      if (['TEE', 'REDUCER', 'VALVE', 'ELBOW'].includes(inst.comp)) opts.push(`<option value="${inst.id}">${escHtml(inst.line)} — ${escHtml(inst.comp)} (${escHtml(inst.meta.ComponentId || inst.id)})</option>`);
     }
     sel.innerHTML = opts.join('') || '<option value="">No junction</option>';
   }
@@ -112,7 +121,7 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
     state.sheets.forEach((s, idx) => {
       const st = getSheetStyle(state, s), sc = scene ? scoreCamera(scene, st.rotAngleDeg, st.elevDeg, st.rotAxis, s.includeIds) : { hardCount: 0 };
       const el = doc.createElement('div'); el.className = `sheet-tab ${idx === state.activeIdx ? 'active' : ''}`;
-      el.innerHTML = `<div class="st-top"><span>SHT ${idx + 1}</span><span>${Math.round(st.rotAngleDeg)}° | ${sc.hardCount === 0 ? '0 clash' : sc.hardCount + ' clash'}</span></div><div class="st-sub">${s.title}</div><div class="st-meta">${s.includeIds ? s.includeIds.length + ' parts' : 'All'}</div>`;
+      el.innerHTML = `<div class="st-top"><span>SHT ${idx + 1}</span><span>${Math.round(st.rotAngleDeg)}° | ${sc.hardCount === 0 ? '0 clash' : sc.hardCount + ' clash'}</span></div><div class="st-sub">${escHtml(s.title)}</div><div class="st-meta">${s.includeIds ? s.includeIds.length + ' parts' : 'All'}</div>`;
       el.onclick = () => { state.activeIdx = idx; syncSidebarFromSheet(); renderSheetTabs(); renderActiveView(); };
       bar.appendChild(el);
     });
@@ -143,7 +152,7 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
     const wrap = $('gridWrap'), paper = getPaperDims(state); wrap.innerHTML = '';
     state.sheets.forEach((s, idx) => {
       const card = doc.createElement('div'); card.className = `grid-card ${idx === state.activeIdx ? 'active' : ''}`;
-      card.innerHTML = `<div class="grid-card-head"><span>SHT ${idx + 1}: ${s.title}</span><span style="color:var(--muted)">${Math.round(getSheetStyle(state, s).rotAngleDeg)}°</span></div><div class="grid-card-body"></div>`;
+      card.innerHTML = `<div class="grid-card-head"><span>SHT ${idx + 1}: ${escHtml(s.title)}</span><span style="color:var(--muted)">${Math.round(getSheetStyle(state, s).rotAngleDeg)}°</span></div><div class="grid-card-body"></div>`;
       const cv = doc.createElement('canvas'), px = 0.85; cv.width = Math.round(paper.w * px); cv.height = Math.round(paper.h * px);
       renderSheetToTarget(scene, hlrCache, state, s, idx, state.sheets.length, makeCanvasTarget(cv.getContext('2d'), paper, px), true);
       card.querySelector('.grid-card-body').appendChild(cv);
@@ -224,7 +233,7 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
   $('btnResetView').onclick = () => { const s = state.sheets[state.activeIdx]; if (!s) return; s.panX = 0; s.panY = 0; s.zoomMul = 1; s.crop = null; renderSingleCanvas(); };
 
   const bindRange = (id, key, valId, fmt) => {
-    $(id).oninput = e => { const v = parseFloat(e.target.value); setSheetOverride(key, v); if (valId) $(valId).textContent = fmt(v); if (key === 'rotAngleDeg' || key === 'camElev') drawClashHeatmap(state.sheets[state.activeIdx]); renderActiveView(); };
+    $(id).oninput = e => { const v = parseFloat(e.target.value); setSheetOverride(key, v); if (valId) $(valId).textContent = fmt(v); if (key === 'rotAngleDeg' || key === 'elevDeg') drawClashHeatmap(state.sheets[state.activeIdx]); renderActiveView(); };
   };
   bindRange('camRotAngle', 'rotAngleDeg', 'rotAngleVal', v => `${Math.round(v)}°`);
   bindRange('camElev', 'elevDeg', 'elevVal', v => `${v.toFixed(1)}°`);
@@ -246,8 +255,8 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
   $('camRotAxis').onchange = e => { setSheetOverride('rotAxis', e.target.value); heatmapCache.clear(); syncSidebarFromSheet(); renderActiveView(); };
   $('hlrMode').onchange = e => { state.hlrMode = e.target.value; renderActiveView(); };
   $('optLockIsoElev').onchange = e => { setSheetOverride('lockIsoElev', e.target.checked); if (e.target.checked) setSheetOverride('elevDeg', +ISO_ELEV_DEG.toFixed(3)); syncSidebarFromSheet(); renderActiveView(); };
-  $('btnPreset3x25x35x').onclick = () => { setSheetOverride('supportScale', 3.0); setSheetOverride('suppFontSizeMm', 5.38); setSheetOverride('dimFontSizeMm', 7.70); syncSidebarFromSheet(); renderActiveView(); };
-  $('btnPreset1xStd').onclick = () => { setSheetOverride('supportScale', 1.0); setSheetOverride('suppFontSizeMm', 2.15); setSheetOverride('dimFontSizeMm', 2.20); syncSidebarFromSheet(); renderActiveView(); };
+  $('btnPresetEnlarged').onclick = () => { setSheetOverride('supportScale', 1.5); setSheetOverride('suppFontSizeMm', 3.4); setSheetOverride('dimFontSizeMm', 3.5); syncSidebarFromSheet(); renderActiveView(); };
+  $('btnPreset1xStd').onclick = () => { setSheetOverride('supportScale', 1.0); setSheetOverride('suppFontSizeMm', 2.6); setSheetOverride('dimFontSizeMm', 2.8); syncSidebarFromSheet(); renderActiveView(); };
   $('btnRepSolid').onclick = () => { setSheetOverride('pipeRepMode', 'solid_line'); syncSidebarFromSheet(); renderActiveView(); };
   $('btnRepProfile').onclick = () => { setSheetOverride('pipeRepMode', 'profile'); syncSidebarFromSheet(); renderActiveView(); };
   $('optShowWeldDots').onchange = e => { setSheetOverride('showWeldDots', e.target.checked); renderActiveView(); };
@@ -285,17 +294,28 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
       comps.push(cc);
     }
     if (comps.length < 2) return;
+    const cloneSheetBase = src => ({
+      ...src,
+      overrides: structuredClone(src.overrides || {}),
+      labelOffsets: structuredClone(src.labelOffsets || {}),
+      continuations: [],
+      crop: src.crop ? structuredClone(src.crop) : null,
+    });
     const p1 = [...comps[0], jid].sort((a, b) => a - b), p2 = comps.slice(1).flat().sort((a, b) => a - b);
     state.sheets.splice(state.activeIdx, 1,
-      { ...s, id: `sht_${Date.now()}_a`, title: `${s.title} (1/2)`, includeIds: p1, panX: 0, panY: 0 },
-      { ...s, id: `sht_${Date.now()}_b`, title: `${s.title} (2/2)`, includeIds: p2, panX: 0, panY: 0 });
+      { ...cloneSheetBase(s), id: `sht_${Date.now()}_a`, title: `${s.title} (1/2)`, includeIds: p1, panX: 0, panY: 0 },
+      { ...cloneSheetBase(s), id: `sht_${Date.now()}_b`, title: `${s.title} (2/2)`, includeIds: p2, panX: 0, panY: 0 });
     deriveContinuations(scene, state.sheets); syncSidebarFromSheet(); renderSheetTabs(); renderActiveView();
   };
   $('btnMergeSheets').onclick = () => {
     if (state.sheets.length < 2) return;
     const idx = Math.min(state.activeIdx, state.sheets.length - 2), a = state.sheets[idx], b = state.sheets[idx + 1];
     const mIds = (a.includeIds && b.includeIds) ? Array.from(new Set([...a.includeIds, ...b.includeIds])).sort((x, y) => x - y) : null;
-    state.sheets.splice(idx, 2, { ...a, title: `${a.focusLine} (MERGED)`, includeIds: mIds });
+    state.sheets.splice(idx, 2, {
+      ...a, title: `${a.focusLine} (MERGED)`, includeIds: mIds,
+      overrides: structuredClone(a.overrides || {}), labelOffsets: structuredClone(a.labelOffsets || {}),
+      continuations: [], crop: a.crop ? structuredClone(a.crop) : null,
+    });
     state.activeIdx = idx; deriveContinuations(scene, state.sheets); syncSidebarFromSheet(); renderSheetTabs(); renderActiveView();
   };
   $('btnAddSheet').onclick = () => { state.sheets.push({ id: `sht_${Date.now()}`, title: `SHEET ${state.sheets.length + 1}`, subtitle: 'CUSTOM VIEW', focusLine: 'ALL', includeIds: null, overrides: {}, panX: 0, panY: 0, zoomMul: 1, labelOffsets: {}, continuations: [] }); state.activeIdx = state.sheets.length - 1; syncSidebarFromSheet(); renderSheetTabs(); renderActiveView(); };
@@ -318,7 +338,7 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
       const r = cv.getBoundingClientRect(); cropDrag = { x1: e.clientX - r.left, y1: e.clientY - r.top, x2: e.clientX - r.left, y2: e.clientY - r.top };
     } else if (dragMode === 'rot1axis') { isRotDragging = true; }
   };
-  win.addEventListener('mousemove', e => {
+  const onMouseMove = e => {
     if (!drag) return;
     const s = state.sheets[state.activeIdx];
     if (dragMode === 'dragLbl' && activeLblDrag) {
@@ -332,8 +352,8 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
     } else if (dragMode === 'pan') {
       s.panX = oPx + (e.clientX - sx) / lastPxPerMm; s.panY = oPy - (e.clientY - sy) / lastPxPerMm; renderSingleCanvas();
     }
-  });
-  win.addEventListener('mouseup', () => {
+  };
+  const onMouseUp = () => {
     if (!drag) return;
     drag = false; activeLblDrag = null;
     if (isRotDragging) { isRotDragging = false; renderSheetTabs(); renderSingleCanvas(); }
@@ -343,43 +363,113 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
         const py1 = paper.h - Math.max(cropDrag.y1, cropDrag.y2) / lastPxPerMm, py2 = paper.h - Math.min(cropDrag.y1, cropDrag.y2) / lastPxPerMm;
         const w1 = lastLayout.xform.p2w(px1, py1), w2 = lastLayout.xform.p2w(px2, py2);
         const par = state.sheets[state.activeIdx];
-        state.sheets.push({ id: `sht_${Date.now()}`, title: `DETAIL (SHT ${state.activeIdx + 1})`, subtitle: 'ZOOMED DETAIL', focusLine: par.focusLine, includeIds: par.includeIds, overrides: JSON.parse(JSON.stringify(par.overrides || {})), crop: { minX: Math.min(w1[0], w2[0]), maxX: Math.max(w1[0], w2[0]), minY: Math.min(w1[1], w2[1]), maxY: Math.max(w1[1], w2[1]) }, panX: 0, panY: 0, zoomMul: 1, labelOffsets: {}, continuations: [] });
+        state.sheets.push({ id: `sht_${Date.now()}`, title: `DETAIL (SHT ${state.activeIdx + 1})`, subtitle: 'ZOOMED DETAIL', focusLine: par.focusLine, includeIds: structuredClone(par.includeIds), overrides: structuredClone(par.overrides || {}), crop: { minX: Math.min(w1[0], w2[0]), maxX: Math.max(w1[0], w2[0]), minY: Math.min(w1[1], w2[1]), maxY: Math.max(w1[1], w2[1]) }, panX: 0, panY: 0, zoomMul: 1, labelOffsets: {}, continuations: [] });
         state.activeIdx = state.sheets.length - 1; setTool('rot1axis'); syncSidebarFromSheet(); renderSheetTabs();
       }
       cropDrag = null; renderActiveView();
     }
-  });
+  };
+  win.addEventListener('mousemove', onMouseMove);
+  win.addEventListener('mouseup', onMouseUp);
   cv.addEventListener('wheel', e => { e.preventDefault(); const s = state.sheets[state.activeIdx]; if (!s) return; s.zoomMul = Math.max(0.2, Math.min(12, (s.zoomMul || 1) * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); renderSingleCanvas(); }, { passive: false });
 
   // File Loaders, 2.5D Live Sync & Exporters
+  const loadDwfOrXmlFile = async f => {
+    clearErr();
+    try {
+      const { xmlText, w3dBytes } = await extractDwfArchive(f);
+      if (w3dBytes && (!scene || !scene.instances.length)) {
+        pendingDwfXml = null;
+        loadScene(parseW3dToScene(w3dBytes, xmlText, f.name));
+        $('statsPill').textContent = `${scene.instances.length} Parts (W3D+XML) | ${scene.lines.length} Lines`;
+        return;
+      }
+      if (xmlText && scene && scene.instances.length) {
+        const matched = applyDwfXmlMetadataToScene(scene, xmlText);
+        if (matched > 0) {
+          hlrCache.clear(); heatmapCache.clear();
+          scene.lines.forEach(l => { if (!(l in state.lineVisible)) state.lineVisible[l] = true; });
+          buildLayerControls(); syncSidebarFromSheet(); renderSheetTabs(); renderActiveView();
+          $('statsPill').textContent = `${scene.instances.length} Parts | Enriched ${matched} from DWF/XML`;
+          return;
+        }
+        if (w3dBytes) {
+          pendingDwfXml = null;
+          loadScene(parseW3dToScene(w3dBytes, xmlText, f.name));
+          $('statsPill').textContent = `${scene.instances.length} Parts (W3D+XML) | ${scene.lines.length} Lines`;
+          return;
+        }
+      }
+      if (xmlText) {
+        pendingDwfXml = xmlText;
+        $('statsPill').textContent = `Queued ${f.name} metadata — load .DXF or Sync 2.5D to apply`;
+        return;
+      }
+      showErr(`${f.name}: no 3D W3D or eModel XML found (2D ePlot DWF?)`);
+    } catch (err) {
+      showErr(`DWF/XML load error: ${err?.message || err}`);
+    }
+  };
+  const loadDxfFile = async f => {
+    clearErr();
+    try {
+      const next = parseDxfTextToScene(await f.text(), f.name);
+      if (pendingDwfXml) { applyDwfXmlMetadataToScene(next, pendingDwfXml); pendingDwfXml = null; }
+      loadScene(next);
+    } catch (err) {
+      showErr(`DXF load error: ${err?.message || err}`);
+    }
+  };
+  const loadPlanFile = async f => {
+    clearErr();
+    try {
+      applyLoadedPlan(JSON.parse(await f.text()));
+    } catch (err) {
+      showErr(`Plan JSON error: ${err?.message || err}`);
+    }
+  };
   $('btnLoadDxf').onclick = () => $('dxfFileInput').click();
   $('btnLoadDwf').onclick = () => $('dwfFileInput').click();
   $('btnLoadPlan').onclick = () => $('planFileInput').click();
-  $('dxfFileInput').onchange = async e => { const f = e.target.files?.[0]; if (f) loadScene(parseDxfTextToScene(await f.text(), f.name)); };
-  $('dwfFileInput').onchange = async e => { const f = e.target.files?.[0]; if (f && scene) { applyDwfXmlMetadataToScene(scene, await extractDwfXmlText(f)); syncSidebarFromSheet(); renderActiveView(); } };
-  $('planFileInput').onchange = async e => { const f = e.target.files?.[0]; if (f) applyLoadedPlan(JSON.parse(await f.text())); };
-  $('btnSyncSel').onclick = async () => { if (editorBridge?.syncSelection) loadScene(await editorBridge.syncSelection()); };
-  $('btnSyncAll').onclick = async () => { if (editorBridge?.syncAll) loadScene(await editorBridge.syncAll()); };
+  $('dxfFileInput').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await loadDxfFile(f); };
+  $('dwfFileInput').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await loadDwfOrXmlFile(f); };
+  $('planFileInput').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await loadPlanFile(f); };
+  $('btnSyncSel').onclick = async () => { clearErr(); if (editorBridge?.syncSelection) loadScene(await editorBridge.syncSelection()); };
+  $('btnSyncAll').onclick = async () => { clearErr(); if (editorBridge?.syncAll) loadScene(await editorBridge.syncAll()); };
   if (!editorBridge) { $('btnSyncSel').style.display = 'none'; $('btnSyncAll').style.display = 'none'; }
 
   const dropEl = $('dropOverlay');
-  win.addEventListener('dragover', e => { e.preventDefault(); dropEl.classList.add('show'); });
-  win.addEventListener('dragleave', e => { if (e.target === dropEl) dropEl.classList.remove('show'); });
-  win.addEventListener('drop', async e => {
+  const onDragOver = e => { e.preventDefault(); dropEl.classList.add('show'); };
+  const onDragLeave = e => { if (e.target === dropEl) dropEl.classList.remove('show'); };
+  const onDrop = async e => {
     e.preventDefault(); dropEl.classList.remove('show');
     for (const f of e.dataTransfer?.files || []) {
       const n = f.name.toLowerCase();
-      if (n.endsWith('.dxf')) loadScene(parseDxfTextToScene(await f.text(), f.name));
-      else if ((n.endsWith('.dwf') || n.endsWith('.xml')) && scene) { applyDwfXmlMetadataToScene(scene, await extractDwfXmlText(f)); renderActiveView(); }
-      else if (n.endsWith('.json')) applyLoadedPlan(JSON.parse(await f.text()));
+      if (n.endsWith('.dxf')) await loadDxfFile(f);
+      else if (n.endsWith('.dwf') || n.endsWith('.xml')) await loadDwfOrXmlFile(f);
+      else if (n.endsWith('.json')) await loadPlanFile(f);
+      else showErr(`Unsupported file type: ${f.name}`);
     }
-  });
+  };
+  const onResize = () => renderActiveView();
+  win.addEventListener('dragover', onDragOver);
+  win.addEventListener('dragleave', onDragLeave);
+  win.addEventListener('drop', onDrop);
   $('btnSavePlan').onclick = () => { if (scene) downloadBlob(JSON.stringify(buildPlanJsonObject(scene, state), null, 2), `${scene.title}_sheet_plan_v7.json`, 'application/json'); };
   $('btnExportCsv').onclick = () => { if (scene) downloadBlob(buildActiveSheetMtoCsv(scene, state), `${scene.title}_MTO_SHT${String(state.activeIdx + 1).padStart(2, '0')}.csv`, 'text/csv;charset=utf-8'); };
   $('btnExportSvg').onclick = () => { if (scene) downloadBlob(buildActiveSheetSvg(scene, hlrCache, state), `${state.tbDwgNo.replace(/[^A-Za-z0-9_-]/g, '')}_SHT${String(state.activeIdx + 1).padStart(2, '0')}.svg`, 'image/svg+xml'); };
   $('btnExportPdf').onclick = () => { if (scene) downloadBlob(buildMultiSheetPdfBytes(scene, hlrCache, state), `${state.tbDwgNo.replace(/[^A-Za-z0-9_-]/g, '')}_Annotated_${state.sheets.length}Shts-v7.pdf`, 'application/pdf'); };
-  win.addEventListener('resize', renderActiveView);
+  win.addEventListener('resize', onResize);
+
+  const dispose = () => {
+    win.removeEventListener('mousemove', onMouseMove);
+    win.removeEventListener('mouseup', onMouseUp);
+    win.removeEventListener('dragover', onDragOver);
+    win.removeEventListener('dragleave', onDragLeave);
+    win.removeEventListener('drop', onDrop);
+    win.removeEventListener('resize', onResize);
+  };
 
   if (initialScene) loadScene(initialScene, initialPlan);
-  return { loadScene, applyLoadedPlan, getState: () => state, exportPdf: () => buildMultiSheetPdfBytes(scene, hlrCache, state), exportSvg: () => buildActiveSheetSvg(scene, hlrCache, state), exportCsv: () => buildActiveSheetMtoCsv(scene, state) };
+  return { loadScene, applyLoadedPlan, getState: () => state, dispose, exportPdf: () => buildMultiSheetPdfBytes(scene, hlrCache, state), exportSvg: () => buildActiveSheetSvg(scene, hlrCache, state), exportCsv: () => buildActiveSheetMtoCsv(scene, state) };
 }

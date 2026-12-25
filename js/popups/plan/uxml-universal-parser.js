@@ -1,5 +1,5 @@
 // Universal parser and validator for both uxml-topology-v1 and uxml-topology-v2.1,
-// plus full uxml-topology-v2.1 XML serialization. Runs in browser and Node without external XML libs.
+// plus synchronized uxml-topology-v2.1 XML serialization.
 import { steelSection } from '../../../data/catalogue/steel-catalogue.js';
 
 const FALLBACK_SECTIONS = {
@@ -17,30 +17,101 @@ function escapeAttrJson(obj) {
   return JSON.stringify(obj).replace(/&/g, '&amp;').replace(/'/g, '&apos;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-function extractXmlSectionsRegex(xmlText) {
-  const rootMatch = /<UXML\b([^>]*)>/i.exec(xmlText);
-  if (!rootMatch) throw new Error('Expected <UXML> root element');
-  const attr = (str, k) => {
-    const m = new RegExp(`\\b${k}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(str);
-    return m ? decodeXmlEntities(m[1] ?? m[2] ?? '') : '';
+// Quote-aware XML fallback scanner for Node when DOMParser is unavailable.
+function scanAttrs(src, gtIdx, startIdx) {
+  const tagText = src.slice(startIdx, gtIdx);
+  const attrs = {};
+  let i = 0;
+  while (i < tagText.length) {
+    while (i < tagText.length && /\s/.test(tagText[i])) i++;
+    const k0 = i;
+    while (i < tagText.length && /[\w:-]/.test(tagText[i])) i++;
+    const key = tagText.slice(k0, i);
+    while (i < tagText.length && /\s/.test(tagText[i])) i++;
+    if (tagText[i] !== '=') { i++; continue; }
+    i++;
+    while (i < tagText.length && /\s/.test(tagText[i])) i++;
+    const q = tagText[i];
+    if (q !== '"' && q !== "'") continue;
+    i++;
+    const v0 = i;
+    while (i < tagText.length && tagText[i] !== q) i++;
+    if (key) attrs[key] = decodeXmlEntities(tagText.slice(v0, i));
+    i++;
+  }
+  return attrs;
+}
+
+function findTagClose(src, fromIdx) {
+  let q = null;
+  for (let i = fromIdx; i < src.length; i++) {
+    const ch = src[i];
+    if (q) { if (ch === q) q = null; continue; }
+    if (ch === '"' || ch === "'") q = ch;
+    else if (ch === '>') return i;
+  }
+  return -1;
+}
+
+function extractXmlSections(xmlText) {
+  if (typeof DOMParser !== 'undefined') {
+    const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('Invalid UXML/XML document');
+    const root = doc.documentElement;
+    if (!root || root.localName !== 'UXML') throw new Error('Expected <UXML> root element');
+    const schemaVersion = root.getAttribute('schemaVersion') || 'uxml-topology-v1';
+    const profile = root.getAttribute('profile') || '';
+    const readSingle = tag => {
+      const el = Array.from(root.children).find(c => c.localName === tag);
+      const d = el?.getAttribute('data');
+      return d ? JSON.parse(d) : {};
+    };
+    const readItems = tag => {
+      const sec = Array.from(root.children).find(c => c.localName === tag);
+      if (!sec) return [];
+      return Array.from(sec.children)
+        .filter(c => c.localName === 'Item')
+        .map(it => it.getAttribute('data'))
+        .filter(Boolean)
+        .map(d => JSON.parse(d));
+    };
+    return { schemaVersion, profile, readSingle, readItems };
+  }
+
+  const rootOpen = /<UXML\b/i.exec(xmlText);
+  if (!rootOpen) throw new Error('Expected <UXML> root element');
+  const rootGt = findTagClose(xmlText, rootOpen.index + 5);
+  if (rootGt < 0) throw new Error('Malformed <UXML> root element');
+  const rootAttrs = scanAttrs(xmlText, rootGt, rootOpen.index + 5);
+  const schemaVersion = rootAttrs.schemaVersion || 'uxml-topology-v1';
+  const profile = rootAttrs.profile || '';
+
+  const findOpen = tag => {
+    const re = new RegExp(`<${tag}\\b`, 'i');
+    const m = re.exec(xmlText);
+    if (!m) return null;
+    const gt = findTagClose(xmlText, m.index + tag.length + 1);
+    return gt < 0 ? null : { openStart: m.index, bodyStart: gt + 1, selfClosed: xmlText[gt - 1] === '/', attrs: scanAttrs(xmlText, gt, m.index + tag.length + 1) };
   };
-  const schemaVersion = attr(rootMatch[1], 'schemaVersion') || 'uxml-topology-v1';
-  const profile = attr(rootMatch[1], 'profile') || '';
   const readSingle = tag => {
-    const m = new RegExp(`<${tag}\\b([^>]*)/?>`, 'i').exec(xmlText);
-    if (!m) return {};
-    const d = attr(m[1], 'data');
-    return d ? JSON.parse(d) : {};
+    const h = findOpen(tag);
+    return h?.attrs?.data ? JSON.parse(h.attrs.data) : {};
   };
   const readItems = tag => {
-    const secRe = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i');
-    const sec = secRe.exec(xmlText);
-    if (!sec) return [];
-    const items = [], itemRe = /<Item\b([^>]*)\/?>/gi;
-    let im;
-    while ((im = itemRe.exec(sec[1]))) {
-      const d = attr(im[1], 'data');
-      if (d) items.push(JSON.parse(d));
+    const h = findOpen(tag);
+    if (!h || h.selfClosed) return [];
+    const closeIdx = xmlText.toLowerCase().indexOf(`</${tag.toLowerCase()}>`, h.bodyStart);
+    if (closeIdx < 0) return [];
+    const body = xmlText.slice(h.bodyStart, closeIdx), items = [];
+    let p = 0;
+    while (p < body.length) {
+      const hit = body.slice(p).search(/<Item\b/i);
+      if (hit < 0) break;
+      const gt = findTagClose(body, p + hit + 5);
+      if (gt < 0) break;
+      const attrs = scanAttrs(body, gt, p + hit + 5);
+      if (attrs.data) items.push(JSON.parse(attrs.data));
+      p = gt + 1;
     }
     return items;
   };
@@ -71,7 +142,7 @@ export function resolveSectionProps(designationRaw, warnings = []) {
     if (mUb) {
       const d = Number(mUb[2]), b = mUb[1].toUpperCase() === 'UC' ? d : Math.round(d * 0.58);
       warnings.push(`Nominal section "${id}" approximated from nominal depth ${d} mm`);
-      return { sectionId: id, profileShape: 'I_SECTION', D_mm: d, B_mm: b, tw_mm: 5.5, tf_mm: 7.5, massKgPerM: +((d * 0.12)).toFixed(1), catalogueRef: 'nominal-fallback' };
+      return { sectionId: id, profileShape: 'I_SECTION', D_mm: d, B_mm: b, tw_mm: 5.5, tf_mm: 7.5, massKgPerM: +(d * 0.12).toFixed(1), catalogueRef: 'nominal-fallback' };
     }
   }
   warnings.push(`Unrecognized section "${id || '(none)'}" — fallback UB 254x146x31 used`);
@@ -81,18 +152,29 @@ export function resolveSectionProps(designationRaw, warnings = []) {
 function clusterCoords(values, tol = 50) {
   const sorted = [...values].filter(Number.isFinite).sort((a, b) => a - b);
   const out = [];
-  for (const v of sorted) {
-    if (!out.length || Math.abs(v - out[out.length - 1]) > tol) out.push(Math.round(v));
-  }
+  for (const v of sorted) if (!out.length || Math.abs(v - out[out.length - 1]) > tol) out.push(Math.round(v));
   return out;
 }
 
-const DEFAULT_TEMPLATES = {
+function distPtToSeg3D(p, a, b) {
+  const vx = b.x - a.x, vy = b.y - a.y, vz = b.z - a.z, len2 = vx * vx + vy * vy + vz * vz;
+  if (len2 < 1e-6) return Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z);
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy + (p.z - a.z) * vz) / len2));
+  return Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy), p.z - (a.z + t * vz));
+}
+
+export const DEFAULT_TEMPLATES = {
   'TPL-BP-4M20-PINNED': {
     templateId: 'TPL-BP-4M20-PINNED', detailRef: 'D1', family: 'PINNED_BASE_PLATE', fixity: 'PINNED_BASE',
     parts: [{ partKey: 'BASE_PLATE', shape: 'BASE_PLATE', material: 'S355', thicknessMm: 20, lengthXjMm: 350, widthYjMm: 350, heightZjMm: 20, originLocalMm: { xj: 0, yj: 0, zj: 0 } }, { partKey: 'GROUT_PAD', shape: 'GROUT_PAD', material: 'NON_SHRINK_GROUT', thicknessMm: 25, lengthXjMm: 350, widthYjMm: 350, heightZjMm: 25, originLocalMm: { xj: 0, yj: 0, zj: -25 } }],
     boltGroups: [{ groupKey: 'ANCHOR_BOLTS', grade: 'ISO 898-1 8.8', diameterMm: 20, holeDiameterMm: 26, rows: 2, cols: 2, firstBoltXjMm: -125, gaugeXjMm: 250, gaugeYjMm: 250, minEdgeEndMm: 50, embedmentMm: 350, projectionMm: 75 }],
     welds: [{ weldKey: 'COL_SHAFT_TO_BASE_PLATE', legMm: 6, sides: 'ARROW_SIDE', allAround: true, seamStartLocalMm: { xj: -101.6, yj: -101.8, zj: 20 }, seamEndLocalMm: { xj: 101.6, yj: 101.8, zj: 20 } }],
+  },
+  'TPL-BP-STIFF-8M24': {
+    templateId: 'TPL-BP-STIFF-8M24', detailRef: 'D1M', family: 'MOMENT_BASE_PLATE', fixity: 'FIXED_BASE',
+    parts: [{ partKey: 'BASE_PLATE', shape: 'BASE_PLATE', material: 'S355', thicknessMm: 25, lengthXjMm: 450, widthYjMm: 450, heightZjMm: 25, originLocalMm: { xj: 0, yj: 0, zj: 0 } }, { partKey: 'GROUT_PAD', shape: 'GROUT_PAD', material: 'NON_SHRINK_GROUT', thicknessMm: 25, lengthXjMm: 450, widthYjMm: 450, heightZjMm: 25, originLocalMm: { xj: 0, yj: 0, zj: -25 } }],
+    boltGroups: [{ groupKey: 'ANCHOR_BOLTS', grade: 'ISO 898-1 8.8', diameterMm: 24, holeDiameterMm: 30, rows: 2, cols: 4, firstBoltXjMm: -165, gaugeXjMm: 330, gaugeYjMm: 110, minEdgeEndMm: 55 }],
+    welds: [{ weldKey: 'COL_MOMENT_BASE_WELD', legMm: 8, sides: 'BOTH_SIDES', allAround: true, seamStartLocalMm: { xj: -101.6, yj: -101.8, zj: 25 }, seamEndLocalMm: { xj: 101.6, yj: 101.8, zj: 25 } }],
   },
   'TPL-FIN-MAJOR-3M20': {
     templateId: 'TPL-FIN-MAJOR-3M20', detailRef: 'D2A', family: 'FIN_PLATE', fixity: 'PINNED_SHEAR',
@@ -107,6 +189,13 @@ const DEFAULT_TEMPLATES = {
     parts: [{ partKey: 'EXTENDED_FIN_PLATE', shape: 'RECT_PLATE', material: 'S355', thicknessMm: 10, lengthXjMm: 195, heightZjMm: 180, originLocalMm: { xj: 3.6, yj: 3, zj: 0 } }],
     boltGroups: [{ groupKey: 'WEB_BOLTS', grade: 'ISO 898-1 8.8', diameterMm: 20, holeDiameterMm: 22, rows: 3, cols: 1, firstBoltXjMm: 153.6, pitchZjMm: 60, minEdgeEndMm: 30 }],
     welds: [{ weldKey: 'EXT_FIN_PLATE_TO_COL_WEB', legMm: 6, sides: 'BOTH_SIDES', allAround: false, seamStartLocalMm: { xj: 3.6, yj: 3, zj: -90 }, seamEndLocalMm: { xj: 3.6, yj: 3, zj: 90 } }],
+  },
+  'TPL-MOMENT-ENDPLATE-6M20': {
+    templateId: 'TPL-MOMENT-ENDPLATE-6M20', detailRef: 'D2M', family: 'MOMENT_END_PLATE', fixity: 'RIGID_MOMENT',
+    setbackRule: { mode: 'END_PLATE_THK', clearanceMm: 20 },
+    parts: [{ partKey: 'MOMENT_END_PLATE', shape: 'RECT_PLATE', material: 'S355', thicknessMm: 20, lengthXjMm: 200, widthYjMm: 20, heightZjMm: 320, originLocalMm: { xj: 101.6, yj: 0, zj: 0 } }],
+    boltGroups: [{ groupKey: 'MOMENT_BOLTS', grade: 'ISO 898-1 8.8', diameterMm: 20, holeDiameterMm: 22, rows: 3, cols: 2, firstBoltXjMm: 151.6, pitchZjMm: 80, minEdgeEndMm: 40 }],
+    welds: [{ weldKey: 'BEAM_TO_ENDPLATE_WELD', legMm: 8, sides: 'BOTH_SIDES', allAround: true, seamStartLocalMm: { xj: 101.6, yj: 0, zj: -140 }, seamEndLocalMm: { xj: 101.6, yj: 0, zj: 140 } }],
   },
   'TPL-COPED-FIN-3M20': {
     templateId: 'TPL-COPED-FIN-3M20', detailRef: 'D3', family: 'COPED_FIN_PLATE', fixity: 'PINNED_SHEAR',
@@ -149,7 +238,7 @@ export function validateUxmlV21Doc(doc) {
 }
 
 export function parseUxmlToPlanDocument(xmlText, sourceFilename = 'model.uxml') {
-  const { schemaVersion, profile, readSingle, readItems } = extractXmlSectionsRegex(xmlText);
+  const { schemaVersion, profile, readSingle, readItems } = extractXmlSections(xmlText);
   const warnings = [], header = readSingle('Header'), units = readSingle('Units'), adapter = readSingle('Adapter');
   const rawComps = readItems('Components'), rawAnchors = readItems('Anchors'), rawPipes = readItems('Pipelines');
   const rawPorts = readItems('Ports'), rawSegs = readItems('Segments');
@@ -157,9 +246,7 @@ export function parseUxmlToPlanDocument(xmlText, sourceFilename = 'model.uxml') 
   const isV21 = /^uxml-topology-v2/i.test(schemaVersion);
 
   const sectionCatalog = {};
-  if (isV21) {
-    for (const s of readItems('SectionCatalog')) sectionCatalog[s.sectionId] = s;
-  }
+  if (isV21) for (const s of readItems('SectionCatalog')) sectionCatalog[s.sectionId] = s;
 
   const getAttr = (c, k) => c[k] ?? c.rawAttributes?.[k] ?? c.derived?.engineeringAttributes?.[k];
   const components = rawComps.map(c => {
@@ -173,9 +260,7 @@ export function parseUxmlToPlanDocument(xmlText, sourceFilename = 'model.uxml') 
     const u = wpLen > 1e-6 ? [dx / wpLen, dy / wpLen, dz / wpLen] : [1, 0, 0];
     const orient = c.orientation || (Math.abs(u[2]) > 0.7 ? 'VERTICAL' : 'HORIZONTAL');
     const normType = isTray ? 'CABLE-TRAY' : rawType;
-    if ((normType === 'STEEL-MEMBER' || normType === 'CABLE-TRAY') && secRef && !sectionCatalog[secRef]) {
-      sectionCatalog[secRef] = resolveSectionProps(secRef, warnings);
-    }
+    if ((normType === 'STEEL-MEMBER' || normType === 'CABLE-TRAY') && secRef && !sectionCatalog[secRef]) sectionCatalog[secRef] = resolveSectionProps(secRef, warnings);
     const localFrame = c.localFrame || {
       memberAxis: u,
       majorAxis: Math.abs(u[2]) > 0.7 ? [0, -1, 0] : (Math.abs(u[0]) > 0.7 ? [0, 1, 0] : [-1, 0, 0]),
@@ -186,12 +271,7 @@ export function parseUxmlToPlanDocument(xmlText, sourceFilename = 'model.uxml') 
     const mark = c.draftingRole?.memberMark || getAttr(c, 'STEEL-MARK') || c.name || c.id;
     const material = c.material || getAttr(c, 'MATERIAL') || (normType === 'CABLE-TRAY' ? 'Galvanised steel' : 'S355');
     return {
-      ...c,
-      type: normType,
-      sectionRef: secRef || c.sectionRef,
-      material,
-      orientation: orient,
-      localFrame,
+      ...c, type: normType, sectionRef: secRef || c.sectionRef, material, orientation: orient, localFrame,
       draftingRole: c.draftingRole || { discipline: normType === 'CABLE-TRAY' ? 'ELECTRICAL_REFERENCE' : 'STRUCTURAL_PRIMARY', memberMark: mark },
       physicalEnds: c.physicalEnds || { startSetbackMm: 0, endSetbackMm: 0, workPointLengthMm: +wpLen.toFixed(1), cutLengthMm: +wpLen.toFixed(1), startCope: null, endCope: null },
       _wpLenMm: wpLen,
@@ -220,20 +300,25 @@ export function parseUxmlToPlanDocument(xmlText, sourceFilename = 'model.uxml') 
     warnings.push(`Synthesized ${xGrids.length}x${yGrids.length} grid system and ${zs.length} tier level(s) from ${schemaVersion}`);
   }
 
-  let connectionTemplates = isV21 ? Object.fromEntries(readItems('ConnectionTemplates').map(t => [t.templateId, t])) : { ...DEFAULT_TEMPLATES };
+  let connectionTemplates = isV21
+    ? { ...DEFAULT_TEMPLATES, ...Object.fromEntries(readItems('ConnectionTemplates').map(t => [t.templateId, t])) }
+    : { ...DEFAULT_TEMPLATES };
   let connections = isV21 ? readItems('Connections') : [];
   let supports = isV21 ? readItems('Supports') : [];
   let nodes = isV21 ? readItems('Nodes') : [];
   let holds = isV21 ? readItems('HoldLedger') : [];
 
   if (!isV21 && (cols.length || beams.length)) {
-    const colSec = cols[0] ? sectionCatalog[cols[0].sectionRef] : null;
-    const bmSec = beams[0] ? sectionCatalog[beams[0].sectionRef] : null;
+    const colSec = cols[0] ? sectionCatalog[cols[0].sectionRef] : null, bmSec = beams[0] ? sectionCatalog[beams[0].sectionRef] : null;
     const sbFl = colSec ? colSec.D_mm / 2 + 10 : 111.6, sbWb = colSec ? colSec.B_mm / 2 + 10 : 111.8, sbCp = bmSec ? bmSec.tw_mm / 2 + 10 : 13;
-    const isNear = (p, q) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < 30;
     const endToCol = p => cols.find(col => {
       const ca = anchors[col.anchorIds?.[0]]?.point, cb = anchors[col.anchorIds?.[1]]?.point;
       return ca && cb && Math.hypot(p.x - ca.x, p.y - ca.y) < 30 && p.z >= Math.min(ca.z, cb.z) - 20 && p.z <= Math.max(ca.z, cb.z) + 20;
+    });
+    const endToBeam = (selfBm, pt) => beams.find(ob => {
+      if (ob.id === selfBm.id) return false;
+      const a = anchors[ob.anchorIds?.[0]]?.point, b = anchors[ob.anchorIds?.[1]]?.point;
+      return a && b && distPtToSeg3D(pt, a, b) < 50;
     });
     for (const col of cols) {
       const p0 = anchors[col.anchorIds?.[0]]?.point;
@@ -242,27 +327,31 @@ export function parseUxmlToPlanDocument(xmlText, sourceFilename = 'model.uxml') 
     for (const bm of beams) {
       const p1 = anchors[bm.anchorIds?.[0]]?.point, p2 = anchors[bm.anchorIds?.[1]]?.point;
       if (!p1 || !p2) continue;
-      const ends = [[p1, 'EP1', 'startSetbackMm'], [p2, 'EP2', 'endSetbackMm']];
       let cut = bm._wpLenMm;
-      for (const [pt, endName, sbKey] of ends) {
+      for (const [pt, endName, sbKey] of [[p1, 'EP1', 'startSetbackMm'], [p2, 'EP2', 'endSetbackMm']]) {
         const hostCol = endToCol(pt);
         if (hostCol) {
           const isX = Math.abs(bm.localFrame.memberAxis[0]) > 0.7;
-          const entryFace = isX ? 'COLUMN_FLANGE_MAJOR' : 'COLUMN_WEB_MINOR';
-          const sb = isX ? sbFl : sbWb;
+          const entryFace = isX ? 'COLUMN_FLANGE_MAJOR' : 'COLUMN_WEB_MINOR', sb = isX ? sbFl : sbWb;
           bm.physicalEnds[sbKey] = sb; cut -= sb;
           connections.push({ id: `conn:${bm.id}:${endName}`, templateId: isX ? 'TPL-FIN-MAJOR-3M20' : 'TPL-EXTFIN-MINOR-3M20', detailRef: isX ? 'D2A' : 'D2B', supportingComponentId: hostCol.id, supportedComponentId: bm.id, supportedEnd: endName, entryFace, resolvedGeometry: { setbackMm: sb, cope: null }, designForces: { basis: 'GENERAL_NOTE_DEFAULT', showOnGaPlan: false } });
         } else {
-          const hostBm = beams.find(ob => ob.id !== bm.id && (isNear(pt, anchors[ob.anchorIds?.[0]]?.point || pt) === false) && Math.hypot(pt.z - (anchors[ob.anchorIds?.[0]]?.point?.z ?? -1), 0) < 30);
-          bm.physicalEnds[sbKey] = sbCp; cut -= sbCp;
-          const cope = { topFlange: true, bottomFlange: true, depthMm: 25, lengthMm: 85, radiusMm: 15 };
-          bm.physicalEnds[endName === 'EP1' ? 'startCope' : 'endCope'] = cope;
-          connections.push({ id: `conn:${bm.id}:${endName}`, templateId: 'TPL-COPED-FIN-3M20', detailRef: 'D3', supportingComponentId: hostBm?.id || beams[0].id, supportedComponentId: bm.id, supportedEnd: endName, entryFace: 'BEAM_WEB_COPED', resolvedGeometry: { setbackMm: sbCp, cope }, designForces: { basis: 'GENERAL_NOTE_DEFAULT', showOnGaPlan: false } });
+          const hostBm = endToBeam(bm, pt);
+          if (hostBm) {
+            bm.physicalEnds[sbKey] = sbCp; cut -= sbCp;
+            const cope = { topFlange: true, bottomFlange: true, depthMm: 25, lengthMm: 85, radiusMm: 15 };
+            bm.physicalEnds[endName === 'EP1' ? 'startCope' : 'endCope'] = cope;
+            connections.push({ id: `conn:${bm.id}:${endName}`, templateId: 'TPL-COPED-FIN-3M20', detailRef: 'D3', supportingComponentId: hostBm.id, supportedComponentId: bm.id, supportedEnd: endName, entryFace: 'BEAM_WEB_COPED', resolvedGeometry: { setbackMm: sbCp, cope }, designForces: { basis: 'GENERAL_NOTE_DEFAULT', showOnGaPlan: false } });
+          }
         }
       }
       bm.physicalEnds.cutLengthMm = +Math.max(0, cut).toFixed(1);
     }
-    trays.forEach((tr, idx) => connections.push({ id: `conn:tray:${idx}`, templateId: 'TPL-TRAY-CLIP-M10', detailRef: 'D4', supportingComponentId: beams[0]?.id || '', supportedComponentId: tr.id, entryFace: 'TOP_FLANGE_SEATING', resolvedGeometry: { setbackMm: 14.3, cope: null }, designForces: { basis: 'GENERAL_NOTE_DEFAULT', showOnGaPlan: false } }));
+    trays.forEach((tr, idx) => {
+      const p1 = anchors[tr.anchorIds?.[0]]?.point;
+      const host = p1 ? beams.find(b => { const a = anchors[b.anchorIds?.[0]]?.point, q = anchors[b.anchorIds?.[1]]?.point; return a && q && distPtToSeg3D({ ...p1, z: a.z }, a, q) < 400; }) : null;
+      connections.push({ id: `conn:tray:${idx}`, templateId: 'TPL-TRAY-CLIP-M10', detailRef: 'D4', supportingComponentId: host?.id || beams[0]?.id || '', supportedComponentId: tr.id, entryFace: 'TOP_FLANGE_SEATING', resolvedGeometry: { setbackMm: 14.3, cope: null }, designForces: { basis: 'GENERAL_NOTE_DEFAULT', showOnGaPlan: false } });
+    });
   }
 
   const doc = {
@@ -279,10 +368,13 @@ export function parseUxmlToPlanDocument(xmlText, sourceFilename = 'model.uxml') 
 
 export function serializePlanDocToFullUxmlV21(state, loadedDoc, meta, mto) {
   const webX = state.decisions.H5.value === 'WEB_PARALLEL_TO_X_GRID_AB';
+  const fixity = state.decisions.H6.value;
+  const isMoment = fixity === 'MOMENT_FRAME_X_AND_Y', isIntentOnly = fixity === 'INTENT_ONLY_FABRICATOR';
+
   const hdr = {
     ...(loadedDoc?.Header || {}),
     projectId: meta.projectId, modelId: meta.modelId, calcDocumentRef: meta.calcRef,
-    createdBy: 'GLB-PCF-2.5-Editor/PlanStudio', createdAt: '2026-12-25T00:00:00.000Z',
+    createdBy: 'GLB-PCF-2.5-Editor/PlanStudio', createdAt: 'static-deterministic-export',
     axes: {
       version: 'uxml-axes/2.1',
       stored: { id: 'PSI116_XYZ_MM', up: '+Z', unit: 'mm', handedness: 'RIGHT_HANDED' },
@@ -295,14 +387,42 @@ export function serializePlanDocToFullUxmlV21(state, loadedDoc, meta, mto) {
   const grid = loadedDoc?.GridSystem || {
     xGrids: meta.xLabels.map((l, i) => ({ label: l, coordMm: i * meta.s.bayLen })),
     yGrids: meta.yLabels.map((l, i) => ({ label: l, coordMm: i * meta.s.width })),
-    levels: meta.s.levels.map(l => ({ id: l.id, name: l.label, nominalZMm: l.z, referenceKind: l.hasTrays ? 'STEEL_TIER' : 'STEEL_TIER' })),
+    levels: meta.s.levels.map(l => ({ id: l.id, name: l.label, nominalZMm: l.z, referenceKind: 'STEEL_TIER' })),
   };
   const secs = loadedDoc ? Object.values(loadedDoc.SectionCatalog) : [
     { sectionId: meta.p.colSec, profileShape: 'I_SECTION', D_mm: meta.p.colD, B_mm: meta.p.colB, tw_mm: meta.p.colTw, tf_mm: meta.p.colTf, massKgPerM: meta.p.colKgM },
     { sectionId: meta.p.beamSec, profileShape: 'I_SECTION', D_mm: meta.p.bmD, B_mm: meta.p.bmB, tw_mm: meta.p.bmTw, tf_mm: meta.p.bmTf, massKgPerM: meta.p.bmKgM },
   ];
+
+  const syncedComps = (loadedDoc?.Components || []).map(c => {
+    if (c.type === 'STEEL-MEMBER' && c.orientation === 'VERTICAL') {
+      return { ...c, localFrame: { ...c.localFrame, webPlaneAxis: webX ? [1, 0, 0] : [0, 1, 0], majorAxis: webX ? [0, -1, 0] : [1, 0, 0], rollDeg: webX ? 0 : 90 } };
+    }
+    return c;
+  });
+  const compsById = Object.fromEntries(syncedComps.map(c => [c.id, c]));
+  const syncedSupports = (loadedDoc?.Supports || []).map(sup => ({
+    ...sup,
+    templateId: isIntentOnly ? 'INTENT_ONLY' : isMoment ? 'TPL-BP-STIFF-8M24' : sup.templateId,
+    detailRef: isIntentOnly ? 'INTENT' : isMoment ? 'D1M' : sup.detailRef,
+  }));
+  const syncedConns = isIntentOnly ? [] : (loadedDoc?.Connections || []).map(c => {
+    if (c.detailRef === 'D2A' || c.detailRef === 'D2B' || c.detailRef === 'D2M') {
+      const bm = compsById[c.supportedComponentId], col = compsById[c.supportingComponentId];
+      let nextFace = c.entryFace;
+      if (bm?.localFrame && col?.localFrame) {
+        const dot = Math.abs(bm.localFrame.memberAxis[0] * col.localFrame.webPlaneAxis[0] + bm.localFrame.memberAxis[1] * col.localFrame.webPlaneAxis[1]);
+        nextFace = dot > 0.99 ? 'COLUMN_FLANGE_MAJOR' : 'COLUMN_WEB_MINOR';
+      }
+      if (isMoment) return { ...c, entryFace: nextFace, templateId: 'TPL-MOMENT-ENDPLATE-6M20', detailRef: 'D2M' };
+      const isFlange = nextFace === 'COLUMN_FLANGE_MAJOR';
+      return { ...c, entryFace: nextFace, templateId: isFlange ? 'TPL-FIN-MAJOR-3M20' : 'TPL-EXTFIN-MINOR-3M20', detailRef: isFlange ? 'D2A' : 'D2B' };
+    }
+    return c;
+  });
+
   const holds = Object.entries(state.decisions).map(([holdId, d]) => ({
-    holdId, category: d.cat, status: d.confirmed ? 'RESOLVED' : 'SKIPPED_USING_DEFAULT',
+    holdId, category: d.cat, status: d.confirmed ? 'RESOLVED' : 'PROVISIONAL_DEFAULT',
     skipAllowed: true, activeValue: d.value, defaultApplied: d.fallback,
     description: (d.options.find(o => o.v === d.value) || d.options[0]).txt,
   }));
@@ -316,14 +436,14 @@ export function serializePlanDocToFullUxmlV21(state, loadedDoc, meta, mto) {
     `  <GridSystem data='${escapeAttrJson(grid)}'/>`,
     wrapItems('SectionCatalog', secs),
     wrapItems('Pipelines', loadedDoc?.Pipelines || []),
-    wrapItems('Components', loadedDoc?.Components || []),
+    wrapItems('Components', syncedComps),
     wrapItems('Anchors', loadedDoc ? Object.values(loadedDoc.Anchors) : []),
     wrapItems('Ports', loadedDoc?.Ports || []),
     wrapItems('Segments', loadedDoc?.Segments || []),
     wrapItems('Nodes', loadedDoc?.Nodes || []),
     wrapItems('ConnectionTemplates', Object.values(loadedDoc?.ConnectionTemplates || DEFAULT_TEMPLATES)),
-    wrapItems('Connections', loadedDoc?.Connections || []),
-    wrapItems('Supports', loadedDoc?.Supports || []),
+    wrapItems('Connections', syncedConns),
+    wrapItems('Supports', syncedSupports),
     `  <DrawingContract data='${escapeAttrJson({ ...(loadedDoc?.DrawingContract || {}), sheets: ['SHT-01 GA', 'SHT-02 Details', 'SHT-03 MTO & Holds'] })}'/>`,
     wrapItems('HoldLedger', holds),
     `  <MtoSnapshot data='${escapeAttrJson(mtoSnap)}'/>`,
