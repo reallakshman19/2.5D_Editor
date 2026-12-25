@@ -2,7 +2,8 @@ import { parsePcf }                  from './parser.js';
 import { parseDxf, parseDxfWithCeg } from './dxf-importer.js';
 import { buildMesh, buildLabel }      from './geometry-builder.js';
 import { buildSupportSymbol }         from './symbol-library.js';
-import { buildGraphicPresentation }  from './graphic-presentation.js';
+import { buildGraphicPresentation, buildMarks } from './graphic-presentation.js';
+import { overlayShown, shownMarks }  from '../../core/overlays/index.js';
 import { getInfoPanelSections }       from './info-panel.js';
 import { isVisualRouteCorner } from '../../core/engineering/visual-route-corner.js';
 import { isLineDiagramProfile } from '../../core/view/visual-profile.js';
@@ -39,11 +40,14 @@ export const domain = {
 
   buildSymbol(comp, {visualProfile, mesh} = {}) {
     if (!comp || !comp.type) return null;
-    if (comp.type === 'SUPPORT') {
-      if (mesh?.userData?.graphicMapping || (mesh && isLineDiagramProfile(visualProfile))) return null;
-      return (visualProfile === '3d' && buildGraphicPresentation(comp)) || buildSupportSymbol(comp);
-    }
-    return null;
+    let own = null;
+    if (comp.type === 'SUPPORT' && overlayShown('support-symbols') && !mesh?.userData?.graphicMapping && !(mesh && isLineDiagramProfile(visualProfile)))
+      own = (visualProfile === '3d' && buildGraphicPresentation(comp)) || buildSupportSymbol(comp);
+    const marks = shownMarks(comp);
+    if (!marks.length) return own;
+    const root = buildMarks(comp, marks, {outline: visualProfile !== '3d'});
+    if (own) root.attach(own);
+    return root;
   },
 
   buildLabel(comp, options) {

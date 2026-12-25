@@ -1,3 +1,4 @@
+import {watchOverlays} from '../../core/overlays/index.js';
 // Direct ownership of authored component roots. Imported GLB/CAD objects may
 // not have this index and continue to use the existing tree lookup.
 export function treeHasComponent(root,id){
@@ -34,14 +35,19 @@ export class ComponentRootIndex{
  clear(){this.overview?.clear();this.draftPick?.clear();this.roots.clear();}
 }
 
-// WT-01 E-18: batched route pipes have no mesh root of their own, but their line label does.
+/** Draws the parts of an overlay again when it is switched. A drawing on the canvas has no parts. */
+export function followOverlays(renderer){
+ return watchOverlays(({appliesTo})=>{const parts=renderer._isCadMode||!renderer._lastDomain?[]:(renderer._lastComponents||[]).filter(appliesTo);if(parts.length)renderer.reconcileComponents({updated:parts},renderer._lastDomain);renderer.invalidatePresentation();});
+}
+// WT-01 E-18: batched route pipes have no mesh root of their own, but their line label does, and so do marks on them.
 export function attachBatchLabel(renderer,comp,domain){
+ const marks=domain.buildSymbol(comp,{visualProfile:renderer._visualProfile});if(marks){renderer._symbolGroup.add(marks);renderer._meshIndex.set(marks.uuid,comp);renderer._componentRoots.add(comp.id,marks);}
  const label=domain.buildLabel(comp);if(!label)return;
  renderer._labelGroup.add(label);renderer._labelPublication?.add(comp.id,label,comp.type);renderer._componentRoots.add(comp.id,label);
 }
 export function detachBatchLabel(renderer,id){
  renderer._labelPublication?.remove(id);const roots=renderer._componentRoots.roots.get(id);if(!roots)return;
- for(const root of roots){root.parent?.remove(root);renderer._disposeObjectTree(root);}renderer._componentRoots.roots.delete(id);
+ for(const root of roots){root.parent?.remove(root);renderer._disposeObjectTree(root);renderer._meshIndex.delete(root.uuid);}renderer._componentRoots.roots.delete(id);
 }
 export function attachComponentRoots(renderer,comp,domain,mesh){
     renderer._renderDirty=true;
@@ -58,7 +64,7 @@ export function attachComponentRoots(renderer,comp,domain,mesh){
     }
     if (label) {renderer._labelGroup.add(label);renderer._labelPublication?.add(comp.id,label,comp.type);renderer._compIndex.set(comp.id,comp);}
     for(const root of [mesh,symbol,label])renderer._componentRoots.add(comp.id,root);
-    if(domain.name==='piping'){if(renderer._visualProfile==='3d')renderer._componentRoots.overview?.add(comp,mesh,symbol,renderer._engineeringSettings?.get());else{renderer._componentRoots.draftPick?.add(mesh);renderer._componentRoots.draftPick?.add(symbol);}}
+    if(domain.name==='piping'){if(renderer._visualProfile==='3d')renderer._componentRoots.overview?.add(renderer._corners?.shown(comp)||comp,mesh,symbol,renderer._engineeringSettings?.get());else{renderer._componentRoots.draftPick?.add(mesh);renderer._componentRoots.draftPick?.add(symbol);}}
     if(renderer._selectedEntityIds?.includes(comp.id))renderer.highlightEntityIds(renderer._selectedEntityIds);
   }
 

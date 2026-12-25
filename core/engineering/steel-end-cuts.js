@@ -2,9 +2,10 @@
 //  - An end carried on the line of another member is cut to the face of that member.
 //  - Where ends meet, the plumb member runs through; a level member is cut to it, and a sloping one to both.
 //  - Two members of the same kind that meet with neither running through are left for the user to decide.
+//  - Steel and cable tray are not cut to each other.
 // "Face" is the first contact: a beam that fits between column flanges runs up to the web.
 import {steelFrame} from './steel-member.js';
-import {assignSteel,checkSteelLength,recordOf} from './steel-member-edit.js';
+import {assignSteel,checkSteelLength,isTrayRoute,recordOf} from './steel-member-edit.js';
 import {placedSteelOutline} from './steel-section-outline.js';
 import {isPlumb,isLevel} from './steel-joints.js';
 const MIN_ANGLE=Math.sin(10*Math.PI/180),STRAIGHT=Math.sin(1*Math.PI/180),SKIN=.02; // mm
@@ -42,7 +43,7 @@ export function fitMembers(joints,command,nameOf){
  const cache=new Map(),solid=i=>{if(!cache.has(i)){const m=members[i],r=recordOf(m.route),frame=steelFrame(m.a,m.b,r.rollDeg??0);cache.set(i,r.problems.length||!frame?null:{frame,at:m.a,outline:placedSteelOutline(r.section,r.insertionPoint)});}return cache.get(i);};
  const routes=[],unknown=new Set(),open=new Set(),sharp=new Set();let ends=0;
  function cutAt(e){
-  const i=e>>1,mine=rank(members[i]),meeting=mates(e).map(x=>x>>1),blockers=new Set([...hostsOf(e),...meeting.filter(j=>rank(members[j])<mine)]);let far=-Infinity;
+  const i=e>>1,mine=rank(members[i]),tray=isTrayRoute(members[i].route),alike=j=>isTrayRoute(members[j].route)===tray,meeting=mates(e).map(x=>x>>1).filter(alike),blockers=new Set([...hostsOf(e).filter(alike),...meeting.filter(j=>rank(members[j])<mine)]);let far=-Infinity;
   if(!blockers.size){const me=solid(i);if(me&&meeting.some(j=>{const o=solid(j);return o&&rank(members[j])===mine&&Math.hypot(...Object.values(cross(me.frame.axis,o.frame.axis)))>=STRAIGHT;}))open.add(i);return null;}
   for(const j of blockers){
    const g=solid(i),h=solid(j);if(!g||!h){unknown.add(g?j:i);continue;}

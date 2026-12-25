@@ -35,7 +35,7 @@ export function openToModel(host,{session,entities,getEngine,status,showModel}){
  const keys=ev=>{if(ev.key==='Escape'&&root.isConnected){ev.stopPropagation();ev.preventDefault();done();}};window.addEventListener('keydown',keys,true);
  // The form belongs to these lines: another selection, a change to the drawing or another view closes it.
  const revision=doc.revision,off=[session.selectionManager?.subscribe?.(()=>done()),session.subscribe?.(()=>{if(session.document!==doc||doc.revision!==revision)done();})];
- const live=()=>session.document===doc&&root.isConnected,kinds=activeSettings().toModel,tabs=[['wall','Walls'],['slab','Slabs'],['extrude','Extrude'],['opening','Openings'],['pipe','Pipe'],['steel',kinds.includes('pipe')?'Steel':'Profile']].filter(([id])=>kinds.includes(id)).map(([id,label])=>{const b=el('button',label);b.type='button';b.onclick=()=>show(id);b.dataset.kind=id;head.append(b);return b;});head.append(close);root.append(head,body);host.append(root);movable(root,head,host);
+ const live=()=>session.document===doc&&root.isConnected,kinds=activeSettings().toModel,tabs=[['wall','Walls'],['slab','Slabs'],['extrude','Extrude'],['opening','Openings'],['pipe','Pipe'],['steel',kinds.includes('pipe')?'Steel':'Profile'],['tray','Cable tray']].filter(([id])=>kinds.includes(id)).map(([id,label])=>{const b=el('button',label);b.type='button';b.onclick=()=>show(id);b.dataset.kind=id;head.append(b);return b;});head.append(close);root.append(head,body);host.append(root);movable(root,head,host);
  const finish=(text,node)=>{const see=el('button','Show in 2.5D Model');see.type='button';see.className='edit-apply';see.onclick=()=>{done();showModel();};node.replaceChildren(el('p',text),see);status(text,'ok');};
  function pipe(){
   const form=el('form'),unit=resolveEngineeringUnitPolicy(doc),rows=pipeSectionChoices(),message=el('div'),lines=entities.filter(e=>LINES.has(String(e.type).toUpperCase()));message.setAttribute('role','status');
@@ -56,9 +56,9 @@ export function openToModel(host,{session,entities,getEngine,status,showModel}){
    }catch(e){message.textContent=e.message;}finally{submit.disabled=false;}
   };
  }
- function steel(){
-  const inner=steelConversionHost(getEngine);appendSteelConversion(body,entities,session,{...inner,add:async(routes,current)=>{await inner.add(routes,current);queueMicrotask(()=>finish(plural(routes.length,'steel member')+' created in the 2.5D model.',body));}});
-  const panel=body.querySelector('details');if(panel)panel.open=true;else body.append(el('p','Select lines, points, circles or blocks to make steel.'));
+ function steel(trays=false){
+  const inner=steelConversionHost(getEngine);appendSteelConversion(body,entities,session,{...inner,add:async(routes,current)=>{await inner.add(routes,current);queueMicrotask(()=>finish(plural(routes.length,trays?'cable tray':'steel member')+' created in the 2.5D model.',body));}},{trays});
+  const panel=body.querySelector('details');if(panel)panel.open=true;else body.append(el('p','Select lines, points, circles or blocks to make '+(trays?'cable tray.':'steel.')));
  }
  /** Walls, slabs, extrusions and openings share one form; the fields differ. */
  function shapes(kind){
@@ -78,6 +78,6 @@ export function openToModel(host,{session,entities,getEngine,status,showModel}){
    }catch(e){message.textContent=e.message;}finally{submit.disabled=false;}
   };
  }
- function show(kind){last.kind=kind;for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.kind===kind));body.replaceChildren();(kind==='steel'?steel:kind==='pipe'?pipe:()=>shapes(kind))();}
+ function show(kind){last.kind=kind;for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.kind===kind));body.replaceChildren();(kind==='steel'||kind==='tray'?()=>steel(kind==='tray'):kind==='pipe'?pipe:()=>shapes(kind))();}
  show(kinds.includes(last.kind)?last.kind:kinds[0]);return done;
 }

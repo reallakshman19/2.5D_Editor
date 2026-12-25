@@ -1,6 +1,6 @@
-import {isVisualRouteCorner} from './visual-route-corner.js';
+import {isVisualRouteCorner,CORNER_WITHOUT_FITTING} from './visual-route-corner.js';
 // A corner that is only drawn is not an elbow to buy; it stays visible as open work.
-export const CORNER_WITHOUT_FITTING='CORNER WITHOUT ELBOW';
+export {CORNER_WITHOUT_FITTING};
 const num=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?Number(v):null;
 export function nominalInventoryGroup(c){
  const a=c.attributes||{},g=c.geometry||{};

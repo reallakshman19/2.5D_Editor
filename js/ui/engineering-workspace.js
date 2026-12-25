@@ -7,6 +7,10 @@ import {mayCloseWork} from './unsaved-work-dialog.js';
 import {attachEquipmentWorkspace} from './equipment-3d-workspace.js';
 import {attachLafeaExport} from './engineering-lafea-export-dialog.js';
 import {addSteelExport} from './steel-export-dialog.js';
+import {el,select} from './steel-fields.js';
+import {namedMaterial} from '../../core/engineering/named-materials.js';
+import {OVERLAYS} from '../../core/overlays/index.js';
+import {shownParts} from '../../core/engineering/shown-corners.js';
 import {attachMaterialRegistry} from './engineering-material-registry.js';
 import {attachPropertySchema} from './engineering-property-schema.js';
 import {attachProjectDefaults} from './engineering-project-defaults.js';
@@ -21,7 +25,7 @@ const download=(text,name,mime='application/json')=>{
  const url=URL.createObjectURL(text instanceof Blob?text:new Blob(Array.isArray(text)?text:[text],{type:mime})),a=document.createElement('a');
  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
-export function attachEngineeringWorkspace({engine,activate,isCadActive,subscribeCad,onSourceIntent,onRecoverNative,status,onRestore,restoreReference,relinkReference,scheduler,getExportSnapshot,getSolidSnapshot,runtimeSettings,getSelectedId,onSelectContactSource,onEquipmentView,onEquipmentSelect,onEquipmentFit,onPipingPlanView,onChange}){
+export function attachEngineeringWorkspace({engine,activate,isCadActive,subscribeCad,onSourceIntent,onRecoverNative,status,onRestore,restoreReference,relinkReference,scheduler,getExportSnapshot,getSolidSnapshot,getComponents,runtimeSettings,getSelectedId,onSelectContactSource,onEquipmentView,onEquipmentSelect,onEquipmentFit,onPipingPlanView,onChange}){
  const nodes=['hifi-btn-piping','hifi-btn-project-save','hifi-btn-project-open','hifi-btn-project-recover','hifi-input-project','hifi-project-state'].map(id=>document.getElementById(id));
  const [piping,save,open,recover,file,label]=nodes;
  if(nodes.some(n=>!n))return {dispose(){},isPiping:()=>false};
@@ -157,6 +161,9 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
  (pcf||save).insertAdjacentElement('afterend',lafea);
  const disposeLafea=attachLafeaExport(lafea,{getModel:()=>engine.getState().model,getSelectedId,download,status});
  listeners.push(()=>{disposeLafea();lafea.remove();});
+ const rvm=document.getElementById('hifi-btn-export-rvm');let closeRvm=null;
+ if(rvm)on(rvm,'click',async()=>{try{const {openRvmExport}=await import('./rvm-export-dialog.js');if(closed)return;closeRvm?.();closeRvm=openRvmExport({getComponents,getSolidSnapshot,projectName:()=>client.name,download,status,start:{el,select,ownWorkspaceDialog,namedMaterial,OVERLAYS,shownParts}});}catch(e){if(!closed)status('RVM export could not be started: '+e.message,'error');}});
+ listeners.push(()=>closeRvm?.());
  listeners.push(addSteelExport(lafea,{getModel:()=>engine.getState().model,getSelectedId,download,status}));
  const disposeEquipment=attachEquipmentWorkspace(document.getElementById('hifi-btn-equipment-3d'),engine,{activate:()=>{if(!switchPiping())return false;onEquipmentView?.();return true;},isCurrent:()=>!closed&&!isCadActive(),getSelectedId,select:onEquipmentSelect,fit:onEquipmentFit,exportLafea:id=>disposeLafea.openForSelection(id),status});
  listeners.push(disposeEquipment);

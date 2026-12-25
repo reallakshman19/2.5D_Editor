@@ -11,6 +11,8 @@ function ownsPortOnlyRoute(c,r){
    ((c.metadata?.stagedPortOwnership===true&&idMatches(r.id,'staged-ports:'+encoded))||
      (c.type==='ELBOW'&&idMatches(r.id,'uxml-elbow-center:'+encoded)));
 }
+/** The corner of an elbow that was placed without dimensions. It never cut its pipes, so without it the corner is open again. */
+export const openElbowCorner=c=>{const s=c?.metadata?.source;return c?.type==='ELBOW'&&c.attributes?.['ENGINEERING-PLACEMENT-STATUS']==='UNRESOLVED'&&s?.routeId&&s.nodeId?{routeId:s.routeId,nodeId:s.nodeId}:null;};
 export function prepareInlineOwnerDeletion({command,originals,components,connections,uxmlSource}){
  if(command.disposition!=='retain-open-ends')throw Error('Choose explicit removal with adjacent terminals retained');
  const owner=components.find(c=>c.id===command.ownerId);
@@ -29,6 +31,8 @@ export function prepareInlineOwnerDeletion({command,originals,components,connect
   if(nodes.length===r.nodes.length)continue;
   if(!nodes.length)removedRouteIds.push(r.id);else routes.push({...r,nodes});
  }
+ const corner=openElbowCorner(owner),run=corner&&originals.find(r=>r.id===corner.routeId&&r.convertedBendNodes?.includes(corner.nodeId));
+ if(run)routes.push({...run,convertedBendNodes:run.convertedBendNodes.filter(id=>id!==corner.nodeId)});
  const removedLinks=connections.filter(l=>lost.has(nodeKey(l.a))||lost.has(nodeKey(l.b)));
  const removedIds=new Set(removedLinks.map(l=>l.id));
  const nextConnections=removedLinks.length?connections.filter(l=>!removedIds.has(l.id)):connections;

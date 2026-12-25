@@ -74,26 +74,27 @@ export class EngineeringPipeBatches{
   const color=this.scratchColor.setHex(hex);page.mesh.setColorAt(slot,color);page.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);upload(page.mesh.instanceColor,slot*3,3);this.overview.writeColor(entry,color);
  }
  write(entry){
-  const {page,slot,comp}=entry;
-  page.mesh.setMatrixAt(slot,pipeInstanceMatrix(comp,page.mesh.position));upload(page.mesh.instanceMatrix,slot*16,16);
-  page.maxRadius=Math.max(page.maxRadius,radius(comp));page.mesh.boundingBox=null;page.mesh.boundingSphere=null;this.dirty.add(page);this.lodDirty.add(page);this.color(entry);this.overview.writePosition(entry);
+  const {page,slot,shown}=entry;
+  page.mesh.setMatrixAt(slot,pipeInstanceMatrix(shown,page.mesh.position));upload(page.mesh.instanceMatrix,slot*16,16);
+  page.maxRadius=Math.max(page.maxRadius,radius(shown));page.mesh.boundingBox=null;page.mesh.boundingSphere=null;this.dirty.add(page);this.lodDirty.add(page);this.color(entry);this.overview.writePosition(entry);
  }
- syncInsulation(comp){if(!this.insulation)return;const shell=insulationComponent(comp);if(shell){if(!this.insulationRoot.parent)this.group.add(this.insulationRoot);this.insulation.add(shell);if(this.selected.has(comp.id))this.insulation.select([...this.selected]);if(this.hover===comp.id)this.insulation.setHover(comp.id);}else this.insulation.remove(comp.id);}
- add(comp){
-  if(!canBatchPipe(comp))return false;
-  if(this.entries.has(comp.id))return this.update(comp);
-  const page=this.page(comp),slot=page.items.length;if(slot===page.allocated)this.grow(page);const entry={comp,page,slot,handle:null};
+ syncInsulation({comp,shown}){if(!this.insulation)return;const shell=insulationComponent(shown);if(shell){if(!this.insulationRoot.parent)this.group.add(this.insulationRoot);this.insulation.add(shell);if(this.selected.has(comp.id))this.insulation.select([...this.selected]);if(this.hover===comp.id)this.insulation.setHover(comp.id);}else this.insulation.remove(comp.id);}
+ // `shown` is the pipe with the ends it is drawn with: at a corner it stops where the curve starts.
+ add(comp,shown=comp){
+  if(!canBatchPipe(shown))return false;
+  if(this.entries.has(comp.id))return this.update(comp,shown);
+  const page=this.page(shown),slot=page.items.length;if(slot===page.allocated)this.grow(page);const entry={comp,shown,page,slot,handle:null};
   page.items.push(entry);page.mesh.count=page.items.length;this.entries.set(comp.id,entry);
   if(page.items.length===this.capacity)this.markFull(page);
-  this.write(entry);if(page.overviewActive)this.overview.add(entry);this.syncInsulation(comp);return true;
+  this.write(entry);if(page.overviewActive)this.overview.add(entry);this.syncInsulation(entry);return true;
  }
- update(comp){
-  const entry=this.entries.get(comp.id);if(!entry||!canBatchPipe(comp))return false;
-  if(entry.page.key!==this.pageKey(comp)){
-   const selected=this.selected.has(comp.id),hover=this.hover===comp.id;this.remove(comp.id);this.add(comp);
+ update(comp,shown=comp){
+  const entry=this.entries.get(comp.id);if(!entry||!canBatchPipe(shown))return false;
+  if(entry.page.key!==this.pageKey(shown)){
+   const selected=this.selected.has(comp.id),hover=this.hover===comp.id;this.remove(comp.id);this.add(comp,shown);
    if(selected)this.selected.add(comp.id);if(hover)this.hover=comp.id;this.color(this.entries.get(comp.id));if(this.insulation){this.insulation.select([...this.selected]);this.insulation.setHover(this.hover);}return true;
   }
-  entry.comp=comp;this.write(entry);this.syncInsulation(comp);return true;
+  entry.comp=comp;entry.shown=shown;this.write(entry);this.syncInsulation(entry);return true;
  }
  remove(id){
   const entry=this.entries.get(id);if(!entry)return false;
@@ -149,11 +150,11 @@ export class EngineeringPipeBatches{
   const group=new THREE.Group();
   for(const child of this.group.children)if(child!==this.insulationRoot&&!child.userData?.engineeringPipeOverview&&!this.byMesh.has(child))group.add(child.clone(true));
   const materials=new Map(),geometries=new Map();
-  for(const {comp,page} of this.entries.values()){
+  for(const {comp,shown,page} of this.entries.values()){
    const hex=this.baseColor(comp);let material=materials.get(hex);
    if(!material){material=new THREE.MeshStandardMaterial({color:hex});materials.set(hex,material);}
    let geometry=geometries.get(page.shape);if(!geometry){geometry=page.shape.near.clone();geometries.set(page.shape,geometry);}
-   const mesh=new THREE.Mesh(geometry,material);mesh.matrixAutoUpdate=false;mesh.matrix.copy(pipeInstanceMatrix(comp));setUserData(mesh,comp);group.add(mesh);
+   const mesh=new THREE.Mesh(geometry,material);mesh.matrixAutoUpdate=false;mesh.matrix.copy(pipeInstanceMatrix(shown));setUserData(mesh,comp);group.add(mesh);
   }
   return {group,dispose:()=>{for(const m of materials.values())m.dispose();for(const g of geometries.values())g.dispose();}};
  }

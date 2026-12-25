@@ -1,4 +1,4 @@
-import {reconcileAdvisorySupports,advisoryOnly} from '../core/engineering/advisory-support-association.js';
+import {reconcileAdvisorySupports,followsRun} from '../core/engineering/advisory-support-association.js';
 import {replaceRecordsById} from './fixed-collection-change.js';
 import {applyRouteDefaults} from '../core/engineering/project-defaults.js';
 import {recordPosition,replaceFixedRecords} from './fixed-collection-change.js';
@@ -26,7 +26,7 @@ export function captureRouteCommand(state,commands,{getRoute}={}){
   const prepared=structuredClone(commands.map(c=>applyRouteDefaults({...c,payload:{...c.payload,routeId:id}},state.model.projectDefaults)));
   for(const c of prepared)protectFittingCommand(state,c,id);
 
-  const advisoryComponents=(componentRecords(state.model.components).scoped.get(id)||[]).filter(advisoryOnly);
+  const advisoryComponents=(componentRecords(state.model.components).scoped.get(id)||[]).filter(followsRun);
   return {id,original,commands:prepared,advisoryComponents,...(selectedClass?{selectedClass}: {})};
 }
 
@@ -52,7 +52,7 @@ export function mergePreparedRoute(state,capture,prepared,{getPosition}={}){
   const routes=state.model.routes,idx=getPosition?getPosition(capture.id):recordPosition(routes,capture.id);
   if((idx<0?null:routes[idx])!==capture.original)throw Error('Pipe changed during preparation; repeat the requested edit');
   const next=idx<0?[...routes,prepared.route]:replaceFixedRecords(routes,[[idx,prepared.route]]);
-  const current=(componentRecords(state.model.components).scoped.get(capture.id)||[]).filter(advisoryOnly);
+  const current=(componentRecords(state.model.components).scoped.get(capture.id)||[]).filter(followsRun);
   const captured=capture.advisoryComponents||[];
   if(current.length!==captured.length||captured.some(c=>!current.includes(c)))throw Error('Support association changed during preparation; repeat edit');
   return {model:{...state.model,routes:next,...(prepared.components?.length?{components:replaceRecordsById(state.model.components,prepared.components)}:{})},selection:{...state.selection,activeRouteId:capture.id,ids:[capture.id]},

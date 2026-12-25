@@ -42,7 +42,8 @@ export function compileEditorFitting(comp, detailTier) {
   return ir.spanContinuity.ok ? ir : null;
 }
 
-export function compileEditorSupport(comp, {lineDiagram = false} = {}) {
+/** @param {{lineDiagram?:boolean, coverMm?:number}} options `coverMm` is the insulation the marks have to clear */
+export function compileEditorSupport(comp, {lineDiagram = false, coverMm = 0} = {}) {
   const g = comp.geometry || {}, attrs = comp.attributes || {};
   const origin = g.origin ?? g.supportCoord ?? g.ep1;
   if (!isPoint(origin)) return [];
@@ -52,7 +53,8 @@ export function compileEditorSupport(comp, {lineDiagram = false} = {}) {
   const offset = comp.metadata?.attachment?.offsetMm;
   const point = tangent && isPoint(offset) ?
     {x: origin.x - offset.x, y: origin.y - offset.y, z: origin.z - offset.z} : origin;
-  const odMm = lineDiagram ? LINE_DIAGRAM_SYMBOL_OD_MM : supportPipeOdMm(comp) || undefined;
+  const bare = supportPipeOdMm(comp);
+  const odMm = lineDiagram ? LINE_DIAGRAM_SYMBOL_OD_MM : bare ? bare + 2 * coverMm : undefined;
   const graphicContext = {point, tangent, odMm, worldUp, ...(lineDiagram ? {supportScale: 0.5} : {})};
   const rows = comp.metadata?.restraints;
   if (Array.isArray(rows) && !rows.length) {

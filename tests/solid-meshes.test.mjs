@@ -35,6 +35,10 @@ test('a wall is one solid at its place; a window adds a frame, a post and two pa
 test('a file becomes one mesh per material, with its own size and foot',async()=>{
  const {parts,box,triangles}=await readObjectParts(await glb(chair()));assert.equal(parts.length,2);assert.equal(triangles,11*12);const m=objectMeasure(box);assert.deepEqual(m.sizeMm.map(Math.round),[500,450,900]);assert.deepEqual(m.footMm.map(Math.round),[0,0,0]);
 });
+test('a fitting without complete dimensions is exported with the body of the 3D view',async()=>{
+ const reducer={id:'R1',type:'REDUCER',geometry:{origin:P(76,0),ep1:P(0,0),ep2:P(152,0),bore:200,reducerSmallOdMm:168.3},attributes:{NAME:'R1'}},out=await buildExportScene([reducer],buildMesh),b=boxOf(out.root);
+ assert.equal(out.parts,1);near(b.min.x,0);near(b.max.x,.152);near(b.max.y,.1,2e-3);out.dispose();
+});
 test('mirrored, instanced and nested parts keep their place and face outwards',async()=>{
  const g=new THREE.Group(),m=new THREE.MeshStandardMaterial(),mesh=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),m);mesh.scale.x=-1;mesh.position.x=2;const inner=new THREE.Group();inner.position.y=1;inner.add(mesh);g.add(inner);
  const {parts,box}=await readObjectParts(await glb(g));near(box.min.x,1.5);near(box.max.y,1.5);const p=parts[0].geometry,a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3();let volume=0;for(let i=0;i<p.index.count;i+=3){[a,b,c].forEach((v,k)=>v.fromBufferAttribute(p.attributes.position,p.index.getX(i+k)));volume+=a.dot(b.clone().cross(c))/6;}near(volume,1);

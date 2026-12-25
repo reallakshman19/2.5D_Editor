@@ -1,12 +1,14 @@
 // Add any number of steel members, or assign catalogue data to any number of existing ones.
 // Moving, copying and deleting are in steel-frame-edit.js; all go through EDIT_STEEL_MEMBERS. Everything is checked first, so it applies completely or not at all.
-import {STEEL_MEMBER,STEEL_FIELDS,MIN_STEEL_MM,readSteelMember,steelBody} from './steel-member.js';
-import {STEEL_CATALOGUE_VERSION,steelSection} from '../../data/catalogue/steel-catalogue.js';
+import {STEEL_MEMBER,STEEL_FIELDS,MIN_STEEL_MM,isTrayMember,readSteelMember,steelBody} from './steel-member.js';
+import {sectionVersion,steelSection} from '../../data/catalogue/steel-catalogue.js';
 import {setRouteSpecificationProperty} from './specification-registry.js';
 import {copyRouteForProperty} from '../../editor/route-copy-on-write.js';
 const F=STEEL_FIELDS,assignable=['section','grade','rollDeg','insertionPoint','mark','cutStartMm','cutEndMm'],blank=v=>v===undefined||v===null||String(v).trim()==='';
 const finite=n=>n&&[n.x,n.y,n.z].every(Number.isFinite);
 export const isSteelRoute=route=>route?.segments?.length===1&&route.segments[0].kind===STEEL_MEMBER;
+/** For a route with a member in it, also one that was split into spans. */
+export const isTrayRoute=route=>isTrayMember({...route.spec?.custom,...route.segments?.find(s=>s.kind===STEEL_MEMBER)?.properties?.custom});
 export const recordOf=route=>{const p=route.segments[0].properties||{};return readSteelMember({...route.spec?.custom,MATERIAL:p.material??route.spec?.material,...p.custom});};
 
 export function assignSteel(route,values){
@@ -20,7 +22,7 @@ export function assignSteel(route,values){
    next={...next,segments:[segment]};
   }
  };
- if(Object.hasOwn(values,'section')){set(F.section,steelSection(values.section)?.id??values.section);set(F.catalogue,STEEL_CATALOGUE_VERSION);}
+ if(Object.hasOwn(values,'section')){const section=steelSection(values.section);set(F.section,section?.id??values.section);set(F.catalogue,sectionVersion(section));}
  if(Object.hasOwn(values,'grade'))set('material',values.grade);
  if(Object.hasOwn(values,'rollDeg'))set(F.rollDeg,values.rollDeg);
  if(Object.hasOwn(values,'insertionPoint'))set(F.insertionPoint,values.insertionPoint);

@@ -9,7 +9,7 @@ import {placedSteelOutline} from '../core/engineering/steel-section-outline.js';
 import {readSteelMember,steelBody,steelFrame} from '../core/engineering/steel-member.js';
 import {createLineLabel} from './labels.js';
 import {supportLabelPoint} from './support-label-placement.js';
-const FAMILY_COLOR={UC:0x5b8def,HEA:0x5b8def,UB:0x39b6a3,PFC:0xd9a441,UPN:0xd9a441,EA:0xc77dd8,SHS:0x8fb339,RHS:0x8fb339,CHS:0xe07a5f};
+const FAMILY_COLOR={UC:0x5b8def,HEA:0x5b8def,UB:0x39b6a3,PFC:0xd9a441,UPN:0xd9a441,EA:0xc77dd8,SHS:0x8fb339,RHS:0x8fb339,CHS:0xe07a5f,TRAY:0xa3c26b};
 const steelColor=(section,theme)=>['MonochromeTechnical','HighContrastReview'].includes(theme)?themeColor(theme,'generic'):FAMILY_COLOR[section?.family]||themeColor(theme,'generic');
 const outlines=new Map(),text=points=>points.map(p=>p.join(',')).join(';');
 function outlineFor(section,point){

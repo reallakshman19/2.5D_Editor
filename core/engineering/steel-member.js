@@ -1,13 +1,16 @@
 // A steel member is one route with two nodes and one STEEL-MEMBER segment. Its record
 // lives in the route's own fields, so project save and undo carry it unchanged.
 import {createEmptyRoute,createRouteNode} from '../../editor/route-contract.js';
-import {steelSection,STEEL_CATALOGUE_VERSION} from '../../data/catalogue/steel-catalogue.js';
+import {isTray,sectionVersion,steelSection} from '../../data/catalogue/steel-catalogue.js';
 import {STEEL_INSERTION_POINTS} from './steel-section-outline.js';
 export const STEEL_MEMBER='STEEL-MEMBER';
 export const STEEL_FIELDS=Object.freeze({section:'STEEL-SECTION',catalogue:'STEEL-CATALOGUE',rollDeg:'STEEL-ROLL-DEG',insertionPoint:'STEEL-INSERTION-POINT',mark:'STEEL-MARK',cutStartMm:'STEEL-CUT-START-MM',cutEndMm:'STEEL-CUT-END-MM'});
 export const DEFAULT_INSERTION_POINT='CENTROID';
 export const MIN_STEEL_MM=1;
 export const STEEL_PROPERTY_ROWS=Object.freeze([['Steel mark','mark'],['Steel section','section'],['Roll (degrees)','rollDeg'],['Insertion point','insertionPoint'],['Cut-back at start (mm)','cutStartMm'],['Cut-back at end (mm)','cutEndMm'],['Steel catalogue','catalogue']].map(([label,key])=>[label,STEEL_FIELDS[key]]));
+/** Cable tray is a member with a tray section: same tools, but it is not steel in any count or export. */
+export const isTrayMember=attributes=>isTray(steelSection(attributes?.[STEEL_FIELDS.section]));
+export const steelPropertyRows=attributes=>{const tray=isTrayMember(attributes);return STEEL_PROPERTY_ROWS.map(([label,key])=>[tray?label.replace('Steel ','Tray '):label,attributes[key]]);};
 const blank=v=>v===undefined||v===null||String(v).trim()==='';
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 
@@ -22,7 +25,8 @@ export function readSteelMember(attributes={}){
  if(!STEEL_INSERTION_POINTS.includes(insertionPoint))problems.push('Unknown steel insertion point: '+a[F.insertionPoint]);
  const cut=key=>{const v=blank(a[F[key]])?0:Number(a[F[key]]);if(Number.isFinite(v)&&v>=0)return v;problems.push('Steel cut-back is not a length of 0 mm or more: '+a[F[key]]);return 0;},cutStartMm=cut('cutStartMm'),cutEndMm=cut('cutEndMm');
  const catalogue=blank(a[F.catalogue])?null:String(a[F.catalogue]).trim();
- if(section&&catalogue!==STEEL_CATALOGUE_VERSION)warnings.push((catalogue?'Steel section was assigned from '+catalogue:'Steel section has no catalogue version')+'; drawn from '+STEEL_CATALOGUE_VERSION);
+ const version=sectionVersion(section);
+ if(section&&catalogue!==version)warnings.push((catalogue?'Steel section was assigned from '+catalogue:'Steel section has no catalogue version')+'; drawn from '+version);
  const grade=[a['MATERIAL-GRADE'],a.MATERIAL].find(v=>!blank(v));
  return {sectionId,section,catalogue,rollDeg:Number.isFinite(roll)?roll:null,insertionPoint,cutStartMm,cutEndMm,grade:grade===undefined?null:String(grade),mark:blank(a[F.mark])?null:String(a[F.mark]),problems,warnings};
 }
@@ -40,16 +44,16 @@ export function steelProjection(attributes){
  return {attributes:text.length?{'ENGINEERING-WARNING':text.join('; ')}:{},warnings:text};
 }
 
-export function createSteelMemberRoute({id,section,start,end,grade,rollDeg=0,insertionPoint=DEFAULT_INSERTION_POINT,mark,pipeline='STEEL'}={}){
+export function createSteelMemberRoute({id,section,start,end,grade,rollDeg=0,insertionPoint=DEFAULT_INSERTION_POINT,mark,pipeline}={}){
  if(blank(id))throw Error('A steel member needs an ID');
  if(!finite(start)||!finite(end))throw Error('A steel member needs two finite end points');
  if(!(Math.hypot(end.x-start.x,end.y-start.y,end.z-start.z)>1e-6))throw Error('The two ends of a steel member are the same point');
  if(blank(grade))throw Error('A steel member needs a grade');
  if(typeof rollDeg!=='number')throw Error('Steel roll angle must be a number');
- const F=STEEL_FIELDS,custom={[F.section]:section,[F.catalogue]:STEEL_CATALOGUE_VERSION,[F.rollDeg]:rollDeg,[F.insertionPoint]:insertionPoint,...(blank(mark)?{}:{[F.mark]:String(mark)})};
+ const F=STEEL_FIELDS,custom={[F.section]:section,[F.catalogue]:sectionVersion(steelSection(section)),[F.rollDeg]:rollDeg,[F.insertionPoint]:insertionPoint,...(blank(mark)?{}:{[F.mark]:String(mark)})};
  const read=readSteelMember(custom);if(read.problems.length)throw Error(read.problems.join('; '));
  custom[F.section]=read.section.id;custom[F.insertionPoint]=read.insertionPoint;
- const route=createEmptyRoute(String(id),{pipeline,material:String(grade),custom});
+ const route=createEmptyRoute(String(id),{pipeline:pipeline??(isTray(read.section)?'CABLE TRAY':'STEEL'),material:String(grade),custom});
  route.nodes=[createRouteNode('start',start.x,start.y,start.z),createRouteNode('end',end.x,end.y,end.z)];
  // No stored orientation: the projection then derives it from the live end points.
  route.segments=[{id:'member',from:'start',to:'end',kind:STEEL_MEMBER}];

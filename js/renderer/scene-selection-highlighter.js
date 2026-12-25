@@ -46,7 +46,8 @@ export class SceneSelectionHighlighter {
     visited.add(node);
     writableFittingMaterial(node);
     const materials = Array.isArray(node.material) ? node.material : [node.material];
-    const emissive = materials.find((m) => m?.emissive && typeof m.emissive.clone === 'function');
+    // The bend at a corner without an elbow belongs to its pipes and takes their colour. Other solids get a tint.
+    const emissive = !/^(SHOWN_CURVE|VISUAL_CORNER_ONLY)$/.test(node.userData?.['ENGINEERING-BEND-BASIS']) && materials.find((m) => m?.emissive && typeof m.emissive.clone === 'function');
     if (emissive) {
       this._entries.push({
         node,

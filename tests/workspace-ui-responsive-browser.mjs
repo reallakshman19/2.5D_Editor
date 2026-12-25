@@ -17,12 +17,12 @@ export async function verifyWorkspaceUiResponsive(page){
   // The tools for rooms and placed files are offered in General 3D only.
   const workspace=async id=>{await page.locator('#hifi-workspace-button').click();await page.locator(`[data-workspace="${id}"]`).click();await page.waitForFunction(id=>document.getElementById('hifi-shell').dataset.workspace===id,id);await frame();},was=await page.evaluate(()=>document.getElementById('hifi-shell').dataset.workspace);
   await workspace('general-3d');await railTools(content,':scope>button',toolId);await workspace(was);
-  const expectedTools=await page.evaluate(()=>[...document.querySelectorAll('button[data-hifi-tool]')].map(b=>b.dataset.hifiTool));assert.equal(new Set(expectedTools).size,48);for(const t of expectedTools)assert.ok(found.has(t),t+' is on no rail');await page.locator('#'+start).click();
+  const expectedTools=await page.evaluate(()=>[...document.querySelectorAll('button[data-hifi-tool]')].map(b=>b.dataset.hifiTool));assert.equal(new Set(expectedTools).size,49);for(const t of expectedTools)assert.ok(found.has(t),t+' is on no rail');await page.locator('#'+start).click();
   const toolbar=page.locator('#hifi-topbar'),settings=page.locator('.designer-project-settings'),before=await box(toolbar);await settings.locator('summary').click();await frame();assert.equal((await box(toolbar)).height,before.height);for(const l of await settings.locator('.designer-project-settings-menu button').all())await reachable(l);await settings.locator('summary').click();await page.keyboard.press('Escape');
   // The catalogue belongs to the model.
   await page.locator('#hifi-btn-piping').click();await page.locator('#hifi-btn-masterdb').click();const d=page.getByRole('dialog',{name:'Component catalogue'});await d.waitFor();const c=d.getByLabel('Hide conflicting catalogue records');await reachable(c);const cb=await box(c),db=await box(d);assert.ok(cb.width<=24&&cb.height<=24,JSON.stringify(cb));assert.ok(Math.abs(db.x+db.width/2-width/2)<=2);assert.ok(Math.abs(db.y+db.height/2-height/2)<=2);await d.getByRole('button',{name:'Close',exact:true}).click();await page.locator('#'+start).click();
   await tab(three);const panel=page.locator('#hifi-panel-three-edit');found.clear();await railTools(panel.locator('.three-edit-toolbar .hifi-rail-content'),':scope>button',commandId);
-  if(commands)assert.deepEqual([...found].sort(),commands);else commands=[...found].sort();assert.ok(commands.length>=44,String(commands.length));rows.push({width,height,commands:commands.length,palette:48,checkbox:cb,dialog:db,settingsStable:true});
+  if(commands)assert.deepEqual([...found].sort(),commands);else commands=[...found].sort();assert.ok(commands.length>=44,String(commands.length));rows.push({width,height,commands:commands.length,palette:49,checkbox:cb,dialog:db,settingsStable:true});
  }
  await tab(viewer);return rows;
 }

@@ -1,5 +1,5 @@
 import {reconcileAdvisorySupports} from './advisory-support-association.js';
-import {prepareInlineOwnerDeletion} from './delete-inline-owner.js';
+import {openElbowCorner,prepareInlineOwnerDeletion} from './delete-inline-owner.js';
 import {prepareTopoFix} from './topofix-repair.js';
 import {preparePipeScopeDeletion} from './delete-pipe-scope.js';
 import {classPortCompatibility} from './connected-class-catalogue.js';
@@ -66,7 +66,7 @@ export function captureNetworkTransaction(state,command){
  let ids,inlineOwner;
  if(command.type==='deleteInlineOwner'){
   inlineOwner=(model.components||empty).find(c=>c.id===command.ownerId);if(!inlineOwner)throw Error('Selected inline owner no longer exists');
-  ids=new Set(fittingRefs(inlineOwner).map(r=>r.routeId));
+  ids=new Set(fittingRefs(inlineOwner).map(r=>r.routeId));const corner=openElbowCorner(inlineOwner);if(corner)ids.add(corner.routeId);
  }else if(['topoFixClose','topoFixDrop','topoFixDuplicate'].includes(command.type))ids=new Set(model.routes.map(r=>r.id));
  else if(command.type==='saveSpecification')ids=new Set((specificationRoutes(model.routes).get(command.specId)||empty).map(r=>r.id));
  else if(['assignSpecification','detachSpecification','applyMaterial','splitRoute','trimPipeEnd','applyCataloguePipe','deletePipeScope'].includes(command.type))ids=new Set([root]);

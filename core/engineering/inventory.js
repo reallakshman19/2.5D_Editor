@@ -70,7 +70,7 @@ export class EngineeringInventory{
   const quantities=Object.fromEntries(QUANTITY_FIELDS.map(k=>{const known=rows.reduce((n,r)=>n+r.known[k],0);return [k,{known,value:known?rows.reduce((n,r)=>n+(r[k]??0),0):null}];}));
   const supports=[...this.supportGroups.values()].flatMap(group=>[...group.values()]);
   const occurrenceRows=includeOccurrences?[...this.occurrences()]:undefined;
-  const steel=steelSchedule(this.steelComponents());
-  return {rows,physicalRows,quantities,supports,...(steel?{steel}:{}),...(includeOccurrences?{occurrenceRows}:{}),work:{...this.work},componentCount:rows.reduce((n,r)=>n+r.count,0),pipeLengthMm:rows.reduce((n,r)=>n+r.lengthMm,0),unresolved:rows.reduce((n,r)=>n+r.unresolved,0)};
+  const steel=steelSchedule(this.steelComponents()),trays=steelSchedule(this.steelComponents(),{trays:true});
+  return {rows,physicalRows,quantities,supports,...(steel?{steel}:{}),...(trays?{trays}:{}),...(includeOccurrences?{occurrenceRows}:{}),work:{...this.work},componentCount:rows.reduce((n,r)=>n+r.count,0),pipeLengthMm:rows.reduce((n,r)=>n+r.lengthMm,0),unresolved:rows.reduce((n,r)=>n+r.unresolved,0)};
  }
 }

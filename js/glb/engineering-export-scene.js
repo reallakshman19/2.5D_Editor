@@ -1,31 +1,17 @@
 // Finished solids for GLB, whatever the canvas shows: one named object per part,
 // grouped by discipline and line, with shared geometry and named materials.
+// A fitting without complete dimensions gets the body of the 3D view.
 import * as THREE from 'three';
 import {canBatchPipe,pipeInstanceMatrix} from '../renderer/engineering-pipe-batches.js';
 import {pipeShapeKey,unitPipeGeometry} from '../../geometry/hollow-pipe-geometry.js';
 import {objectLibrary} from '../../geometry/solid-record-mesh.js';
 import {setUserData,themeColor} from '../vendor/buildDraftingScene.js';
+import {exportName,exportPlace} from '../../core/engineering/part-names.js';
 
 const THEME='NavisDark',NOT_PARTS=new Set(['GUIDE','LINE_GUIDE','SPLINE_GUIDE','MESSAGE-CIRCLE','MESSAGE-SQUARE']);
 const text=v=>String(v??'').trim();
-const words=type=>{const s=text(type).replace(/[-_]+/g,' ').toLowerCase();return s.charAt(0).toUpperCase()+s.slice(1);};
-export function exportPlace(c){
- const a=c.attributes||{},line=text(a['PIPELINE-REFERENCE']);
- if(c.type==='STEEL-MEMBER')return ['Steel',text(a['STEEL-SECTION'])||'No section'];
- if(/^(EQUIPMENT|EQUIPMENT-SHELL|NOZZLE)$/.test(c.type))return ['Equipment'];
- if(c.type==='SUPPORT')return ['Supports',...(line?[line]:[])];
- if(c.type==='SHAPE'||c.type==='PLACED-OBJECT'){const path=text(a.GROUP).split('/').map(text).filter(Boolean);return path.length?path:['Objects'];}
- if(c.type==='DERIVED-SOLID')return ['Solids'];
- return ['Piping',line||'No line'];
-}
-export function exportName(c){
- const a=c.attributes||{};
- if(c.type==='STEEL-MEMBER')return [text(a['STEEL-MARK'])||text(a.ROUTE_ID),text(a['STEEL-SECTION'])].filter(Boolean).join(' ')||'Steel member';
- if(c.type==='SHAPE'||c.type==='PLACED-OBJECT')return text(a.NAME)||text(c.label)||words(c.type);
- return [words(c.type),text(a['COMPONENT-NAME']||a.TAG||a.SUPPORT_NAME||a['SUPPORT-NAME'])||[text(a.ROUTE_ID),text(a.SEGMENT_ID||a.ENGINEERING_ATTACHMENT_ID)].filter(Boolean).join(' ')||text(c.id)].filter(Boolean).join(' ');
-}
 // Steel is coloured by section family on screen, so its material names say both.
-const materialLabel=c=>c.type==='STEEL-MEMBER'?['Steel',text(c.attributes?.['MATERIAL-GRADE']||c.attributes?.MATERIAL),/^[A-Z]+/.exec(text(c.attributes?.['STEEL-SECTION']))?.[0]].filter(Boolean).join(' '):c.type==='SUPPORT'?'Support':/^(EQUIPMENT|EQUIPMENT-SHELL|NOZZLE)$/.test(c.type)?'Equipment':c.type==='PIPE'?'Pipe':'Fitting';
+const materialLabel=c=>exportPlace(c)[0]==='Cable tray'?'Cable tray':c.type==='STEEL-MEMBER'?['Steel',text(c.attributes?.['MATERIAL-GRADE']||c.attributes?.MATERIAL),/^[A-Z]+/.exec(text(c.attributes?.['STEEL-SECTION']))?.[0]].filter(Boolean).join(' '):c.type==='SUPPORT'?'Support':/^(EQUIPMENT|EQUIPMENT-SHELL|NOZZLE)$/.test(c.type)?'Equipment':c.type==='PIPE'?'Pipe':'Fitting';
 
 export async function buildExportScene(components,buildMesh,{name='Model',pipeSegments=24}={}){
  const root=new THREE.Group(),groups=new Map(),names=new Map(),materials=new Map(),labels=new Set(),partNames=new Map(),pipes=new Map(),geometries=new Set(),missing=[],boxes=[];let parts=0;
@@ -49,7 +35,7 @@ export async function buildExportScene(components,buildMesh,{name='Model',pipeSe
     const key=pipeShapeKey(c);let g=pipes.get(key);if(!g){g=unitPipeGeometry(c,pipeSegments);pipes.set(key,g);geometries.add(g);}
     node=new THREE.Mesh(g,material(pipeColor,'Pipe'));node.matrix.copy(pipeInstanceMatrix(c));node.matrix.decompose(node.position,node.quaternion,node.scale);
    }else{
-    const built=buildMesh(c,THEME,{visualProfile:'3d'}),found=[];if(!built){missing.push(c.id);continue;}if(built.userData.awaitingFile)boxes.push(c.id);
+    const built=buildMesh(c,THEME,{visualProfile:'3d',presentation:true}),found=[];if(!built){missing.push(c.id);continue;}if(built.userData.awaitingFile)boxes.push(c.id);
     built.updateMatrixWorld(true);built.traverse(o=>{if(o.isMesh&&o.geometry?.getAttribute('position')?.count)found.push(o);else o.geometry?.dispose?.();});
     const old=new Set();
     const meshes=found.map(o=>{for(const m of [o.material].flat())old.add(m);const mesh=new THREE.Mesh(o.geometry,Array.isArray(o.material)?o.material.map(m=>material(m,materialLabel(c))):material(o.material,materialLabel(c)));o.matrixWorld.decompose(mesh.position,mesh.quaternion,mesh.scale);geometries.add(o.geometry);if(o.userData.partName)partNames.set(mesh,o.userData.partName);return mesh;});

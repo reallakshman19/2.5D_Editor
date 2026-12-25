@@ -1,5 +1,5 @@
 import {buildShape,buildPlacedObject} from '../../geometry/solid-record-mesh.js';
-import {isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js';
+import {isBareCorner} from '../../core/engineering/shown-corners.js';
 import {buildSteelMember,buildSteelLabel} from '../../geometry/steel-member-mesh.js';
 import {buildGuidePresentation} from './guide-renderer.js';
 import {supportLabelText,supportLabelPoint,supportPipeOdMm} from '../../geometry/support-label-placement.js';
@@ -9,6 +9,7 @@ import {componentOutsideDiameter,pipeInnerRatio} from '../../core/engineering/ph
 import {buildDerivedSolid} from '../../geometry/derived-solid-mesh.js';
 import {buildSupportPlate} from '../../geometry/support-plate-mesh.js';
 import {buildGraphicPresentation} from './graphic-presentation.js';
+import {overlayShown} from '../../core/overlays/index.js';
 import * as THREE from 'three';
 import { toThree, SCALE } from '../../geometry/pipe-geometry.js';
 import {
@@ -330,9 +331,9 @@ function buildAuthoredTube(comp,theme){
 }
 
 export function buildMesh(comp, theme, options = {}) {
-  // The two untrimmed centreline spans already represent a sharp corner.
-  // Do not draw a fictitious elbow solid (or an additional schematic arc).
-  if(isVisualRouteCorner(comp))return null;
+  // The views give the curve of a corner without an elbow (core/engineering/shown-corners.js).
+  // Without it the two pipes meet at the corner point, and there is nothing else to draw.
+  if(isBareCorner(comp))return null;
   if(comp.type==='DERIVED-SOLID')return buildDerivedSolid(comp,theme);
   const visualProfile = resolveVisualProfile({
     visualProfile: options.visualProfile,
@@ -345,6 +346,8 @@ export function buildMesh(comp, theme, options = {}) {
 
   if(comp.type==='STEEL-MEMBER')return buildSteelMember(comp,theme,isLineDiagramProfile(visualProfile)?'line':isDraft2dProfile(visualProfile)?'draft':'solid');
   if(comp.type==='SHAPE'||comp.type==='PLACED-OBJECT')return (comp.type==='SHAPE'?buildShape:buildPlacedObject)(comp,theme,isLineDiagramProfile(visualProfile)?'line':isDraft2dProfile(visualProfile)?'draft':'solid');
+  // In the line views a support is nothing but its symbol.
+  if(comp.type==='SUPPORT'&&(isLineDiagramProfile(visualProfile)||isDraft2dProfile(visualProfile))&&!overlayShown('support-symbols'))return null;
   if(comp.type==='GUIDE')return isDraft2dProfile(visualProfile)?buildProfessionalDraft2dMesh(comp,theme):buildGuideMesh(comp,theme);
   if (isLineDiagramProfile(visualProfile)) {
     if (comp.type === 'SUPPORT') return buildGraphicPresentation(comp, {lineDiagram: true}) || buildSchematicLineDiagramMesh(comp, theme);

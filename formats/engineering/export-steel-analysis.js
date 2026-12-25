@@ -2,7 +2,7 @@
 // Z = minus our Y. Only what the model knows is written. Joints come from the geometry; a member that carries
 // another along its length is split there but keeps its full length for buckling. Loads are never made up.
 import {steelJoints,isPlumb,isLevel,JOINT_TOLERANCE_MM} from '../../core/engineering/steel-joints.js';
-import {isSteelRoute,recordOf} from '../../core/engineering/steel-member-edit.js';
+import {isSteelRoute,isTrayRoute,recordOf} from '../../core/engineering/steel-member-edit.js';
 import {STEEL_MEMBER,steelFrame} from '../../core/engineering/steel-member.js';
 import {steelName} from '../../core/engineering/steel-frame-edit.js';
 import {STEEL_CATALOGUE_VERSION,STEEL_SOURCES} from '../../data/catalogue/steel-source-pin.js';
@@ -33,7 +33,7 @@ function rotationFor(start,end,route,record){
 export function buildSteelAnalysisModel(source,{routeIds=null,bases,codeBasis=ANALYSIS_BASES[0][0],grade,projectName='Steel frame'}={}){
  if(!ANALYSIS_BASES.some(([id])=>id===codeBasis))throw Error('Choose the design basis');
  if(bases!=='NONE'&&!ANALYSIS_BASE_FIXITY[bases])throw Error('Choose how the column bases are held');
- const wanted=routeIds&&new Set(routeIds),steel=(source.routes||[]).filter(r=>r.segments?.some(s=>s.kind===STEEL_MEMBER)&&(!wanted||wanted.has(r.id)));
+ const wanted=routeIds&&new Set(routeIds),steel=(source.routes||[]).filter(r=>r.segments?.some(s=>s.kind===STEEL_MEMBER)&&!isTrayRoute(r)&&(!wanted||wanted.has(r.id)));
  if(!steel.length)throw Error('There are no steel members to export');
  const split=steel.filter(r=>!isSteelRoute(r));if(split.length)throw Error('Steel split into several spans cannot be sent: '+some(split,steelName));
  const joints=steelJoints(steel),{members,point,mates,guests,hostsOf}=joints,records=members.map(m=>recordOf(m.route)),name=i=>steelName(members[i].route),warnings=[],notes=[];

@@ -26,6 +26,7 @@ const SHAPES={
  },
  // EN 10210-2 calculation corners: outside 1.5 t, inside 1.0 t.
  BOX({D,B,t},n){return {outer:roundedBox(B,D,1.5*t,n),holes:[roundedBox(B-2*t,D-2*t,t,n)]};},
+ TRAY({D,B,t}){const b=B/2;return {outer:[[-b,0],[b,0],[b,D],[b-t,D],[b-t,t],[t-b,t],[t-b,D],[-b,D]],holes:[]};},
  TUBE({D,t},n){return {outer:ring(D/2,8*n),holes:[ring(D/2-t,8*n)]};},
 };
 export function steelOutline(section,{arcSteps=8}={}){return SHAPES[section?.shape]?.(section,arcSteps)||null;}

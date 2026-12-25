@@ -1,8 +1,10 @@
 // The selected parts of the 2.5D model, in the form the selection bar works with. Every change goes
 // through the same engine commands as the forms: joined steel follows, connected pipes move along.
+import {isTrayMember} from '../../core/engineering/steel-member.js';
 import {createSolidSubject} from './solid-subject.js';
 import {isSolidRecord} from '../../core/engineering/solid-edit.js';
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
+import {asCornerPoint,isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js';
 import {uid,routeModelToComponents} from '../../editor/route-engine-utils.js';
 import {engineeringEditCapabilities} from '../../editor/engineering-edit-capabilities.js';
 import {viewportEndpointCommand} from '../../editor/viewport-endpoint-intent.js';
@@ -17,7 +19,7 @@ const pointsOf=c=>[c.geometry?.ep1,c.geometry?.ep2,c.geometry?.origin,...(c.type
 export function createModelSubject({engine,ids,components,renderer,pickId,remove}){
  const model=engine.getState().model,byId=new Map(components.map(c=>[c.id,c])),parts=ids.map(id=>byId.get(id)).filter(Boolean);if(!parts.length)return null;
  if(parts.every(isSolidRecord))return createSolidSubject({engine,parts,components,renderer,pickId});
- const part=parts.at(-1),owners=parts.map(c=>isSolidRecord(c)?{owner:{kind:'solid'}}:engineeringEditCapabilities(model,c)),{owner,placement,equipment}=owners.at(-1);if(!owner)return null;
+ const part=parts.at(-1),owners=parts.map(c=>isSolidRecord(c)?{owner:{kind:'solid'}}:isVisualRouteCorner(c)?{owner:{kind:'corner'}}:engineeringEditCapabilities(model,c)),{owner,placement,equipment}=owners.at(-1);if(!owner)return null;
  const steel=owners.every(o=>o.owner?.kind==='steel'),one=parts.length===1,kind=steel?'steel':one?owner.kind:'mixed';
  const chosen=new Set(ids),extent=parts.flatMap(pointsOf);if(!extent.length)return null;
  const min={},max={};for(const k of ['x','y','z']){min[k]=Math.min(...extent.map(p=>p[k]));max[k]=Math.max(...extent.map(p=>p[k]));}
@@ -25,7 +27,7 @@ export function createModelSubject({engine,ids,components,renderer,pickId,remove
  const shell=equipment&&part.type==='EQUIPMENT-SHELL',free=kind==='inline'&&placement;
  const can=steel?{move:true,rotate:true,copy:true,stretch:one,delete:true}:kind==='span'?{move:true,rotate:true,copy:true,stretch:true,delete:true}:kind==='guide'?{move:true,rotate:true,copy:true,stretch:false,delete:true}
   :kind==='inline'?{...nothing,move:shell||free,rotate:free,delete:!equipment}:kind==='attachment'?{...nothing,delete:true}:nothing;
- const name=steel?one?steelName(owner.route):plural(parts.length,'steel member'):one?part.type==='PIPE'?'Pipe':part.type==='GUIDE'?'Guide':part.type.toLowerCase().replaceAll('-',' ').replace(/^./,c=>c.toUpperCase()):plural(parts.length,'part');
+ const name=steel?one?steelName(owner.route):parts.every(p=>isTrayMember(p.attributes))?plural(parts.length,'cable tray'):parts.some(p=>isTrayMember(p.attributes))?plural(parts.length,'member'):plural(parts.length,'steel member'):kind==='corner'?'Corner without elbow':one?part.type==='PIPE'?'Pipe':part.type==='GUIDE'?'Guide':part.type.toLowerCase().replaceAll('-',' ').replace(/^./,c=>c.toUpperCase()):plural(parts.length,'part');
  const routeIds=steel?[...new Set(owners.map(o=>o.owner.route.id))]:owner.route?[owner.route.id]:[],ghost=createModelGhost(renderer);
  let companions=null,copyId=null,note='';
 
@@ -55,7 +57,7 @@ export function createModelSubject({engine,ids,components,renderer,pickId,remove
   last=performance.now();cost=last-now;
  }
  return {native:false,name,min,max,anchor,points:ends||extent.slice(0,40),ends,part,can,kind,get note(){return note;},
-  why:kind==='attachment'?'It sits on its pipe. Use Position on pipe to move it.':kind==='mixed'?'Different parts move one at a time.':kind==='inline'&&!can.move?'It is connected. Move the pipe it belongs to.':'',
+  why:kind==='corner'?asCornerPoint(part).label:kind==='attachment'?'It sits on its pipe. Use Position on pipe to move it.':kind==='mixed'?'Different parts move one at a time.':kind==='inline'&&!can.move?'It is connected. Move the pipe it belongs to.':'',
   hit(ev){const id=pickId(ev);return id&&chosen.has(id)?id:null;},
   *targets(){
    const moving=new Set(routeIds),along=new Set((companions||[]).map(c=>c.id));
