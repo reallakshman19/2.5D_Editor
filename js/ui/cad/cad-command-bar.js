@@ -127,7 +127,7 @@ export class CadCommandBar {
     this.coordinator = coordinator;
     this.getMacroTerminal = getMacroTerminal || (() => null);
     this.setViewerStatus = setViewerStatus || (() => {});
-    // WT-01 SP-11: the Piping 2.5D HUD route Line tool takes typed points from this bar.
+    // WT-01 SP-11: the Piping Smart 2D HUD route Line tool takes typed points from this bar.
     this.getHudApi = getHudApi || (() => (typeof window !== 'undefined' ? window.__hudApi : null));
 
     this.history = [];
@@ -418,7 +418,7 @@ export class CadCommandBar {
     // 5a. The tool that was just started is still loading: its points wait for it.
     if (openingTool() && isTypedPoint(raw)) return openingTool().then(() => this.submit(raw));
 
-    // 5b. HUD route Line tool (Piping 2.5D): x,y,z or @dx,dy,dz is its next point; Enter or C ends it.
+    // 5b. HUD route Line tool (Piping Smart 2D): x,y,z or @dx,dy,dz is its next point; Enter or C ends it.
     const hud = this.getHudApi?.();
     if (/^(|C|CLOSE|DONE)$/i.test(raw) && hud?.getState?.()?.pathOwner && hud.getState().draftPoints?.length) return finishNativeAction(hud.finishPath(), ok => ({ ok, mode: 'path-finish' }));
     if (!raw) return null;

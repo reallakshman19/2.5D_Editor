@@ -7,12 +7,16 @@ function triggerDownload(bytesOrText, filename, mime) {
   setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1000);
 }
 
-export async function exportEditorUxml(format, { cad, routeEngine, engineeringWorkspace, cegGraph, components, sceneComponents, bridge, status }) {
+export async function exportEditorUxml(format, context) {
+  try { await runExport(format, context); }
+  catch (e) { context.status?.(e?.message || 'UXML export failed', 'error'); }
+}
+
+async function runExport(format, { cad, routeEngine, engineeringWorkspace, cegGraph, components, sceneComponents, bridge, status }) {
   const hasEngineModel = !cad.hasDocument() && (routeEngine?.getDerivedComponents().length || routeEngine?.getState().model.uxmlSource);
   if (format === 'uxml') {
     if (hasEngineModel && engineeringWorkspace?.export) {
-      try { await engineeringWorkspace.export('uxml', { sourceGraph: cegGraph, sourceComponents: components, model: routeEngine.getState().model }); }
-      catch (e) { status?.(e.message, 'error'); }
+      await engineeringWorkspace.export('uxml', { sourceGraph: cegGraph, sourceComponents: components, model: routeEngine.getState().model });
       return;
     }
     const res = bridge.exportModelToUXML({
@@ -60,7 +64,7 @@ export async function exportEditorUxml(format, { cad, routeEngine, engineeringWo
   if (format === 'uxmlz') {
     const pkg = await buildStandardUxmlZ(xml, {
       sourceName: `${baseName}.uxml`,
-      scope: '2.5D_EDITOR_UXMLZ_EXPORT',
+      scope: 'EDITOR_UXMLZ_EXPORT',
       metadata: {
         workspace: engineeringWorkspace?.workspace?.() || 'plant',
         projectName: engineeringWorkspace?.projectName?.() || baseName,

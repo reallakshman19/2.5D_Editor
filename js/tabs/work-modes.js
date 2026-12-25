@@ -8,7 +8,7 @@ export function createWorkModes({cad,engine,workspace,beginSourceIntent,hasShown
  const listeners=new Set(),changed=()=>listeners.forEach(fn=>fn());
  const modelEmpty=()=>{const m=engine()?.getState().model;return !(m?.routes?.length||m?.components?.length||m?.guides?.length||m?.reference||m?.uxmlSource||hasShownModel());};
  const drawingActive=()=>cad.hasDocument()||!cad.parked&&!workspace()?.isPiping()&&modelEmpty();
- /** 2.5D Model: the drawing is set aside and the model's own reference comes back with it. */
+ /** Smart 2D Model: the drawing is set aside and the model's own reference comes back with it. */
  function showModel(){
   parkDrawing(cad);cancelHud();const ref=engine()?.getState().model.reference;if(ref?.components&&!hasShownModel())showReference(ref);
   select(null,null,'piping-workspace');refresh('piping-workspace');return !cad.hasDocument();

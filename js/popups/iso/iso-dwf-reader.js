@@ -1,5 +1,5 @@
 // Pure client-side DWF (.dwf eModel ZIP + XML metadata + uncompressed HOOPS W3D) reader.
-// Supports both metadata enrichment on DXF/2.5D scenes and standalone 3D DWF -> ISO loading.
+// Supports both metadata enrichment on DXF/Smart 2D scenes and standalone 3D DWF -> ISO loading.
 import { DEFAULT_COMP_COLORS, finalizeIsoScene, makeIsoInstance, weldTriMesh } from './iso-scene-ingest.js';
 
 const DEC = new TextDecoder();

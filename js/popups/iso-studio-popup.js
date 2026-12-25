@@ -1,5 +1,5 @@
 // Standalone isolated dialog launcher for 3D ISO Studio v7
-// wired to 2.5D/3D Editor geometry selection + DXF + standalone W3D/XML DWF ingestion.
+// wired to Smart 2D / 3D Edit geometry selection + DXF + standalone W3D/XML DWF ingestion.
 import { captureEditorSelectionToIsoScene, finalizeIsoScene } from './iso/iso-scene-ingest.js';
 import { ISO_STUDIO_CSS, buildIsoStudioBodyHtml } from './iso/iso-studio-template.js';
 import { mountIsoStudioApp } from './iso/iso-studio-app.js';
@@ -8,7 +8,7 @@ import { openIsolatedStudioModal } from './shared/popup-dialog-host.js';
 export async function captureIsoSceneFromEditor({ getComponents, getSolidSnapshot, getSelectionIds, projectName }, selectedOnly = true) {
   const ids = selectedOnly ? (getSelectionIds?.() || []).filter(Boolean) : [];
   const components = getComponents?.() || [];
-  const title = String(projectName?.() || '2.5D Model').replace(/\.[a-z0-9]{2,6}$/i, '');
+  const title = String(projectName?.() || 'Smart 2D model').replace(/\.[a-z0-9]{2,6}$/i, '');
   if (!components.length) return finalizeIsoScene(title || 'Empty Scene', [], { sourceKind: 'empty' });
   const snapshot = await getSolidSnapshot(() => true, null, ids.length ? ids : null, true, true);
   return captureEditorSelectionToIsoScene({

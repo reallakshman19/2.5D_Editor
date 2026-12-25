@@ -1,6 +1,6 @@
 /**
  * The selection bar: a line, a pipe, a beam and a guide moved by dragging, by an arrow and by a
- * typed value, in 2D Draw, 2.5D Model and 3D Edit; drawn lines turned into pipe and steel.
+ * typed value, in 2D Draw, Smart 2D Model and 3D Edit; drawn lines turned into pipe and steel.
  *   node tests/site/selection-bar-browser.mjs --site _site [--width 1100]
  */
 import assert from 'node:assert/strict';
@@ -48,7 +48,7 @@ async function drawing(width){
  assert.deepEqual(Object.values(await model(page)),start.map(l=>[[l[0],l[1],3500],[l[2],l[3],3500]]));
  await form.getByRole('button',{name:'Steel',exact:true}).click();await form.getByLabel('Level of the lines (mm)').fill('3000');await form.getByLabel('Member section family').selectOption('UB');await form.getByLabel('Member section',{exact:true}).selectOption({index:5});await form.getByLabel('Steel grade').fill('S355');
  await form.getByRole('button',{name:'Create members'}).click();await form.getByText('3 steel members created').waitFor();assert.deepEqual(await lines(page),start);
- await form.getByRole('button',{name:'Show in 2.5D Model'}).click();await page.waitForFunction(()=>!window.__cadCoordinator.hasDocument());assert.equal(Object.keys(await model(page)).length,6);
+ await form.getByRole('button',{name:'Show in Smart 2D Model'}).click();await page.waitForFunction(()=>!window.__cadCoordinator.hasDocument());assert.equal(Object.keys(await model(page)).length,6);
  await page.keyboard.press('Control+z');await until(()=>model(page),m=>assert.equal(Object.keys(m).length,3),'one step back');await page.keyboard.press('Control+z');await until(()=>model(page),m=>assert.equal(Object.keys(m).length,0),'two steps back');
  done(width+' px: drawn lines become pipes and steel, one undo step each');assert.deepEqual(errors,[]);assert.deepEqual(dialogs,[]);await context.close();
 }
@@ -81,7 +81,7 @@ async function modelling(width,three){
  await page.keyboard.press('Control+z');await until(()=>model(page),m=>assert.deepEqual(m,before),'frame undo');
  // The end of the secondary beam, by its dot.
  await pick(page,await where([1500,2000,4500]));await step(async()=>drag(page,await where([6000,2000,4500]),await where([4500,2000,4500])),{[steel.S1]:[[0,0,0],[-1500,0,0]]},'end');
- done(width+' px, '+(three?'3D Edit':'2.5D Model')+': pipe, guide and beam move by drag, arrow and typed value; the frame follows');
+ done(width+' px, '+(three?'3D Edit':'Smart 2D Model')+': pipe, guide and beam move by drag, arrow and typed value; the frame follows');
  assert.deepEqual(errors,[]);assert.deepEqual(dialogs,[]);await context.close();
 }
 try{

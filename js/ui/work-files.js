@@ -1,7 +1,7 @@
 // The file on disk behind the open drawing and the open model. Chrome and Edge can write
 // back to it; other browsers have no such API and keep downloading.
 const open={drawing:null,model:null};
-const TYPES={drawing:[{description:'DXF drawing',accept:{'application/dxf':['.dxf']}}],model:[{description:'2.5D Editor project',accept:{'application/json':['.eng25d']}}]};
+const TYPES={drawing:[{description:'DXF drawing',accept:{'application/dxf':['.dxf']}}],model:[{description:'3D Solid Plan project',accept:{'application/json':['.eng25d']}}]};
 export const ACCEPTED='.dxf,.dwg,.eng25d,.glb,.gltf,.pcf,.pcfx,.uxml,.uxmlgz,.uxmlz,.gz,.xml,.json,.sjson';
 export const canWriteFiles=()=>typeof globalThis.showSaveFilePicker==='function';
 export const fileName=kind=>open[kind]?.name||null;

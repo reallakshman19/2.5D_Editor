@@ -190,6 +190,13 @@ export function deriveContinuations(scene, sheets) {
   }
 }
 
+/** What the rows weigh together. A row with an unknown weight makes the total partial, never zero. */
+export function mtoWeightTotal(rows) {
+  const items = rows.filter(r => r.kind === 'item'), open = items.filter(r => r.wtOpen).length;
+  const kg = items.reduce((s, r) => s + r.wtVal, 0);
+  return { kg, open, text: !open ? `${kg.toFixed(1)} kg` : kg > 0 ? `${kg.toFixed(1)} kg + ${open} NOT STATED` : 'NOT STATED' };
+}
+
 export function buildMtoRows(scene, includeIds, st, lineVisible) {
   const idSet = includeIds ? new Set(includeIds) : null;
   const cats = st.mtoIncludeCats || { pipe: true, fittings: true, valvesFlanges: true, supports: true };
@@ -199,6 +206,7 @@ export function buildMtoRows(scene, includeIds, st, lineVisible) {
     if (idSet && !idSet.has(inst.id)) continue;
     if (!idSet && lineVisible && !lineVisible[inst.line]) continue;
     const m = inst.meta, tp = m.Type || inst.comp;
+    if (tp === 'LINE') continue; // a centreline is drawn, never billed
     if (tp === 'PIPE' && !cats.pipe) continue;
     if (FITTING_TYPES.has(tp) && !cats.fittings) continue;
     if (VALVE_CATS.has(tp) && !cats.valvesFlanges) continue;
@@ -225,25 +233,26 @@ export function buildMtoRows(scene, includeIds, st, lineVisible) {
       else if (tp === 'FLANGE') desc = [m.Subtype || 'FLANGE', m.RATING ? `#${m.RATING}` : '', m.FACING || m.Facing || ''].filter(Boolean).join(' ');
       else if (tp === 'GASKET') desc = [m.Subtype || 'GASKET', m.RATING ? `#${m.RATING}` : '', m.MATERIAL || mat].filter(Boolean).join(' ');
       else if (tp === 'OLET') desc = [m.Subtype || 'OLET', (m['CATALOGUE-RECORD-ID'] || '').split('|').pop() || (br ? `x${br}` : '')].filter(Boolean).join(' ');
-      else desc = m['STEEL-SECTION'] || m.Name || tp;
+      else if (tp !== 'UNCLASSIFIED') desc = m['STEEL-SECTION'] || m.Name || tp;
       key = `${secOrd}|${order[tp] || 9}|${nb}|${desc}|${pcls}|${sch}|${mat}`;
     }
     let g = map.get(key);
     if (!g) { g = { secOrd, section, ord: order[tp] || 9, nb: parseInt(nb || '0', 10), nbStr: nb ? `DN${nb}` : '-', desc, pcls: pcls || '-', sch: sch || '-', mat: mat || '-', qty: 0, unit: isPipe ? 'm' : 'EA', wt: 0, hasWt: isPipe, tags: [] }; map.set(key, g); }
     if (isPipe) { g.qty += inst.pipe.lengthMm / 1000; g.wt += inst.pipe.weightKg; }
     else { g.qty += 1; if (m.weightKg) { g.wt += parseFloat(m.weightKg) || 0; g.hasWt = true; } }
+    if (!(isPipe ? inst.pipe.weightKg > 0 : parseFloat(m.weightKg) > 0)) g.wtOpen = true;
     if (tag && st.mtoGroupSupports && !g.tags.includes(tag)) g.tags.push(tag);
   }
   const items = Array.from(map.values()).sort((a, b) => a.secOrd - b.secOrd || a.ord - b.ord || b.nb - a.nb || a.desc.localeCompare(b.desc)).map((g, i) => ({
     kind: 'item', pt: String(i + 1), cat: g.section, qty: g.unit === 'm' ? `${g.qty.toFixed(2)}m` : String(g.qty), size: g.nbStr,
     desc: g.tags.length ? `${g.desc} [${g.tags.join(',')}]` : g.desc, class: g.pcls, sch: g.sch, mat: g.mat,
-    wt: (g.hasWt && g.wt > 0) ? g.wt.toFixed(1) : '-', wtVal: g.hasWt ? g.wt : 0,
+    wt: (g.hasWt && g.wt > 0) ? g.wt.toFixed(1) : '-', wtVal: g.hasWt ? g.wt : 0, wtOpen: Boolean(g.wtOpen),
   }));
   if (!st.mtoSplitFabErect || !items.length) return items;
   const out = [];
   for (const [code, title] of [['FAB', 'FABRICATION MATERIALS'], ['ERECT', 'ERECTION MATERIALS']]) {
     const sub = items.filter(r => r.cat === code); if (!sub.length) continue;
-    out.push({ kind: 'section', title, subWt: sub.reduce((s, r) => s + r.wtVal, 0) });
+    out.push({ kind: 'section', title, subWt: mtoWeightTotal(sub).text });
     out.push(...sub);
   }
   return out;

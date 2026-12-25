@@ -43,6 +43,8 @@ export const DEFAULT_PAGE_STYLE = {
 };
 
 export function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+/** Plant north in the axes of the scene: the editor stores Y up with north on -Z, a drawing Z up with north on +Y. */
+export const northDirection = rotAxis => rotAxis === 'Z' ? [0, 1, 0] : [0, 0, -1];
 export function wrapAngle180(a) { const x = (((a + 180) % 360) + 360) % 360 - 180; return x === -180 ? 180 : x; }
 
 export function cameraBasis1Axis(rotAngleDeg, rotAxis = 'Y', elevDeg = ISO_ELEV_DEG) {
@@ -236,7 +238,7 @@ const unit2d = (dx, dy) => { const L = Math.hypot(dx, dy); return L < 1e-6 ? [1,
 
 export function buildSolidLine2D(scene, w3p, mmPerWorld, fittingSymScale, showWeldDots) {
   const insts = scene.instances, adj = scene.adj, symSc = Math.max(0.4, Math.min(2.5, Number(fittingSymScale) || 1.0));
-  const segs = [], dots = [];
+  const segs = [], dots = [], upIdx = scene.upAxisAuto === 'Z' ? 2 : scene.upAxisAuto === 'X' ? 0 : 1;
   const addSeg = (inst, ax, ay, bx, by, role = 'pipe') => { if ((bx - ax) ** 2 + (by - ay) ** 2 >= 0.04) segs.push([ax, ay, bx, by, inst.id, inst.line, inst.comp, inst.color, role]); };
   const addDot = (inst, px, py) => { if (showWeldDots) dots.push([px, py, inst.id, inst.line, inst.comp, inst.color]); };
   for (const inst of insts) {
@@ -244,7 +246,7 @@ export function buildSolidLine2D(scene, w3p, mmPerWorld, fittingSymScale, showWe
     if (inst.meta?.Type === 'SUPPORT') continue;
     const nbAll = Array.from(adj[inst.id] || []).sort((a, b) => a - b).map(j => insts[j]).filter(Boolean);
     const nbPipes = nbAll.filter(x => !!x.pipe);
-    if ((comp === 'PIPE' || comp === 'STEEL-MEMBER' || comp === 'CABLE-TRAY') && (inst.pipe || inst.skel?.kind === 'member')) {
+    if ((comp === 'PIPE' || comp === 'STEEL-MEMBER' || comp === 'CABLE-TRAY' || comp === 'LINE') && (inst.pipe || inst.skel?.kind === 'member')) {
       const p0 = inst.pipe ? inst.pipe.p0 : inst.skel.p0, p1 = inst.pipe ? inst.pipe.p1 : inst.skel.p1;
       const [x0, y0] = w3p(p0), [x1, y1] = w3p(p1);
       addSeg(inst, x0, y0, x1, y1, 'pipe');
@@ -343,7 +345,7 @@ export function buildSolidLine2D(scene, w3p, mmPerWorld, fittingSymScale, showWe
         if (L > 0.1) addSeg(inst, x0 - ux * 0.6, y0 - uy * 0.6, x1 + ux * 0.6, y1 + uy * 0.6, 'symbol');
         let stMax = 0, stemTop = inst.center;
         for (let k = 0; k < inst.vw.length; k += 3) {
-          const vp = [inst.vw[k], inst.vw[k + 1], inst.vw[k + 2]], sd = Math.abs(vp[1] - inst.orig[1]);
+          const vp = [inst.vw[k], inst.vw[k + 1], inst.vw[k + 2]], sd = Math.abs(vp[upIdx] - inst.orig[upIdx]);
           if (sd > stMax) { stMax = sd; stemTop = vp; }
         }
         const [sx, sy] = w3p(stemTop), [snx, sny] = unit2d(sx - mx, sy - my), stH = Math.max(3.5, Math.min(8.5, Math.hypot(sx - mx, sy - my))) * symSc;

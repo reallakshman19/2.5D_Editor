@@ -77,8 +77,8 @@ export function buildIsoStudioBodyHtml() {
       <input type="file" id="dxfFileInput" accept=".dxf" hidden />
       <input type="file" id="dwfFileInput" accept=".dwf,.xml" hidden />
       <input type="file" id="planFileInput" accept=".json" hidden />
-      <button class="btn sm primary" id="btnSyncSel" title="Pull current selected geometry from 2.5D editor">Sync Selection</button>
-      <button class="btn sm" id="btnSyncAll" title="Pull full model from 2.5D editor">Load 2.5D Model</button>
+      <button class="btn sm primary" id="btnSyncSel" title="Pull current selected geometry from the editor">Sync Selection</button>
+      <button class="btn sm" id="btnSyncAll" title="Pull full model from the editor">Load Smart 2D Model</button>
       <button class="btn sm" id="btnLoadDxf">Load .DXF</button>
       <button class="btn sm" id="btnLoadDwf">Load .DWF/.XML</button>
       <button class="btn sm" id="btnSavePlan">Save Plan</button>

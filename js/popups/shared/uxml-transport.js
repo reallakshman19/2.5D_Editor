@@ -355,5 +355,5 @@ export async function buildStandardUxmlZ(modelXml, { sourceName = 'model.uxml', 
     total += eb.length;
   }
   const modelSha256 = await sha256Bytes(xmlBytes);
-  return buildUxmlZip(accepted, { scope, modelSha256, withheldEntries: withheld, ...metadata });
+  return buildUxmlZip(accepted, { ...metadata, scope, modelSha256, withheldEntries: withheld });
 }

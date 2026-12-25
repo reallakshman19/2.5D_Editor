@@ -11,7 +11,7 @@ const rgbToHex = rgb => '#' + rgb.map(v => Math.max(0, Math.min(255, v)).toStrin
 export function createInitialIsoState() {
   return {
     viewMode: 'single', tool: 'rot1axis', hlrMode: 'hlr', paperSize: 'A3', paperOrient: 'landscape',
-    tbTitle: '3D ANNOTATED PIPING ISOMETRIC', tbDwgNo: 'ISO-MODEL-3D', tbRev: '0', tbSpec: 'ASME B31.3', tbDate: 'ISSUE STATIC',
+    tbTitle: '3D ANNOTATED PIPING ISOMETRIC', tbDwgNo: 'ISO-MODEL-3D', tbRev: '0', tbSpec: 'NOT STATED', tbDate: 'ISSUE STATIC',
     plotMode: 'color', lwPipe: 0.32, lwValve: 0.38, lwSupp: 0.24, lwGhost: 0.14,
     optNorthArrow: true, optScaleBar: true, optLegend: true, optZones: true,
     globalDefaults: JSON.parse(JSON.stringify(DEFAULT_PAGE_STYLE)),
@@ -34,9 +34,9 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
 
-  const showErr = msg => {
+  const showErr = (msg, note = false) => {
     const t = $('isoErrorToast'), m = $('isoErrorMsg');
-    if (t && m) { m.textContent = String(msg); t.classList.add('show'); }
+    if (t && m) { m.textContent = String(msg); t.classList.add('show'); t.classList.toggle('note', note); }
   };
   const clearErr = () => $('isoErrorToast')?.classList.remove('show');
   if ($('isoDismissErr')) $('isoDismissErr').onclick = clearErr;
@@ -373,7 +373,7 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
   win.addEventListener('mouseup', onMouseUp);
   cv.addEventListener('wheel', e => { e.preventDefault(); const s = state.sheets[state.activeIdx]; if (!s) return; s.zoomMul = Math.max(0.2, Math.min(12, (s.zoomMul || 1) * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); renderSingleCanvas(); }, { passive: false });
 
-  // File Loaders, 2.5D Live Sync & Exporters
+  // File Loaders, Editor Live Sync & Exporters
   const loadDwfOrXmlFile = async f => {
     clearErr();
     try {
@@ -402,7 +402,7 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
       }
       if (xmlText) {
         pendingDwfXml = xmlText;
-        $('statsPill').textContent = `Queued ${f.name} metadata — load .DXF or Sync 2.5D to apply`;
+        $('statsPill').textContent = `Queued ${f.name} metadata — load .DXF or sync the model to apply`;
         return;
       }
       showErr(`${f.name}: no 3D W3D or eModel XML found (2D ePlot DWF?)`);
@@ -416,6 +416,7 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
       const next = parseDxfTextToScene(await f.text(), f.name);
       if (pendingDwfXml) { applyDwfXmlMetadataToScene(next, pendingDwfXml); pendingDwfXml = null; }
       loadScene(next);
+      if (next.warnings.length) showErr(`${f.name}: ${next.warnings.join(' ')}`, true);
     } catch (err) {
       showErr(`DXF load error: ${err?.message || err}`);
     }
@@ -434,8 +435,9 @@ export function mountIsoStudioApp(doc, { initialScene = null, initialPlan = null
   $('dxfFileInput').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await loadDxfFile(f); };
   $('dwfFileInput').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await loadDwfOrXmlFile(f); };
   $('planFileInput').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await loadPlanFile(f); };
-  $('btnSyncSel').onclick = async () => { clearErr(); if (editorBridge?.syncSelection) loadScene(await editorBridge.syncSelection()); };
-  $('btnSyncAll').onclick = async () => { clearErr(); if (editorBridge?.syncAll) loadScene(await editorBridge.syncAll()); };
+  const syncFrom = async read => { clearErr(); try { if (read) loadScene(await read()); } catch (err) { showErr(`Sync error: ${err?.message || err}`); } };
+  $('btnSyncSel').onclick = () => syncFrom(editorBridge?.syncSelection);
+  $('btnSyncAll').onclick = () => syncFrom(editorBridge?.syncAll);
   if (!editorBridge) { $('btnSyncSel').style.display = 'none'; $('btnSyncAll').style.display = 'none'; }
 
   const dropEl = $('dropOverlay');

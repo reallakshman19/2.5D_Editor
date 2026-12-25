@@ -1,5 +1,5 @@
 // Standalone isolated dialog launcher for UXML Plan Drawing Studio
-// supporting uxml-topology-v1, uxml-topology-v2.1, and 2.5D/3D Editor geometry selection.
+// supporting uxml-topology-v1, uxml-topology-v2.1, and Smart 2D / 3D Edit geometry selection.
 import { serializeEngineeringExport } from '../../formats/engineering/export-snapshot.js';
 import { PLAN_STUDIO_CSS, buildPlanStudioBodyHtml } from './plan/plan-studio-template.js';
 import { mountPlanStudioApp } from './plan/plan-studio-app.js';
@@ -89,7 +89,7 @@ function filterSnapshotBySelection(snapshot, selectionIds) {
 
 export async function capturePlanUxmlFromEditor({ getExportSnapshot, getSelectionIds, projectName }, selectedOnly = true, { allowEmptyNull = false } = {}) {
   const snapshot = getExportSnapshot?.();
-  const title = String(projectName?.() || '2.5D-Model').replace(/\.[a-z0-9]{2,6}$/i, '') || '2.5D-Model';
+  const title = String(projectName?.() || 'Smart-2D-Model').replace(/\.[a-z0-9]{2,6}$/i, '') || 'Smart-2D-Model';
   const hasContent = Boolean(
     snapshot?.model?.routes?.length
     || snapshot?.model?.components?.length
@@ -109,10 +109,12 @@ export async function capturePlanUxmlFromEditor({ getExportSnapshot, getSelectio
   const ids = selectedOnly ? (getSelectionIds?.() || []).filter(Boolean) : [];
   const filtered = ids.length ? filterSnapshotBySelection(snapshot, ids) : null;
   const target = filtered || snapshot;
+  // The whole model instead of a selection is never loaded without saying so.
+  const note = !selectedOnly || filtered ? '' : ids.length ? `None of the ${ids.length} selected items can be drawn here, so the whole model was loaded` : 'Nothing is selected, so the whole model was loaded';
   const exported = serializeEngineeringExport('uxml', target);
   const name = filtered ? `${title}_sel_${ids.length}.uxml` : `${title}.uxml`;
   const count = (target.model?.routes?.length || 0) + (target.model?.components?.length || 0) + Object.keys(target.sourceGraph?.components || {}).length;
-  return { xml: exported.text, name, title, count };
+  return { xml: exported.text, name, title, count, note };
 }
 
 export async function openPlanStudioPopup(ctx) {

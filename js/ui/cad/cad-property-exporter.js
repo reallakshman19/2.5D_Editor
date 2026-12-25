@@ -12,19 +12,7 @@ import { computeEntityAreaAndPerimeter } from '../../../core/geometry/cad-area-m
  */
 
 import { computeEntityLength, computeEntityArea } from './cad-inspector-adapter.js';
-
-// Preserve finite decimal measurements while neutralizing spreadsheet text expressions.
-function sanitizeSpreadsheetCell(val) {
-  if(val==null)return '';
-  const str=String(val),trimmed=str.trimStart();
-  if(/^[\t\r\n]/.test(str)||/^[=＠@＋－]/u.test(trimmed))return "'"+str;
-  if(/^[+-]/.test(trimmed)&&(!/^[+-](?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)||!Number.isFinite(Number(trimmed))))return "'"+str;
-  return str;
-}
-function escCsv(val) {
-  const str=sanitizeSpreadsheetCell(val);
-  return /[,"\r\n]/.test(str)?'"'+str.replaceAll('"','""')+'"':str;
-}
+import { escCsv } from '../../../core/spreadsheet-cell.js';
 
 function roundNum(n, decimals = 3) {
   if (n == null || !Number.isFinite(Number(n))) return '';

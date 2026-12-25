@@ -240,7 +240,13 @@ export function initMacroTerminal(options) {
     return scriptLibraryFilterQuery;
   }
   const persistScriptLibrary = (selectedId = null) => {
-    scriptLibrary = saveMacroScriptLibraryToStorage(macroScriptStorage, scriptLibrary);
+    let failed = null;
+    scriptLibrary = saveMacroScriptLibraryToStorage(macroScriptStorage, scriptLibrary, undefined, (error) => { failed = error; });
+    if (failed) {
+      const message = `Script library is kept for this session only: this browser could not store it (${failed.message}). Use Export to keep a copy.`;
+      log(`! ${message}`, '#fbbf24');
+      setStatus('error', message);
+    }
     refreshScriptLibrarySelect(selectedId);
     return scriptLibrary;
   };

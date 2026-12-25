@@ -1,3 +1,4 @@
+import { escCsv } from '../core/spreadsheet-cell.js';
 import { buildMacroHelpLines, parseMacroKeyValues, parsePointComponents } from './macro-utils.js';
 import {uid} from '../editor/route-engine-utils.js';
 import {nominalSizeReading} from '../core/engineering/nominal-size.js';
@@ -126,7 +127,7 @@ function runRouteDelta(ctx, delta, opts, macroInput) {
   const run = routeRunDelta(ctx, delta);
   const pipe = componentBase('PIPE', ctx, bore != null ? `PIPE ${bore}mm` : 'PIPE');
   pipe.geometry = { origin: run.start, ep1: run.start, ep2: run.end, cp: null, bp: null, bore, size: null };
-  pipe.attributes = pipeAttrs(opts, ctx, { BORE: String(bore) });
+  pipe.attributes = pipeAttrs(opts, ctx, bore != null ? { BORE: String(bore) } : {});
   if (macroInput) pipe.metadata.source.macroInput = macroInput;
   comps.push(pipe);
   ctx.routeState.createdIds.push(...comps.map((c) => c.id));
@@ -222,9 +223,8 @@ export function registerBuiltinCommands() {
     (values) => ({ message: `BREAK applied to segment ${String(values[0])}`, segmentId: String(values[0]), point: values[1] ? parseRouteDeltaToken(values[1]) : null })));
   register('DELETE', (args, ctx) => {
     const { opts, values } = parseMacroRouteKv(args), routeEngine = routeEditEngineOrThrow(ctx);
-    const last = ctx.lastEntities?.find((e) => e?.segmentId || e?.nodeId || e?.routeId) || null;
     const sel = routeEngine.getState?.()?.selection || {};
-    const resolvedTarget = values[0] ?? last?.segmentId ?? last?.nodeId ?? last?.routeId ?? sel.selectedSegmentId ?? sel.selectedNodeId ?? sel.selectedId ?? null;
+    const resolvedTarget = values[0] ?? sel.selectedSegmentId ?? sel.selectedNodeId ?? sel.selectedId ?? null;
     if (!resolvedTarget) throw new Error('Usage: DELETE segmentId|nodeId|routeId [ROUTE=routeId] (or select an item)');
     const targetId = String(resolvedTarget);
     const activeRouteId = ctx.activeRouteId || ctx.macroActiveRouteId || sel.activeRouteId || null;
@@ -486,7 +486,7 @@ export function registerBuiltinCommands() {
   register('BOM', (_args, ctx) => _commands.get('SCHEDULE')([], ctx));
   register('EXPORTCSV', (_args, ctx) => {
     const s = engSchedule(ctx);
-    const csv = ['ID,Type,Label', ...s.comps.map((c) => `${c.id},${c.type},"${String(c.label || '').replace(/"/g, '""')}"`)].join('\r\n');
+    const csv = ['ID,Type,Label', ...s.comps.map((c) => [c.id, c.type, c.label].map(escCsv).join(','))].join('\r\n');
     return { message: `EXPORTCSV: Prepared ${s.comps.length} row(s)`, count: s.comps.length, csv };
   });
   register('CSV', (args, ctx) => _commands.get('EXPORTCSV')(args, ctx));

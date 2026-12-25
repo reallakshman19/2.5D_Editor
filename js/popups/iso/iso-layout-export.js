@@ -1,7 +1,8 @@
 // Sheet rendering (HLR + Solid-Line + Ghost stubs + MTO + Title Block) and vector PDF 1.4 / SVG / CSV exporters.
 import { DEFAULT_COMP_COLORS, SUPPORT_CATS } from './iso-scene-ingest.js';
-import { DEFAULT_PAGE_STYLE, MTO_COL_SPECS, PAPER_SIZES, buildSolidLine2D, dot3, getProjectedSegments, scoreCamera } from './iso-hlr-math.js';
-import { approxWMm, boundsOfSegs, buildDimensionChains, buildMtoRows, clipSegToCirclesUnion, clipSegToRect2D, evalTemplate, niceScaleBar, solveSheetAnnotations, truncateForCol } from './iso-annotations.js';
+import { sanitizeSpreadsheetCell } from '../../../core/spreadsheet-cell.js';
+import { DEFAULT_PAGE_STYLE, MTO_COL_SPECS, PAPER_SIZES, buildSolidLine2D, dot3, getProjectedSegments, northDirection, scoreCamera } from './iso-hlr-math.js';
+import { approxWMm, boundsOfSegs, buildDimensionChains, buildMtoRows, mtoWeightTotal, clipSegToCirclesUnion, clipSegToRect2D, evalTemplate, niceScaleBar, solveSheetAnnotations, truncateForCol } from './iso-annotations.js';
 
 const MM_TO_PT = 72 / 25.4;
 const hexToRgb = hex => { const h = String(hex || '#2e7dc7').replace('#', ''); return [parseInt(h.slice(0, 2), 16) || 0, parseInt(h.slice(2, 4), 16) || 0, parseInt(h.slice(4, 6), 16) || 0]; };
@@ -107,19 +108,20 @@ export function renderSheetToTarget(scene, hlrCache, state, sheet, sIdx, totalSh
   let solidData = { segs: [], dots: [] };
   if (pipeRep === 'solid_line') {
     solidData = buildSolidLine2D(scene, w3p, mmPerMm, st.fittingSymScale ?? 1.0, st.showWeldDots !== false);
+    const symbolised = new Set(solidData.segs.map(s => s[4]));
     for (const s of proj.segs) {
       const [x0, y0, x1, y1, eid, line, comp, origCol] = s;
-      if (!SUPPORT_CATS.has(comp) || state.compVisible[comp] === false || (!idSet && state.lineVisible[line] === false)) continue;
+      if (symbolised.has(eid) || state.compVisible[comp] === false || (!idSet && state.lineVisible[line] === false)) continue;
       const isFocus = !idSet || idSet.has(eid);
       const [px0, py0] = w2p(x0, y0), [px1, py1] = w2p(x1, y1);
       if ((px0 < vp.x - 5 && px1 < vp.x - 5) || (px0 > vp.x + vp.w + 5 && px1 > vp.x + vp.w + 5) || (py0 < vp.y - 5 && py1 < vp.y - 5) || (py0 > vp.y + vp.h + 5 && py1 > vp.y + vp.h + 5)) continue;
       if (isFocus) {
-        const col = resolveCol(comp, origCol), lw = state.lwSupp, k = `${col.join(',')}|${lw.toFixed(2)}`;
+        const col = resolveCol(comp, origCol), lw = SUPPORT_CATS.has(comp) ? state.lwSupp : state.lwValve, k = `${col.join(',')}|${lw.toFixed(2)}`;
         let b = actB.get(k); if (!b) { b = { color: col, lw, pts: [] }; actB.set(k, b); }
         b.pts.push(px0, py0, px1, py1); actXs.push(px0, px1); actYs.push(py0, py1);
         if ((px1 - px0) ** 2 + (py1 - py0) ** 2 >= 1.5) allGeoPaper.push([px0, py0, px1, py1]);
         const lg = legend.get(comp) || { color: col, count: 0 }; lg.count++; legend.set(comp, lg);
-      } else if (showGhost && st.ghostShowSupports) rawGhost.push([px0, py0, px1, py1, Math.max(0.16, state.lwGhost)]);
+      } else if (showGhost && (st.ghostShowSupports || !SUPPORT_CATS.has(comp))) rawGhost.push([px0, py0, px1, py1, Math.max(0.16, state.lwGhost)]);
     }
     for (const s of solidData.segs) {
       const [px0, py0, px1, py1, eid, line, comp, origCol, role] = s;
@@ -232,7 +234,7 @@ export function renderSheetToTarget(scene, hlrCache, state, sheet, sIdx, totalSh
   target.popClip();
 
   if (mtoRect) {
-    const [bx, by] = mtoRect, totWt = mtoRows.filter(r => r.kind === 'item').reduce((s, r) => s + r.wtVal, 0);
+    const [bx, by] = mtoRect, totWt = mtoWeightTotal(mtoRows);
     const totalW = activeCols.reduce((s, k) => s + MTO_COL_SPECS[k].weight, 0);
     const colWidths = activeCols.map(k => (MTO_COL_SPECS[k].weight / totalW) * mtoW);
     target.fillRect(bx, by, mtoW, mtoH, pal.bg); target.strokeRect(bx, by, mtoW, mtoH, pal.ink, 0.35);
@@ -249,7 +251,7 @@ export function renderSheetToTarget(scene, hlrCache, state, sheet, sIdx, totalSh
     }
     for (const r of mtoRows) {
       cy -= mtoRh; target.line(bx, cy + mtoRh, bx + mtoW, cy + mtoRh, pal.muted, 0.16);
-      if (r.kind === 'section') { target.fillRect(bx, cy, mtoW, mtoRh, pal.panel); target.text(bx + 2, cy + (mtoRh - mtoFz * 0.72) / 2, `${r.title} (${r.subWt.toFixed(1)} kg)`, mtoFz, pal.ink, 'left', true); continue; }
+      if (r.kind === 'section') { target.fillRect(bx, cy, mtoW, mtoRh, pal.panel); target.text(bx + 2, cy + (mtoRh - mtoFz * 0.72) / 2, `${r.title} (${r.subWt})`, mtoFz, pal.ink, 'left', true); continue; }
       cx = bx;
       for (let i = 0; i < activeCols.length; i++) {
         const k = activeCols[i], cw = colWidths[i], al = MTO_COL_SPECS[k].align;
@@ -260,7 +262,7 @@ export function renderSheetToTarget(scene, hlrCache, state, sheet, sIdx, totalSh
     if (hasFooter) {
       cy -= mtoRh; target.fillRect(bx, cy, mtoW, mtoRh, pal.panel);
       target.text(bx + 2.5, cy + (mtoRh - mtoFz * 0.72) / 2, 'TOTAL WEIGHT', mtoFz, pal.ink, 'left', true);
-      target.text(bx + mtoW - 2, cy + (mtoRh - mtoFz * 0.72) / 2, `${totWt.toFixed(1)} kg`, mtoFz, pal.ink, 'right', true);
+      target.text(bx + mtoW - 2, cy + (mtoRh - mtoFz * 0.72) / 2, totWt.text, mtoFz, pal.ink, 'right', true);
     }
   }
 
@@ -278,7 +280,7 @@ export function renderSheetToTarget(scene, hlrCache, state, sheet, sIdx, totalSh
   }
   if (state.optNorthArrow) {
     const nx = vp.x + vp.w - 15, ny = vp.y + vp.h - 14;
-    const nd = [dot3([0, 0, -1], proj.R), dot3([0, 0, -1], proj.U)], nl = Math.hypot(nd[0], nd[1]) || 1;
+    const north = northDirection(st.rotAxis), nd = [dot3(north, proj.R), dot3(north, proj.U)], nl = Math.hypot(nd[0], nd[1]) || 1;
     target.strokeRect(nx - 12, ny - 10, 24, 20, pal.muted, 0.22);
     target.arrow(nx + (nd[0] / nl) * 7, ny + (nd[1] / nl) * 7, nd[0] / nl, nd[1] / nl, 2.2, pal.ink);
     target.line(nx - (nd[0] / nl) * 5, ny - (nd[1] / nl) * 5, nx + (nd[0] / nl) * 5, ny + (nd[1] / nl) * 5, pal.ink, 0.45);
@@ -383,14 +385,14 @@ export function buildActiveSheetMtoCsv(scene, state) {
   const cols = (st.mtoColumns || []).filter(c => c in MTO_COL_SPECS);
   const useCols = cols.length ? cols : ['pt', 'qty', 'size', 'desc', 'mat', 'wt'];
   const rows = buildMtoRows(scene, s.includeIds, st, state.lineVisible);
-  const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const esc = v => `"${sanitizeSpreadsheetCell(v).replace(/"/g, '""')}"`;
   const lines = [esc(`${st.mtoTitle} - ${s.title}`), useCols.map(c => esc(MTO_COL_SPECS[c].header)).join(',')];
-  let tot = 0;
   for (const r of rows) {
-    if (r.kind === 'section') lines.push(esc(`--- ${r.title} (Subtotal: ${r.subWt.toFixed(1)} kg) ---`));
-    else { tot += r.wtVal; lines.push(useCols.map(c => esc(r[c])).join(',')); }
+    if (r.kind === 'section') lines.push(esc(`--- ${r.title} (Subtotal: ${r.subWt}) ---`));
+    else lines.push(useCols.map(c => esc(r[c])).join(','));
   }
-  lines.push(`${esc('TOTAL WEIGHT (kg)')},${esc(tot.toFixed(1))}`);
+  const total = mtoWeightTotal(rows);
+  lines.push(`${esc('TOTAL WEIGHT (kg)')},${esc(total.open ? total.text : total.kg.toFixed(1))}`);
   return lines.join('\n') + '\n';
 }
 

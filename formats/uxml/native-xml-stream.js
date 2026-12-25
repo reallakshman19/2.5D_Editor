@@ -44,13 +44,19 @@ function attrs(token){
  for(const m of token.matchAll(/([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g))values[m[1]]=unescapeXml(m[2]??m[3]);
  return values;
 }
-function safeJson(raw, label, compatWarnings) {
- try { return { ok: true, value: JSON.parse(raw) }; }
- catch (e) { compatWarnings.push(`Skipped malformed JSON in <${label}> (${e?.message || 'parse error'})`); return { ok: false, value: null }; }
+// A damaged row in this editor's own schema is a damaged file, so it is refused. Other schemas are
+// read as far as they can be, and every row left out is named.
+function safeJson(raw,label,compatWarnings,native){
+ try{return {ok:true,value:JSON.parse(raw)};}
+ catch(e){
+  if(native)throw Error(`UXML has malformed JSON in <${label}>: ${e?.message||'parse error'}`);
+  compatWarnings.push(`Skipped malformed JSON in <${label}> (${e?.message||'parse error'})`);return {ok:false,value:null};
+ }
 }
-const content=(a,tag,compatWarnings)=>{if(Object.hasOwn(a,'data')){const r=safeJson(a.data,tag,compatWarnings);return r.ok?r.value:{};}return Object.fromEntries(Object.entries(a));};
+const coordinate=v=>typeof v==='number'?v:typeof v==='string'&&v.trim()?Number(v):NaN;
+const content=(a,tag,compatWarnings,native)=>{if(Object.hasOwn(a,'data')){const r=safeJson(a.data,tag,compatWarnings,native);return r.ok?r.value:{};}return Object.fromEntries(Object.entries(a));};
 function reader(options){
- let root=null,section=null,ended=false,headers={},sections=Object.fromEntries(ARRAY_SECTION_KEYS.map(k=>[k,[]])),legacy=[];
+ let root=null,native=false,section=null,ended=false,headers={},sections=Object.fromEntries(ARRAY_SECTION_KEYS.map(k=>[k,[]])),legacy=[];
  const skipStack=[],compatWarnings=[],skippedTags=new Set();
  const warnOnce=(key,msg)=>{if(!skippedTags.has(key)){skippedTags.add(key);compatWarnings.push(msg);}};
  return {
@@ -61,12 +67,12 @@ function reader(options){
    const [,close,raw]=m,tag=raw.toLowerCase(),self=/\/\s*>$/.test(token);
    if(!root){
     if(tag!=='uxml'||close)throw Error('UXML root element not found');
-    root=attrs(token);
+    root=attrs(token);native=/^uxml-topology-v1$/i.test(root.schemaVersion||'');
     if(!root.schemaVersion)warnOnce('missing-schema','UXML schemaVersion missing; imported in compatibility mode');
-    else if(!/^uxml-topology-v1$/i.test(root.schemaVersion))warnOnce('schema:'+root.schemaVersion,`UXML schemaVersion "${root.schemaVersion}" imported in compatibility mode (warnings only)`);
+    else if(!native)warnOnce('schema:'+root.schemaVersion,`UXML schemaVersion "${root.schemaVersion}" imported in compatibility mode (warnings only)`);
     return;
    }
-   if(ended)return;
+   if(ended){warnOnce('trailing','Ignored content after the closing UXML element');return;}
    if(skipStack.length){
     if(close){const idx=skipStack.lastIndexOf(tag);if(idx>=0)skipStack.length=idx;}
     else if(!self)skipStack.push(tag);
@@ -82,11 +88,11 @@ function reader(options){
     if(tag==='item'&&fields.has(section)){
      const prefix='<Item data="',suffix='"/>';
      if(self&&token.startsWith(prefix)&&token.endsWith(suffix)&&!token.slice(prefix.length,-suffix.length).includes('"')){
-      const r=safeJson(unescapeXml(token.slice(prefix.length,-suffix.length)),section+':Item',compatWarnings);
+      const r=safeJson(unescapeXml(token.slice(prefix.length,-suffix.length)),section+':Item',compatWarnings,native);
       if(r.ok)sections[fields.get(section)].push(r.value);
      }else{
       const a=attrs(token);
-      if(Object.hasOwn(a,'data')){const r=safeJson(a.data,section+':Item',compatWarnings);if(r.ok)sections[fields.get(section)].push(r.value);}
+      if(Object.hasOwn(a,'data')){const r=safeJson(a.data,section+':Item',compatWarnings,native);if(r.ok)sections[fields.get(section)].push(r.value);}
       else if(Object.keys(a).length)sections[fields.get(section)].push(a);
       if(!self)skipStack.push(tag);
      }
@@ -98,7 +104,7 @@ function reader(options){
     return;
    }
    if(objectTags.has(tag)){
-    const a=attrs(token),value=content(a,raw,compatWarnings);
+    const a=attrs(token),value=content(a,raw,compatWarnings,native);
     headers[objectTags.get(tag)]=tag==='header'&&!Object.hasOwn(a,'data')?{projectId:'',modelId:'',createdBy:'piping-adapter',createdAt:options.now||'1970-01-01T00:00:00.000Z',purpose:'cross-repo-piping-exchange',notes:'',...value}:value;
     if(!self)skipStack.push(tag);
     return;
@@ -111,15 +117,21 @@ function reader(options){
   warnText(){warnOnce('text','Ignored unexpected character data inside UXML document');},
   finish(){
    if(!root)throw Error('UXML root element not found');
-   if(!ended||section||skipStack.length)warnOnce('unclosed','UXML document incomplete or unclosed; recovered available elements');
+   // The rest of a cut-off file is unknown, so opening what is left would quietly lose parts.
+   if(!ended||section||skipStack.length)throw Error('Incomplete UXML document');
    if(!sections.components.length)sections.components=legacy;
-   for(const a of sections.anchors)if(!a.point&&[a.x,a.y,a.z].every(Number.isFinite)){a.point={x:a.x,y:a.y,z:a.z};warnOnce('anchor-xyz','Normalized flat anchor x/y/z coordinates');}
+   for(const a of sections.anchors)if(!a.point){const [x,y,z]=[a.x,a.y,a.z].map(coordinate);if(![x,y,z].every(Number.isFinite))continue;a.point={x,y,z};warnOnce('anchor-xyz','Normalized flat anchor x/y/z coordinates');}
    const header=headers.header??{projectId:'',modelId:'',createdBy:'piping-adapter',createdAt:options.now||'1970-01-01T00:00:00.000Z',purpose:'cross-repo-piping-exchange',notes:''};
    const graph=namespaceImportedIds(createAdapterGraph({now:options.now,schemaVersion:root.schemaVersion||'uxml-topology-v1',profile:root.profile||'UXML-TOPOLOGY-FULL',header,units:headers.units,adapter:headers.adapter,...sections}),options.idNamespace||'');
    if(compatWarnings.length)Object.defineProperty(graph,'_uxmlCompatWarnings',{value:compatWarnings,enumerable:false});
    return graph;
   }
  };
+}
+function tagEnd(text,from){
+ const next=/["'>]/g;next.lastIndex=from+1;
+ for(let m;(m=next.exec(text));){if(m[0]==='>')return m.index;const close=text.indexOf(m[0],m.index+1);if(close<0)return -1;next.lastIndex=close+1;}
+ return -1;
 }
 // UTF-8 streaming decoder preserves split multibyte codepoints. Only the
 // current XML token crosses a chunk boundary, never the complete document.
@@ -131,15 +143,15 @@ function nativeTokenizer(options){
    while(pos<pending.length&&/\s/.test(pending[pos]))pos++;
    if(pos===pending.length)break;
    if(pending[pos]!=='<'){const lt=pending.indexOf('<',pos);if(lt<0){pos=pending.length;break;}parser.warnText();pos=lt;continue;}
-   // Native Item data escapes angle brackets. Comments and declarations
-   // may span chunks; wait for the complete delimiter.
+   // Comments and declarations may span chunks; wait for the complete delimiter.
+   // A tag ends at the first ">" outside its quoted values: other writers leave ">" unescaped, which XML allows.
    const comment=pending.startsWith('<!--',pos),decl=pending.startsWith('<?',pos);
-   const marker=comment?'-->':decl?'?>':'>',end=pending.indexOf(marker,pos+1);
+   const marker=comment?'-->':decl?'?>':'>',end=comment||decl?pending.indexOf(marker,pos+1):tagEnd(pending,pos);
    if(end<0)break;
    const next=end+marker.length;parser.accept(pending.slice(pos,next));pos=next;
   }
   pending=pending.slice(pos);
-  if(final&&pending.trim())parser.warnText();
+  if(final&&pending.trim())throw Error('Incomplete UXML token');
  }
  return {feed,finish:()=>parser.finish()};
 }

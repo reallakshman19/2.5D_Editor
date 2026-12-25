@@ -159,7 +159,7 @@ test('ISO MTO derives real descriptions without fabrication, renders LEGEND box,
   assert.ok(buildIsoStudioBodyHtml().includes('btnCloseStudio') && typeof mountIsoStudioApp === 'function');
 });
 
-function buildTwoBayUxmlV1() {
+function buildTwoBayUxmlV1({ tray = false } = {}) {
   const mkPt = (id, compId, role, x, y, z) => ({ id, componentId: compId, role, point: { x, y, z } });
   const anchors = [], comps = [];
   // 2 bays (X=0, 5000, 10000), Y=0, 4000 -> 6 columns
@@ -183,6 +183,10 @@ function buildTwoBayUxmlV1() {
     const a1 = `${id}:A1`, a2 = `${id}:A2`;
     anchors.push(mkPt(a1, id, 'EP1', ...p1), mkPt(a2, id, 'EP2', ...p2));
     comps.push({ id, type: 'STEEL-MEMBER', name: id, pipelineRef: 'RACK', anchorIds: [a1, a2], rawAttributes: { 'STEEL-SECTION': 'UB 254x146x31', MATERIAL: 'S355' } });
+  }
+  if (tray) {
+    anchors.push(mkPt('CT-1:A1', 'CT-1', 'EP1', 0, 1000, 4640), mkPt('CT-1:A2', 'CT-1', 'EP2', 10000, 1000, 4640));
+    comps.push({ id: 'CT-1', type: 'CABLE-TRAY', name: 'CT-1', anchorIds: ['CT-1:A1', 'CT-1:A2'], rawAttributes: { 'STEEL-SECTION': 'TRAY 300x50x1.5' } });
   }
   const enc = o => JSON.stringify(o).replace(/'/g, '&apos;');
   return [
@@ -211,7 +215,11 @@ test('Plan Studio: XML `>` handling, segment-host accuracy, H2/H5/H6 sync across
   const baseMto = computeDynamicPlanMTO(st, docV1);
 
   st.decisions.H2.value = 'UNISTRUT_41MM_RAISE_TRAY';
-  assert.ok(computeDynamicPlanMTO(st, docV1).rolledMass > baseMto.rolledMass);
+  // Three Y beams carry the tray, so three supports are allowed for; a model without a tray gets none.
+  const docTray = parseUxmlToPlanDocument(buildTwoBayUxmlV1({ tray: true }), 'tray.uxml');
+  assert.equal(docTray.Connections.filter(c => c.detailRef === 'D4').length, 3);
+  assert.ok(Math.abs(computeDynamicPlanMTO(st, docTray).rolledMass - baseMto.rolledMass - 3 * 0.8 * 2.4) < 1e-6);
+  assert.equal(computeDynamicPlanMTO(st, docV1).rolledMass, baseMto.rolledMass);
 
   st.decisions.H6.value = 'MOMENT_FRAME_X_AND_Y';
   const momMeta = getPlanMeta(st, docV1);
@@ -240,12 +248,15 @@ test('Plan Studio: XML `>` handling, segment-host accuracy, H2/H5/H6 sync across
   assert.equal(a3Html.includes('SYNC CAD PROOF'), false);
   const bentSvg = renderBentSvg(st, momMeta, docV1);
   assert.ok(bentSvg.includes('MODEL CROSS-SECTION'));
-  assert.equal(buildPlanMtoCsv(momMto).trim().split('\n').length, 17);
+  assert.equal(buildPlanMtoCsv(momMto).trim().split('\n').length, momMto.rows.length + 1);
+  assert.equal(buildPlanMtoCsv(computeDynamicPlanMTO(st0, null)).trim().split('\n').length, 17);
   const pdf = new TextDecoder().decode(buildPlanPdfBytes(st, momMeta, momMto, docV1));
   assert.ok(pdf.startsWith('%PDF-1.4') && pdf.includes('/Count 3') && pdf.trim().endsWith('%%EOF'));
 
   const secWarn = [];
-  assert.equal(resolveSectionProps('UB 150', secWarn).D_mm, 150);
+  // Not a catalogue size: nothing about it is known, so nothing is made up.
+  assert.equal(resolveSectionProps('UB 150', secWarn).D_mm, null);
+  assert.equal(secWarn.length, 1);
   assert.equal(validateUxmlV21Doc(docRot).ok, true);
 });
 
@@ -394,8 +405,9 @@ test('UXML importers handle any schema version without blockers and proceed with
   assert.ok(v9PlanDoc.warnings.some(w => w.includes('uxml-future-v9.4')));
   assert.equal(v9PlanDoc.beams.length, 1);
 
-  // 2) Main 2.5D Editor UXML importer handles v2.1 + future v9 + missing schema + unknown tags + bad single item with ZERO blockers!
-  const v21Xml = serializePlanDocToFullUxmlV21(makeInitialPlanState(), v21Doc, getPlanMeta(makeInitialPlanState(), v21Doc), computeDynamicPlanMTO(makeInitialPlanState(), v21Doc));
+  // 2) Main editor UXML importer handles v2.1 + future v9 + missing schema + unknown tags + bad single item with ZERO blockers!
+  const v21State = Object.assign(makeInitialPlanState({ forSource: true }), { sample: 'uploaded' });
+  const v21Xml = serializePlanDocToFullUxmlV21(v21State, v21Doc, getPlanMeta(v21State, v21Doc), computeDynamicPlanMTO(v21State, v21Doc));
   const cegV21Text = uxmlToCeg(v21Xml, { skipCatalogueEnrichment: true });
   const cegV21Blob = await uxmlBlobToCeg(new Blob([v21Xml]), { skipCatalogueEnrichment: true });
   assert.ok(cegV21Text.ceg.uxmlDocument.issues.some(i => i.includes('uxml-topology-v2.1') || i.includes('AXES_SCHEMA_COMPAT')));

@@ -9,13 +9,13 @@ const recordFields=new Set(Object.values(STEEL_FIELDS));
 const derived=new Set(['COMPONENT','TYPE','NAME','ORIENTATION','BORE','BRANCH_BORE','LENGTH','ENGINEERING-WARNING','routeId','segmentId']);
 /** @returns {{route:Object,projection:string,warnings:string[]}} */
 export function steelRouteFromUxml({id,routeId,attributes,start,end,layerId,internal=new Set(),derived:sourceMeta={}}){
- const enriched={...attributes};
- if(!enriched['STEEL-SECTION']&&sourceMeta.sectionRef)enriched['STEEL-SECTION']=sourceMeta.sectionRef;
- if(!enriched.MATERIAL&&sourceMeta.material)enriched.MATERIAL=sourceMeta.material;
- if(!enriched['STEEL-MARK']&&sourceMeta.memberMark)enriched['STEEL-MARK']=sourceMeta.memberMark;
- if(!enriched['STEEL-ROLL-DEG']&&sourceMeta.rollDeg!=null)enriched['STEEL-ROLL-DEG']=sourceMeta.rollDeg;
- if(!enriched['STEEL-INSERTION-POINT']&&sourceMeta.insertionPoint)enriched['STEEL-INSERTION-POINT']=sourceMeta.insertionPoint;
- if(!enriched['STEEL-CATALOGUE']&&String(enriched['STEEL-SECTION']||'').toUpperCase().startsWith('TRAY'))enriched['STEEL-CATALOGUE']='generic-tray/1';
+ const enriched={...attributes},missing=k=>enriched[k]==null||enriched[k]==='';
+ if(missing('STEEL-SECTION')&&sourceMeta.sectionRef)enriched['STEEL-SECTION']=sourceMeta.sectionRef;
+ if(missing('MATERIAL')&&sourceMeta.material)enriched.MATERIAL=sourceMeta.material;
+ if(missing('STEEL-MARK')&&sourceMeta.memberMark)enriched['STEEL-MARK']=sourceMeta.memberMark;
+ if(missing('STEEL-ROLL-DEG')&&sourceMeta.rollDeg!=null)enriched['STEEL-ROLL-DEG']=sourceMeta.rollDeg;
+ if(missing('STEEL-INSERTION-POINT')&&sourceMeta.insertionPoint)enriched['STEEL-INSERTION-POINT']=sourceMeta.insertionPoint;
+ if(missing('STEEL-CATALOGUE')&&String(enriched['STEEL-SECTION']||'').toUpperCase().startsWith('TRAY'))enriched['STEEL-CATALOGUE']='generic-tray/1';
  const {values,custom}=engineeringPropertiesFromAttributes(enriched),{dryMassKg,...spec}=values,record={},other={};
  for(const [k,v] of Object.entries(custom))if(recordFields.has(k))record[k]=v;else if(!derived.has(k)&&!internal.has(k)&&k!=='PIPELINE-REFERENCE')other[k]=v;
  for(const key of ['rollDeg','cutStartMm','cutEndMm']){const k=STEEL_FIELDS[key],v=record[k];if(typeof v==='string'&&v.trim()!==''&&Number.isFinite(Number(v)))record[k]=Number(v);}

@@ -1,5 +1,5 @@
 // Loads the selection bar when something is selected for the first time, and connects it to the
-// 2D / 2.5D canvas. 3D Edit makes its own connection in three-edit-tab.js.
+// 2D / Smart 2D canvas. 3D Edit makes its own connection in three-edit-tab.js.
 import {isRoomPart} from '../../core/engineering/shape-solid.js';
 import {sharedGeometryActions} from './shared-engineering-edit-controller.js';
 export function lazySelectionBar(options){

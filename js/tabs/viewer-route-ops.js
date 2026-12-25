@@ -58,8 +58,8 @@ export function teeQuery(run, candidate, defaults = {}) {
   return { ...fields, endType: fields.endType || 'BW', size: metric(fields.size), branchSize: metric(fields.branchSize) };
 }
 
-// A run starts without these, and 3D Edit has no field for them. The status line of 2.5D cuts a long message, so the point comes first.
-const needs = (what) => `it needs a ${what}, see Advanced engineering properties of a pipe in 2.5D Model`;
+// A run starts without these, and 3D Edit has no field for them. The status line of Smart 2D cuts a long message, so the point comes first.
+const needs = (what) => `it needs a ${what}, see Advanced engineering properties of a pipe in Smart 2D Model`;
 
 /** Looks a fitting up in the catalogue; `missing` says why there is none. */
 async function findFitting(resolver, query, what) {

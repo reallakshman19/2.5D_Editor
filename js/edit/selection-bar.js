@@ -1,5 +1,5 @@
 // The bar beside the selection: press the object and drag it, pull an arrow, or type the distance.
-// The same in 2D Draw, 2.5D Model and 3D Edit. A subject says what is selected and how it changes;
+// The same in 2D Draw, Smart 2D Model and 3D Edit. A subject says what is selected and how it changes;
 // a drag that starts on empty canvas is never touched here.
 import {attachNativeGizmo} from '../ui/cad/three-edit-gizmo.js';
 import {createViewFrame,KEYS,add,minus,size} from './view-frame.js';

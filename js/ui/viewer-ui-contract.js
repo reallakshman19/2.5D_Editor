@@ -1,5 +1,5 @@
 /**
- * Canonical DOM contract for the HiFi 2.5D viewer shell.
+ * Canonical DOM contract for the HiFi Smart 2D viewer shell.
  * All viewer/debug tab selectors are centralized here.
  */
 

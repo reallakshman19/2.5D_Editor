@@ -1,5 +1,5 @@
 // Shared isolated host container (<dialog> + srcdoc <iframe>) and HiFi theme tokens
-// so standalone CAD studios never leak CSS or global window listeners into the 2.5D editor.
+// so standalone CAD studios never leak CSS or global window listeners into the editor.
 
 export const escHtml = s => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -34,6 +34,7 @@ export const SHARED_HIFI_TOKENS = `
     font-size:11.5px; font-weight:600; flex-shrink:0;
   }
   .studio-toast.show { display:flex; }
+  .studio-toast.note { background:#78350f; color:#fde68a; border-bottom-color:#f59e0b; }
 `;
 
 let activeDialogHandle = null;
@@ -76,6 +77,8 @@ export async function openIsolatedStudioModal({
     if (activeDialogHandle?.dialog === dlg) activeDialogHandle = null;
   };
   dlg.addEventListener('close', cleanup, { once: true });
+  // Registered before loading, so a second click replaces this studio instead of stacking on it.
+  activeDialogHandle = { dialog: dlg, close: cleanup };
   ownWorkspaceDialog?.(dlg, cleanup);
   dlg.showModal();
 
@@ -86,10 +89,11 @@ export async function openIsolatedStudioModal({
   if (closed) return null;
 
   const doc = iframe.contentDocument;
-  const closeBtn = doc.getElementById('btnCloseStudio');
-  if (closeBtn) closeBtn.onclick = cleanup;
-
-  app = mountApp(doc, { requestClose: cleanup });
+  try {
+    const closeBtn = doc.getElementById('btnCloseStudio');
+    if (closeBtn) closeBtn.onclick = cleanup;
+    app = mountApp(doc, { requestClose: cleanup });
+  } catch (error) { cleanup(); throw error; }
   const handle = { dialog: dlg, iframe, doc, app, close: cleanup };
   activeDialogHandle = handle;
   onStatus?.();

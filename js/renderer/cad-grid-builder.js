@@ -1,6 +1,6 @@
 /**
  * js/renderer/cad-grid-builder.js
- * Adaptive visual CAD grid builder for 2.5D and 3D drafting planes.
+ * Adaptive visual CAD grid builder for Smart 2D and 3D drafting planes.
  * Generates dynamic major/minor grid lines based on view extents and active theme.
  */
 

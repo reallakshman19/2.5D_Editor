@@ -64,7 +64,7 @@ function compare(result){
 test('steel and cable tray: place, size, shape, name, group, colour and properties',async()=>{
  const r=await write({...frame,routes:[...frame.routes,tray('steel:0fadc432-2f47-46ce-9c01-cf0e00ca4f39',P(0,1000,4700),P(6000,1000,4700)),tray('steel:0fadc432-2f47-46ce-9c01-cf0e00ca4f38',P(6000,1000,4700),P(6000,3000,5200))]},{date:new Date(2026,11,24,9,5,7)}),{read:[{rvm,att}],leaves}=compare(r);
  assert.deepEqual(r.left,[]);assert.equal(r.open,0);assert.equal(r.coarseMm,0);assert.ok(leaves.every(l=>l.solids[0].closed&&l.solids[0].volume>0));
- assert.deepEqual(rvm.model,['Test','/Test']);assert.deepEqual(rvm.head,['2.5D Editor','Review model','Thu Dec 24 09:05:07 2026','2.5D Editor','Unicode UTF-8']);assert.equal(att.header.Element,'/Test');assert.equal(att.header.Date,'24 Dec 2026');assert.equal(att.header.Time,'9:05 AM');
+ assert.deepEqual(rvm.model,['Test','/Test']);assert.deepEqual(rvm.head,['3D Solid Plan','Review model','Thu Dec 24 09:05:07 2026','3D Solid Plan','Unicode UTF-8']);assert.equal(att.header.Element,'/Test');assert.equal(att.header.Date,'24 Dec 2026');assert.equal(att.header.Time,'9:05 AM');
  const c1=leaves.find(l=>l.name.startsWith('C1 '));assert.deepEqual(c1.path,['Test','Steel','UC 203x203x46','C1 UC 203x203x46']);assert.equal(c1.attributes.STEEL_SECTION,'UC 203x203x46');assert.equal(c1.attributes.STEEL_MARK,'C1');assert.equal(c1.attributes.LENGTH_MM,4500);assert.equal(c1.attributes.WEIGHT_KG,Math.round(4500*46.1)/1000);
  // A column is its two ends and the sides between them, not hundreds of triangles.
  assert.ok(c1.solids[0].faces<60,String(c1.solids[0].faces));

@@ -20,6 +20,7 @@ export const PLAN_STUDIO_CSS = `
   .warn-chips { display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
   .w-chip { display:inline-flex; align-items:center; gap:5px; padding:3px 8px; border-radius:999px; font-size:11px; font-weight:600; border:1px solid rgba(245,158,11,0.5); background:var(--panel2); color:#fbbf24; cursor:pointer; }
   .w-chip.resolved { border-color:rgba(34,197,94,0.5); background:rgba(21,128,61,0.22); color:#4ade80; }
+  .w-chip.source { border-color:rgba(148,163,184,0.5); background:var(--panel2); color:var(--muted); }
   .w-chip.focused { box-shadow:0 0 0 2px var(--accent); }
   .workspace { display:grid; grid-template-columns:minmax(0, 1fr) 328px; flex:1; min-height:0; overflow:hidden; }
   .canvas-pane { display:flex; flex-direction:column; border-right:1px solid var(--border); background:#0b1120; min-width:0; min-height:0; }
@@ -80,12 +81,12 @@ export function buildPlanStudioBodyHtml() {
         <span class="pill-badge badge-ok" id="ruleGateBadge">0 Hard Blockers</span>
         <span class="pill-badge badge-warn" id="warnCountBadge">6 Holds</span>
       </h1>
-      <p>Supports uxml-topology-v1, uxml-topology-v2.1, and 2.5D Editor geometry selection — synchronized 3-Sheet A3 CAD &amp; 16-row MTO.</p>
+      <p>Drawings and quantities from UXML files or the model in the editor. What a file does not state is shown as a hold.</p>
     </div>
     <div class="top-controls">
       <input type="file" id="uxmlFileInput" accept=".uxml,.uxmlgz,.uxmlz,.gz,.xml" hidden />
       <button type="button" class="btn primary" id="syncEditorSelBtn">Sync Selection</button>
-      <button type="button" class="btn" id="syncEditorAllBtn">Load 2.5D Model</button>
+      <button type="button" class="btn" id="syncEditorAllBtn">Load Smart 2D Model</button>
       <button type="button" class="btn" id="loadUxmlBtn">Load .UXML / .GZ / .Z</button>
       <div class="seg" id="sampleSwitch">
         <button type="button" data-sample="uploaded" id="sampleUploadedBtn" style="display:none">Loaded UXML</button>
@@ -103,7 +104,7 @@ export function buildPlanStudioBodyHtml() {
   <div class="warn-strip">
     <div class="warn-chips" id="warnChips"></div>
     <div style="display:flex;gap:6px;">
-      <button type="button" class="btn warn" id="acceptFallbacksBtn">Preview 3-Sheet A3</button>
+      <button type="button" class="btn warn" id="acceptFallbacksBtn">Preview A3 Sheets</button>
       <button type="button" class="btn" id="resetBtn">Reset</button>
     </div>
   </div>
@@ -113,7 +114,7 @@ export function buildPlanStudioBodyHtml() {
         <div class="seg" id="modeTabs">
           <button type="button" data-mode="bent" class="active">1. Cross Section</button>
           <button type="button" data-mode="plan">2. Plan Level &times; Zone</button>
-          <button type="button" data-mode="pdf">3. 3-Sheet A3 CAD + MTO</button>
+          <button type="button" data-mode="pdf">3. A3 Sheets + MTO</button>
         </div>
         <div class="pill-bar" id="contextPills"></div>
       </div>
@@ -131,7 +132,7 @@ export function buildPlanStudioBodyHtml() {
     </div>
     <div class="side-pane">
       <div class="sec-card">
-        <h3><span>Live Reconciled MTO</span><span id="mtoModeTag">Members + Plates</span></h3>
+        <h3><span>Quantities</span><span id="mtoModeTag">Members + Plates</span></h3>
         <div class="mini-kpi">
           <div class="kpi-box"><div class="lbl">Rolled Steel</div><div class="val" id="kpiRolled">0 kg</div></div>
           <div class="kpi-box"><div class="lbl">Connection Plates</div><div class="val" id="kpiPlates">0 kg</div></div>
@@ -158,7 +159,7 @@ export function buildPlanStudioBodyHtml() {
         </div>
       </div>
       <div class="sec-card">
-        <h3><span>Joint Force Override</span></h3>
+        <h3><span>General Joint Forces</span></h3>
         <div class="field-grid">
           <div class="field"><label>Shear (kN)</label><input type="number" id="kb_shearKn" placeholder="Gen. Note" /></div>
           <div class="field"><label>Moment (kN-m)</label><input type="number" id="kb_momentKnm" placeholder="If Moment" /></div>
@@ -167,14 +168,14 @@ export function buildPlanStudioBodyHtml() {
     </div>
   </div>
   <div class="footer">
-    <div id="planFooterStatus" style="font-size:11px;color:var(--muted)">Ready — supports UXML v1, UXML v2.1, and 2.5D Editor sync.</div>
+    <div id="planFooterStatus" style="font-size:11px;color:var(--muted)">Ready — load a UXML file or sync the model from the editor.</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;">
-      <button type="button" class="btn" id="exportCsvBtn">16-Row MTO (.csv)</button>
-      <button type="button" class="btn" id="exportUxmlBtn">Full UXML v2.1 (.uxml)</button>
+      <button type="button" class="btn" id="exportCsvBtn">MTO (.csv)</button>
+      <button type="button" class="btn" id="exportUxmlBtn">UXML (.uxml)</button>
       <button type="button" class="btn" id="exportUxmlGzBtn">UXML.GZ (.uxmlgz)</button>
       <button type="button" class="btn" id="exportUxmlZBtn">UXMLZ (.uxmlz)</button>
       <button type="button" class="btn" id="exportSvgBtn">Active Sheet (.svg)</button>
-      <button type="button" class="btn primary" id="exportPdfBtn">Download 3-Sheet A3 (.pdf)</button>
+      <button type="button" class="btn primary" id="exportPdfBtn">Download A3 Sheets (.pdf)</button>
       <button type="button" class="btn" id="printPdfBtn">Print A3</button>
     </div>
   </div>

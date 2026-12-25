@@ -48,7 +48,7 @@ test('its size and end type come from the pipes, the piping class and the projec
  assert.equal((await press([['H',H],['B',B]],{defaults:{teeEndType:'THREADED'}})).said,none('the catalogue has no single equal tee (THREADED) for NPS 8 (DN 200), schedule 40'));
 });
 test('where no tee fits the pipes stay whole, and the message says why',async()=>{
- const needs=what=>`it needs a ${what}, see Advanced engineering properties of a pipe in 2.5D Model`,S10={size:'NPS10',schedule:'40'};
+ const needs=what=>`it needs a ${what}, see Advanced engineering properties of a pipe in Smart 2D Model`,S10={size:'NPS10',schedule:'40'};
  for(const [why,runs,options] of [
   ['the branch meets the run at 60°, and a tee needs 90°',[['H',H],['B',[P(2500,0),P(3500,1732.0508)]]]],
   ['the run turns there, and a tee needs it to go straight on',[['H',[P(0,0),P(2500,0),P(2500,-2000)]],['B',B]]],

@@ -9,12 +9,11 @@ import {exportSteelIfc,IFC_MIME} from '../../formats/ifc/export-steel-ifc.js';
 import {ANALYSIS_BASES,ANALYSIS_GRADES,analysisGrade,buildSteelAnalysisModel} from '../../formats/engineering/export-steel-analysis.js';
 import {el,select} from './steel-fields.js';
 const plural=(n,word)=>n+' '+word+(n===1?'':'s');
-export function addSteelExport(after,{getModel,getSelectedId,download,status}){
- const button=el('button','Export steel');button.type='button';button.className='hifi-btn';button.id='hifi-btn-export-steel';button.title='Steel members as IFC, or as a SteelSections analysis model';after.insertAdjacentElement('afterend',button);
+/** Opens the dialog and returns what closes it. The button is in steel-export-button.js, which loads this on first use. */
+export function openSteelExport({getModel,getSelectedId,download,status}){
  let dialog=null;const close=()=>{const d=dialog;dialog=null;if(d?.open)d.close();d?.remove();};
- button.onclick=()=>{
-  close();const model=getModel(),steel=(model.routes||[]).filter(r=>r.segments?.some(s=>s.kind===STEEL_MEMBER)&&!isTrayRoute(r));
-  if(!steel.length){status('There are no steel members in this model','active');return;}
+  const model=getModel(),steel=(model.routes||[]).filter(r=>r.segments?.some(s=>s.kind===STEEL_MEMBER)&&!isTrayRoute(r));
+  if(!steel.length){status('There are no steel members in this model','active');return close;}
   const picked=/^route:(.*):seg:[^:]*$/.exec(getSelectedId?.()||'')?.[1],frame=picked&&steel.some(r=>r.id===picked)?steelScopes(steelJoints(steel),picked).FRAME:[];
   const d=dialog=el('dialog'),form=el('form'),summary=el('p'),list=el('ul'),actions=el('footer'),go=el('button','Download'),cancel=el('button','Cancel');
   d.className='engineering-dialog engineering-dialog--compact steel-export-dialog';d.setAttribute('aria-label','Export steel');summary.setAttribute('aria-live','polite');actions.className='engineering-dialog-actions';go.type='submit';cancel.type='button';cancel.onclick=close;
@@ -40,6 +39,5 @@ export function addSteelExport(after,{getModel,getSelectedId,download,status}){
   for(const c of [format,bases,basis,grade])c.onchange=refresh;scope.onchange=()=>{suggest();refresh();};
   form.onsubmit=event=>{event.preventDefault();try{const r=build();r.save();status('Steel export requested: '+r.summary+(r.warnings.length?' — '+r.warnings.join(' '):''),r.warnings.length?'active':'ok');close();}catch(e){summary.textContent=e.message;status(e.message,'error');}};
   actions.append(go,cancel);form.append(summary,list,actions);d.append(form);document.body.append(d);d.addEventListener('close',()=>{d.remove();if(dialog===d)dialog=null;},{once:true});suggest();refresh();ownWorkspaceDialog(d,close);d.showModal();
- };
- return ()=>{close();button.remove();};
+ return close;
 }

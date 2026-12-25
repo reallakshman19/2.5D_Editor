@@ -367,14 +367,15 @@ export function loadMacroScriptLibraryFromStorage(storage, key = DEFAULT_MACRO_S
   }
 }
 
-export function saveMacroScriptLibraryToStorage(storage, entries = [], key = DEFAULT_MACRO_SCRIPT_LIBRARY_KEY) {
+export function saveMacroScriptLibraryToStorage(storage, entries = [], key = DEFAULT_MACRO_SCRIPT_LIBRARY_KEY, onError = null) {
   const normalized = sortMacroScriptLibrary(entries);
 
   if (storage && typeof storage.setItem === 'function') {
     try {
       storage.setItem(key, serializeMacroScriptLibrary(normalized));
-    } catch {
-      // Ignore storage quota or security-mode restrictions cleanly.
+    } catch (error) {
+      // A full or blocked browser store must not stop the terminal, but the user has to know.
+      onError?.(error);
     }
   }
 

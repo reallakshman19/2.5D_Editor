@@ -465,3 +465,42 @@ test('UX Parity: HELP/CLEAR/UNDO/REDO/FIT in 3D, Ctrl+Y, aliases, 2D coords in E
     globalThis.document = prevDoc;
   }
 });
+
+test('Audit: unknown bore is never written as text, DELETE follows the selection, CSV cells are escaped, a failed library save is reported', async () => {
+  const engine = createRouteEngine();
+  try {
+    // An engine without prepared runs takes the component path, where the unknown bore was written out.
+    const plain = Object.create(engine, { executePrepared: { value: undefined } });
+    const ctx = { getRouteEngine: () => plain };
+    await executeMacroAsync('ROUTE PIPELINE=P-1', ctx);
+    await executeMacroAsync('START 0,0,0', ctx);
+    const run = await executeMacroAsync('RUN 1000,0,0', ctx);
+    const pipe = (run.comps || [run.comp]).find((c) => c.type === 'PIPE');
+    assert.notEqual(pipe.attributes.BORE, 'null');
+    assert.equal(/null|NaN/.test(JSON.stringify([pipe.attributes, pipe.label, run.message])), false);
+    await executeMacroAsync('END', ctx);
+  } finally { engine.dispose(); }
+
+  const other = createRouteEngine();
+  try {
+    const ctx = { getRouteEngine: () => other };
+    executeMacro('LINE 0,0,0 1000,0,0', ctx);
+    executeMacro('LINE 0,5000,0 1000,5000,0', ctx);
+    const [first, second] = other.getRoutes();
+    ctx.lastEntities = [{ routeId: second.id, segmentId: second.segments[0].id }];
+    const state = other.getState();
+    const view = Object.create(other, { getState: { value: () => ({ ...state, selection: { ...state.selection, activeRouteId: first.id, selectedSegmentId: first.segments[0].id } }) } });
+    const picked = executeMacro('DELETE', { ...ctx, getRouteEngine: () => view });
+    assert.equal(picked.targetId, first.segments[0].id, 'the selected item is deleted, not the one drawn last');
+    const none = Object.create(other, { getState: { value: () => ({ ...other.getState(), selection: {} }) } });
+    assert.throws(() => executeMacro('DELETE', { ...ctx, getRouteEngine: () => none }), /select an item/);
+  } finally { other.dispose(); }
+
+  const csv = executeMacro('EXPORTCSV', { getComponents: () => [{ id: 'P,1"x', type: 'PIPE', label: '=2+3' }] }).csv.split('\r\n')[1];
+  assert.equal(csv, '"P,1""x",PIPE,\'=2+3');
+
+  const failures = [];
+  const lib = [{ id: 's', name: 'S', script: 'ROUTES', tags: [] }];
+  saveMacroScriptLibraryToStorage({ setItem() { throw new Error('QuotaExceededError'); } }, lib, undefined, (e) => failures.push(e.message));
+  assert.deepEqual(failures, ['QuotaExceededError']);
+});

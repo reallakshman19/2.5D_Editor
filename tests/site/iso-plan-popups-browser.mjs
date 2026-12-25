@@ -158,7 +158,9 @@ async function run() {
   assert.match(await planFrame.locator('#schemaVersionBadge').textContent(), /UXML v1 -> v2\.1 Upgraded/);
 
   const planCsv = await triggerDownload(page, planFrame.locator('#exportCsvBtn'));
-  assert.equal(planCsv.text.trim().split(/\r?\n/).length, 17);
+  assert.match(planCsv.text, /"Gross steel subtotal"/);
+  // H6 was changed on the sample above; the loaded model keeps its own choices.
+  assert.match(await planFrame.locator('[data-hid="H6"]').getAttribute('title'), /As in the loaded file/);
   const planUxml = await triggerDownload(page, planFrame.locator('#exportUxmlBtn'));
   assert.ok(planUxml.text.includes('uxml-topology-v2.1') && planUxml.text.includes('<MtoSnapshot'));
   const planUxmlGz = await triggerDownload(page, planFrame.locator('#exportUxmlGzBtn'));
@@ -187,6 +189,21 @@ async function run() {
   await planFrame.locator('#schemaVersionBadge').filter({ hasText: /Compat \(uxml-topology-v9\.1\)/ }).waitFor();
   assert.equal(await planFrame.locator('#planErrorToast.show').count(), 0);
 
+  // A version-2 file leaves as it came until something is changed, and then only that has changed.
+  await planFrame.locator('#uxmlFileInput').setInputFiles({ name: 'plan-v21.uxmlz', mimeType: 'application/zip', buffer: planUxmlZ.bytes });
+  await planFrame.locator('#schemaVersionBadge').filter({ hasText: 'UXML v2.1 Native' }).waitFor();
+  const unchanged = await triggerDownload(page, planFrame.locator('#exportUxmlBtn'));
+  assert.equal(unchanged.text, planUxml.text);
+  await planFrame.locator('[data-hid="H4"]').click();
+  const changed = await triggerDownload(page, planFrame.locator('#exportUxmlBtn')), lines = text => text.split('\n');
+  assert.match(changed.name, /_edited\.uxml$/);
+  assert.ok(changed.text.includes('PLAN-STUDIO-H4') && lines(changed.text).filter(l => !lines(planUxml.text).includes(l)).length <= 2);
+  // A cut-off file is refused and the model on screen stays.
+  await planFrame.locator('#uxmlFileInput').setInputFiles({ name: 'cut.uxml', mimeType: 'application/xml', buffer: Buffer.from(planUxml.text.slice(0, -40)) });
+  await planFrame.locator('#planErrorToast.show').filter({ hasText: 'Incomplete UXML' }).waitFor();
+  await planFrame.locator('#planDismissErr').click();
+  if (process.env.SHOTS) for (const mode of ['bent', 'plan', 'pdf']) { await planFrame.locator(`#modeTabs button[data-mode="${mode}"]`).click(); await page.screenshot({ path: `${process.env.SHOTS}/plan-${mode}.png` }); }
+
   const planPdf = await triggerDownload(page, planFrame.locator('#exportPdfBtn'));
   assert.ok(planPdf.text.startsWith('%PDF-1.4') && planPdf.text.includes('/Count 3'));
 
@@ -194,7 +211,7 @@ async function run() {
   await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 0);
   done('Plan Drawing Studio isolated dialog verified (H6 MTO live delta, A3, CSV, UXML v2.1, UXML.GZ, UXMLZ, v9 compat, PDF)');
 
-  // 4. Main 2.5D Editor Export & Re-Import for .uxmlgz / .uxml.gz / .uxmlz + Plan Studio v2.1 .uxmlz
+  // 4. Main editor Export & Re-Import for .uxmlgz / .uxml.gz / .uxmlz + Plan Studio v2.1 .uxmlz
   const mainGz = await triggerDownload(page, page.locator('#hifi-btn-export-uxmlgz'));
   assert.equal(mainGz.bytes[0], 0x1f);
   assert.equal(mainGz.bytes[1], 0x8b);
@@ -220,7 +237,7 @@ async function run() {
   await page.locator('#hifi-input-pcf').setInputFiles({ name: 'plan-v21.uxmlz', mimeType: 'application/zip', buffer: planUxmlZ.bytes });
   await page.waitForFunction(() => window.__viewerShell.getLastLoadMeta?.().sourceName === 'plan-v21.uxmlz');
   assert.match(await page.locator('#hifi-status-text').textContent(), /uxml-topology-v2\.1|AXES_SCHEMA_COMPAT|\[UXMLZ\]/);
-  done('Main 2.5D Editor UXML.GZ / UXMLZ export and v1/v2.1/compat import verified');
+  done('Main editor UXML.GZ / UXMLZ export and v1/v2.1/compat import verified');
 
   assert.deepEqual(errors, []);
   assert.deepEqual(dialogs, []);

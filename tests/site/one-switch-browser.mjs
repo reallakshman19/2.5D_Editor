@@ -16,11 +16,11 @@ async function switching(){
  await page.click(DRAW);assert.deepEqual(await lit(page),['2D Draw']);
  await drawLine(page,'LINE 0,0 6000,0');await drawLine(page,'LINE 0,0 0,4000');await page.waitForTimeout(300);
  await page.mouse.move(600,400);await page.mouse.wheel(0,-240);await page.waitForTimeout(500);const drawing=await view(page),drawTools=await tools(page);
- await openProject(page);assert.deepEqual(await lit(page),['2.5D Model']);await page.mouse.move(600,400);await page.mouse.wheel(0,240);await page.waitForTimeout(500);const model=await view(page),modelTools=await tools(page);
+ await openProject(page);assert.deepEqual(await lit(page),['Smart 2D Model']);await page.mouse.move(600,400);await page.mouse.wheel(0,240);await page.waitForTimeout(500);const model=await view(page),modelTools=await tools(page);
  assert.equal(await lines(page),null,'the drawing is set aside, not on screen');
  for(let i=0;i<10;i++){
   await page.click(DRAW);assert.equal(await lines(page),2);assert.deepEqual(await view(page),drawing);assert.deepEqual(await lit(page),['2D Draw']);
-  await page.click(MODEL);assert.deepEqual(await view(page),model);assert.deepEqual(await lit(page),['2.5D Model']);
+  await page.click(MODEL);assert.deepEqual(await view(page),model);assert.deepEqual(await lit(page),['Smart 2D Model']);
  }
  assert.equal(await page.evaluate(()=>window.__viewerShell.getRouteEngine().getState().model.routes.length),11);assert.equal(await page.locator('dialog[open]').count(),0);
  done('Ten switches keep lines, model and both views, and ask nothing');

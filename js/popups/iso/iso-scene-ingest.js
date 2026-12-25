@@ -1,25 +1,38 @@
 // Client-side ingestion for 3D DXF (BLOCK/INSERT polyfaces + MESH + LINE), DWF XML metadata lookup,
-// and direct 2.5D/3D Editor geometry selection snapshots.
+// and direct Smart 2D / 3D Edit geometry selection snapshots.
 
 export const DEFAULT_COMP_COLORS = {
   PIPE: [46, 125, 199], ELBOW: [46, 166, 115], TEE: [56, 140, 191],
   REDUCER: [56, 140, 191], OLET: [56, 140, 191], FLANGE: [89, 99, 115],
   GASKET: [235, 204, 51], VALVE: [209, 48, 48], ANCHOR: [242, 168, 59],
   GUIDE: [23, 214, 191], REST: [247, 194, 74], LINE_STOP: [242, 168, 59],
-  SPRING_CAN: [209, 115, 255], 'STEEL-MEMBER': [100, 138, 178], 'CABLE-TRAY': [166, 112, 54],
+  SUPPORT: [242, 168, 59], UNCLASSIFIED: [120, 113, 108], LINE: [100, 116, 139], SPRING_CAN: [209, 115, 255], 'STEEL-MEMBER': [100, 138, 178], 'CABLE-TRAY': [166, 112, 54],
 };
 export const SUPPORT_CATS = new Set(['ANCHOR', 'GUIDE', 'REST', 'LINE_STOP', 'SPRING_CAN', 'SUPPORT', 'HANGER']);
 const KNOWN_COMPS = new Set(['PIPE', 'ELBOW', 'BEND', 'TEE', 'REDUCER', 'OLET', 'FLANGE', 'GASKET', 'VALVE', 'ANCHOR', 'GUIDE', 'REST', 'LINE_STOP', 'SPRING_CAN', 'SUPPORT', 'HANGER', 'STEEL-MEMBER', 'CABLE-TRAY']);
 
+// Drawing units ISO Studio converts to mm. Anything else is read as mm and said so.
+const DXF_MM_PER_UNIT = { 1: 25.4, 2: 304.8, 4: 1, 5: 10, 6: 1000, 10: 914.4, 14: 100 };
+// Entities that carry no part of their own, so leaving them out loses nothing the ISO would show.
+const DXF_NOTES = new Set(['TEXT', 'MTEXT', 'POINT', 'DIMENSION', 'ATTRIB', 'ATTDEF', 'VERTEX', 'SEQEND', 'LEADER', 'MULTILEADER', 'VIEWPORT']);
+const SUPPORT_KINDS = { LINESTOP: 'LINE_STOP', LINE_STOP: 'LINE_STOP', SPRING: 'SPRING_CAN', SPRING_CAN: 'SPRING_CAN', REST: 'REST', GUIDE: 'GUIDE', ANCHOR: 'ANCHOR', HANGER: 'HANGER' };
+
+/** Symbol family and printed kind of an editor support. A kind we have no symbol for keeps its own name. */
+function editorSupportKind(a) {
+  const stated = String(a['SUPPORT-KIND'] ?? a.SUPPORT_KIND ?? a.SUPPORT_FAMILY ?? a.supportType ?? a.SUBTYPE ?? '').trim().toUpperCase();
+  const comp = SUPPORT_KINDS[stated.replace(/[\s-]+/g, '_')] || 'SUPPORT';
+  return { comp, label: comp === 'LINE_STOP' ? 'LINESTOP' : comp === 'SPRING_CAN' ? 'SPRING' : stated || 'SUPPORT' };
+}
+
 export function splitLayerName(layerRaw) {
-  const layer = String(layerRaw || 'GENERAL_PIPE').trim() || 'GENERAL_PIPE';
+  const layer = String(layerRaw || '0').trim() || '0';
   const last = layer.lastIndexOf('_');
   if (last > 0 && KNOWN_COMPS.has(layer.slice(last + 1).toUpperCase())) {
     return { layer, line: layer.slice(0, last), comp: layer.slice(last + 1).toUpperCase() };
   }
   const first = layer.indexOf('_');
   if (first > 0) return { layer, line: layer.slice(0, first), comp: layer.slice(first + 1).toUpperCase() };
-  return { layer, line: layer, comp: KNOWN_COMPS.has(layer.toUpperCase()) ? layer.toUpperCase() : 'PIPE' };
+  return { layer, line: layer, comp: KNOWN_COMPS.has(layer.toUpperCase()) ? layer.toUpperCase() : 'UNCLASSIFIED' };
 }
 
 export function weldTriMesh(verts, faces, creaseDeg = 28) {
@@ -76,7 +89,7 @@ export function makeIsoInstance(id, layer, line, comp, color, vw, fnw, tris, edg
     m.SupportKind = rf === 'LINE_STOP' ? 'LINESTOP' : rf === 'SPRING_CAN' ? 'SPRING' : (rf || m['SUPPORT-KIND'] || 'SUPPORT');
   }
   let skel, pipe = null;
-  if (comp === 'PIPE' || comp === 'STEEL-MEMBER' || comp === 'CABLE-TRAY') {
+  if (comp === 'PIPE' || comp === 'STEEL-MEMBER' || comp === 'CABLE-TRAY' || comp === 'LINE') {
     let p0, p1, ax = ext[0] >= ext[1] && ext[0] >= ext[2] ? 0 : (ext[1] >= ext[2] ? 1 : 2);
     if (endPts?.p0 && endPts?.p1) {
       p0 = [...endPts.p0]; p1 = [...endPts.p1];
@@ -115,11 +128,12 @@ export function finalizeIsoScene(title, rawInstances, metaInfo = {}) {
   }
   const votes = [0, 0, 0];
   for (const inst of instances) {
-    if (inst.comp === 'REST' || inst.comp === 'VALVE') {
+    // Only a rest is reliably taller than it is wide; a valve is longest along its pipe.
+    if (inst.comp === 'REST') {
       votes[inst.ext[0] >= inst.ext[1] && inst.ext[0] >= inst.ext[2] ? 0 : (inst.ext[1] >= inst.ext[2] ? 1 : 2)]++;
     }
   }
-  const upAxisAuto = metaInfo.rotAxis || (votes[1] >= votes[2] ? 'Y' : 'Z');
+  const upAxisAuto = metaInfo.rotAxis || (votes[1] > votes[2] ? 'Y' : 'Z');
   const lines = Array.from(new Set(instances.map(x => x.line))).sort();
   const comps = Array.from(new Set(instances.map(x => x.comp))).sort();
   return { title: title || 'ISO_MODEL', instances, adj, lines, comps, upAxisAuto, sourceKind: metaInfo.sourceKind || 'dxf', warnings: metaInfo.warnings || [] };
@@ -176,7 +190,7 @@ function parseDxfMeshEntity(pairs, startIdx) {
   const tags = [];
   let i = startIdx;
   while (i < pairs.length && pairs[i][0] !== '0') { tags.push({ code: parseInt(pairs[i][0], 10), value: pairs[i][1] }); i++; }
-  const layer = tags.find(t => t.code === 8)?.value || 'GENERAL_PIPE';
+  const layer = tags.find(t => t.code === 8)?.value || '0';
   const start = tags.findIndex(t => t.code === 100 && t.value.trim() === 'AcDbSubDMesh');
   const body = start >= 0 ? tags.slice(start + 1) : tags;
   let k = body.findIndex(t => t.code === 92);
@@ -195,7 +209,15 @@ export function parseDxfTextToScene(text, fileName = 'model.dxf') {
   const rawLines = String(text || '').split(/\r?\n/), pairs = [];
   for (let i = 0; i + 1 < rawLines.length; i += 2) pairs.push([rawLines[i].trim(), rawLines[i + 1].trim()]);
   const blocks = {}, inserts = [], meshes = [], looseLines = [];
-  let sec = null, bname = null, curEnt = null, curData = {}, curV = [], curF = [];
+  let sec = null, bname = null, curEnt = null, curData = {}, curV = [], curF = [], unitCode = null;
+  const notDrawn = new Map(), warnings = [];
+  const skip = type => notDrawn.set(type, (notDrawn.get(type) || 0) + 1);
+  const closeEntity = () => {
+    if (curEnt === 'INSERT') inserts.push(curData);
+    else if (curEnt === 'LINE') looseLines.push(curData);
+    else if (curEnt && !DXF_NOTES.has(curEnt)) skip(curEnt);
+    curEnt = null; curData = {};
+  };
   const flushVert = d => {
     const fl = parseInt(d['70'] || '0', 10);
     if ((fl & 128) && !(fl & 64)) {
@@ -208,7 +230,8 @@ export function parseDxfTextToScene(text, fileName = 'model.dxf') {
   for (let i = 0; i < pairs.length; i++) {
     const [c, v] = pairs[i];
     if (c === '0' && v === 'SECTION' && i + 1 < pairs.length && pairs[i + 1][0] === '2') { sec = pairs[i + 1][1]; i++; continue; }
-    if (c === '0' && v === 'ENDSEC') { if (sec === 'ENTITIES' && curEnt === 'INSERT') inserts.push(curData); curEnt = null; sec = null; continue; }
+    if (c === '0' && v === 'ENDSEC') { if (sec === 'ENTITIES') closeEntity(); curEnt = null; sec = null; continue; }
+    if (sec === 'HEADER' && c === '9' && v === '$INSUNITS') { unitCode = parseInt(pairs[i + 1]?.[1], 10); continue; }
     if (sec === 'BLOCKS') {
       if (c === '0') {
         if (curEnt === 'VERTEX') flushVert(curData);
@@ -218,17 +241,19 @@ export function parseDxfTextToScene(text, fileName = 'model.dxf') {
       } else { if (curEnt === 'BLOCK' && c === '2') bname = v; else if (curEnt === 'VERTEX') curData[c] = v; }
     } else if (sec === 'ENTITIES') {
       if (c === '0') {
-        if (curEnt === 'INSERT') inserts.push(curData);
+        closeEntity();
         if (v === 'MESH') {
           const m = parseDxfMeshEntity(pairs, i + 1);
-          if (m.verts?.length) meshes.push(m);
+          if (m.faces?.length) meshes.push(m); else skip('MESH');
           i = m.nextIdx - 1; curEnt = null; curData = {}; continue;
         }
         curEnt = v; curData = {};
-      } else if (curEnt === 'INSERT') curData[c] = v;
-      else if (curEnt === 'LINE') { curData[c] = v; if (c === '31') { looseLines.push(curData); curData = {}; } }
+      } else if (curEnt === 'INSERT' || curEnt === 'LINE') curData[c] = v;
     }
   }
+  const mm = DXF_MM_PER_UNIT[unitCode] ?? 1;
+  if (!unitCode) warnings.push('The drawing does not state its unit; sizes are read as mm.');
+  else if (!DXF_MM_PER_UNIT[unitCode]) warnings.push(`Drawing unit code ${unitCode} is not supported; sizes are read as mm.`);
   const protos = {};
   for (const [k, blk] of Object.entries(blocks)) {
     const faces0 = blk.f.map(f => f.map(x => Math.abs(x) - 1));
@@ -236,15 +261,15 @@ export function parseDxfTextToScene(text, fileName = 'model.dxf') {
   }
   const instances = [];
   inserts.forEach(ins => {
-    const p = protos[ins['2']]; if (!p) return;
-    const m = buildDxfTransformMatrix(ins);
+    const p = protos[ins['2']]; if (!p?.t.length) { skip('INSERT'); return; }
+    const m = buildDxfTransformMatrix(ins).map(x => x * mm);
     const { vw, fnw, bmin, bmax } = transformWeldedProto(p, m);
     const { layer, line, comp } = splitLayerName(ins['8']);
     instances.push(makeIsoInstance(instances.length, layer, line, comp, DEFAULT_COMP_COLORS[comp] || [46, 125, 199], vw, fnw, p.t, p.e, bmin, bmax, [m[3], m[7], m[11]], null));
   });
   meshes.forEach(mh => {
-    const p = weldTriMesh(mh.verts, mh.faces);
-    if (!p.t.length) return;
+    const p = weldTriMesh(mm === 1 ? mh.verts : mh.verts.map(q => q.map(x => x * mm)), mh.faces);
+    if (!p.t.length) { skip('MESH'); return; }
     let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
     for (let j = 0; j < p.v.length; j += 3) {
       minX = Math.min(minX, p.v[j]); maxX = Math.max(maxX, p.v[j]);
@@ -254,9 +279,10 @@ export function parseDxfTextToScene(text, fileName = 'model.dxf') {
     const { layer, line, comp } = splitLayerName(mh.layer);
     instances.push(makeIsoInstance(instances.length, layer, line, comp, DEFAULT_COMP_COLORS[comp] || [46, 125, 199], p.v, p.n, p.t, p.e, [minX, minY, minZ], [maxX, maxY, maxZ], [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2], null));
   });
+  const drawnLines = new Set(); let uncounted = 0;
   for (const ln of looseLines) {
-    const a = [parseFloat(ln['10'] || '0'), parseFloat(ln['20'] || '0'), parseFloat(ln['30'] || '0')];
-    const b = [parseFloat(ln['11'] || '0'), parseFloat(ln['21'] || '0'), parseFloat(ln['31'] || '0')];
+    const a = ['10', '20', '30'].map(k => parseFloat(ln[k] || '0') * mm);
+    const b = ['11', '21', '31'].map(k => parseFloat(ln[k] || '0') * mm);
     const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz);
     if (L < 1) continue;
     const u = [dx / L, dy / L, dz / L], up = Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
@@ -271,11 +297,21 @@ export function parseDxfTextToScene(text, fileName = 'model.dxf') {
     ]);
     const p = weldTriMesh(vs, [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]]);
     if (!p.t.length) continue;
-    const { layer, line, comp } = splitLayerName(ln['8']);
+    // A line is a pipe only when its layer says so. Otherwise it is a centreline: drawn once, never
+    // billed, because exporters put the same run in the file as a guide, a stub and a solid.
+    const named = splitLayerName(ln['8']), { layer } = named, isPart = KNOWN_COMPS.has(layer.slice(layer.lastIndexOf('_') + 1).toUpperCase());
+    const line = isPart ? named.line : layer, comp = isPart ? named.comp : 'LINE';
+    const ends = [a, b].map(q => q.map(x => Math.round(x * 10)).join()).sort().join('|') + '|' + layer;
+    if (drawnLines.has(ends)) continue;
+    drawnLines.add(ends); if (!isPart) uncounted++;
     const bmin = [0, 1, 2].map(k => Math.min(a[k], b[k]) - r), bmax = [0, 1, 2].map(k => Math.max(a[k], b[k]) + r);
     instances.push(makeIsoInstance(instances.length, layer, line, comp, DEFAULT_COMP_COLORS[comp] || [46, 125, 199], p.v, p.n, p.t, p.e, bmin, bmax, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], null, { p0: a, p1: b }));
   }
-  return finalizeIsoScene(String(fileName || 'model').replace(/\.(dxf|dwf|xml)$/i, ''), instances, { sourceKind: 'dxf' });
+  const unclassified = instances.filter(x => x.comp === 'UNCLASSIFIED').length;
+  if (unclassified) warnings.push(`${unclassified} solid(s) are listed as unclassified: their layer names no component.`);
+  if (uncounted) warnings.push(`${uncounted} line(s) are drawn but not counted in the bill of materials: their layer names no component.`);
+  if (notDrawn.size) warnings.push('Not drawn: ' + [...notDrawn].map(([type, n]) => `${n} ${type}`).join(', ') + '.');
+  return finalizeIsoScene(String(fileName || 'model').replace(/\.(dxf|dwf|xml)$/i, ''), instances, { sourceKind: 'dxf', warnings });
 }
 
 export async function extractDwfXmlText(fileOrBytes) {
@@ -373,7 +409,7 @@ export function applyDwfXmlMetadataToScene(scene, xmlText) {
   return matched;
 }
 
-export function captureEditorSelectionToIsoScene({ components = [], snapshot, selectionIds = [], title = '2.5D Editor Selection' }) {
+export function captureEditorSelectionToIsoScene({ components = [], snapshot, selectionIds = [], title = 'Smart 2D selection' }) {
   const selSet = selectionIds.length ? new Set(selectionIds) : null;
   const compById = new Map(components.filter(Boolean).map(c => [c.id, c]));
   const rawInstances = [];
@@ -415,7 +451,8 @@ export function captureEditorSelectionToIsoScene({ components = [], snapshot, se
     const line = String(a['PIPELINE-REFERENCE'] || a.PIPELINE || c?.layer || 'GENERAL').trim() || 'GENERAL';
     const rawType = String(c?.type || ent.type || 'PIPE').toUpperCase();
     const isTray = rawType === 'STEEL-MEMBER' && /TRAY/i.test(String(a['STEEL-SECTION'] || a.CATALOGUE || ''));
-    const comp = rawType === 'BEND' ? 'ELBOW' : rawType === 'SUPPORT' ? String(a.SUPPORT_FAMILY || a.supportType || 'REST').toUpperCase() : isTray ? 'CABLE-TRAY' : rawType;
+    const support = rawType === 'SUPPORT' ? editorSupportKind(a) : null;
+    const comp = rawType === 'BEND' ? 'ELBOW' : support ? support.comp : isTray ? 'CABLE-TRAY' : rawType;
     const meta = {
       Type: SUPPORT_CATS.has(comp) ? 'SUPPORT' : comp,
       ComponentId: a['SOURCE-ID'] || a.NAME || a['STEEL-MARK'] || ownerId,
@@ -429,13 +466,13 @@ export function captureEditorSelectionToIsoScene({ components = [], snapshot, se
       Material: a.MATERIAL ?? a['MATERIAL-GRADE'] ?? '',
       odMm: g.odMm ?? a.OD_MM ?? '',
       wallMm: g.wallThicknessMm ?? a.WALL_THICKNESS_MM ?? '',
-      SupportKind: a.supportType ?? a.SUPPORT_KIND ?? '',
+      SupportKind: support?.label ?? '',
       'STEEL-SECTION': a['STEEL-SECTION'] ?? '',
     };
     const orig = toIsoMmPt(g.origin || g.cp || g.ep1) || [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2];
     const p0 = toIsoMmPt(g.ep1), p1 = toIsoMmPt(g.ep2);
     rawInstances.push(makeIsoInstance(rawInstances.length, `${line}_${comp}`, line, comp, DEFAULT_COMP_COLORS[comp] || [46, 125, 199], welded.v, welded.n, welded.t, welded.e, [minX, minY, minZ], [maxX, maxY, maxZ], orig, meta, p0 && p1 ? { p0, p1 } : null));
   }
-  const warnings = selSet ? [`Filtered to ${rawInstances.length} selected part(s) from 2.5D editor`] : [`Loaded all ${rawInstances.length} parts from 2.5D editor`];
+  const warnings = selSet ? [`Filtered to ${rawInstances.length} selected part(s) from the editor`] : [`Loaded all ${rawInstances.length} parts from the editor`];
   return finalizeIsoScene(title, rawInstances, { rotAxis: 'Y', sourceKind: 'editor-selection', warnings });
 }

@@ -1,6 +1,9 @@
-// Reconciled 16-row source-derived MTO engine reading active ConnectionTemplates and holds H1-H6
-// for both uploaded UXML (v1 & v2.1) documents and built-in Plant Sample 4 / PR-101 structural presets.
-import { DEFAULT_TEMPLATES } from './uxml-universal-parser.js';
+// State, title-block data and quantities of Plan Studio. The two built-in samples are counted here from their
+// parameters; a loaded model is counted in plan-source-mto.js from its own members and details.
+import { DEFAULT_TEMPLATES } from './plan-standard-details.js';
+import { FROM_SOURCE, gridLabels, typedForces } from './plan-source-edits.js';
+import { computeSourceMto } from './plan-source-mto.js';
+import { endPoints } from './plan-standard-joints.js';
 
 export const RHO_STEEL = 7850.0;
 
@@ -38,77 +41,63 @@ export const SAMPLES = {
   },
 };
 
-export function makeInitialPlanState() {
+const sampleDecisions = () => ({
+  H1: { cat: 'GEOMETRY_CLASH', label: 'Col Top vs Beam TOS', value: 'KEEP_CENTROID_4500_WITH_HOLD', fallback: 'KEEP_CENTROID_4500_WITH_HOLD', confirmed: false, options: [{ v: 'KEEP_CENTROID_4500_WITH_HOLD', txt: 'Keep Beam Workpoint Centerline (Overhang Hold)' }, { v: 'EXTEND_COLUMNS_TO_4626', txt: 'Extend Columns to Flush TOS (+bmD/2 per column)' }, { v: 'SHIFT_BEAMS_TO_4500_TOS', txt: 'Drop Beams to Top-Of-Steel Reference' }] },
+  H2: { cat: 'CABLE_TRAY_INTERFACE', label: 'Tray Interface', value: 'DIRECT_CLIP_14MM_GAP', fallback: 'DIRECT_CLIP_14MM_GAP', confirmed: false, options: [{ v: 'DIRECT_CLIP_14MM_GAP', txt: 'Direct Hold-Down Clip + Isolation Pad (D4)' }, { v: 'UNISTRUT_41MM_RAISE_TRAY', txt: 'Add 41x41 Unistrut Sub-Channel (+2.4 kg/m)' }, { v: 'HOLD_PENDING_ELECTRICAL', txt: 'Hold Pending Electrical Interface' }] },
+  H3: { cat: 'CABLE_TRAY_INTERFACE', label: 'Tray Span Support', value: 'NONE_SKIP', fallback: 'NONE_SKIP', confirmed: false, options: [{ v: 'NONE_SKIP', txt: '0 Intermediate Stubs (Full Bay Span — Hold H3)' }, { v: 'STUB_1_3000', txt: '1 Intermediate Stub/Bay (Mid-Span +2 D3)' }, { v: 'STUB_2_2000', txt: '2 Intermediate Stubs/Bay (Third-Points +4 D3)' }, { v: 'STUB_3_1500', txt: '3 Intermediate Stubs/Bay (Quarter-Points +6 D3)' }] },
+  H4: { cat: 'PLANT_DATUM', label: 'Base Datum & North', value: 'UNDERSIDE_BASE_PLATE', fallback: 'UNDERSIDE_BASE_PLATE', confirmed: false, options: [{ v: 'UNDERSIDE_BASE_PLATE', txt: 'Z=0 Underside Base Plate (TOBP)' }, { v: 'TOP_OF_GROUT', txt: 'Z=0 Top of Grout (TOG)' }, { v: 'TOP_OF_CONCRETE', txt: 'Z=0 Top of Concrete (TOC)' }] },
+  H5: { cat: 'AXIS_ORIENTATION', label: 'Col Major/Minor Axis', value: 'WEB_PARALLEL_TO_X_GRID_AB', fallback: 'WEB_PARALLEL_TO_X_GRID_AB', confirmed: false, options: [{ v: 'WEB_PARALLEL_TO_X_GRID_AB', txt: 'Web || X Grids -> X-Beams D2A Flange, Y-Beams D2B Web' }, { v: 'WEB_PARALLEL_TO_Y_GRID_12', txt: 'Web || Y Grids -> Y-Beams D2A Flange, X-Beams D2B Web' }] },
+  H6: { cat: 'CONNECTION_INTENT', label: 'Joint & Stability Intent', value: 'PINNED_PROVISIONAL_HOLD', fallback: 'PINNED_PROVISIONAL_HOLD', confirmed: false, options: [{ v: 'PINNED_PROVISIONAL_HOLD', txt: 'Provisional Pinned Fin Plates (D2A/D2B/D3)' }, { v: 'MOMENT_FRAME_X_AND_Y', txt: 'Rigid Moment End Plates + 8-Bolt Bases (D1M/D2M)' }, { v: 'INTENT_ONLY_FABRICATOR', txt: 'Design Intent Only (Connections by Fabricator)' }] },
+});
+/** Choices for a loaded model: each starts at "as in the file", and what only repeats the file is not offered. */
+function sourceDecisions() {
+  const out = sampleDecisions(), skip = ['KEEP_CENTROID_4500_WITH_HOLD', 'PINNED_PROVISIONAL_HOLD'];
+  for (const d of Object.values(out)) Object.assign(d, { value: FROM_SOURCE, fallback: FROM_SOURCE, options: [{ v: FROM_SOURCE, txt: 'As in the loaded file' }, ...d.options.filter(o => !skip.includes(o.v))] });
+  return out;
+}
+
+export function makeInitialPlanState({ forSource = false } = {}) {
   return {
     sample: 'sample4', preset: 'BS_EN', mode: 'bent',
     activeArchetype: 'BENT-A', activeLevel: 'LVL-2', activeZone: 'Z1',
-    focusedHold: 'H5', plantNorthDeg: 0,
+    focusedHold: 'H5', plantNorthDeg: null,
     bayRoles: { '1-2': 'TYPICAL' },
-    decisions: {
-      H1: { cat: 'GEOMETRY_CLASH', label: 'Col Top vs Beam TOS', value: 'KEEP_CENTROID_4500_WITH_HOLD', fallback: 'KEEP_CENTROID_4500_WITH_HOLD', confirmed: false, options: [{ v: 'KEEP_CENTROID_4500_WITH_HOLD', txt: 'Keep Beam Workpoint Centerline (Overhang Hold)' }, { v: 'EXTEND_COLUMNS_TO_4626', txt: 'Extend Columns to Flush TOS (+bmD/2 per column)' }, { v: 'SHIFT_BEAMS_TO_4500_TOS', txt: 'Drop Beams to Top-Of-Steel Reference' }] },
-      H2: { cat: 'CABLE_TRAY_INTERFACE', label: 'Tray Interface', value: 'DIRECT_CLIP_14MM_GAP', fallback: 'DIRECT_CLIP_14MM_GAP', confirmed: false, options: [{ v: 'DIRECT_CLIP_14MM_GAP', txt: 'Direct Hold-Down Clip + Isolation Pad (D4)' }, { v: 'UNISTRUT_41MM_RAISE_TRAY', txt: 'Add 41x41 Unistrut Sub-Channel (+2.4 kg/m)' }, { v: 'HOLD_PENDING_ELECTRICAL', txt: 'Hold Pending Electrical Interface' }] },
-      H3: { cat: 'CABLE_TRAY_INTERFACE', label: 'Tray Span Support', value: 'NONE_SKIP', fallback: 'NONE_SKIP', confirmed: false, options: [{ v: 'NONE_SKIP', txt: '0 Intermediate Stubs (Full Bay Span — Hold H3)' }, { v: 'STUB_1_3000', txt: '1 Intermediate Stub/Bay (Mid-Span +2 D3)' }, { v: 'STUB_2_2000', txt: '2 Intermediate Stubs/Bay (Third-Points +4 D3)' }, { v: 'STUB_3_1500', txt: '3 Intermediate Stubs/Bay (Quarter-Points +6 D3)' }] },
-      H4: { cat: 'PLANT_DATUM', label: 'Base Datum & North', value: 'UNDERSIDE_BASE_PLATE', fallback: 'UNDERSIDE_BASE_PLATE', confirmed: false, options: [{ v: 'UNDERSIDE_BASE_PLATE', txt: 'Z=0 Underside Base Plate (TOBP)' }, { v: 'TOP_OF_GROUT', txt: 'Z=0 Top of Grout (TOG)' }, { v: 'TOP_OF_CONCRETE', txt: 'Z=0 Top of Concrete (TOC)' }] },
-      H5: { cat: 'AXIS_ORIENTATION', label: 'Col Major/Minor Axis', value: 'WEB_PARALLEL_TO_X_GRID_AB', fallback: 'WEB_PARALLEL_TO_X_GRID_AB', confirmed: false, options: [{ v: 'WEB_PARALLEL_TO_X_GRID_AB', txt: 'Web || X Grids -> X-Beams D2A Flange, Y-Beams D2B Web' }, { v: 'WEB_PARALLEL_TO_Y_GRID_12', txt: 'Web || Y Grids -> Y-Beams D2A Flange, X-Beams D2B Web' }] },
-      H6: { cat: 'CONNECTION_INTENT', label: 'Joint & Stability Intent', value: 'PINNED_PROVISIONAL_HOLD', fallback: 'PINNED_PROVISIONAL_HOLD', confirmed: false, options: [{ v: 'PINNED_PROVISIONAL_HOLD', txt: 'Provisional Pinned Fin Plates (D2A/D2B/D3)' }, { v: 'MOMENT_FRAME_X_AND_Y', txt: 'Rigid Moment End Plates + 8-Bolt Bases (D1M/D2M)' }, { v: 'INTENT_ONLY_FABRICATOR', txt: 'Design Intent Only (Connections by Fabricator)' }] },
-    },
+    decisions: forSource ? sourceDecisions() : sampleDecisions(),
     kb: { projectId: '', modelId: '', calcRef: '', originE: '', originN: '', originEL: '', gridX: '', gridY: '', shearKn: '', momentKnm: '' },
   };
 }
 
+/** What the screens and title blocks need to know about a loaded model: its grid, its levels and its extent. */
 export function buildDynamicSampleFromUxmlDoc(doc) {
-  const gs = doc.GridSystem || { xGrids: [], yGrids: [], levels: [] };
-  const xGrids = gs.xGrids || [], yGrids = gs.yGrids || [];
-  const steelLvls = (gs.levels || []).filter(l => l.referenceKind !== 'BASE' && l.referenceKind !== 'CABLE_TRAY_BOT');
-  const maxZ = Math.max(4500, ...steelLvls.map(l => Number(l.nominalZMm) || 0));
-  const xMin = xGrids.length ? Math.min(...xGrids.map(g => g.coordMm)) : 0;
-  const xMax = xGrids.length ? Math.max(...xGrids.map(g => g.coordMm)) : 6000;
-  const yMin = yGrids.length ? Math.min(...yGrids.map(g => g.coordMm)) : 0;
-  const yMax = yGrids.length ? Math.max(...yGrids.map(g => g.coordMm)) : 4000;
-  const bays = Math.max(1, xGrids.length - 1);
-  const levels = (steelLvls.length ? [...steelLvls].reverse() : [{ id: 'LVL-1', name: 'Tier 1', nominalZMm: maxZ }]).map((l, idx) => ({
-    id: l.id || `LVL-${idx + 1}`, label: `${l.name || l.id} EL +${Math.round(l.nominalZMm)}`, z: Number(l.nominalZMm), hasTrays: idx === 0 && (doc.trays?.length || 0) > 0,
-  }));
+  const { xGrids = [], yGrids = [], levels: stated = [] } = doc.GridSystem || {}, zs = list => [...new Set(list.flatMap(c => endPoints(doc, c) || []).map(p => Math.round(p.z)))];
+  const steel = stated.filter(l => !['BASE', 'CABLE_TRAY_BOT'].includes(l.referenceKind) && Number.isFinite(Number(l.nominalZMm)));
+  const heights = doc.beams.length ? zs(doc.beams) : zs([...doc.columns, ...doc.pipes]), found = heights.length > 12 ? [Math.max(...heights)] : heights;
+  const levels = (steel.length ? steel : found.map(z => ({ id: `EL-${z}`, name: 'Level', nominalZMm: z }))).map((l, i) => ({ id: l.id || `LVL-${i + 1}`, label: `${l.name || l.id} EL ${l.nominalZMm < 0 ? '' : '+'}${Math.round(l.nominalZMm)}`, z: Number(l.nominalZMm) })).sort((a, b) => b.z - a.z);
+  if (!levels.length) levels.push({ id: 'LVL-1', label: 'No level in the file', z: 0 });
+  levels.forEach((l, i) => { l.hasTrays = i === 0 && doc.trays.length > 0; });
+  const span = g => (g.length > 1 ? Math.max(...g.map(v => v.coordMm)) - Math.min(...g.map(v => v.coordMm)) : 0), bays = Math.max(1, xGrids.length - 1);
   return {
-    defaultProject: doc.Header?.projectId || doc.sourceFilename.replace(/\.[^.]+$/, '') || 'UXML-MODEL',
-    defaultModel: doc.Header?.modelId || doc.detectedMajor?.toUpperCase() || 'STRUCT-FRAME',
-    bays, bayLen: Math.round((xMax - xMin) / bays) || 6000, width: Math.round(yMax - yMin) || 4000, colH: maxZ,
-    xCoords: xGrids.map(g => g.coordMm), yCoords: yGrids.map(g => g.coordMm),
-    zones: [{ id: 'Z1', label: `All (${xGrids[0]?.label || 1}–${xGrids[xGrids.length - 1]?.label || bays + 1})`, g1: 1, g2: bays + 1 }],
-    levels,
-    archetypes: [{ id: 'BENT-UXML', label: `Uploaded Frame (${doc.columns?.length || 0} cols, ${doc.beams?.length || 0} beams)`, grids: xGrids.map(g => g.label).join(', '), tiers: levels.map(l => l.z).sort((a, b) => a - b) }],
-    bayRoles: {},
+    defaultProject: doc.Header?.projectId || doc.sourceFilename.replace(/\.[^.]+$/, '') || 'UXML-MODEL', defaultModel: doc.Header?.modelId || doc.detectedMajor.toUpperCase(),
+    bays, bayLen: Math.round(span(xGrids) / bays), width: Math.round(span(yGrids)), colH: levels[0].z,
+    zones: [{ id: 'Z1', label: `All (${xGrids[0]?.label ?? '-'}–${xGrids.at(-1)?.label ?? '-'})`, g1: 1, g2: bays + 1 }], levels,
+    archetypes: [{ id: 'BENT-UXML', label: `Loaded model (${doc.columns.length} columns, ${doc.beams.length} beams)`, grids: xGrids.map(g => g.label).join(', '), tiers: levels.map(l => l.z).reverse() }, ...(xGrids.length > 1 ? xGrids.slice(0, 16).map((g, i) => ({ id: `X:${i}`, label: `Grid ${g.label}`, grids: String(g.label), tiers: [] })) : [])], bayRoles: {},
   };
 }
 
+const listed = (values, none, max = 3) => { const all = [...new Set(values.filter(Boolean))]; return !all.length ? none : all.length > max ? `${all.slice(0, max).join(', ')} +${all.length - max}` : all.join(', '); };
+
 export function getPlanMeta(state, loadedDoc = null) {
-  const s = state.sample === 'uploaded' && loadedDoc ? buildDynamicSampleFromUxmlDoc(loadedDoc) : (SAMPLES[state.sample] || SAMPLES.sample4);
-  const baseP = PRESETS[state.preset] || PRESETS.BS_EN, p = { ...baseP };
-  if (state.sample === 'uploaded' && loadedDoc) {
-    const col0 = loadedDoc.columns?.[0], bm0 = loadedDoc.beams?.[0];
-    const colS = col0 && loadedDoc.SectionCatalog[col0.sectionRef], bmS = bm0 && loadedDoc.SectionCatalog[bm0.sectionRef];
-    if (colS) { p.colSec = colS.sectionId; p.colD = colS.D_mm; p.colB = colS.B_mm; p.colTw = colS.tw_mm; p.colTf = colS.tf_mm; p.colKgM = colS.massKgPerM; p.grade = col0.material || p.grade; }
-    if (bmS) { p.beamSec = bmS.sectionId; p.bmD = bmS.D_mm; p.bmB = bmS.B_mm; p.bmTw = bmS.tw_mm; p.bmTf = bmS.tf_mm; p.bmKgM = bmS.massKgPerM; }
-  }
-  const gx0 = parseInt(state.kb.gridX, 10) || 1, gy0 = (state.kb.gridY || 'A').toUpperCase().charCodeAt(0);
-  const xLabels = [], yLabels = [];
-  if (state.sample === 'uploaded' && loadedDoc?.GridSystem?.xGrids?.length && !state.kb.gridX) {
-    for (const xg of loadedDoc.GridSystem.xGrids) xLabels.push(xg.label);
-  } else for (let i = 0; i <= s.bays; i++) xLabels.push(String(gx0 + i));
-  if (state.sample === 'uploaded' && loadedDoc?.GridSystem?.yGrids?.length && !state.kb.gridY) {
-    for (const yg of loadedDoc.GridSystem.yGrids) yLabels.push(yg.label);
-  } else {
-    const yc = Math.max(2, loadedDoc?.GridSystem?.yGrids?.length || 2);
-    for (let i = 0; i < yc; i++) yLabels.push(String.fromCharCode(gy0 + i));
-  }
+  const doc = state.sample === 'uploaded' ? loadedDoc : null, s = doc ? buildDynamicSampleFromUxmlDoc(doc) : SAMPLES[state.sample] || SAMPLES.sample4, header = doc?.Header || {}, tie = header.axes?.plantTieIn || {};
+  const p = doc ? {
+    code: header.designCode ? String(header.designCode) : 'Design code: not stated in file', grade: listed([...doc.columns, ...doc.beams].map(m => m.material), 'material not stated'),
+    colSec: listed(doc.columns.map(m => m.sectionRef), doc.columns.length ? 'section not stated' : 'none'), beamSec: listed(doc.beams.map(m => m.sectionRef), doc.beams.length ? 'section not stated' : 'none'),
+  } : { ...(PRESETS[state.preset] || PRESETS.BS_EN) };
+  const typed = k => String(state.kb[k] ?? '').trim(), number = (k, stated) => (typed(k) !== '' && Number.isFinite(Number(typed(k))) ? Number(typed(k)) : Number(stated) || 0);
+  const xs = doc ? (doc.GridSystem.xGrids || []).map(g => g.label) : Array(s.bays + 1).fill(''), ys = doc ? (doc.GridSystem.yGrids || []).map(g => g.label) : ['', ''];
   return {
-    projectId: state.kb.projectId.trim() || s.defaultProject,
-    modelId: state.kb.modelId.trim() || s.defaultModel,
-    calcRef: state.kb.calcRef.trim() || 'PENDING CALCULATION REF',
-    originE: state.kb.originE !== '' ? Number(state.kb.originE) : 0,
-    originN: state.kb.originN !== '' ? Number(state.kb.originN) : 0,
-    originEL: state.kb.originEL !== '' ? Number(state.kb.originEL) : 0,
-    xLabels, yLabels, p, s,
+    projectId: typed('projectId') || s.defaultProject, modelId: typed('modelId') || s.defaultModel, calcRef: typed('calcRef') || header.calcDocumentRef || 'PENDING CALCULATION REF',
+    originE: number('originE', tie.originEastMm), originN: number('originN', tie.originNorthMm), originEL: number('originEL', tie.originElevMm), plantNorthDeg: state.plantNorthDeg ?? (Number(tie.plantNorthDegFromPlusY) || 0),
+    xLabels: gridLabels(xs, typed('gridX') || (doc ? '' : '1')), yLabels: gridLabels(ys, typed('gridY') || (doc ? '' : 'A')), forces: typedForces(state), p, s,
   };
 }
 
@@ -137,7 +126,8 @@ function tplPlateStats(tpls, id, fallbackL, fallbackW, fallbackH, fallbackBolts,
 }
 
 export function computeDynamicPlanMTO(state, loadedDoc = null) {
-  const { p, s } = getPlanMeta(state, loadedDoc);
+  if (state.sample === 'uploaded' && loadedDoc) return computeSourceMto(state, loadedDoc);
+  const { p, s } = getPlanMeta(state);
   const webX = state.decisions.H5.value === 'WEB_PARALLEL_TO_X_GRID_AB';
   const extendCol = state.decisions.H1.value === 'EXTEND_COLUMNS_TO_4626';
   const fixity = state.decisions.H6.value;
@@ -146,33 +136,12 @@ export function computeDynamicPlanMTO(state, loadedDoc = null) {
   const trayHold = state.decisions.H2.value === 'HOLD_PENDING_ELECTRICAL';
   const stubMap = { NONE_SKIP: 0, STUB_1_3000: 1, STUB_2_2000: 2, STUB_3_1500: 3 };
   const stubsPerBay = stubMap[state.decisions.H3.value] || 0;
-  const tpls = loadedDoc?.ConnectionTemplates || DEFAULT_TEMPLATES;
+  const tpls = DEFAULT_TEMPLATES;
 
   let colCount, colCutM, colWpM, colMass, totalBeams, bmCutM, bmWpM, bmMass;
   let d1Qty, d2aQty, d2bQty, d3Qty, d4Qty;
 
-  if (state.sample === 'uploaded' && loadedDoc) {
-    const cols = loadedDoc.columns || [], beams = loadedDoc.beams || [], secs = loadedDoc.SectionCatalog || {};
-    colCount = cols.length;
-    const extEach = extendCol ? p.bmD / 2 : 0;
-    colCutM = cols.reduce((sum, m) => sum + ((m.physicalEnds?.cutLengthMm || m._wpLenMm || 0) + extEach) / 1000, 0);
-    colWpM = cols.reduce((sum, m) => sum + (m.physicalEnds?.workPointLengthMm || m._wpLenMm || 0) / 1000, 0);
-    colMass = cols.reduce((sum, m) => sum + ((((m.physicalEnds?.cutLengthMm || m._wpLenMm || 0) + extEach) / 1000) * (secs[m.sectionRef]?.massKgPerM || p.colKgM)), 0);
-
-    const stubLenM = Math.max(0.5, (s.width * 0.5) / 1000), stubAddCount = stubsPerBay * s.bays;
-    totalBeams = beams.length + stubAddCount;
-    bmCutM = beams.reduce((sum, m) => sum + (m.physicalEnds?.cutLengthMm || m._wpLenMm || 0) / 1000, 0) + stubAddCount * (stubLenM - (2 * (p.bmTw / 2 + 10)) / 1000);
-    bmWpM = beams.reduce((sum, m) => sum + (m.physicalEnds?.workPointLengthMm || m._wpLenMm || 0) / 1000, 0) + stubAddCount * stubLenM;
-    bmMass = beams.reduce((sum, m) => sum + ((m.physicalEnds?.cutLengthMm || m._wpLenMm || 0) / 1000) * (secs[m.sectionRef]?.massKgPerM || p.bmKgM), 0) + stubAddCount * (stubLenM - (2 * (p.bmTw / 2 + 10)) / 1000) * p.bmKgM;
-
-    const conns = loadedDoc.Connections || [];
-    d1Qty = Math.max(loadedDoc.Supports?.length || 0, colCount);
-    const rawD2a = conns.filter(c => c.detailRef === 'D2A').length, rawD2b = conns.filter(c => c.detailRef === 'D2B').length;
-    d2aQty = webX ? rawD2a : rawD2b;
-    d2bQty = webX ? rawD2b : rawD2a;
-    d3Qty = conns.filter(c => c.detailRef === 'D3').length + stubAddCount * 2;
-    d4Qty = Math.max(conns.filter(c => c.detailRef === 'D4').length, loadedDoc.trays?.length || 0) + stubAddCount;
-  } else {
+  {
     colCount = (s.bays + 1) * 2;
     const colLenEachMm = s.colH + (extendCol ? p.bmD / 2 : 0);
     colCutM = (colCount * colLenEachMm) / 1000;
@@ -203,14 +172,13 @@ export function computeDynamicPlanMTO(state, loadedDoc = null) {
   const vD2A = sD2a.volEach * eD2a, mD2A = vD2A * RHO_STEEL;
   const vD2B = sD2b.volEach * eD2b, mD2B = vD2B * RHO_STEEL;
   const vD3 = sD3.volEach * eD3, mD3 = vD3 * RHO_STEEL;
-  const traySpanM = loadedDoc?.trays?.length ? loadedDoc.trays.reduce((a, t) => a + (t._wpLenMm || 0) / 1000, 0) : (s.bays * s.bayLen) / 1000;
   const mUnistrut = trayUnistrut ? Math.max(1, d4Qty) * 0.8 * 2.4 : 0;
 
   const rolledQty = colCount + totalBeams, rolledCutM = colCutM + bmCutM, rolledWpM = colWpM + bmWpM, rolledMass = colMass + bmMass + mUnistrut;
   const plQty = eD1 + eD2a + eD2b + eD3, vPl = vD1 + vD2A + vD2B + vD3, mPl = mD1 + mD2A + mD2B + mD3;
   const mGross = rolledMass + mPl;
   const abQty = eD1 * sD1.bolts, wbJoints = eD2a + eD2b + eD3, wbQty = eD2a * sD2a.bolts + eD2b * sD2b.bolts + eD3 * sD3.bolts;
-  const groutVol = 0.35 * 0.35 * 0.025 * d1Qty;
+  const pad = tpls[isMoment ? 'TPL-BP-STIFF-8M24' : 'TPL-BP-4M20-PINNED'].parts.find(x => x.shape === 'GROUT_PAD'), groutVol = (pad.lengthXjMm * pad.widthYjMm * pad.heightZjMm * d1Qty) / 1e9;
   const linearWeldM = eD2a * sD2a.weldM + eD2b * sD2b.weldM + eD3 * sD3.weldM;
 
   const rows = [
@@ -226,10 +194,10 @@ export function computeDynamicPlanMTO(state, loadedDoc = null) {
     { cat: 'Anchor bolts', scope: isMoment ? 'D1M' : 'D1', size: p.abSpec, qty: abQty, unit: 'pcs', lv: '', mass: '', basis: `${sD1.bolts} per column base template`, cls: '' },
     { cat: 'Web / joint bolts', scope: isMoment ? 'D2M+D3' : 'D2A+D2B+D3', size: p.wbSpec, qty: wbQty, unit: 'pcs', lv: '', mass: '', basis: `${wbJoints} bolted joints`, cls: '' },
     { cat: 'Bolt subtotal', scope: 'Fasteners only', size: '', qty: abQty + wbQty, unit: 'pcs', lv: '', mass: '', basis: 'Bolt counts without nut/washer mass', cls: 'sub' },
-    { cat: 'Grout', scope: 'D1 Base', size: `Grout ${sD1.dimLabel}`, qty: d1Qty, unit: 'pads', lv: `${groutVol.toFixed(5)} m3`, mass: '', basis: 'Source pad volume only', cls: '' },
+    { cat: 'Grout', scope: 'D1 Base', size: `Grout ${pad.lengthXjMm}x${pad.widthYjMm}x${pad.heightZjMm}`, qty: d1Qty, unit: 'pads', lv: `${groutVol.toFixed(5)} m3`, mass: '', basis: 'Source pad volume only', cls: '' },
     { cat: 'Declared linear weld', scope: 'Joints', size: `${isMoment ? '8' : '6'} mm fillet`, qty: wbJoints, unit: 'joints', lv: `${linearWeldM.toFixed(3)} m`, mass: '', basis: 'Sum of template weld seams', cls: '' },
     { cat: 'All-around weld', scope: isMoment ? 'D1M' : 'D1', size: `${isMoment ? '8' : '6'} mm fillet`, qty: eD1, unit: 'joints', lv: '', mass: '', basis: 'Column perimeter weld seam', cls: 'warn' },
-    { cat: 'Reference excluded', scope: loadedDoc?.pipes?.length ? `D4 trays (${traySpanM.toFixed(1)}m) & ${loadedDoc.pipes.length} pipe` : 'D4 cable tray clips', size: 'Electrical / Piping', qty: d4Qty + (loadedDoc?.pipes?.length || 0), unit: 'instances', lv: '', mass: '', basis: trayHold ? 'HOLD pending Electrical interface (H2)' : 'Reference discipline; excluded from structural MTO', cls: 'warn' },
+    { cat: 'Reference excluded', scope: 'D4 cable tray clips', size: 'Electrical / Piping', qty: d4Qty, unit: 'instances', lv: '', mass: '', basis: trayHold ? 'HOLD pending Electrical interface (H2)' : 'Reference discipline; excluded from structural MTO', cls: 'warn' },
   ];
-  return { rows, rolledMass, mPl, mGross, totalBolts: abQty + wbQty, linearWeldM, d1Qty, d2aQty, d2bQty, d3Qty, d4Qty, sD1, sD2a, sD2b, sD3 };
+  return { rows, rolledMass, mPl, mGross, totalBolts: abQty + wbQty, linearWeldM, holds: [], d1Qty, d2aQty, d2bQty, d3Qty, d4Qty, sD1, sD2a, sD2b, sD3 };
 }
