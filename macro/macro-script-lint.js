@@ -31,9 +31,20 @@ export function createMacroScriptLintIssue(entry = {}, severity = 'error', messa
   };
 }
 
+const CAD_ONLY_COMMANDS = new Set([
+  'CAD_NEW', 'EXPORT_DXF', 'RECTANGLE', 'RECT', 'RECTANG', 'POLYGON', 'POL', 'PG', 'ELLIPSE', 'EL',
+  'LEADER', 'LE', 'QL', 'HATCH', 'H', 'BH', 'RAY', 'XLINE', 'BLOCK', 'INSERT',
+  'LAYISO', 'LAYOFF', 'LAYON', 'LAYCUR', 'COPY', 'CO', 'CP', 'COPY_ENT', 'SCALE', 'SC', 'SCALE_ENT',
+  'DIM_LINEAR', 'DL', 'DIMLIN', 'DIMLINEAR', 'DIM_ALIGNED', 'DA', 'DIMALIGNED', 'DIM_RADIUS', 'DR', 'DIMRAD', 'DIMRADIUS',
+  'MTEXT', 'MT', 'FILLET', 'F', 'FL', 'CHAMFER', 'CH', 'CHA', 'OFFSET', 'O', 'OF', 'TRIM', 'TR', 'EXTEND', 'EX',
+  'JOIN', 'J', 'EXPLODE', 'X', 'MATCHPROP', 'MA', 'AREA', 'AA', 'SECTIONPROPS', 'SECTIONCSV', 'SECTIONJSON',
+  'OCR_CONVERT', 'OCR', 'OCRNATIVE', 'OCRCONVERT', 'CUT', 'SELECTSIMILAR', 'LAYER_NEW', 'LAYER_USE', 'LAYER_SET',
+]);
+
 export function lintMacroScriptEntries(entries = [], options = {}) {
   const knownCommands = normalizeKnownMacroCommands(options.knownCommands || []);
   const enforceKnownCommands = options.enforceKnownCommands !== false && knownCommands.size > 0;
+  const mode = options.mode === 'cad' || options.mode === 'engineering' ? options.mode : null;
 
   const results = [];
   const issues = [];
@@ -67,6 +78,14 @@ export function lintMacroScriptEntries(entries = [], options = {}) {
         { commandName }
       );
       lineResult.ok = false;
+      lineResult.issues.push(issue);
+      issues.push(issue);
+    } else if (mode === 'cad' && ((commandName === 'ARRAY' || commandName === 'MIRROR') && String(args[0] || '').toUpperCase() === 'LAST')) {
+      const issue = createMacroScriptLintIssue(entry, 'warning', `${commandName} LAST uses engineering syntax while CAD document is active`, { commandName });
+      lineResult.issues.push(issue);
+      issues.push(issue);
+    } else if (mode === 'engineering' && CAD_ONLY_COMMANDS.has(commandName)) {
+      const issue = createMacroScriptLintIssue(entry, 'warning', `${commandName} targets native CAD mode; open a DXF drawing before running`, { commandName });
       lineResult.issues.push(issue);
       issues.push(issue);
     }

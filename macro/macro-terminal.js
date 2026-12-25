@@ -12,21 +12,15 @@ import {
   updateMacroScriptLibraryEntryMetadata, upsertMacroScriptLibraryEntry, validateMacroScriptLibraryImportJson,
 } from './macro-script-library.js';
 import { emit } from '../core/event-bus.js';
-import { pushHistory, undoLast, historyCount } from './macro-history.js';
+import { pushHistory, undoLast, redoLast, historyCount } from './macro-history.js';
 import { createMacroTerminalHost } from './macro-terminal-ui.js';
+import { buildMacroHelpLines } from './macro-utils.js';
 
 const HELP_LINES = [
-  'Commands: USE_ROUTE, CURRENT_ROUTE, CLEAR_ROUTE, ROUTES, ROUTE_INFO, ROUTE_DERIVED, LINE, POLYLINE, SPLINE/SPLINE_GUIDE, PIPE, ELBOW, TEE, FLANGE, VALVE, REDUCER, SUPPORT, LABEL, CIRCLE',
-  '  CIRCLE cx,cy,cz RADIUS=500  |  CIRCLE cx,cy,cz rx,ry,rz (radius point)',
-  'Construction: ORIGIN, ALIGN, ARRAY LAST n dx,dy,dz, MIRROR LAST PLANE=XY/XZ/YZ',
-  'Route mode: ROUTE ... / START / RUN / ELBOW 90 DIR / TEE BRANCH-OD=.. BRANCH=.. / END',
-  'Draft parity: LINE, POLYLINE, SPLINE/SPLINE_GUIDE',
+  'USE_ROUTE, CURRENT_ROUTE, CLEAR_ROUTE | ROUTES, ROUTE_INFO, ROUTE_DERIVED | LINE, POLYLINE, SPLINE/SPLINE_GUIDE',
   'Draft tokens: START=x,y,z X1000 Y-750 R500 D250 @dx,dy,dz @length<angle',
-  'Route inspect: ROUTES / ROUTE_INFO ROUTE=<id> / ROUTE_DERIVED ROUTE=<id>',
-  'Route session: USE_ROUTE <id> / CURRENT_ROUTE / CLEAR_ROUTE',
+  'Route inspect: ROUTES / ROUTE_INFO ROUTE=<id> / ROUTE_DERIVED ROUTE=<id> | Route session: USE_ROUTE <id> / CURRENT_ROUTE / CLEAR_ROUTE',
   'Script runner: terminal.runScript(script, { stopOnError:true|false })',
-  'Queries: LIST [TYPE], DIST p1 p2, INSPECT id, VALIDATE',
-  'Keys: ↑↓ history, Ctrl+Z undo, Ctrl+L clear, F1 help',
 ];
 const removeByIds = (components, ids) => {
   const set = new Set(ids || []);
@@ -87,6 +81,10 @@ export function initMacroTerminal(options) {
     getDomain,
     getRouteEngine,
     getCadCoordinator,
+    renderer,
+    undo: () => undoLast({ getComponents, setComponents, getDomain, renderer }),
+    redo: () => redoLast({ getComponents, setComponents, getDomain, renderer }),
+    fit: () => renderer?.fitAll?.(),
   };
   const updateBadges = () => {
     const cad = getCadCoordinator?.();
@@ -101,17 +99,31 @@ export function initMacroTerminal(options) {
     const cadHistory = cad?.session?.commandHistory?.undoCount ?? cad?.session?.commandHistory?.undoStack?.length ?? 0;
     el.countEl.textContent = String(Math.max(historyCount(), inputHistory.length, cadHistory));
   };
+  const listeners = [];
+  const track = (target, event, handler) => {
+    listeners.push(() => target?.removeEventListener?.(event, handler));
+    return handler;
+  };
+  const MAX_LOG_LINES = 400;
   const log = (msg, color = '#94a3b8') => {
     const div = document.createElement('div');
     div.textContent = msg;
     div.style.color = color;
     div.style.padding = '1px 0';
     el.output.appendChild(div);
+    while (el.output.children?.length > MAX_LOG_LINES && el.output.firstElementChild) {
+      el.output.firstElementChild.remove();
+    }
     el.output.scrollTop = el.output.scrollHeight;
   };
 
   function applyResult(result, line) {
     if (!result) return;
+    if (result.clearTerminal) {
+      el.output.innerHTML = '';
+      updateBadges();
+      return;
+    }
     if (Array.isArray(result.lines)) result.lines.forEach((item) => log(item, '#cbd5e1'));
     for(const warning of result.warnings||[])log('! '+warning,'#fbbf24');
     if (result.message) log(`✓ ${result.message}`, '#4ade80');
@@ -131,23 +143,35 @@ export function initMacroTerminal(options) {
         }
       }
       emit('debug:trace', { scope: 'macro-terminal', event: 'COMMAND_EXECUTED', ok: true, timestamp: Date.now(), details: { line, createdCount: newComps.length } });
+      const createdIds = newComps.map((comp) => comp.id);
       pushHistory({
         label: line,
-        createdIds: newComps.map((comp) => comp.id),
+        createdIds,
         undoMessage: `Undo: removed ${newComps.length} component(s)`,
+        redoMessage: `Redo: restored ${newComps.length} component(s)`,
         undo() {
-          const next = removeByIds(getComponents(), newComps.map((comp) => comp.id));
+          const next = removeByIds(getComponents(), createdIds);
           setComponents(next);
           renderer.loadComponents(next, getDomain());
           emit('model-loaded', { components: next, domain: getDomain(), source: 'macro-undo', sourceName: 'macro-undo', loadedAt: Date.now() });
           emit('debug:trace', { scope: 'macro-terminal', event: 'UNDO', ok: true, timestamp: Date.now(), details: { removedCount: newComps.length } });
+        },
+        redo() {
+          const next = [...removeByIds(getComponents(), createdIds), ...newComps];
+          setComponents(next);
+          renderer.loadComponents(next, getDomain());
+          emit('model-loaded', { components: next, domain: getDomain(), source: 'macro-redo', sourceName: 'macro-redo', loadedAt: Date.now() });
+          emit('debug:trace', { scope: 'macro-terminal', event: 'REDO', ok: true, timestamp: Date.now(), details: { restoredCount: newComps.length } });
         },
       });
     }
     updateBadges();
   }
 
-  const printHelp = () => HELP_LINES.forEach((line) => log(line, '#60a5fa'));
+  const printHelp = (topic = '') => {
+    const lines = buildMacroHelpLines(topic, ctx);
+    (lines.length ? lines : HELP_LINES).forEach((line) => log(line, '#60a5fa'));
+  };
   const setScript = (script = '') => (el.scriptTextarea.value = normalizeMacroScriptText(script));
   const getScript = () => normalizeMacroScriptText(el.scriptTextarea.value || '');
   const toggleScriptPanel = (force = null) => {
@@ -173,7 +197,9 @@ export function initMacroTerminal(options) {
   const exportLastRunBlockedReport = () => lastScriptRunBlockedReport ? exportMacroReport(lastScriptRunBlockedReport, 'macro-script-run-blocked-report') : (log('• No macro blocked-run report available to export', '#94a3b8'), null);
 
   function lintScript(script = getScript(), options = {}) {
-    const report = lintMacroScript(script, { sourceName: options.sourceName || 'macro-terminal-lint', generatedAt: options.generatedAt, enforceKnownCommands: options.enforceKnownCommands !== false });
+    const cad = getCadCoordinator?.();
+    const detectedMode = options.mode ?? (cad?.hasDocument?.() && !ctx.routeState?.active ? 'cad' : (getRouteEngine?.() ? 'engineering' : null));
+    const report = lintMacroScript(script, { sourceName: options.sourceName || 'macro-terminal-lint', generatedAt: options.generatedAt, enforceKnownCommands: options.enforceKnownCommands !== false, ...(detectedMode ? { mode: detectedMode } : {}) });
     lastScriptLintReport = report;
     for (const entry of report.results) {
       log(`${entry.ok ? '✓' : '✗'} LINT [${entry.line}] ${entry.command}`, entry.ok ? '#94a3b8' : '#ef4444');
@@ -333,7 +359,7 @@ export function initMacroTerminal(options) {
     return report;
   }
 
-  el.scriptToggle.addEventListener('click', () => toggleScriptPanel());
+  el.scriptToggle.addEventListener('click', track(el.scriptToggle, 'click', () => toggleScriptPanel()));
   let uiTail=Promise.resolve();
   const enqueueUi=fn=>{const p=uiTail.then(fn,fn);uiTail=p.catch(()=>{});return p;};
   const executeInputLineAsync=line=>enqueueUi(async()=>{
@@ -342,22 +368,52 @@ export function initMacroTerminal(options) {
     catch(e){log('✗ '+e.message,'#ef4444');setStatus('error',e.message);updateBadges();return {ok:false,error:e.message};}
   });
   const runScriptAsync=(script,options={})=>enqueueUi(async()=>{
-    const opts=normalizeMacroScriptRunOptions({...options,sourceName:options.sourceName||'macro-terminal-script'});
-    const lintReport=opts.lintBeforeRun?lintScript(script,{sourceName:opts.sourceName+'-preflight',enforceKnownCommands:true}):null;
-    if(lintReport&&!lintReport.ok)log('Lint findings are advisory; executing the script with the selected runtime error policy.','#fbbf24');
+    const normalizedOptions=normalizeMacroScriptRunOptions({...options,sourceName:options.sourceName||'macro-terminal-script'});
+    const lintReport=normalizedOptions.lintBeforeRun?lintScript(script,{sourceName:`${normalizedOptions.sourceName}-preflight`,enforceKnownCommands:true}):null;
+    const runDecision=shouldRunMacroScriptAfterLint(lintReport,normalizedOptions);
+    if(!runDecision.ok){
+      const blockedReport=createMacroScriptRunBlockedReport(script,lintReport,{sourceName:normalizedOptions.sourceName});
+      lastScriptRunBlockedReport=blockedReport;
+      const summary=formatMacroScriptRunBlockedSummary(blockedReport);
+      log(summary,'#ef4444');
+      setStatus('error',summary);
+      emit('debug:trace',{scope:'macro-terminal',event:'SCRIPT_RUN_BLOCKED',ok:false,timestamp:Date.now(),details:{summary:blockedReport.summary,sourceName:blockedReport.sourceName}});
+      updateBadges();
+      return blockedReport;
+    }
     setStatus('active','Executing macro script…');
-    const report=await executeMacroScriptReportAsync(script,ctx,{...opts,onResult:entry=>{
-      log('> ['+entry.line+'] '+entry.command,'#94a3b8');
-      if(entry.ok)applyResult(entry.result,entry.command);else log('✗ ['+entry.line+'] '+entry.error?.message,'#ef4444');
-    }});
-    lastScriptReport=report;lastScriptRunBlockedReport=null;
+    const baseGetComponents=ctx.getComponents,stagedLegacyComps=[];
+    ctx.getComponents=()=>stagedLegacyComps.length?[...baseGetComponents(),...stagedLegacyComps]:baseGetComponents();
+    let report;
+    try{
+      report=await executeMacroScriptReportAsync(script,ctx,{...normalizedOptions,onResult:entry=>{
+        if(entry.ok&&!entry.result?.committedToEngineering){
+          const created=entry.result?.comps||(entry.result?.comp?[entry.result.comp]:[]);
+          if(created.length)stagedLegacyComps.push(...created);
+        }
+      }});
+    }finally{
+      ctx.getComponents=baseGetComponents;
+    }
+    lastScriptReport=report;
+    lastScriptRunBlockedReport=null;
     if(report.transactionWarning)log('! '+report.transactionWarning,'#fbbf24');
-    const summary=formatMacroScriptSummary(report);log(summary,report.ok?'#4ade80':'#ef4444');setStatus(report.ok?'idle':'error',summary);updateBadges();return report;
+    for(const entry of report.results){
+      log(`> [${entry.line}] ${entry.command}`,'#94a3b8');
+      if(entry.ok){
+        if(report.rolledBack)log('  ↺ rolled back (no changes kept)','#fbbf24');
+        else applyResult(entry.result,entry.command);
+      }else{
+        log(`✗ [${entry.line}] ${entry.error?.message||'Macro script line failed'}`,'#ef4444');
+      }
+    }
+    const summary=formatMacroScriptSummary(report);
+    log(summary,report.ok?'#4ade80':'#ef4444');
+    setStatus(report.ok?'idle':'error',summary);
+    emit('debug:trace',{scope:'macro-terminal',event:'SCRIPT_RESULT',ok:report.ok,timestamp:Date.now(),details:{summary:report.summary,sourceName:report.sourceName,lintBeforeRun:normalizedOptions.lintBeforeRun}});
+    updateBadges();
+    return report;
   });
-  const atomicBtn=document.createElement('button');
-  atomicBtn.type='button';atomicBtn.id='macro-run-atomic-engineering';atomicBtn.textContent='Run engineering batch atomically';
-  Object.assign(atomicBtn.style,el.runScriptBtn.style.cssText?{cssText:el.runScriptBtn.style.cssText}:{});
-  atomicBtn.title='Run supported engineering script commands in one Undo step. A failure applies nothing.';
   const runAtomic=script=>enqueueUi(async()=>{
     const scope=getDomain();setStatus('active','Preparing atomic engineering batch.');
     const report=await runAtomicEngineeringScript(script,ctx,{sourceName:'macro-terminal-atomic',isCurrent:()=>host.isConnected&&getDomain()===scope});
@@ -366,37 +422,35 @@ export function initMacroTerminal(options) {
     const summary=report.ok?'Engineering batch applied in one Undo step':'Engineering batch not applied; no changes';
     log(summary,report.ok?'#4ade80':'#ef4444');setStatus(report.ok?'idle':'error',summary);updateBadges();return report;
   });
-  if(typeof el.scriptLint.after==='function')el.scriptLint.after(atomicBtn);
-  else el.scriptPanel.appendChild?.(atomicBtn);
-  atomicBtn.addEventListener('click',()=>runAtomic(getScript()));
-  el.runScriptBtn.addEventListener('click',()=>runScriptAsync(getScript(),{stopOnError:Boolean(el.scriptStopOnError.checked),lintBeforeRun:Boolean(el.scriptLintBeforeRun.checked),sourceName:'macro-terminal-panel'}));
-  el.scriptExample.addEventListener('click', () => { setScript(buildMacroScriptExample()); toggleScriptPanel(true); });
-  el.scriptLint.addEventListener('click', () => lintScript(getScript(), { sourceName: 'macro-terminal-panel-lint' }));
-  el.scriptClear.addEventListener('click', () => setScript(''));
-  el.scriptExport.addEventListener('click', exportLastReport);
-  el.scriptExportLint.addEventListener('click', exportLastLintReport);
-  el.scriptExportBlocked.addEventListener('click', exportLastRunBlockedReport);
-  el.scriptLibrarySave.addEventListener('click', () => saveCurrentScriptToLibrary());
-  el.scriptLibraryUpdateMeta.addEventListener('click', () => updateScriptLibraryEntryMetadata());
-  el.scriptLibraryLoad.addEventListener('click', () => loadScriptFromLibrary());
-  el.scriptLibraryDelete.addEventListener('click', () => deleteScriptFromLibrary());
-  el.scriptLibraryExport.addEventListener('click', exportScriptLibrary);
-  el.scriptLibraryImport.addEventListener('click', () => { el.scriptLibraryFile.value = ''; el.scriptLibraryFile.click(); });
-  el.scriptLibraryFile.addEventListener('change', async () => {
+  el.runAtomicBtn?.addEventListener?.('click', track(el.runAtomicBtn, 'click', () => runAtomic(getScript())));
+  el.runScriptBtn.addEventListener('click', track(el.runScriptBtn, 'click', () => runScriptAsync(getScript(), { stopOnError: Boolean(el.scriptStopOnError.checked), lintBeforeRun:Boolean(el.scriptLintBeforeRun.checked), sourceName: 'macro-terminal-panel' })));
+  el.scriptExample.addEventListener('click', track(el.scriptExample, 'click', () => { setScript(buildMacroScriptExample()); toggleScriptPanel(true); }));
+  el.scriptLint.addEventListener('click', track(el.scriptLint, 'click', () => lintScript(getScript(), { sourceName: 'macro-terminal-panel-lint' })));
+  el.scriptClear.addEventListener('click', track(el.scriptClear, 'click', () => setScript('')));
+  el.scriptExport.addEventListener('click', track(el.scriptExport, 'click', exportLastReport));
+  el.scriptExportLint.addEventListener('click', track(el.scriptExportLint, 'click', exportLastLintReport));
+  el.scriptExportBlocked.addEventListener('click', track(el.scriptExportBlocked, 'click', exportLastRunBlockedReport));
+  el.scriptLibrarySave.addEventListener('click', track(el.scriptLibrarySave, 'click', () => saveCurrentScriptToLibrary()));
+  el.scriptLibraryUpdateMeta.addEventListener('click', track(el.scriptLibraryUpdateMeta, 'click', () => updateScriptLibraryEntryMetadata()));
+  el.scriptLibraryLoad.addEventListener('click', track(el.scriptLibraryLoad, 'click', () => loadScriptFromLibrary()));
+  el.scriptLibraryDelete.addEventListener('click', track(el.scriptLibraryDelete, 'click', () => deleteScriptFromLibrary()));
+  el.scriptLibraryExport.addEventListener('click', track(el.scriptLibraryExport, 'click', exportScriptLibrary));
+  el.scriptLibraryImport.addEventListener('click', track(el.scriptLibraryImport, 'click', () => { el.scriptLibraryFile.value = ''; el.scriptLibraryFile.click(); }));
+  el.scriptLibraryFile.addEventListener('change', track(el.scriptLibraryFile, 'change', async () => {
     const file = el.scriptLibraryFile.files?.[0];
     if (!file) return;
     try { await importScriptLibraryFromFile(file, { mode: el.scriptLibraryImportMode.value || 'merge' }); }
     catch (err) { log(`✗ Import failed: ${err.message}`, '#ef4444'); setStatus('error', err.message); }
-  });
-  el.scriptLibrarySelect.addEventListener('change', () => {
+  }));
+  el.scriptLibrarySelect.addEventListener('change', track(el.scriptLibrarySelect, 'change', () => {
     const entry = findMacroScriptLibraryEntry(scriptLibrary, el.scriptLibrarySelect.value);
     if (entry) {
       el.scriptLibraryName.value = entry.name;
       el.scriptLibraryTags.value = formatMacroScriptTags(entry.tags);
     }
-  });
-  el.scriptLibraryFilter.addEventListener('input', () => setScriptLibraryFilter(el.scriptLibraryFilter.value || ''));
-  el.input.addEventListener('keydown', (e) => {
+  }));
+  el.scriptLibraryFilter.addEventListener('input', track(el.scriptLibraryFilter, 'input', () => setScriptLibraryFilter(el.scriptLibraryFilter.value || '')));
+  el.input.addEventListener('keydown', track(el.input, 'keydown', (e) => {
     if (e.key === 'Enter') {
       const line = el.input.value.trim();
       if (!line) return;
@@ -410,32 +464,49 @@ export function initMacroTerminal(options) {
     if (e.key === 'ArrowDown') { e.preventDefault(); hIdx = Math.max(hIdx - 1, -1); el.input.value = hIdx >= 0 ? inputHistory[hIdx] : ''; return; }
     if (e.key === 'F1') { e.preventDefault(); printHelp(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') { e.preventDefault(); el.output.innerHTML = ''; return; }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+    if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
       e.preventDefault();
+      const isRedo = e.key.toLowerCase() === 'y' || e.shiftKey;
       const cad = getCadCoordinator?.();
       if (cad?.hasDocument?.() && !ctx.routeState?.active) {
-        const res = cad.undo();
-        const msg = res ? 'Undo applied' : 'Nothing to undo';
-        log(res ? `↶ ${msg}` : `• ${msg}`, res ? '#fbbf24' : '#94a3b8');
+        const res = isRedo ? cad.redo() : cad.undo();
+        const msg = res ? (isRedo ? 'Redo applied' : 'Undo applied') : (isRedo ? 'Nothing to redo' : 'Nothing to undo');
+        log(res ? `${isRedo ? '↷' : '↶'} ${msg}` : `• ${msg}`, res ? '#fbbf24' : '#94a3b8');
         setStatus('idle', msg);
       } else {
-        enqueueUi(async()=>{
-          const engine=getRouteEngine?.(),committed=engine?.getState()?.history?.undoStack?.length;
-          if(committed){const ok=await engine.undoAsync();const message=ok?'Undo applied':'Nothing to undo';log(message,ok?'#fbbf24':'#94a3b8');setStatus('idle',message);}
-          else{const res=undoLast({getComponents,setComponents,getDomain,renderer});log(res.message,res.ok?'#fbbf24':'#94a3b8');if(res.ok)setStatus('idle',res.message);}
+        enqueueUi(async () => {
+          const engine = getRouteEngine?.(), hist = engine?.getState()?.history;
+          const committed = isRedo ? hist?.redoStack?.length : hist?.undoStack?.length;
+          if (committed) {
+            const ok = isRedo ? await engine.redoAsync() : await engine.undoAsync();
+            const message = ok ? (isRedo ? 'Redo applied' : 'Undo applied') : (isRedo ? 'Nothing to redo' : 'Nothing to undo');
+            log(message, ok ? '#fbbf24' : '#94a3b8');
+            setStatus('idle', message);
+          } else {
+            const res = (isRedo ? redoLast : undoLast)({ getComponents, setComponents, getDomain, renderer });
+            log(res.message, res.ok ? '#fbbf24' : '#94a3b8');
+            if (res.ok) setStatus('idle', res.message);
+          }
           updateBadges();
-        }).catch(e=>{log(e.message,'#ef4444');setStatus('error',e.message);});
+        }).catch((err) => { log(err.message, '#ef4444'); setStatus('error', err.message); });
       }
       updateBadges();
     }
-  });
-  el.toggle.addEventListener('click', () => {
+  }));
+  el.toggle.addEventListener('click', track(el.toggle, 'click', () => {
     const collapsed = el.output.style.display === 'none';
     el.output.style.display = collapsed ? 'block' : 'none';
     el.inputRow.style.display = collapsed ? 'flex' : 'none';
     el.toggle.textContent = collapsed ? '▼' : '▲';
-  });
-  host.addEventListener('macro:dump', () => downloadText('macro-terminal-history.txt', inputHistory.slice().reverse().join('\n')));
+  }));
+  host.addEventListener('macro:dump', track(host, 'macro:dump', () => downloadText('macro-terminal-history.txt', inputHistory.slice().reverse().join('\n'))));
+
+  const dispose = () => {
+    while (listeners.length) {
+      try { listeners.pop()(); } catch {}
+    }
+    host.remove?.();
+  };
 
   refreshScriptLibrarySelect();
   printHelp();
@@ -466,5 +537,6 @@ export function initMacroTerminal(options) {
     getLastScriptRunBlockedReport: () => lastScriptRunBlockedReport, getScriptLibrary, saveCurrentScriptToLibrary, loadScriptFromLibrary,
     deleteScriptFromLibrary, updateScriptLibraryEntryMetadata, exportScriptLibrary, importScriptLibraryFromJson, importScriptLibraryFromFile,
     setScriptLibraryFilter, getScriptLibraryFilter, getFilteredScriptLibrary, refreshScriptLibrarySelect,
+    dispose, destroy: dispose,
   };
 }

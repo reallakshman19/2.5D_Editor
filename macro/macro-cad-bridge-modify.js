@@ -160,16 +160,18 @@ export function executeModifyMacroCommand(cmdName, _args, ctx, helpers) {
       replaceMode: runOpts.replaceMode,
       archiveLayerName:runOpts.archiveLayerName,
     });
-    const res = session.executeCommand(cmd);
-    renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
-    ctx.lastEntities = cmd.createdEntities;
-    const s = plan.stats;
-    return {
-      cadEntities: cmd.createdEntities,
-      renderModel: res.renderModel,
-      stats: s,warnings:plan.warnings,
-      message: `OCR_CONVERT: ${cmd.appliedSourceIds.length} frags -> ${cmd.createdEntities.length} native (-${s.reductionPct}%) [O:${s.circles} E:${s.ellipses} A:${s.arcs} H:${s.hexagons} L:${s.lines} T:${s.textLabels}]${cmd.retainedReferencedIds.length?' · Native references preserved; affected replacements retained':''}${cmd.retainedStaleCount?' · '+cmd.retainedStaleCount+' changed/unverified sources retained':''}${cmd.retainedDuplicateCount?' · '+cmd.retainedDuplicateCount+' conflicting source claims retained':''}${cmd.retainedUnverifiedCount?' · '+cmd.retainedUnverifiedCount+' unverified output proposals retained':''}${(s.retainedAppearanceCount||0)+(cmd.retainedAppearanceCount||0)?' · '+((s.retainedAppearanceCount||0)+(cmd.retainedAppearanceCount||0))+' patterned or unresolved native stroke records retained':''}${cmd.retainedBoundaryCount?' · Shared endpoints preserved; '+cmd.retainedBoundaryCount+' original fragments retained':''}${cmd.replaceMode==='archive-layer'&&cmd.appliedSourceIds.length?' · Archive: '+cmd.archiveLayerName:''}`,
-    };
+    return finishNativeMacro(commitNativeMacro(session, cmd, ctx), (res) => {
+      renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+      ctx.lastEntities = cmd.createdEntities;
+      const s = plan.stats;
+      return {
+        cadEntities: cmd.createdEntities,
+        renderModel: res.renderModel,
+        stats: s,
+        warnings: plan.warnings,
+        message: `OCR_CONVERT: ${cmd.appliedSourceIds.length} frags -> ${cmd.createdEntities.length} native (-${s.reductionPct}%) [O:${s.circles} E:${s.ellipses} A:${s.arcs} H:${s.hexagons} L:${s.lines} T:${s.textLabels}]${cmd.retainedReferencedIds.length?' · Native references preserved; affected replacements retained':''}${cmd.retainedStaleCount?' · '+cmd.retainedStaleCount+' changed/unverified sources retained':''}${cmd.retainedDuplicateCount?' · '+cmd.retainedDuplicateCount+' conflicting source claims retained':''}${cmd.retainedUnverifiedCount?' · '+cmd.retainedUnverifiedCount+' unverified output proposals retained':''}${(s.retainedAppearanceCount||0)+(cmd.retainedAppearanceCount||0)?' · '+((s.retainedAppearanceCount||0)+(cmd.retainedAppearanceCount||0))+' patterned or unresolved native stroke records retained':''}${cmd.retainedBoundaryCount?' · Shared endpoints preserved; '+cmd.retainedBoundaryCount+' original fragments retained':''}${cmd.replaceMode==='archive-layer'&&cmd.appliedSourceIds.length?' · Archive: '+cmd.archiveLayerName:''}`,
+      };
+    });
   }
 
   return null;

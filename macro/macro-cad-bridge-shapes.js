@@ -9,9 +9,11 @@ import {committedWorkspaceCommand,createdWorkspaceEntities} from '../js/ui/cad/n
  */
 
 import { DxfEntity } from '../formats/dxf/model/dxf-entity.js';
-import { AddEntityCommand, CompositeCadCommand, CreateBlockCommand } from '../core/commands/cad/index.js';
+import { AddEntityCommand, CompositeCadCommand, CreateBlockCommand, DeleteEntitiesCommand } from '../core/commands/cad/index.js';
 import { buildRegularPolygonVertices, buildEllipseGeometry } from '../core/geometry/cad-primitive-generators.js';
 import { isolateLayers, turnOffLayers, turnAllLayersOn } from '../js/ui/cad/cad-layer-quick-ops.js';
+import { sectionPropertyReport } from '../core/geometry/cad-section-properties.js';
+import { buildScheduleSummary, exportToCsv, exportToJson, exportSectionProperties } from '../js/ui/cad/cad-property-exporter.js';
 
 export function executeShapeMacroCommand(cmdName, args, ctx, helpers) {
   const { target, values, opts, layerId, parseCadPoint, resolvePointSequence, commitEntity, splitArgsAndOpts } = helpers;
@@ -180,9 +182,80 @@ export function executeShapeMacroCommand(cmdName, args, ctx, helpers) {
       target.coordinator?.layerManager?.refresh?.();
       return { message: `LAYCUR: active layer set to '${targetLayer}'` };
     }
-    const options={live:!!ctx[ASYNC_ROUTE_CONTEXT]},names=values.length?values:[session.activeLayer||'0'];
-    const result=cmdName==='LAYON'?turnAllLayersOn(doc,session,options):cmdName==='LAYISO'?isolateLayers(doc,names,session,options):turnOffLayers(doc,names,session,options);
-    return finishNativeMacro(result,()=>{renderer?.renderCadModel?.(session.renderModel,{autoFit:false});target.coordinator?.layerManager?.refresh?.();return {message:cmdName+' applied',renderModel:session.renderModel};});
+    const selLayers = [...new Set((session.selectionManager?.getIds?.() || []).map((id) => doc.getEntity(id)?.layerId).filter(Boolean))];
+    const options = { live: !!ctx[ASYNC_ROUTE_CONTEXT] };
+    const names = values.length ? values : (selLayers.length ? selLayers : [session.activeLayer || '0']);
+    const result = cmdName === 'LAYON' ? turnAllLayersOn(doc, session, options) : (cmdName === 'LAYISO' ? isolateLayers(doc, names, session, options) : turnOffLayers(doc, names, session, options));
+    return finishNativeMacro(result, () => {
+      renderer?.renderCadModel?.(session.renderModel, { autoFit: false });
+      target.coordinator?.layerManager?.refresh?.();
+      return { message: `${cmdName} applied (${names.join(', ')})`, renderModel: session.renderModel, layers: names };
+    });
+  }
+
+  if (cmdName === 'SECTIONPROPS' || cmdName === 'SECTIONCSV' || cmdName === 'SECTIONJSON') {
+    const reqIds = values.flatMap((x) => String(x).split(',')).map((s) => s.trim()).filter(Boolean);
+    const ids = reqIds.length ? reqIds : (session.selectionManager?.getIds?.()?.length ? session.selectionManager.getIds() : (target.coordinator?.inspectorController?.selectedEntities?.map((e) => e.id).filter(Boolean) || ctx.lastEntities?.map((e) => e?.id).filter(Boolean) || []));
+    if (!ids.length) throw new Error(`${cmdName} requires entity IDs or active selection`);
+    const selected = ids.map((id) => doc.getEntity(id)), valid = selected.filter(Boolean);
+    const options = { densityKgM3: opts.DENSITY, mmPerUnit: opts.MM_PER_UNIT };
+    const report = sectionPropertyReport(valid, doc, options);
+    if (selected.some((e) => !e)) { report.issues.push({ code: 'missing-source-entity' }); report.properties = null; report.physical = null; }
+    if (cmdName === 'SECTIONPROPS' && report.properties) target.coordinator?.inspectorController?._showSectionProperties?.(valid, options);
+    const delivery = cmdName === 'SECTIONPROPS' ? null : exportSectionProperties(report, cmdName === 'SECTIONJSON' ? 'json' : 'csv');
+    return { message: report.properties ? `Section area=${report.properties.area} ${report.unit}²` : `Section: ${report.issues.map((x) => x.code).join(', ')}`, report, ...(delivery ? { delivery } : {}) };
+  }
+
+  if (cmdName === 'EXPORTCSV' || cmdName === 'CSV' || cmdName === 'EXPORTJSON' || cmdName === 'SCHEDULE' || cmdName === 'BOM') {
+    const selEnts = (session.selectionManager?.getIds?.() || []).map((id) => doc.getEntity(id)).filter(Boolean);
+    const targetList = selEnts.length ? selEnts : doc.entities.filter((e) => !e.state?.deleted);
+    if (cmdName === 'EXPORTCSV' || cmdName === 'CSV') {
+      const csv = exportToCsv(targetList, undefined, doc);
+      return { message: `EXPORTCSV: Exported properties for ${targetList.length} entity(s)`, count: targetList.length, csv };
+    }
+    if (cmdName === 'EXPORTJSON') {
+      const json = exportToJson(targetList, undefined, doc);
+      return { message: `EXPORTJSON: Exported properties for ${targetList.length} entity(s)`, count: targetList.length, json };
+    }
+    const summary = buildScheduleSummary(targetList, doc);
+    return { message: `SCHEDULE: ${summary.sourceEntityCount} source entities / ${summary.totalEntities} rows | Length=${summary.totalLength.toFixed(1)} ${summary.unit} | Area=${summary.totalArea.toFixed(1)} ${summary.unit}²`, summary };
+  }
+
+  if (cmdName === 'SELALL' || cmdName === 'SELECTALL') {
+    if (target.coordinator?.selectAllVisible) {
+      const count = target.coordinator.selectAllVisible();
+      return { message: `SELALL: Selected ${count ?? (session.selectionManager?.getIds?.()?.length || 0)} visible entity(s)` };
+    }
+    const visibleIds = doc.entities.filter((e) => !e.state?.deleted && !doc.getLayer(e.layerId || '0')?.off && !doc.getLayer(e.layerId || '0')?.frozen).map((e) => e.id);
+    session.selectionManager?.select?.(visibleIds);
+    return { message: `SELALL: Selected ${visibleIds.length} visible entity(s)`, count: visibleIds.length };
+  }
+
+  if (cmdName === 'LA' || cmdName === 'LAYERS') {
+    target.coordinator?.layerManager?.toggle?.();
+    const layers = [...(doc.layers?.values?.() || doc.layers || [])].map((l) => `${l.name} (${l.off ? 'off' : 'on'}${l.frozen ? ', frozen' : ''}, ACI ${l.colorIndex ?? 7})`);
+    return { message: `CAD Layers: ${layers.length}`, lines: layers };
+  }
+
+  if (cmdName === 'CUT') {
+    if (target.coordinator?.cutSelection) {
+      return finishNativeMacro(target.coordinator.cutSelection(), (res) => ({ message: res ? 'CUT applied to selection' : 'CUT: Nothing selected', ok: Boolean(res) }));
+    }
+    const ids = session.selectionManager?.getIds?.() || [];
+    if (!ids.length) throw new Error('CUT requires an active selection');
+    return finishNativeMacro(commitNativeMacro(session, new DeleteEntitiesCommand(ids), ctx), (res) => {
+      renderer?.renderCadModel?.(res.renderModel, { autoFit: false });
+      session.selectionManager?.clear?.();
+      return { message: `CUT removed ${ids.length} entity(s)`, cadEntities: [] };
+    });
+  }
+
+  if (cmdName === 'LIST') {
+    const want = values[0] ? values[0].toUpperCase() : null;
+    const list = doc.entities.filter((e) => !e.state?.deleted && (!want || e.type === want));
+    const shown = list.slice(0, 50).map((e) => `${e.handle || e.id}  ${e.type}  layer=${e.layerId}`);
+    if (list.length > 50) shown.push(`... truncated at 50 of ${list.length}; filter by TYPE or use INSPECT <id>`);
+    return { message: `CAD ${want || 'ENTITIES'}: ${list.length}${list.length > 50 ? ' (showing first 50)' : ''}`, lines: shown, truncated: list.length > 50 };
   }
 
   return null;

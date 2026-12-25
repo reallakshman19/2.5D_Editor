@@ -1,18 +1,10 @@
+import { sanitizeFilenamePart } from './macro-utils.js';
 import { MACRO_SCRIPT_REPORT_CONTRACT } from './macro-script-report.js';
 
 export const MACRO_SCRIPT_IO_CONTRACT = 'MACRO_SCRIPT_IO_1.0.0';
 
 export function normalizeMacroScriptText(text = '') {
   return String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-}
-
-function sanitizeFilenamePart(value = '') {
-  return String(value || '')
-    .trim()
-    .replace(/[:/\\?%*"<>|]/g, '-')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '');
 }
 
 export function macroScriptReportFilename(report = {}, prefix = 'macro-script-report') {
@@ -59,7 +51,7 @@ export function buildMacroScriptExample() {
     '; Example macro script',
     'LINE START=0,0,0 X1000',
     'ROUTES',
-    'USE_ROUTE R-1',
+    'USE_ROUTE LAST',
     'CURRENT_ROUTE',
     'ROUTE_INFO',
     'ROUTE_DERIVED',

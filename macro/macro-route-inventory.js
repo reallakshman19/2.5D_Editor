@@ -1,3 +1,4 @@
+import { parseMacroKeyValues, requireRouteEngine } from './macro-utils.js';
 import { getMacroActiveRouteId } from './macro-route-session.js';
 
 function finiteNumber(value, fallback = 0) {
@@ -13,33 +14,9 @@ function clonePoint(point) {
   };
 }
 
-export function parseRouteInventoryArgs(tokens = []) {
-  const opts = {};
-  const values = [];
+export const parseRouteInventoryArgs = parseMacroKeyValues;
 
-  for (const token of tokens || []) {
-    const text = String(token || '');
-    const idx = text.indexOf('=');
-
-    if (idx > 0) {
-      opts[text.slice(0, idx).trim().toUpperCase()] = text.slice(idx + 1).trim();
-    } else {
-      values.push(text);
-    }
-  }
-
-  return { opts, values };
-}
-
-export function routeInventoryEngineOrThrow(ctx = {}) {
-  const routeEngine = ctx.getRouteEngine?.();
-
-  if (!routeEngine) {
-    throw new Error('ROUTE engine not initialized');
-  }
-
-  return routeEngine;
-}
+export const routeInventoryEngineOrThrow = requireRouteEngine;
 
 export function resolveInventoryRouteId(args = {}, routeEngine = null, ctx = {}) {
   const opts = args.opts || {};

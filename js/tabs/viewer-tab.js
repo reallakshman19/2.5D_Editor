@@ -19,7 +19,6 @@ import { renderPanel, clearPanel } from '../ui/component-panel.js';
 import { appendEngineeringPropertyEditor } from '../ui/engineering-property-editor.js';
 import {catalogueModelActions} from './catalogue-model-actions.js';
 import { appendEngineeringAttachmentEditor } from '../ui/engineering-attachment-editor.js';
-import { exportToDXF, exportCegToDXF } from '../glb/exportToDXF.js';
 import { uxmlToCegWithCatalogue, looksLikeUxml, exportModelToUXML, prepareModelUXML, cegToUxmlXml, pcfToUxmlCeg } from '../../formats/uxml/ceg-uxml-bridge.js';
 import {hydrateEditableUxml} from '../../formats/uxml/editable-uxml-import.js'; import {readEditablePcfProject} from '../../formats/pcf/editable-pcf-project.js';
 import { getActiveDomain } from '../../core/domain-registry.js';
@@ -35,7 +34,6 @@ import {createDesignerCatalogue} from '../ui/designer-catalogue.js'; import {can
 import {renderDesignerProperties,propertyDetails} from '../ui/designer-properties.js';import {steelConversionHost} from '../ui/cad/steel-conversion-panel.js';import {belongsElsewhere} from '../../core/workspaces/index.js';import {asCornerPoint} from '../../core/engineering/visual-route-corner.js';
 import {installDesignerInteractions} from '../ui/designer-interaction.js';
 import { createCatalogueLibrary, createDesignerCatalogueResolver, preloadPipeSections } from '../../data/catalogue/library.js';
-import { createMasterDbPopup } from '../../data/masterdb-popup.js';
 import { initMacroTerminal } from '../../macro/macro-terminal.js';
 import { initViewerUiBindings } from '../ui/viewer-ui-bindings.js';
 import { createViewerUiStore, VIEWER_UI_ACTIONS, VIEWER_UI_MODES } from '../ui/viewer-ui-state.js';
@@ -262,7 +260,7 @@ function buildViewerUiBindingsConfig() {
         const snapshot={sourceGraph:_cegGraph,sourceComponents:_components,model:_routeEngine?.getState().model||{}};
         try{
           if(_engineeringWorkspace?.export)await _engineeringWorkspace.export('dxf',snapshot);
-          else {const result=_cegGraph?exportCegToDXF(_cegGraph):exportToDXF(getSceneComponents());setViewerStatus(result.warning,'active');}
+          else {const {exportToDXF,exportCegToDXF}=await import('../glb/exportToDXF.js');const result=_cegGraph?exportCegToDXF(_cegGraph):exportToDXF(getSceneComponents());setViewerStatus(result.warning,'active');}
         }catch(e){setViewerStatus(e.message,'error');}
       }
     },
@@ -341,7 +339,7 @@ function destroyViewerTab() {
   _hudApi?.destroy?.(); _hudApi = null;
   _masterDbPopup?.destroy?.();
   _masterDbPopup = null;
-  _macroTerminalApi?.host?.remove?.();
+  _macroTerminalApi?.dispose?.();
   _macroTerminalApi = null;
   _masterDbResolver = null;
   _masterDbStore = null;
@@ -500,8 +498,7 @@ export function initViewerTab() {
   _routeSpatial = new RouteSpatialClient({deferUpdates:true,scheduler:_engineeringScheduler,settings:runtimeSettings,onWarning: message => appLogger.warn('ROUTE_SPATIAL_WORKER', {message})});
   _masterDbStore = createMasterDbStore();
   _masterDbResolver = createDesignerCatalogueResolver(_masterDbStore,preloadPipeSections(createCatalogueLibrary()));
-  _masterDbPopup = createMasterDbPopup({ store: _masterDbStore, container: document.body });
-  _designerCatalogue=createDesignerCatalogue({library:_masterDbResolver.library,getSelected:getSelectedComponent,getSourceContext:()=>({active:_viewerActive&&!_cad.hasDocument(),engine:_routeEngine,model:_routeEngine?.getState().model,revision:engineeringDraftRevision(_routeEngine,sharedSelection.revision()),selectionIds:sharedSelection.read()}),...catalogueModelActions({getEngine:()=>_routeEngine,getResolver:()=>_masterDbResolver,getSelected:getSelectedComponent,getSelectionIds:()=>sharedSelection.read(),isCadActive:()=>!_viewerActive||_cad.hasDocument(),status:setViewerStatus}),openOverrides:()=>_masterDbPopup?.open?.(),onStageReplacement:(payload,target)=>{if(_viewerActive&&!_cad.hasDocument()&&getSelectedComponent()?.id===target.id)_sharedEdit.open(target,'catalogue-replace',{payload});},onPreviewReplacement:(payload,target)=>_routeEngine.previewFitting(createCommand(CommandTypes.REPLACE_PIPE_FITTING,payload,{source:'catalogue-replacement-preview'})),onReplace:async(payload,target)=>{const engine=_routeEngine,model=engine.getState().model,ids=JSON.stringify(sharedSelection.read()),current=()=>_viewerActive&&_routeEngine===engine&&engine.getState().model===model&&getSelectedComponent()?.id===target.id&&JSON.stringify(sharedSelection.read())===ids&&!_cad.hasDocument();if(!current())return false;const result=await engine.executePrepared([createCommand(CommandTypes.REPLACE_PIPE_FITTING,payload,{source:'catalogue-replacement'})],{isCurrent:current});if(result)setViewerStatus('Catalogue replacement applied; review physical placement and warnings','active');return Boolean(result);},onInsert:record=>{if(_cad.hasDocument())setViewerStatus('Native CAD drawing retained; use Piping 2.5D to insert a piping component','active');else if(canStageCatalogueInsertion(_routeEngine?.getState().model,record,getSelectedComponent()))_sharedEdit.open(getSelectedComponent(),'catalogue-insert',{row:record,station:'',direction:''});else _hudApi?.showInsertMode?.(record.component,record);}});
+  _designerCatalogue=createDesignerCatalogue({library:_masterDbResolver.library,getSelected:getSelectedComponent,getSourceContext:()=>({active:_viewerActive&&!_cad.hasDocument(),engine:_routeEngine,model:_routeEngine?.getState().model,revision:engineeringDraftRevision(_routeEngine,sharedSelection.revision()),selectionIds:sharedSelection.read()}),...catalogueModelActions({getEngine:()=>_routeEngine,getResolver:()=>_masterDbResolver,getSelected:getSelectedComponent,getSelectionIds:()=>sharedSelection.read(),isCadActive:()=>!_viewerActive||_cad.hasDocument(),status:setViewerStatus}),openOverrides:()=>import('../../data/masterdb-popup.js').then(({createMasterDbPopup})=>{if(!_masterDbPopup&&_masterDbStore)_masterDbPopup=createMasterDbPopup({store:_masterDbStore,container:document.body});_masterDbPopup?.open?.();}),onStageReplacement:(payload,target)=>{if(_viewerActive&&!_cad.hasDocument()&&getSelectedComponent()?.id===target.id)_sharedEdit.open(target,'catalogue-replace',{payload});},onPreviewReplacement:(payload,target)=>_routeEngine.previewFitting(createCommand(CommandTypes.REPLACE_PIPE_FITTING,payload,{source:'catalogue-replacement-preview'})),onReplace:async(payload,target)=>{const engine=_routeEngine,model=engine.getState().model,ids=JSON.stringify(sharedSelection.read()),current=()=>_viewerActive&&_routeEngine===engine&&engine.getState().model===model&&getSelectedComponent()?.id===target.id&&JSON.stringify(sharedSelection.read())===ids&&!_cad.hasDocument();if(!current())return false;const result=await engine.executePrepared([createCommand(CommandTypes.REPLACE_PIPE_FITTING,payload,{source:'catalogue-replacement'})],{isCurrent:current});if(result)setViewerStatus('Catalogue replacement applied; review physical placement and warnings','active');return Boolean(result);},onInsert:record=>{if(_cad.hasDocument())setViewerStatus('Native CAD drawing retained; use Piping 2.5D to insert a piping component','active');else if(canStageCatalogueInsertion(_routeEngine?.getState().model,record,getSelectedComponent()))_sharedEdit.open(getSelectedComponent(),'catalogue-insert',{row:record,station:'',direction:''});else _hudApi?.showInsertMode?.(record.component,record);}});
   _masterDbStore.subscribe((state) => {
     emit('debug:trace', { scope: 'masterdb', event: 'STATE_CHANGE', ok: true, timestamp: Date.now(), details: { rowCount: (state.rows || []).length, open: Boolean(state.open), dirty: Boolean(state.dirty), lastResolution: state.lastResolution || null } });
   });

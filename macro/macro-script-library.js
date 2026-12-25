@@ -243,7 +243,7 @@ export function updateMacroScriptLibraryEntryMetadata(entries = [], id = '', met
 export function removeMacroScriptLibraryEntry(entries = [], id = '') {
   const wanted = sanitizeMacroScriptId(id);
   const removed = findMacroScriptLibraryEntry(entries, wanted);
-  const next = sortMacroScriptLibrary((entries || []).filter((entry) => entry.id !== wanted));
+  const next = sortMacroScriptLibrary((entries || []).filter((entry) => sanitizeMacroScriptId(entry?.id) !== wanted));
 
   return {
     removed,
@@ -371,7 +371,11 @@ export function saveMacroScriptLibraryToStorage(storage, entries = [], key = DEF
   const normalized = sortMacroScriptLibrary(entries);
 
   if (storage && typeof storage.setItem === 'function') {
-    storage.setItem(key, serializeMacroScriptLibrary(normalized));
+    try {
+      storage.setItem(key, serializeMacroScriptLibrary(normalized));
+    } catch {
+      // Ignore storage quota or security-mode restrictions cleanly.
+    }
   }
 
   return normalized;
@@ -386,7 +390,7 @@ export function buildDefaultMacroScriptLibrary(now = null) {
         '; Example route inspection script',
         'LINE START=0,0,0 X1000',
         'ROUTES',
-        'USE_ROUTE R-1',
+        'USE_ROUTE LAST',
         'CURRENT_ROUTE',
         'ROUTE_INFO',
         'ROUTE_DERIVED',
