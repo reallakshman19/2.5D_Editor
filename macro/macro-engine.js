@@ -2,6 +2,7 @@ import { createCommand, CommandTypes } from '../editor/command-types.js';
 import { recordPositions } from '../editor/fixed-collection-change.js';
 import { MACRO_COMMAND_ALIASES } from './macro-utils.js';
 import {registerEngineeringAttachmentMacros} from './macro-engineering-attachments.js';
+import {registerEngineeringDimensionMacros} from './macro-engineering-dimensions.js';
 import {registerConnectedEngineeringMacros} from './macro-connected-engineering.js';
 import {ASYNC_ROUTE_CONTEXT} from './macro-prepared-route.js';
 import {
@@ -34,6 +35,7 @@ function ensureBuiltins() {
   registerMacroRouteBreakSupportCommands(getCommandHandler.register);
   registerMacroRouteFlangeCommands(getCommandHandler.register);
   registerEngineeringAttachmentMacros(getCommandHandler.register);
+  registerEngineeringDimensionMacros(getCommandHandler.register);
   registerConnectedEngineeringMacros(getCommandHandler.register);
   registerAtomicEngineeringCommands(getCommandHandler.register);
   registerCadMacroCommands(getCommandHandler.register, getCommandHandler);
