@@ -1,8 +1,8 @@
 # Smart 2D drafting gap analysis
 
-**P0–P5 release disposition · 26 December 2026 UTC.** The original audit used `580c7c6c`, and the upgrade started from `8ddb7686`. The audited release is `7b732487ae0b4aeba3d28e38a74846a86fd4ce02`. Both original models were read in place and kept their original checksums. [Deployed app](https://reallakshman19.github.io/2.5D_Editor/) · [Deployed commit](https://github.com/reallakshman19/2.5D_Editor/commit/7b732487ae0b4aeba3d28e38a74846a86fd4ce02) · [Successful Pages run](https://github.com/reallakshman19/2.5D_Editor/actions/runs/51912207949)
+**Release disposition · 26 December 2026 UTC.** The original audit used `580c7c6c`, and the upgrade started from `8ddb7686`. The P0–P5 baseline deployed at `7b732487ae0b4aeba3d28e38a74846a86fd4ce02`. The live results below qualify the ordinary pipe snap follow-up at `e4a0fae2d24df07b1a7b51a64705bef4994e6388`. Both audit sources retained their original checksums. [Deployed app](https://reallakshman19.github.io/2.5D_Editor/) · [Deployed snap commit](https://github.com/reallakshman19/2.5D_Editor/commit/e4a0fae2d24df07b1a7b51a64705bef4994e6388) · [Successful Pages run](https://github.com/reallakshman19/2.5D_Editor/actions/runs/51921220762)
 
-The [architectural upgrade plan](SMART_2D_ARCHITECTURAL_UPGRADE_PLAN.md) retains the design, regression anchors and acceptance tests. Its [deployed release record](SMART_2D_ARCHITECTURAL_UPGRADE_PLAN.md#13-deployed-release-and-live-qualification) binds the live checks to the Pages artifact and gives the replay commands.
+The architectural upgrade plan retains the design, regression anchors and acceptance tests. It records the P0–P5 baseline and binds the snap replays to the follow-up Pages artifact. [Upgrade plan](SMART_2D_ARCHITECTURAL_UPGRADE_PLAN.md) · [P0–P5 live baseline](SMART_2D_ARCHITECTURAL_UPGRADE_PLAN.md#13-deployed-release-and-live-qualification) · [Live ordinary snap qualification](SMART_2D_ARCHITECTURAL_UPGRADE_PLAN.md#15-ordinary-pipe-snap-qualification)
 
 ## What the audit exposed
 
@@ -30,7 +30,7 @@ flowchart LR
 | 1 | Valve handles default upright | Closed | Hosted valves expose axial operator angles and a quarter turn. Draft 2D and Solid 3D share the direction. The occurrence and UXML carry the angle. |
 | 2 | Reducer and OLET hard to find | Closed | Both appear in the Fitting menu. OLET opens the filtered catalogue with authored schedule or class distinctions. Availability still follows the pinned source rows. |
 | 3 | Separate tee branches appear disconnected | Closed | Indexed picks find vacant physical tee faces. The link checks direction, tolerance, size and occupancy and preserves line identities. The WT01 qualification preserved both links through native reopen and UXML. |
-| 4 | Auto-link on snap and corner tee insertion | Partial | Connect branch previews and applies a checked link. Eligible interior and corner tees split, trim, rehost and link in one undoable operation. Ordinary pipe snaps still place geometry. The shared Sketch run needs an explicit owner before its free tees can be repaired. |
+| 4 | Auto-link on snap and corner tee insertion | Partial | Ordinary **Pipe** and **Pipe run** connect compatible authored outlets and free pipe terminals in Model plan view. **Insert automatic tee** covers eligible interior and corner placements. The ordinary snap handoff from a bare span to that tee preview remains open. [Finding 4 closure](#finding-4-closure) |
 | 5 | Distance from a pipe end changes datum at fittings | Closed | Placement offers explicit start and end weld-face distances. Associative dimensions distinguish route datums from physical fitting faces and follow those faces through reducer replacement. |
 | 6 | Vertical pipe placement and plan visibility | Closed | Pipe run accepts XYZ and positive or negative Z steps. Draft 2D draws ascending and descending end-on symbols. Indexed face choices identify stacked elevations, and associative dimensions measure elevation change. |
 | 7 | Main Inspector line properties vary by selected span | Closed | Class, rating, material, insulation, fluid, T1 and P1 apply at line scope. The batch preserves local overrides and can update several selected lines atomically. |
@@ -48,6 +48,16 @@ flowchart LR
 | 19 | Vessel heads, supports and axial nozzles | Closed | The qualified P4 profile supports flat and ellipsoidal heads, centered axial nozzles and referenced saddles. The head preview reports the effect on a bound pipe. Both live audit replays exercised that profile and rejected a move that would consume the pipe. |
 | 20 | Multi-part editing and dimensioning | Closed | Change supports picked, line, class and connected scopes with atomic apply. Linear and elevation dimensions follow stable references and can be relinked. Native saves retain the associations and interchange exports carry their resolved geometry. |
 
+## Finding 4 closure
+
+| Part of the finding | Status | Qualified behavior or remaining work |
+| --- | --- | --- |
+| Ordinary snaps at authored tee or OLET faces and free pipe terminals | Closed | The snap carries the face identity into a checked preview. **Apply pipe connection** commits the link and any new pipe in one undoable revision. A compatible existing branch can be linked in place with its own line identity. |
+| Ambiguous and invalid faces | Closed | Stacked elevations require a choice, which survives a catalogue refresh. The workflow checks occupancy, direction, nominal size and known end forms at the picked face. **Geometry only** remains available. |
+| Tee insertion at eligible interior stations and corners | Closed | **Insert automatic tee** previews the pinned fitting and takeouts with explicit run ownership. Split, trim, attachment remapping and connection publish together within the qualified fit and clearance scope. |
+| Ordinary snap directly onto a bare pipe span | Open | Hand the picked span and station from ordinary drawing to the prepared tee preview. The separate tee command covers this placement today. |
+| Free Sketch tees and shared-run conflicts | Open project work | Establish the designer's intended run owner before editing connections or geometry. |
+
 ## Resident regression anchors
 
 These are the baseline diagnostic and branch-link results from the local qualification. WT01's two links were applied to a working copy through the same network command the Inspector uses.
@@ -64,25 +74,20 @@ WT01 keeps its three line numbers and 45.213 m pipe length. The UXML graph conta
 
 ## Live verification
 
-The deployed Pages files matched the successful CI artifact byte-for-byte. The comparison covered 89 served files, including all eight DWG bundle files. The hosted editor opened the pinned AC1024 drawing as editable geometry. [Pages workflow and artifact](https://github.com/reallakshman19/2.5D_Editor/actions/runs/51912207949)
+At `e4a0fae2`, all 89 served Pages files matched CI artifact `17902036897` byte-for-byte, including eight DWG bundle files. Chromium opened the pinned AC1024 drawing as editable geometry. The stacked-outlet replay retained the selected elevation while the catalogue loaded. [Pages workflow and artifact](https://github.com/reallakshman19/2.5D_Editor/actions/runs/51921220762)
 
 | Input replayed on the deployed app | Observed result |
 | --- | --- |
-| WT01 | 12 input pipe spans and 14 after the witness edit and split. Zero pipe overlaps reported. Vessel profiles, nozzle, saddle and associative dimensions survived native reopen. UXML and mesh-enabled DXF exports were inspected. |
-| Sketch | 35 input pipe spans and 37 after the witness edit and split. The three existing overlaps and short-leg finding remained visible. The original nozzle geometry was retained. The edited native file reopened and UXML and mesh-enabled DXF were inspected. |
-| 150k indexed fixture | Edited across pages with a configured 4 MiB page working set. An interrupted staged save preserved the prior file byte-for-byte. Recovery resumed revision 1, undo and redo advanced to revisions 2 and 3, and the saved revision 4 reopened. JSON covered all 150,000 spans and the MTO contained 150,001 occurrences. All three downloaded outputs matched their emitted bytes. |
+| WT01 ordinary snaps | Linked both original tee branches in place with 12 spans and three line numbers. The result had one connected group, five open ends and zero reported pipe overlaps. Native reopen and UXML preserved both links. A separate browser recovery replay restored a newly snapped link. |
+| Sketch ordinary snaps | A working copy gained one span and one link, bringing it to 36 spans. Its three reported overlaps and unresolved short leg remained visible. The added span had unspecified OD. The native copy reopened and UXML carried the link. |
+| 150k loaded fixture | Added one span and one link to the ordinary editor. Undo and redo covered both changes, and the actual native download reopened at 150,001 spans with the original and new links. |
+| 150k indexed fixture | With a 4 MiB configured page working set, an interrupted staged save preserved the prior file byte-for-byte. Recovery resumed revision 1, undo and redo advanced to revisions 2 and 3, and the saved revision 4 reopened. The JSON contained all 150,000 spans and the MTO contained 150,001 occurrences. All three downloaded outputs matched their emitted hashes. |
 
-The live model runs verify the P4 equipment and drafting replay and P5 indexed recovery. The earlier packed and Node results cover branch linking, resumable clearance, tee insertion, catalogue-backed Change, class checks and reviewed issues. [P0–P5 qualification](SMART_2D_ARCHITECTURAL_UPGRADE_PLAN.md#13-deployed-release-and-live-qualification)
-
-## Ordinary pipe snaps in the local candidate
-
-The follow-up for finding 4 adds connection previews to ordinary **Pipe** and **Pipe run** in Model plan view. A snap identifies an authored tee or OLET outlet or an open pipe terminal. Stacked faces require a choice, and incompatible or occupied ends give a reason. **Apply pipe connection** publishes the route and its connections together. **Geometry only** keeps the coordinate snap available. [Candidate qualification](SMART_2D_ARCHITECTURAL_UPGRADE_PLAN.md#15-ordinary-pipe-snap-qualification)
-
-On WT01, ordinary snaps formed both original tee links and retained all 12 spans and three line numbers. On Sketch, a 36th span exercised the workflow on a working copy. Its three reported overlaps and unresolved short leg remained visible. Both edited copies reopened and their UXML carried the new links. The same workflow added one span and one route link to the loaded 150,000-span fixture, with undo, redo and native reopen verified.
+The audit replays reopened the browser-emitted native bytes and inspected the emitted UXML. Separate P4 replays on this deployment also exercised vessel profiles, nozzle and saddle references, dimensions and native reopen on both originals. [Live ordinary snap qualification](SMART_2D_ARCHITECTURAL_UPGRADE_PLAN.md#15-ordinary-pipe-snap-qualification)
 
 ## Remaining gaps
 
-- **Routing and project geometry.** Use **Insert automatic tee** for bare-span and corner placement. Assign the shared run before repairing the free Sketch tees, resolve its three overlaps, and address the 400 mm leg against the 457 mm tangent. WT01 still needs an explicit project decision to apply the demonstrated OD reconciliation to its original eight missing values.
+- **Project geometry.** Assign the shared run before repairing the free Sketch tees, resolve its three overlaps, and address the 400 mm leg against the 457 mm tangent. WT01 still needs a project decision on applying the demonstrated OD reconciliation to its eight missing values. The open ordinary routing handoff is listed under finding 4. [Finding 4 closure](#finding-4-closure)
 - **Catalogue and quantity evidence.** Findings 9, 11 and 17 still need approved class tables and operating cases, supplier support hardware and sourced bolt or hardware quantities. Preserve unknowns and their occurrence IDs until that evidence exists.
 - **Equipment and clearance scope.** The vessel qualification covers flat and ellipsoidal heads with centered axial mounts and authored saddles. Off-axis penetrations, structural and pressure assessment, and whole-plant solid clearance for fittings and equipment remain separate work. The pipe-envelope review reports exclusions where required pipe dimensions are missing.
 - **Indexed scope and larger plants.** P5 covers translation, node moves, line properties, native staged saves, streamed model JSON and occurrence CSV. Wider page-backed editing, streaming legacy import and other streamed interchange formats remain open. Hardware WebGL, constrained devices, representative industrial models, 250k capacity and the proposed drafting productivity gain still need qualification. [Remaining architecture and qualification work](SMART_2D_ARCHITECTURAL_UPGRADE_PLAN.md#14-remaining-work)
