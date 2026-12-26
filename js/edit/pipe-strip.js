@@ -17,7 +17,7 @@ export function openPipeStrip({host,hud,getEngine,resolver,status}){
  function corner(){const d=draft();return d.cornerMode!=='catalogue'?'manual':d.elbowSubtype==='SR'?'SR':'LR';}
  async function changed(name,value){
   if(name==='snapAction'){hud().setPipeSnapGeometryOnly(value==='geometry');return;}
-  if(name==='snapTarget')return;
+  if(name==='snapTarget'){hud().setPipeSnapTarget(value);return;}
   if(name==='verticalStep'){stepMm=String(value);return;}
   if(name==='line'){const r=end(),n=r?.nodes.at(-1);hud().patchLine(value==='NEW'||!n?{newLine:true,routeId:null,anchorPoint:null,previewPoint:null,awaitingAnchorClick:true}:{newLine:false,routeId:r.id,anchorPoint:{...n},awaitingAnchorClick:false});return show(true);}
   if(name==='corner'){const [cornerMode,elbowSubtype,elbowEndType]=CORNERS[value],v={cornerMode,elbowSubtype,elbowEndType};keepOptions('pipe',v);hud().patchLine(v);return show(true);}
@@ -45,10 +45,10 @@ export function openPipeStrip({host,hud,getEngine,resolver,status}){
    {key:'rating',name:'Class',options:[['','Class ?'],...own(ratings,v.rating).map(x=>[x,'CL'+x])],value:v.rating},...(run?count&&!locked?[{key:'verticalStep',below:true,number:true,keep:true,label:'Vertical step (mm)',value:stepMm,input:value=>{stepMm=value;}}]:[]:[{key:'corner',name:'Corners',options:[['manual','Corners without elbow'],['LR','Long radius elbows'],['SR','Short radius elbows']],value:corner()}])];
   strip.fields([...pipeFields.map(field=>({...field,fixed:locked})),
     {key:'snapAction',name:'Snap action',options:[['connect','Connect pipe ends'],['geometry','Geometry only']],value:connection.geometryOnly?'geometry':'connect',fixed:phase==='applying'},
-    ...(phase==='choice'?[{key:'snapTarget',name:'Pipe end and elevation',value:'',options:[['','Choose one'],...connection.choices.map(choice=>[choice.key,choice.label])]}]:[]),
+    ...(phase==='choice'?[{key:'snapTarget',name:'Pipe end and elevation',value:connection.selectedFace,options:[['','Choose one'],...connection.choices.map(choice=>[choice.key,choice.label])]}]:[]),
   ]);
   const ways=[];
-  if(phase==='choice')ways.push({label:'Use this face',run:()=>hud().choosePipeSnap(strip.input('snapTarget').value)});
+  if(phase==='choice')ways.push({label:'Use this face',run:()=>hud().choosePipeSnap()});
   if(phase==='review')ways.push({label:'Apply pipe connection',run:()=>void hud().applyPipeSnap()});
   if(locked&&phase!=='applying')ways.push({label:'Cancel connection',run:()=>hud().cancelPipeSnap()});
   if(!locked&&run&&count)ways.push({label:'+Z',run:()=>step(1)},{label:'−Z',run:()=>step(-1)});

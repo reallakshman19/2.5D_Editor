@@ -26,8 +26,8 @@ export function createPipeSnapRouting({host, shell, enabled, present}) {
   let pending = null, start = null, geometryOnly = false;
   let ticket = 0, frame = 0, hover = null, signature = '';
 
-  function show(phase = '', message = '', choices = []) {
-    const value = {phase, message, choices, geometryOnly};
+  function show(phase = '', message = '', choices = [], selectedFace = '') {
+    const value = {phase, message, choices, selectedFace, geometryOnly};
     const key = JSON.stringify(value);
     if (key !== signature) { signature = key; present(value); }
   }
@@ -97,14 +97,32 @@ export function createPipeSnapRouting({host, shell, enabled, present}) {
   }
 
   function showChoices(pick, ports, use, message) {
-    Object.assign(pick, {ports, use});
-    show('choice', message, ports.map(port => ({key: physicalPortKey(port.ref), label: label(port) + (port.warning ? ' · ' + port.warning : '')})));
+    const choices = ports.map(port => ({key: physicalPortKey(port.ref), label: label(port) + (port.warning ? ' · ' + port.warning : '')}));
+    Object.assign(pick, {phase:'choice', ports, use, choiceMessage:message, choices, selectedFace:''});
+    show('choice', message, choices);
+  }
+
+  function setChoice(key) {
+    const pick = pending;
+    if (pick?.phase !== 'choice' || key && !pick.choices.some(choice => choice.key === key)) return;
+    if (!pick.current()) return cancel();
+    pick.selectedFace = key;
+    show('choice', pick.choiceMessage, pick.choices, key);
+  }
+
+  function choose() {
+    const pick = pending;
+    if (pick?.phase !== 'choice' || !pick.selectedFace) return;
+    if (!pick.current()) return cancel();
+    const port = pick.ports.find(port => physicalPortKey(port.ref) === pick.selectedFace);
+    if (port) void pick.use(port);
   }
 
   async function select(pick, port) {
     if (pending !== pick || !pick.current()) return cancel();
     if (port.warning || !(port.dn > 0)) return block(port.warning || 'Resolve the selected nominal size before connecting.');
     if (port.kind === 'outlet' && pick.linkExisting) {
+      pick.phase = 'finding-mate';
       show('preparing', 'Checking for a pipe end at this outlet…');
       const routeEngine = engine(), model = routeEngine.getState().model;
       const tolerance = routeEngine.getProjectDefaults()?.connectionToleranceMm ?? 1;
@@ -204,7 +222,7 @@ export function createPipeSnapRouting({host, shell, enabled, present}) {
     busy: () => Boolean(pending),
     remember(port) { start = port; showStart(); },
     clearStart() { start = null; if (!pending) show(); },
-    choose(key) { const port = pending?.ports?.find(port => physicalPortKey(port.ref) === key); if (port && pending.current()) void pending.use(port); },
+    setChoice, choose,
     leave() { stopHover(); if (!pending) showStart(); },
     retire() { geometryOnly = false; cancel({forgetStart: true, silent: true}); },
     setGeometryOnly(value) { geometryOnly = value; cancel({forgetStart: true}); },

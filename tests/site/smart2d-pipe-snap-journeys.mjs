@@ -80,13 +80,22 @@ export function createPipeSnapJourneys({
 
   async function ordinarySynthetic() {
     const {page,context,errors}=await start();
+    const flangeTable=/\/data\/catalogue\/snapshot\/flange\.json$/;
+    let releaseCatalogue;
+    const heldCatalogue=new Promise(resolve=>{releaseCatalogue=resolve;});
     try {
+      await page.route(flangeTable,async request=>{await heldCatalogue;await request.fallback();});
       const {model,point}=branchFixture({stacked:true,withMate:false});
       await pickerOpen(page,payload(model),2);
       const strip=await drawingTool(page), before=await readState(page);
       await drawingClick(page,point,true);
       const target=strip.getByRole('combobox',{name:'Pipe end and elevation'});
       await target.selectOption({label:'H-1200 · TEE · DN 80 · EL 1200 mm'});
+      const chosen=await target.inputValue(), catalogueLoaded=page.waitForResponse(flangeTable);
+      releaseCatalogue();
+      await catalogueLoaded;
+      await page.waitForFunction(()=>document.querySelector('.edit-strip select[aria-label="Class"]')?.options.length>1);
+      assert.equal(await target.inputValue(),chosen,'The chosen face survives catalogue loading and a toolbar refresh');
       await strip.getByRole('button',{name:'Use this face',exact:true}).click();
       await strip.getByRole('status').filter({hasText:'Start at H-1200'}).waitFor();
       await drawingClick(page,{...point,y:point.y+900,z:1200});
@@ -109,9 +118,9 @@ export function createPipeSnapJourneys({
       await page.waitForFunction(()=>window.__viewerShell.getRouteEngine().getRoutes().length===4);
       assert.deepEqual((await readState(page)).links,existing);
       assert.deepEqual(errors,[]);
-      receipts.ordinarySynthetic={stackedChoice:true,occupiedBlocked:true,geometryOnly:true,undoRedo:true};
+      receipts.ordinarySynthetic={stackedChoice:true,choiceSurvivedCatalogueLoad:true,occupiedBlocked:true,geometryOnly:true,undoRedo:true};
       console.log('ok - ordinary Pipe snap chose an elevation, applied once, blocked the occupied face and kept geometry-only drawing available');
-    } finally { await context.close(); }
+    } finally { releaseCatalogue(); await context.close(); }
   }
 
   async function ordinaryModel({name,file,model,draw}) {

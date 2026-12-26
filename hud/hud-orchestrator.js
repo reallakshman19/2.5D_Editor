@@ -544,7 +544,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   };
   const api = {
     submitTypedPoint,finishPath,
-    setPipeSnapGeometryOnly: pipeSnaps.setGeometryOnly, choosePipeSnap:pipeSnaps.choose,
+    setPipeSnapGeometryOnly: pipeSnaps.setGeometryOnly, setPipeSnapTarget:pipeSnaps.setChoice, choosePipeSnap:pipeSnaps.choose,
     applyPipeSnap:pipeSnaps.apply, cancelPipeSnap:()=>pipeSnaps.cancel(),
     cancel: () => (_isCadActive?.() && _cadBridge ? _cadBridge.handleCancel() : cancelHud()),
     getState: () => store.getState(), showExternalEdit:tool=>store.patch({visible:true,mode:'external-edit',activeTool:tool,errors:[]}), showLineMode: activateLine, showPolylineMode: activatePolyline, showSplineMode: activateSpline,
