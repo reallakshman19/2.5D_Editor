@@ -42,7 +42,8 @@ try{
   renderer.loadComponents(rows,domain,true);
   // An idle route adapter exposes exactly the actual authored projection, without
   // preselecting a route's endpoint as the start of the HUD line.
-  const adapter={getDerivedComponents:()=>engine.getDerivedComponents(),getRoutes:()=>engine.getRoutes(),getState:()=>engine.getState(),getProjectDefaults:()=>({size:'100'})};
+  const adapter={getDerivedComponents:()=>engine.getDerivedComponents(),getRoutes:()=>engine.getRoutes(),getState:()=>engine.getState(),
+   getActiveRoute:()=>null,getProjectDefaults:()=>({size:'100'})};
   const hud=createHudOrchestrator({container,shellApi:{renderer,getRouteEngine:()=>adapter},isCadActive:()=>false});
   const canvas=renderer._renderer.domElement,snap=hud.getSnapController(),results=[];
   const require=(b,m)=>{if(!b)throw Error(m);};
