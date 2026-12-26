@@ -106,20 +106,26 @@ function dimensions(command) {
   return {...p, branchLength:p.branchCenterToEnd};
 }
 
-function screen(model, geom, p) {
-  const ignore = new Set(geom.affected.map(leg => key(leg.route.id,leg.segment.id)));
-  const runRadius = p.odMm/2, branchRadius = p.branchOdMm/2;
-  const pieces = [[geom.faces[0],geom.faces[1],runRadius],[geom.center,geom.faces[2],branchRadius]];
-  if (geom.branchEnd) pieces.push([geom.faces[2],geom.branchEnd,branchRadius]);
-  return screenPlacementPipeEnvelopes(model,pieces,ignore);
+export function productionTeePaths({center,faces,branchEnd}) {
+  const paths = [[faces[0],faces[1]],[center,faces[2]]];
+  if (branchEnd) paths.push([faces[2],branchEnd]);
+  return paths;
 }
 
-export function captureProductionTee(model, command) {
+export function productionTeePlacement(model, command) {
   const p = dimensions(command), g = command.host ? interiorGeometry(model,command,p) : cornerGeometry(model,command,p);
   const sizes = command.host ? [g.affected[0].values.size,g.affected[0].values.size,command.branchRow?.size] : g.affected.map(leg => leg.values.size);
   if (sizes.some((size,i) => nominalDn(size) !== nominalDn(i===2?p.branchSize:p.size))) throw Error('Pipe nominal sizes do not match the selected tee faces');
   const {center,faces,branchEnd,direction,anchors,trims} = g;
-  return {center,faces,branchEnd,direction,anchors,trims,clearance:screen(model,g,p),endFormsUnknown:g.affected.some(leg => !leg.endKnown)};
+  const geometry={center,faces,branchEnd,direction,anchors,trims,endFormsUnknown:g.affected.some(leg => !leg.endKnown)};
+  const pieces=productionTeePaths(geometry).map(([a,b],i)=>[a,b,(i===0?p.odMm:p.branchOdMm)/2]);
+  const ignore=new Set(g.affected.map(leg=>key(leg.route.id,leg.segment.id)));
+  return {geometry,pieces,ignore};
+}
+
+export function captureProductionTee(model, command) {
+  const {geometry,pieces,ignore}=productionTeePlacement(model,command);
+  return {...geometry,clearance:screenPlacementPipeEnvelopes(model,pieces,ignore)};
 }
 
 export function prepareProductionTee({command, originals, teeGeometry, projectDefaults, connections}) {

@@ -5,13 +5,15 @@ import {createRouteEngine} from '../editor/route-engine.js';
 import {createCommand,CommandTypes} from '../editor/command-types.js';
 import {parseProject,portableProject} from '../core/engineering/project-format.js';
 import {EngineeringInventory} from '../core/engineering/inventory.js';
+import {createRecordFinder} from '../core/engineering/part-change-records.js';
 import {inventoryCsv,OCCURRENCE_COLUMNS} from '../formats/engineering/export-mto-csv.js';
 import {isIndexedProject,openIndexedPackage,readIndexedPage,verifyIndexedPayload} from '../formats/engineering/indexed-project-package.js';
 import {validateIndexedLayout,writeIndexedProject} from '../formats/engineering/indexed-project-layout.js';
 import {writeIndexedModelJson,writeIndexedOccurrenceCsv,writeIndexedSnapshot} from '../formats/engineering/indexed-project-exports.js';
 import {IndexedProjectSession} from '../runtime/engineering/indexed-project-session.js';
 import {stageIndexedOutput} from '../runtime/engineering/indexed-output-stage.js';
-import {indexedFixture} from './smart2d-indexed-fixture.mjs';
+import {indexedFixture,indexedTeeFixture} from './smart2d-indexed-fixture.mjs';
+import {loadCatalogue} from './designer/catalogue.mjs';
 
 const MiB=1024*1024;
 const portableJson=project=>JSON.parse(JSON.stringify(portableProject(project)));
@@ -123,6 +125,77 @@ test('P5 withholds edits over the working set while indexed model export still c
  await assert.rejects(session.preview(translate),/exceeds the indexed working set/);
  assert.equal(session.stats().revision,0);
  assert.deepEqual((await asJson(session.view)).model,portableJson(project).model);
+});
+
+async function indexedTeeRows(){
+ const {resolver}=await loadCatalogue(),finder=createRecordFinder(resolver);
+ await finder.prepare(['TEE']);
+ const section={size:'100',branchSize:'100',schedule:'40',branchSchedule:'40',endType:'BW',subtype:'EQUAL'};
+ return {teeRow:finder.mate(finder.find('TEE',section).row,section),branchRow:finder.exactPipeRows('100','40')[0]};
+}
+
+test('P5 tee topology publishes pages and layouts together and replays across saved revisions',async()=>{
+ const {project,runId,stackId,segmentId,stationMm,point,spans}=indexedTeeFixture({detail:800});
+ const recovery=new TestRecovery(),source=await build(sink=>writeIndexedProject(project,sink));
+ const session=await IndexedProjectSession.open(source,4*MiB,recovery);
+ const found=await session.pickTee({point,tolerance:800,mode:'INTERIOR'});
+ assert.deepEqual(found.items.map(row=>row.routeId),[runId,stackId]);
+ assert.deepEqual(found.items.map(row=>row.segmentId),[segmentId,segmentId]);
+ await assert.rejects(session.preview({kind:'tee',command:{}}),/Select the intended run owner/);
+ const command={...(await indexedTeeRows()),host:{routeId:runId,segmentId,stationMm},
+  newPipe:{direction:{x:0,y:-1,z:0},lengthMm:850,lineNumber:'Indexed branch'}};
+ await assert.rejects(session.preview({kind:'tee',command}),/Pipe envelope conflict.*line-2/);
+ command.newPipe.direction.y=1;
+ const plan=await session.preview({kind:'tee',command});
+ assert.ok(plan.pages>6);assert.equal(plan.revision,0);
+ assert.deepEqual(plan.change.anchors,['tee-shoe-upstream','tee-shoe-downstream']);
+ assert.deepEqual((await asJson(session.view)).model,portableJson(project).model);
+ recovery.fail=true;await assert.rejects(session.apply(plan.token),/Simulated interruption/);recovery.fail=false;
+ const reopened=await IndexedProjectSession.resume(session.state.id,4*MiB,recovery);
+ assert.equal(reopened.stats().pipes,spans);
+ const fresh=await reopened.preview({kind:'tee',command});
+ await reopened.apply(fresh.token);
+ assert.equal(reopened.stats().pipes,spans+2);
+ assert.ok(reopened.stats().peak<=4*MiB);
+ const edit=await asJson(reopened.view),run=edit.model.routes.find(r=>r.id===runId);
+ const legs=run.segments.filter(s=>s.sourceSegmentId===segmentId);
+ assert.equal(legs.length,2);
+ assert.deepEqual(run.engineering.filter(row=>row.id.startsWith('tee-shoe')).map(row=>row.anchor.segmentId),legs.map(s=>s.id));
+ assert.deepEqual(edit.model.routes.find(r=>r.id===stackId),project.model.routes.find(r=>r.id===stackId));
+ assert.deepEqual(edit.model.connections,[...project.model.connections,...fresh.change.links]);
+ assert.ok((await reopened.index()).neighbors.get(runId).has(fresh.change.newRouteId));
+
+ const saved=await build(sink=>writeIndexedSnapshot(reopened.view,sink));
+ const active=await IndexedProjectSession.open(saved,4*MiB,new TestRecovery());
+ await active.replay('undo');assert.deepEqual((await asJson(active.view)).model,portableJson(project).model);
+ const undone=await build(sink=>writeIndexedSnapshot(active.view,sink));
+ const redo=await IndexedProjectSession.open(undone,4*MiB,new TestRecovery());
+ await redo.replay('redo');assert.deepEqual((await asJson(redo.view)).model,edit.model);
+ const properties=await redo.preview({kind:'line',routeId:fresh.change.newRouteId,values:[{key:'material',value:'NEW GRADE'}]});
+ await redo.apply(properties.token);
+ const later=await build(sink=>writeIndexedSnapshot(redo.view,sink));
+ const restored=await IndexedProjectSession.open(later,4*MiB,new TestRecovery());
+ await restored.replay('undo');assert.deepEqual((await asJson(restored.view)).model,edit.model);
+ await restored.replay('undo');assert.deepEqual((await asJson(restored.view)).model,portableJson(project).model);
+});
+
+test('P5 corner tee trims three explicitly chosen routes and retains both links through recovery',async()=>{
+ const {project}=indexedFixture(),physical=project.model.routes[0].spec;
+ const leg=(id,x,y,dx,dy)=>({id,spec:{...physical,pipeline:id},nodes:[{id:'a',x,y,z:0},{id:'b',x:dx,y:dy,z:0}],
+  segments:[{id:'pipe',from:'a',to:'b',kind:'PIPE'}],engineering:[]});
+ project.model.routes=[leg('west',-1000,0,0,0),leg('east',0,0,1000,0),leg('north',0,0,0,1200)];
+ project.model.connections=[];
+ const recovery=new TestRecovery(),source=await build(sink=>writeIndexedProject(project,sink));
+ const session=await IndexedProjectSession.open(source,4*MiB,recovery);
+ const {teeRow}=await indexedTeeRows(),ref=(routeId,end)=>({routeId,segmentId:'pipe',end});
+ const plan=await session.preview({kind:'tee',command:{teeRow,corner:[ref('west','to'),ref('east','from'),ref('north','from')]}});
+ assert.equal(plan.change.routeId,'west');assert.equal(plan.change.links.length,2);
+ await session.apply(plan.token);
+ const resumed=await IndexedProjectSession.resume(session.state.id,4*MiB,recovery);
+ const after=await asJson(resumed.view);
+ assert.equal(after.model.routes[0].engineering[0].id,plan.change.teeId);
+ assert.deepEqual(after.model.connections,plan.change.links);
+ await resumed.replay('undo');assert.deepEqual((await asJson(resumed.view)).model,portableJson(project).model);
 });
 
 for(const [name,env] of [['WT01','SMART2D_WT01_FILE'],['Sketch','SMART2D_SKETCH_FILE']]){

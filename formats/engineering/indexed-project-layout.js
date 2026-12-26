@@ -21,12 +21,8 @@ export function indexedRouteSummary(route){
   nodes:route.nodes.length,spans:route.segments.length,pipes:route.segments.reduce((n,s)=>n+Number(!s.kind||s.kind==='PIPE'),0)};
 }
 
-// Assemble one native document from independently compressed JSON fragments.
-// Route tables have record boundaries. An oversized opaque value can still be
-// saved and exported as text slices without ever decoding it in the reader.
-export async function writeIndexedProject(project,sink,{signal,onProgress=()=>{}}={}){
- const portable=portableProject(project),writer=new IndexedPackageWriter(sink,signal),routes=[];
- let nextPage=0;
+// Use the same record boundaries for new files and copy-on-write fields.
+export function makeIndexedFieldWriter(writePage){
  async function block(text,count){
   const pages=[];
   // Slice code points before UTF-8 encoding. Gzip chunks can end anywhere in
@@ -34,12 +30,11 @@ export async function writeIndexedProject(project,sink,{signal,onProgress=()=>{}
   for(let start=0;start<text.length;){
    let end=Math.min(text.length,start+Math.floor(INDEXED_PAGE_BYTES/3));
    const last=text.charCodeAt(end-1);if(end<text.length&&last>=0xd800&&last<=0xdbff)end--;
-   const key='p'+nextPage++;await writer.add(key,await encodeIndexedPage(encoder.encode(text.slice(start,end)),signal));
-   pages.push(key);start=end;
+   pages.push(await writePage(encoder.encode(text.slice(start,end))));start=end;
   }
   return {pages,count};
  }
- async function field(key,value){
+ return async function field(key,value){
   if(!Array.isArray(value))return {key,kind:'value',blocks:[await block(JSON.stringify(value),1)]};
   const blocks=[];let records=[],size=2;
   async function flush(){if(records.length){blocks.push(await block('['+records.join(',')+']',records.length));records=[];size=2;}}
@@ -49,7 +44,16 @@ export async function writeIndexedProject(project,sink,{signal,onProgress=()=>{}
    records.push(text);size+=length+1;
   }
   await flush();return {key,kind:'rows',blocks};
- }
+ };
+}
+
+// Opaque values can be saved and exported in fragments without decoding them.
+export async function writeIndexedProject(project,sink,{signal,onProgress=()=>{}}={}){
+ const portable=portableProject(project),writer=new IndexedPackageWriter(sink,signal),routes=[];
+ let nextPage=0;
+ const field=makeIndexedFieldWriter(async raw=>{
+  const key='p'+nextPage++;await writer.add(key,await encodeIndexedPage(raw,signal));return key;
+ });
  const projectFields=[],modelFields=[];
  for(const [key,value] of copyDefined(portable))if(key!=='model')projectFields.push(await field(key,value));
  for(const [key,value] of copyDefined(portable.model))if(key!=='routes')modelFields.push(await field(key,value));
@@ -67,58 +71,117 @@ function validateSummary(r){
   (r.nodes===0?r.bounds===null:Array.isArray(r.bounds)&&r.bounds.length===6&&r.bounds.every(Number.isFinite)&&r.bounds.slice(0,3).every((n,i)=>n<=r.bounds[i+3]));
 }
 
-export function validateIndexedLayout(manifest){
- const used=new Set();
- function entry(f){
+function entry(f,add){
   if(!id(f?.key)||!Array.isArray(f.blocks)||!['rows','value'].includes(f.kind)||f.kind==='value'&&f.blocks.length!==1)throw Error('Invalid indexed record layout');
   for(const block of f.blocks){
    if(!Array.isArray(block.pages)||!block.pages.length||!positiveCount(block.count)||f.kind==='value'&&block.count!==1)throw Error('Invalid indexed record block');
    for(const page of block.pages){
-    if(typeof page!=='string'||!pageKey.test(page)||!Object.hasOwn(manifest.pages,page)||used.has(page))throw Error('Missing or repeated indexed record page');
-    used.add(page);
+    if(typeof page!=='string'||!pageKey.test(page))throw Error('Invalid indexed record page key');
+    add(page);
    }
   }
- }
- function entries(rows,check){
+}
+function entries(rows,check,add){
   if(!Array.isArray(rows))throw Error('Missing indexed field directory');
   const keys=new Set();
-  for(const f of rows){entry(f);if(keys.has(f.key)||!check(f))throw Error('Conflicting indexed field: '+f.key);keys.add(f.key);}
+  for(const f of rows){entry(f,add);if(keys.has(f.key)||!check(f))throw Error('Conflicting indexed field: '+f.key);keys.add(f.key);}
   return keys;
- }
- if(typeof manifest.name!=='string'||!nonnegative(manifest.revision)||!Array.isArray(manifest.routes))throw Error('Invalid indexed project metadata');
- const projectKeys=entries(manifest.projectFields,f=>f.key!=='model');
- if(!projectKeys.has('format')||!projectKeys.has('version'))throw Error('Missing native project format records');
- entries(manifest.modelFields,f=>f.key!=='routes'&&(!expectedCollections.has(f.key)||f.kind==='rows'));
- const routes=new Map();
- for(const r of manifest.routes){
-  if(!validateSummary(r)||routes.has(r.id)||r.header?.kind!=='value'||r.header.key!=='header')throw Error('Invalid or duplicate indexed route');
-  entry(r.header);
-  const keys=entries(r.fields,f=>routeTables.includes(f.key)&&f.kind==='rows');
+}
+const modelField=f=>f.key!=='routes'&&(!expectedCollections.has(f.key)||f.kind==='rows');
+function routeEntry(r,add){
+  if(!validateSummary(r)||r.header?.kind!=='value'||r.header.key!=='header')throw Error('Invalid indexed route');
+  entry(r.header,add);
+  const keys=entries(r.fields,f=>routeTables.includes(f.key)&&f.kind==='rows',add);
   if(!keys.has('nodes')||!keys.has('segments'))throw Error('Indexed route is missing physical records');
   for(const [key,count] of [['nodes',r.nodes],['segments',r.spans]]){
    const actual=r.fields.find(f=>f.key===key).blocks.reduce((n,b)=>n+b.count,0);
    if(actual!==count)throw Error('Indexed route count disagrees with its record table');
   }
-  routes.set(r.id,r);
+}
+
+// Deltas carry nullable entries so undo can restore a route or table absent
+// from the saved revision. Apply them to directories, never to record arrays.
+export function applyIndexedEntries(base,delta){
+ const entries=new Map(base);
+ for(const [key,value] of delta||[]){if(value===null)entries.delete(key);else entries.set(key,value);}
+ return entries;
+}
+
+export function indexLayoutPages(projectFields,modelFields,routes){
+ const pages=new Set(),add=key=>{
+  if(pages.has(key))throw Error('Repeated indexed record page');
+  pages.add(key);
+ };
+ const keys=entries(projectFields,f=>f.key!=='model',add);
+ if(!keys.has('format')||!keys.has('version'))throw Error('Missing native project format records');
+ entries(modelFields,modelField,add);
+ for(const route of routes.values())routeEntry(route,add);
+ return pages;
+}
+
+function validateHistoryChain(stack,side,routes,modelFields,used,manifest,archives){
+ const original=side==='before'?'after':'before';
+ const active=new Set(used),routeMap=new Map(routes),fieldMap=new Map(modelFields);
+ const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const bad=()=>{throw Error('Invalid indexed history layout');};
+ for(let i=stack.length-1;i>=0;i--){
+  const step=stack[i];
+  if(typeof step?.label!=='string'||!Array.isArray(step.pages)||!step.pages.length||!Array.isArray(step.routes))bad();
+  const added=new Set(),removed=new Set(),touched=new Set();
+  function stage(entries,map,identity,validate){
+   if(!Array.isArray(entries))bad();
+   const changed=new Set();
+   for(const pair of entries){
+    const a=pair?.[original],b=pair?.[side],key=a?.[identity]??b?.[identity];
+    if(!id(key)||changed.has(key)||!equal(map.get(key)??null,a)||b!==null&&b?.[identity]!==key)bad();
+    changed.add(key);
+    if(a)validate(a,page=>removed.add(page));
+    if(b)validate(b,page=>{if(added.has(page))bad();added.add(page);});
+    if(b===null)map.delete(key);else map.set(key,b);
+   }
+   return changed;
+  }
+  const layoutRoutes=step.layout?stage(step.layout.routes,routeMap,'id',routeEntry):new Set();
+  if(step.layout)stage(step.layout.fields,fieldMap,'key',(f,add)=>{if(!modelField(f))bad();entry(f,add);});
+  for(const key of removed)active.delete(key);
+  for(const key of added){if(active.has(key))bad();active.add(key);}
+
+  for(const row of step.pages){
+   const key=row?.key;
+   const existed=removed.has(key)||active.has(key)&&!added.has(key);
+   if(typeof key!=='string'||!pageKey.test(key)||touched.has(key)||!existed&&!active.has(key)||
+      (row[original]!==null)!==existed||(row[side]!==null)!==active.has(key))bad();
+   touched.add(key);
+   for(const ref of [row.before,row.after])if(ref!==null){
+    if(typeof ref!=='string'||!/^a[0-9]+$/.test(ref)||!Object.hasOwn(manifest.pages,ref))bad();
+    archives.add(ref);
+   }
+  }
+  for(const key of removed)if(!active.has(key)&&!touched.has(key))bad();
+  for(const key of added)if(!removed.has(key)&&!touched.has(key))bad();
+  const summaries=new Set();
+  for(const pair of step.routes){
+   const a=pair?.[original],b=pair?.[side],r=routeMap.get(a?.id);
+   if(!r||!validateSummary(a)||!validateSummary(b)||a.id!==b.id||summaries.has(a.id)||layoutRoutes.has(a.id)||
+    !['nodes','spans','pipes'].every(key=>a[key]===b[key]&&a[key]===r[key])||
+    a.line!==r.line||!equal(a.bounds,r.bounds))bad();
+   summaries.add(a.id);routeMap.set(a.id,{...r,...b});
+  }
  }
+}
+
+export function validateIndexedLayout(manifest){
+ if(typeof manifest.name!=='string'||!nonnegative(manifest.revision)||!Array.isArray(manifest.routes))throw Error('Invalid indexed project metadata');
+ const routes=new Map(manifest.routes.map(r=>[r?.id,r]));
+ if(routes.size!==manifest.routes.length)throw Error('Duplicate indexed route');
+ const used=indexLayoutPages(manifest.projectFields,manifest.modelFields,routes);
+ for(const page of used)if(!Object.hasOwn(manifest.pages,page))throw Error('Missing indexed record page');
  const history=manifest.history;
  if(!history||!Array.isArray(history.undo)||!Array.isArray(history.redo)||history.undo.length+history.redo.length>40)throw Error('Invalid indexed project history');
  const archives=new Set();
- for(const step of [...history.undo,...history.redo]){
-  if(typeof step?.label!=='string'||!Array.isArray(step.pages)||!step.pages.length||!Array.isArray(step.routes))throw Error('Invalid indexed history entry');
-  const changes=new Set(),summaries=new Set();
-  for(const row of step.pages){
-   if(!used.has(row?.key)||changes.has(row.key)||![row.before,row.after].every(p=>/^a[0-9]+$/.test(p)&&Object.hasOwn(manifest.pages,p))){
-    throw Error('Indexed history refers to a missing page');
-   }
-   changes.add(row.key);archives.add(row.before);archives.add(row.after);
-  }
-  for(const r of step.routes){
-   if(!validateSummary(r?.before)||!validateSummary(r.after)||r.before.id!==r.after.id||!routes.has(r.before.id)||summaries.has(r.before.id)||
-    r.before.nodes!==r.after.nodes||r.before.spans!==r.after.spans||r.before.pipes!==r.after.pipes)throw Error('Invalid indexed history route summary');
-   summaries.add(r.before.id);
-  }
- }
+ const fields=manifest.modelFields.map(f=>[f.key,f]);
+ validateHistoryChain(history.undo,'before',routes,fields,used,manifest,archives);
+ validateHistoryChain(history.redo,'after',routes,fields,used,manifest,archives);
  if(used.size+archives.size!==Object.keys(manifest.pages).length)throw Error('Indexed project has unreferenced page records');
  return routes;
 }

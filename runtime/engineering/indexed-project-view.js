@@ -1,6 +1,6 @@
 import {fittingRefs} from '../../core/engineering/legacy-fitting-ports.js';
 import {scopedComponentRouteIds} from '../../core/engineering/network-record-index.js';
-import {indexedRouteSummary,makeIndexedBudget,readIndexedBlock,readIndexedField,readIndexedRoute} from '../../formats/engineering/indexed-project-layout.js';
+import {applyIndexedEntries,indexedRouteSummary,indexLayoutPages,makeIndexedBudget,readIndexedBlock,readIndexedField,readIndexedRoute} from '../../formats/engineering/indexed-project-layout.js';
 
 const arrayHasId=row=>typeof row?.id==='string'&&row.id.length>0;
 const keysOf=link=>{
@@ -10,7 +10,9 @@ const keysOf=link=>{
 
 export class IndexedProjectView{
  constructor(base,state,recovery,limit,routes){
-  this.base=base;this.state=state;this.recovery=recovery;this.limit=limit;this.routes=routes;
+  this.base=base;this.state=state;this.recovery=recovery;this.limit=limit;
+  this.routes=applyIndexedEntries(routes,state.layout?.routes);
+  this.modelFields=applyIndexedEntries(base.manifest.modelFields.map(f=>[f.key,f]),state.layout?.fields);
   this.manifest=base.manifest;this.summaries=new Map((state.summaries||[]).map(r=>[r.id,r]));
  }
  get directoryBytes(){return this.base.directoryBytes;}
@@ -18,7 +20,9 @@ export class IndexedProjectView{
  partFor(ref){return typeof ref==='string'?this.base.part(ref):this.recovery.page(ref);}
  part(key){return this.partFor(this.reference(key));}
  budget(){return makeIndexedBudget(this.limit);}
- field(name){return this.manifest.modelFields.find(f=>f.key===name);}
+ field(name){return this.modelFields.get(name);}
+ routeLayout(id){return {...this.routes.get(id),...this.summary(id)};}
+ pageKeys(){return indexLayoutPages(this.manifest.projectFields,[...this.modelFields.values()],this.routes);}
  summary(id){
   const entry=this.summaries.get(id)||this.routes.get(id);
   if(!entry)throw Error('Indexed route does not exist: '+id);
