@@ -1,7 +1,8 @@
 import {uid} from './route-engine-utils.js';
+import {CommandTypes} from './command-types.js';
 
 const staleMessage = 'Model changed. Refresh the branch preview before applying.';
-export const requiresBranchPreview = type => type === 'connectBranch' || type === 'insertProductionTee';
+export const requiresBranchPreview = type => ['connectBranch', 'connectPipeSnap', 'insertProductionTee'].includes(type);
 const immutable = value => {
   if (value && typeof value === 'object') {
     for (const child of Object.values(value)) immutable(child);
@@ -38,6 +39,21 @@ export function createBranchConnectionPlans({getState, getRevision, getEpoch, pr
     return prepare(command);
   }
 
+  function previewPipeSnapConnection(input) {
+    const id = uid('pipe-snap');
+    const command = {...structuredClone(input), type: 'connectPipeSnap', id};
+    command.commands = command.commands.map((step, index) => {
+      const key = `${id}/${index}`, payload = {...step.payload};
+      if (step.type === CommandTypes.ROUTE_POLYLINE_CREATE) payload.recordIdPrefix = key;
+      else {
+        payload.nodeId ??= key + '/node';
+        if (step.type === CommandTypes.ROUTE_SEGMENT_ADD) payload.segmentId ??= key + '/span';
+      }
+      return {...step, payload};
+    });
+    return prepare(command);
+  }
+
   async function applyBranchConnection(plan, {isCurrent = () => true} = {}) {
     const ticket = previews.get(plan);
     if (!ticket || !current(ticket)) throw Error(staleMessage);
@@ -53,6 +69,6 @@ export function createBranchConnectionPlans({getState, getRevision, getEpoch, pr
     });
   }
 
-  return {previewBranchConnection, applyBranchConnection,
+  return {previewBranchConnection, previewPipeSnapConnection, applyBranchConnection,
     previewProductionTee: input => prepare({...structuredClone(input),type:'insertProductionTee',id:uid('tee')})};
 }

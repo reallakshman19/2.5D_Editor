@@ -2,7 +2,7 @@ import {teePipeBasis} from '../../core/engineering/production-tee.js';
 import {createRecordFinder, dnText} from '../../core/engineering/part-change-records.js';
 import {sceneXYZ} from '../../core/engineering/scene-axes.js';
 import {routeLineNumber} from '../../core/engineering/line-number.js';
-import {branchPointerRegion, isBranchPlanView} from './branch-connection-tool.js';
+import {branchPointerRegion, isBranchPlanView, portSnapPixels} from '../renderer/engineering-port-pick.js';
 import {openStrip} from './strip.js';
 
 const ends = ['Run 1 and tee owner','Opposed run 2','Perpendicular branch'];
@@ -123,7 +123,7 @@ export function openProductionTeeTool({host,hud,renderer,getEngine,query,resolve
       if (result.total>result.hits.length) return show('Zoom in to identify the intended pipe.','ask');
       const items=[], failures=new Set();
       for (const item of result.hits) {
-        if (region.distance(item.point)>10) continue;
+        if (region.distance(item.point)>portSnapPixels) continue;
         try {
           const pipe=teePipeBasis(snapshot,item),nearest=item.station<=item.length/2?'from':'to';
           for(const end of mode==='CORNER'&&item.vertical?['from','to']:[nearest]){

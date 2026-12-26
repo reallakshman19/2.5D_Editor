@@ -3,27 +3,24 @@ import {readFile, mkdir, writeFile, mkdtemp} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {cpus, totalmem, tmpdir} from 'node:os';
 import path from 'node:path';
-import {chromium} from '@playwright/test';
-import {option, ready, serve} from './harness.mjs';
+import {openBrowser, option, qualificationSite, ready} from './harness.mjs';
 import {estimateTransportBytes} from '../../runtime/engineering/authority-transport-budget.js';
 import {parseProject, serializeProject, createProject} from '../../core/engineering/project-format.js';
 import {uxmlToCeg} from '../../formats/uxml/ceg-uxml-bridge.js';
 import {PCD_REVISION} from '../../data/catalogue/source-pin.js';
 import {auditBranches, auditSummary, branchFixture, interferenceModel, observeDiagnostics} from '../smart2d-qualification-fixtures.mjs';
 import {sampleChromiumProcesses} from '../engineering-ir19-process-memory.mjs';
+import {createPipeSnapJourneys} from './smart2d-pipe-snap-journeys.mjs';
 
 const flag = name => process.argv.includes(name);
 const number = (name, fallback) => flag(name) ? Number(process.argv[process.argv.indexOf(name) + 1]) : fallback;
 const output = option('--receipts') || await mkdtemp(path.join(tmpdir(), 'smart2d-qualification-'));
 await mkdir(output, {recursive:true});
-const site = await serve(option('--site','reports/site'));
-const browser = await chromium.launch({
-  executablePath:process.env.CHROMIUM_EXECUTABLE || undefined, downloadsPath:output,
-  args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-proxy-server','--host-resolver-rules=MAP * 127.0.0.1:9,EXCLUDE 127.0.0.1'],
-});
-const siteOrigin = new URL(site.url).origin;
+const site = await qualificationSite(option('--site','reports/site'));
+const browser = await openBrowser({plain:true,downloadsPath:output,deployed:site.deployed});
+const siteBase = new URL(site.url);
 const browserCdp = await browser.newBrowserCDPSession();
-const receipts = {cataloguePin:PCD_REVISION,browser:browser.version(),cpu:cpus()[0]?.model,ramBytes:totalmem(),viewport:[1440,900],scale:[]};
+const receipts = {site:site.url,deployed:site.deployed??false,cataloguePin:PCD_REVISION,browser:browser.version(),cpu:cpus()[0]?.model,ramBytes:totalmem(),viewport:[1440,900],scale:[]};
 const tag = page => page.getByRole('toolbar',{name:'Connect branch'});
 const button = (page,name) => tag(page).getByRole('button',{name,exact:true});
 const readState = page => page.evaluate(() => {
@@ -37,10 +34,10 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 async function createSession({denyRecovery=false}={}) {
   const context = await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true,
-    ...(denyRecovery ? {serviceWorkers:'block'} : {})});
+    ...(denyRecovery || site.deployed ? {serviceWorkers:'block'} : {})});
   await context.route('**/*',async route => {
     const url = new URL(route.request().url());
-    if (url.origin !== siteOrigin) return route.abort();
+    if (url.origin !== siteBase.origin || !url.pathname.startsWith(siteBase.pathname) || !['GET','HEAD'].includes(route.request().method())) return route.abort();
     if (denyRecovery && /\/project-worker-/.test(url.pathname)) {
       const original = await route.fetch(), js = await original.text();
       return route.fulfill({response:original,body:"IDBFactory.prototype.open=function(){throw new DOMException('Injected storage denial','SecurityError')};\n"+js});
@@ -408,18 +405,18 @@ async function navigationFrames(page,point) {
   },cursor);
 }
 
-async function captureScaleBlob(page,buttonId) {
-  await page.evaluate(()=>{
+async function captureScaleBlob(page,buttonId,{allowDownload=false}={}) {
+  await page.evaluate(allowDownload=>{
     window.smart2dScaleBlob=null;
     const observe=event=>{
       const link=event.target.closest('a[download]');
       if(!link?.href.startsWith('blob:'))return;
-      event.preventDefault();
+      if(!allowDownload)event.preventDefault();
       document.removeEventListener('click',observe,true);
       window.smart2dScaleBlob=fetch(link.href).then(response=>response.blob()).then(blob=>({blob,name:link.download}));
     };
     document.addEventListener('click',observe,true);
-  });
+  },allowDownload);
   const start=performance.now();
   await clickId(page,buttonId);
   await page.waitForFunction(()=>Boolean(window.smart2dScaleBlob),null,{timeout:150000});
@@ -568,9 +565,19 @@ async function scale(count) {
   console.log('scale '+JSON.stringify({spans:evidence.actualSpans,open:evidence.open,moves:evidence.moves,edit:evidence.edit,fullReviews}));
 }
 
+const ordinary = createPipeSnapJourneys({start,pickerOpen,payload,onScreen,readState,waitLinks,stepHistory,
+  emittedFile,captureScaleBlob,clickId,sha,output,receipts});
+
 try {
-  if (!flag('--scale-only')) {
+  receipts.ordinaryModels={};
+  if (flag('--ordinary-only')) {
+    if (!flag('--ordinary-scale-only')) await ordinary.synthetic();
+    if (flag('--wt01') && flag('--sketch')) await ordinary.audits();
+    if (flag('--ordinary-spans')) await ordinary.scale(number('--ordinary-spans',150000));
+  }
+  if (!flag('--scale-only') && !flag('--ordinary-only')) {
     await synthetic();
+    await ordinary.synthetic();
     await denyStorage();
     if (flag('--wt01') && flag('--sketch')) await originals(option('--wt01'),option('--sketch'));
   }

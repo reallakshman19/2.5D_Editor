@@ -266,14 +266,15 @@ export function addPolylineSegment(draft = {}) {
   };
 }
 
-export function addPolylineAbsolutePoint(draft = {}, point) {
+export function addPolylineAbsolutePoint(draft = {}, point, { exact = false } = {}) {
   if (!draft.currentPoint || !(draft.points || []).length) {
     return setPolylineStartPoint(draft, point);
   }
 
+  const coordinate = exact ? value => value : round2;
   return addPolylineSegment({
     ...draft,
-    commandText: `${round2(point.x)},${round2(point.y)},${round2(point.z)}`,
+    commandText: `${coordinate(point.x)},${coordinate(point.y)},${coordinate(point.z)}`,
   });
 }
 

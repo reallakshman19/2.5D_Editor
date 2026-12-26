@@ -1,33 +1,11 @@
 import {checkBranchPortPair} from '../../core/engineering/branch-port-connection.js';
 import {physicalPortKey, resolvePhysicalPort} from '../../core/engineering/physical-port.js';
 import {sceneXYZ} from '../../core/engineering/scene-axes.js';
-import {cadPointerNdc} from '../renderer/cad-entity-pick.js';
+import {branchPointerRegion, isBranchPlanView, portSnapPixels} from '../renderer/engineering-port-pick.js';
 import {openStrip} from './strip.js';
 
-const snapPixels = 10;
 const mm = value => Number(value.toFixed(3));
 const portLabel = port => [port.line, port.fitting || 'Pipe terminal', port.dn ? 'DN ' + port.dn : 'DN unresolved', 'EL ' + mm(port.point.z) + ' mm'].join(' · ');
-
-export function isBranchPlanView(renderer) {
-  const camera = renderer._camera;
-  return camera?.isOrthographicCamera && Math.abs(camera.getWorldDirection(new (renderer.getThree().Vector3)()).y) > 1 - 1e-10;
-}
-
-export function branchPointerRegion(event, renderer, host) {
-  const ndc = cadPointerNdc(event, renderer, host);
-  if (!ndc || !isBranchPlanView(renderer) || Math.abs(ndc.x) > 1 || Math.abs(ndc.y) > 1) return null;
-  const {x, y, rect} = ndc;
-  const point = renderer.pickPlane(x, y, 0);
-  const offset = renderer.pickPlane(x + 2 * snapPixels / rect.width, y + 2 * snapPixels / rect.height, 0);
-  if (!point || !offset) return null;
-  const tolerance = Math.hypot(point.x - offset.x, point.y - offset.y);
-  const distance = p => {
-    const q = renderer.projectWorldToNdc(...sceneXYZ(p.x, p.y, p.z), true);
-    if (!q || Math.abs(q.z) > 1) return Infinity;
-    return Math.hypot((q.x - x) * rect.width / 2, (q.y - y) * rect.height / 2);
-  };
-  return {point, tolerance, distance};
-}
 
 export function openBranchConnectionTool({host, hud, renderer, getEngine, query, status, openTee}) {
   const engine = getEngine();
@@ -201,7 +179,7 @@ export function openBranchConnectionTool({host, hud, renderer, getEngine, query,
     const result = await query(region.point, {mode: 'plan', tolerance: region.tolerance, kind: 'outlet'});
     if (closed || ticket !== generation || source !== model()) return;
     if (click) busy = null;
-    const points = (result?.hits || []).filter(hit => region.distance(hit.point) <= snapPixels)
+    const points = (result?.hits || []).filter(hit => region.distance(hit.point) <= portSnapPixels)
       .sort((a, b) => region.distance(a.point) - region.distance(b.point))
       .map(hit => resolvePhysicalPort(source, hit.ref)).filter(Boolean);
     mark(points[0]);

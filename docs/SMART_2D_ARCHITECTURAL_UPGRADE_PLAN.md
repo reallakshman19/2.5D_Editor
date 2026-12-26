@@ -348,11 +348,27 @@ To replay the live checks, pass the deployed base URL to `--deployed-url` in the
 
 | Workstream | Open work and closure evidence |
 | --- | --- |
-| Branch and Sketch cleanup | Integrate the prepared, guarded connection into ordinary routing snaps. Qualify it with occupied, angled and stacked faces. Resolve the original Sketch run ownership, free tees, overlaps and short leg with designer-approved geometry and a fresh clearance review. |
+| Branch and Sketch cleanup | The local candidate covers ordinary snaps to authored outlets and pipe terminals. Bare-span and corner placement use the separate tee preview. Resolve the original Sketch run ownership, free tees, overlaps and short leg with designer-approved geometry and a fresh clearance review. |
 | Class and hardware data | Supply approved class sections, operating limits and source editions for project classes. Add sourced structural support selections, support and bolt quantity or mass evidence, and any missing catalogue schedules with exact source rows. Carry decisions into the occurrence MTO and reviewed issue. |
 | Equipment and full clearance | Keep centered heads and authored saddles as the qualified profile. Add off-axis penetration design and structural or pressure assessment where required. Qualify whole-plant solid clearance for fittings, insulation, vessels and supports beyond the pipe-envelope review. |
 | Indexed editing and delivery | Extend the page-backed authoring scope beyond translation, node moves and line properties. Qualify streaming legacy JSON import, page-spanning operations on very long connected scopes, and further interchange writers. Preserve explicit capacity results for operations whose dependencies exceed the configured working set. |
 | Capacity, reliability and productivity | Measure hardware WebGL and constrained-device profiles on permission-cleared industrial models. Qualify 250k spans, dense racks, long lines, heavy equipment and large exports separately. Extend failure-injection coverage for worker loss, storage limits and rendering context loss. Measure the proposed 50% click reduction with equivalent workflows before making a productivity claim. |
+
+## 15. Ordinary pipe snap qualification
+
+In Model plan view, **Pipe** and **Pipe run** query the existing worker index for authored outlets and pipe terminals. A compatible existing pipe at an outlet can be linked in place. When drawing a pipe to or from a face, **Apply pipe connection** publishes the geometry and the connection record in one revision and one undo step. The preparation checks three-dimensional position, axis, nominal size, known end forms and occupancy. It prompts for stacked face choices and leaves **Geometry only** available. A new span with missing OD is disclosed in the review and excluded from clearance coverage. [Pipe snap preparation](../core/engineering/pipe-snap-connection.js) · [Browser qualification](../tests/site/smart2d-pipe-snap-journeys.mjs)
+
+| Local packed Pages replay | Verified outcome |
+| --- | --- |
+| Stacked outlet fixture | Selected the intended elevation, applied the new pipe and weld in one revision, undid and redid it, and rejected a repeat snap to the occupied face. Geometry-only drawing published no connection. |
+| WT01 | Linked both original branch terminals without changing the 12 pipe spans. The connected groups went from three to one and physical open ends went from nine to five. The native save reopened and UXML carried both links. |
+| Sketch | Added one connected witness span to the 35-span source. The three reported pipe overlaps and the unresolved short leg remained visible. The new span had unspecified OD. The native save reopened and UXML carried the link. |
+| 150k loaded model | Added one span and one connection in the ordinary editor. A single undo removed both and redo restored both. The native download reopened with 150,001 spans and the fixture's existing link. |
+| 150k indexed model | The separate Indexed projects replay used a 4 MiB page working set. An interrupted staged save preserved the prior destination byte-for-byte. Recovery, undo, redo and reopen passed. Model JSON contained all 150,000 spans and the occurrence MTO had 150,001 rows. |
+
+The qualification reuses the Pages startup validator and the pinned DWG codec. The audit source hashes were checked before and after the replays. The original Sketch fitting ownership and geometry remain open for project disposition. The indexed workspace continues to provide its own page-backed edit sequence. [Pages verifier](../tools/verify-pages-site.mjs) · [Indexed recovery replay](../tests/site/smart2d-p5-browser.mjs)
+
+Run `node tests/site/smart2d-branches-browser.mjs --site <packed-site> --ordinary-only --wt01 <input> --sketch <input> --ordinary-spans 150000 --receipts <folder>` for the ordinary drafting replays. Use the P5 browser replay with `--count=150000 --working-mib=4` for the indexed recovery and export check. Both scripts accept `--deployed-url <Pages base URL>` for the same replays against a deployed build.
 
 ## Appendix · Reproduce the planted interference
 

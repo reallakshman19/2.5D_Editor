@@ -100,7 +100,7 @@ export function createRouteEngine(options = {}) {
     return store.applyPatch(mergeAuxiliaryCommand(getState(),capture,result),command);
   }
   function executeNetworkSync(command){
-    if(requiresBranchPreview(command.type))throw Error('Apply the prepared '+(command.type==='connectBranch'?'branch':'tee')+' preview');
+    if(requiresBranchPreview(command.type))throw Error('Apply the prepared '+(command.type==='insertProductionTee'?'tee':command.type==='connectBranch'?'branch':'pipe connection')+' preview');
     requireWritableFitting(command);authority?.beforeCompatibilityMutation();const state=getState(),capture=captureNetworkTransaction(state,command),result=prepareNetworkTransaction(capture);
     const patch=mergeNetworkTransaction(state,capture,result);store.applyPatch(patch,createCommand('NETWORK_TRANSACTION',command,{source:'engineering-network'}));return {...result,applied:Boolean(patch.model)};
   }
@@ -183,7 +183,7 @@ export function createRouteEngine(options = {}) {
   }
   const branchPlans=createBranchConnectionPlans({getState,getRevision:()=>modelRevision,getEpoch:()=>mutations.epoch,preview:previewNetwork,commit:runNetwork});
   const executeNetwork=(command,options)=>requiresBranchPreview(command.type)
-    ?Promise.reject(Error('Apply the prepared '+(command.type==='connectBranch'?'branch':'tee')+' preview')):runNetwork(command,options);
+    ?Promise.reject(Error('Apply the prepared '+(command.type==='insertProductionTee'?'tee':command.type==='connectBranch'?'branch':'pipe connection')+' preview')):runNetwork(command,options);
   function executeEngineeringMoveBatch(operations,{isCurrent=()=>true}={}){
     if(!Array.isArray(operations)||!operations.length||operations.length>100)throw Error('An atomic engineering batch requires 1 to 100 operations');
     const list=structuredClone(operations),base=getState(),revision=modelRevision;

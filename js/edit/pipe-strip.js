@@ -16,6 +16,8 @@ export function openPipeStrip({host,hud,getEngine,resolver,status}){
  const schedules=size=>[...new Set(rows('PIPE').filter(r=>dnText(r.size)===size&&r.wallThicknessMm>0).map(r=>String(r.schedule)))].sort(comparePipeSchedules);
  function corner(){const d=draft();return d.cornerMode!=='catalogue'?'manual':d.elbowSubtype==='SR'?'SR':'LR';}
  async function changed(name,value){
+  if(name==='snapAction'){hud().setPipeSnapGeometryOnly(value==='geometry');return;}
+  if(name==='snapTarget')return;
   if(name==='verticalStep'){stepMm=String(value);return;}
   if(name==='line'){const r=end(),n=r?.nodes.at(-1);hud().patchLine(value==='NEW'||!n?{newLine:true,routeId:null,anchorPoint:null,previewPoint:null,awaitingAnchorClick:true}:{newLine:false,routeId:r.id,anchorPoint:{...n},awaitingAnchorClick:false});return show(true);}
   if(name==='corner'){const [cornerMode,elbowSubtype,elbowEndType]=CORNERS[value],v={cornerMode,elbowSubtype,elbowEndType};keepOptions('pipe',v);hud().patchLine(v);return show(true);}
@@ -34,12 +36,24 @@ export function openPipeStrip({host,hud,getEngine,resolver,status}){
   catch(error){status(error.message,'error');}finally{stepping=false;}
  }
  function show(force=false,state=hud().getState()){
-  if(closed)return;const d=state.draft||{},r=route(),v=values(),count=state.draftPoints?.length||0,k=JSON.stringify([ready,v,r?.id,end()?.id,d.newLine,state.awaitingAnchorClick,Boolean(d.anchorPoint),corner(),count]);if(k===key&&!force)return;key=k;
+  if(closed)return;const d=state.draft||{},r=route(),v=values(),count=state.draftPoints?.length||0,connection=state.pipeConnection||{},phase=connection.phase;
+  const k=JSON.stringify([ready,v,r?.id,end()?.id,d.newLine,state.awaitingAnchorClick,Boolean(d.anchorPoint),corner(),count,connection]);if(k===key&&!force)return;key=k;
+  const locked=['choice','preparing','review','applying','blocked'].includes(phase);
   const sizes=[...new Set(rows('PIPE').map(x=>dnText(x.size)))].sort(by),ratings=[...new Set(rows('FLANGE').filter(x=>!v.size||dnText(x.size)===v.size).map(x=>rate(x.rating)))].filter(Boolean).sort(by),own=(list,x)=>x&&!list.includes(x)?[x,...list]:list;
-  strip.fields([...(!run&&end()?[{key:'line',name:'Line',options:[['ON','Continue '+routeName(end()).replace(/^Line without a number$/,'this line')],['NEW','New line']],value:r?'ON':'NEW'}]:[]),
+  const pipeFields=[...(!run&&end()?[{key:'line',name:'Line',options:[['ON','Continue '+routeName(end()).replace(/^Line without a number$/,'this line')],['NEW','New line']],value:r?'ON':'NEW'}]:[]),
    {key:'size',name:'Size',options:[['','DN ?'],...own(sizes,v.size).map(x=>[x,'DN '+x])],value:v.size},{key:'schedule',name:'Schedule',options:[['','Sch ?'],...own(schedules(v.size),v.schedule).map(x=>[x,'Sch '+x])],value:v.schedule},
-   {key:'rating',name:'Class',options:[['','Class ?'],...own(ratings,v.rating).map(x=>[x,'CL'+x])],value:v.rating},...(run?count?[{key:'verticalStep',below:true,number:true,keep:true,label:'Vertical step (mm)',value:stepMm,input:value=>{stepMm=value;}}]:[]:[{key:'corner',name:'Corners',options:[['manual','Corners without elbow'],['LR','Long radius elbows'],['SR','Short radius elbows']],value:corner()}])]);
-  strip.ways(run&&count?[{label:'+Z',run:()=>step(1)},{label:'−Z',run:()=>step(-1)}]:[]);
+   {key:'rating',name:'Class',options:[['','Class ?'],...own(ratings,v.rating).map(x=>[x,'CL'+x])],value:v.rating},...(run?count&&!locked?[{key:'verticalStep',below:true,number:true,keep:true,label:'Vertical step (mm)',value:stepMm,input:value=>{stepMm=value;}}]:[]:[{key:'corner',name:'Corners',options:[['manual','Corners without elbow'],['LR','Long radius elbows'],['SR','Short radius elbows']],value:corner()}])];
+  strip.fields([...pipeFields.map(field=>({...field,fixed:locked})),
+    {key:'snapAction',name:'Snap action',options:[['connect','Connect pipe ends'],['geometry','Geometry only']],value:connection.geometryOnly?'geometry':'connect',fixed:phase==='applying'},
+    ...(phase==='choice'?[{key:'snapTarget',name:'Pipe end and elevation',value:'',options:[['','Choose one'],...connection.choices.map(choice=>[choice.key,choice.label])]}]:[]),
+  ]);
+  const ways=[];
+  if(phase==='choice')ways.push({label:'Use this face',run:()=>hud().choosePipeSnap(strip.input('snapTarget').value)});
+  if(phase==='review')ways.push({label:'Apply pipe connection',run:()=>void hud().applyPipeSnap()});
+  if(locked&&phase!=='applying')ways.push({label:'Cancel connection',run:()=>hud().cancelPipeSnap()});
+  if(!locked&&run&&count)ways.push({label:'+Z',run:()=>step(1)},{label:'−Z',run:()=>step(-1)});
+  strip.ways(ways);
+  if(connection.message){strip.say(connection.message,phase==='blocked'?'problem':phase==='choice'?'ask':'');return;}
   const waits=run?!count:state.awaitingAnchorClick||!d.anchorPoint,missing=[['size','size'],['schedule','schedule'],['rating','class']].filter(([x])=>!v[x]).map(([,t])=>t);
   strip.say(!ready?'Loading the catalogue…':(waits?'Click the start, or type x,y,z below. ':d.newLine&&!run?'A new line starts here. Click its next point. ':'Click the next point, or type a length or @dx,dy,dz below. ')+(missing.length?'Choose the '+missing.join(missing.length>2?', ':' and ').replace(/, ([^,]*)$/,' and $1')+' too, so that valves and elbows can be found for this pipe.':run?'Double-click ends the run.':'Esc finishes.'),!missing.length||!ready?'':'ask');
  }

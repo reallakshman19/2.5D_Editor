@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {createRouteEngine} from '../editor/route-engine.js';
+import {createCommand, CommandTypes} from '../editor/command-types.js';
 import {findSourceEndpoints} from '../editor/source-endpoint-search.js';
 import {physicalPortKey, resolvePhysicalPort, routePortPoints} from '../core/engineering/physical-port.js';
 import {PhysicalPortSpatialIndex} from '../core/engineering/physical-port-spatial-index.js';
@@ -24,6 +25,46 @@ function capturedWorker(module, traffic) {
   };
   return worker;
 }
+
+test('ordinary pipe snap prepares geometry and welds together and rejects invalid fits before publication', async () => {
+  const {model, point, outlet} = branchFixture({withMate:false});
+  const engine = createRouteEngine({
+    liveAuthority:{workerFactory:()=>liveWorker('../runtime/engineering/live-authority-worker.js')},
+    preparation:{workerFactory:()=>liveWorker('../runtime/engineering/route-preparation-worker.js')},
+  });
+  try {
+    engine.replaceProject({model});
+    const routeId = 'new-pipe', ends = [{at:'start', ref:outlet}];
+    const path = (to, size='80') => ({routeId, ends, toleranceMm:0, commands:[
+      createCommand(CommandTypes.ROUTE_POLYLINE_CREATE,{routeId,points:[point,to],spec:{pipeline:'P-80',size,endType:'BW'}}),
+    ]});
+    const end = {...point,y:point.y+1000}, input = path(end), before = engine.getState();
+    await assert.rejects(engine.previewPipeSnapConnection(path({...end,x:end.x+50})), /outlet axis/);
+    await assert.rejects(engine.previewPipeSnapConnection(path(end,'100')), /nominal sizes differ/);
+    await assert.rejects(engine.executeNetwork({type:'connectPipeSnap',...input}), /prepared pipe connection preview/);
+    const plan = await engine.previewPipeSnapConnection(input);
+    assert.equal(engine.getState(), before);
+    assert.equal(plan.change.links[0].gapAtLink,0);
+    assert.deepEqual(plan.change.ends[0].terminal.point,point);
+    assert.match(plan.warnings.join(' '),/outside diameter is unspecified/);
+    assert.equal(await engine.warmActiveRoute(),true);
+    const receipt=await engine.applyBranchConnection(plan);
+    const committed=engine.getState();
+    assert.equal(receipt.revision,plan.baseRevision+1);
+    assert.equal(committed.history.undoStack.length,1);
+    assert.equal(committed.model.routes[0],before.model.routes[0]);
+    assert.deepEqual(committed.model.connections,plan.change.links);
+    assert.deepEqual(committed.model.routes[1].nodes.map(({x,y,z})=>({x,y,z})),[point,end]);
+    await assert.rejects(engine.applyBranchConnection(plan), /Refresh/);
+    await assert.rejects(engine.previewPipeSnapConnection({...path(end),commands:[],ends:[{at:'start',ref:outlet}]}), /already connected/);
+    assert.equal(await engine.undoAsync(),true);
+    assert.equal(engine.getState().model.routes.length,1);
+    assert.equal(engine.getState().model.connections.length,0);
+    assert.equal(await engine.redoAsync(),true);
+    const {project:saved}=parseProject(serializeProject(createProject(engine.getState(),'Ordinary pipe snap')));
+    assert.deepEqual(saved.model.connections,plan.change.links);
+  } finally {engine.dispose();}
+});
 
 test('port index matches the authored outlets from the legacy finder and distinguishes stacked faces', async () => {
   const {model, point, outlet, terminal} = branchFixture({stacked: true}), traffic = [];

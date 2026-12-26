@@ -74,9 +74,15 @@ The deployed Pages files matched the successful CI artifact byte-for-byte. The c
 
 The live model runs verify the P4 equipment and drafting replay and P5 indexed recovery. The earlier packed and Node results cover branch linking, resumable clearance, tee insertion, catalogue-backed Change, class checks and reviewed issues. [P0–P5 qualification](SMART_2D_ARCHITECTURAL_UPGRADE_PLAN.md#13-deployed-release-and-live-qualification)
 
+## Ordinary pipe snaps in the local candidate
+
+The follow-up for finding 4 adds connection previews to ordinary **Pipe** and **Pipe run** in Model plan view. A snap identifies an authored tee or OLET outlet or an open pipe terminal. Stacked faces require a choice, and incompatible or occupied ends give a reason. **Apply pipe connection** publishes the route and its connections together. **Geometry only** keeps the coordinate snap available. [Candidate qualification](SMART_2D_ARCHITECTURAL_UPGRADE_PLAN.md#15-ordinary-pipe-snap-qualification)
+
+On WT01, ordinary snaps formed both original tee links and retained all 12 spans and three line numbers. On Sketch, a 36th span exercised the workflow on a working copy. Its three reported overlaps and unresolved short leg remained visible. Both edited copies reopened and their UXML carried the new links. The same workflow added one span and one route link to the loaded 150,000-span fixture, with undo, redo and native reopen verified.
+
 ## Remaining gaps
 
-- **Routing and project geometry.** Finish the ordinary-snap connection workflow for finding 4. Assign the shared run before repairing the free Sketch tees, resolve its three overlaps, and address the 400 mm leg against the 457 mm tangent. WT01 still needs an explicit project decision to apply the demonstrated OD reconciliation to its original eight missing values.
+- **Routing and project geometry.** Use **Insert automatic tee** for bare-span and corner placement. Assign the shared run before repairing the free Sketch tees, resolve its three overlaps, and address the 400 mm leg against the 457 mm tangent. WT01 still needs an explicit project decision to apply the demonstrated OD reconciliation to its original eight missing values.
 - **Catalogue and quantity evidence.** Findings 9, 11 and 17 still need approved class tables and operating cases, supplier support hardware and sourced bolt or hardware quantities. Preserve unknowns and their occurrence IDs until that evidence exists.
 - **Equipment and clearance scope.** The vessel qualification covers flat and ellipsoidal heads with centered axial mounts and authored saddles. Off-axis penetrations, structural and pressure assessment, and whole-plant solid clearance for fittings and equipment remain separate work. The pipe-envelope review reports exclusions where required pipe dimensions are missing.
 - **Indexed scope and larger plants.** P5 covers translation, node moves, line properties, native staged saves, streamed model JSON and occurrence CSV. Wider page-backed editing, streaming legacy import and other streamed interchange formats remain open. Hardware WebGL, constrained devices, representative industrial models, 250k capacity and the proposed drafting productivity gain still need qualification. [Remaining architecture and qualification work](SMART_2D_ARCHITECTURAL_UPGRADE_PLAN.md#14-remaining-work)

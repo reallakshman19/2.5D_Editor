@@ -5,7 +5,7 @@ import {physicalAttachmentPorts} from '../../core/engineering/route-attachment-p
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
 import {uid} from '../../editor/route-engine-utils.js';
 import {cadPointerNdc} from '../renderer/cad-entity-pick.js';
-import {branchPointerRegion} from '../edit/branch-connection-tool.js';
+import {branchPointerRegion} from '../renderer/engineering-port-pick.js';
 import {buildGuidePresentation} from '../../domains/piping/guide-renderer.js';
 
 const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};

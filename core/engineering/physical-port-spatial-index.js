@@ -40,7 +40,7 @@ export class PhysicalPortSpatialIndex {
     if (bulk) this.tree.load(added);
   }
 
-  query(point, {mode = 'plan', tolerance, kind, excludeRouteId, limit = 32} = {}) {
+  query(point, {mode = 'plan', tolerance, kind, kinds, excludeRouteId, limit = 32} = {}) {
     const xyz = mode === '3d';
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
         !Number.isFinite(tolerance) || tolerance < 0 || (xyz && !finitePortPoint(point))) {
@@ -50,7 +50,7 @@ export class PhysicalPortSpatialIndex {
     const candidates = this.tree.search({minX: x - tolerance, minY: y - tolerance, maxX: x + tolerance, maxY: y + tolerance});
     const hits = [];
     for (const face of candidates) {
-      if ((kind && face.kind !== kind) || face.ref.routeId === excludeRouteId) continue;
+      if ((kinds ? !kinds.includes(face.kind) : kind && face.kind !== kind) || face.ref.routeId === excludeRouteId) continue;
       const distance = Math.hypot(face.x - x, face.y - y, xyz ? face.z - z : 0);
       if (distance <= tolerance) hits.push({id: face.id, ref: face.ref, kind: face.kind, point: {x: face.x, y: face.y, z: face.z}, distance});
     }
