@@ -1,5 +1,7 @@
 import {linePropertyFields} from '../../core/engineering/line-property-transaction.js';
 import {projectFileStem} from '../../core/engineering/project-filenames.js';
+import {productionTeePaths} from '../../core/engineering/production-tee.js';
+import {mountProductionTeePreview} from '../edit/production-tee-preview.js';
 import {attachIndexedPlan} from './indexed-project-plan.js';
 import {ownWorkspaceDialog} from './workspace-overlay-lifecycle.js';
 
@@ -11,12 +13,14 @@ function labelled(parent,label,input){const wrapper=e('label',label);input.setAt
 function numberInput(value){const input=e('input');input.type='number';input.step='any';input.value=value;return input;}
 const fileName=kind=>kind==='project'?['.solidplan','application/octet-stream']:kind==='model'?['-model.solidplan','application/json']:['-occurrences.csv','text/csv'];
 
-export function openIndexedWorkspace({file,defaultLimit=16,onLimitChange,getProject,download,onClose}){
+export function openIndexedWorkspace({file,defaultLimit=16,onLimitChange,getProject,catalogueResolver,download,onClose}){
  const dialog=e('dialog'),header=e('header'),heading=e('h2','Indexed project workspace'),setup=e('div'),actions=e('div'),status=e('p');
  const worker=new Worker(new URL('../../runtime/engineering/indexed-project-worker.js',import.meta.url),{type:'module'});
- dialog.className='engineering-dialog indexed-project-dialog';dialog.setAttribute('aria-label','Indexed project workspace');status.setAttribute('role','status');
+ dialog.className='engineering-dialog indexed-project-dialog';dialog.setAttribute('aria-label','Indexed project workspace');
+ status.setAttribute('role','status');status.className='indexed-project-status';
  setup.className='indexed-project-toolbar';actions.className='indexed-project-toolbar';
  let sequence=0,active=null,disposed=false,stats=null,overview=null,selected=null,detail=null,preview=null,offset=0,recoveries=[];
+ let tee=null;
  const limit=labelled(setup,'Working set (MiB)',numberInput(defaultLimit));limit.min='1';limit.max='512';limit.step='1';
  const fileInput=e('input');fileInput.type='file';fileInput.accept='.solidplan';fileInput.hidden=true;fileInput.setAttribute('aria-label','Indexed project file');
  const choose=button('Open indexed project',()=>fileInput.click());
@@ -51,11 +55,18 @@ export function openIndexedWorkspace({file,defaultLimit=16,onLimitChange,getProj
  lines.placeholder='Comma-separated route IDs';
  const note=e('p');note.className='indexed-project-preview';
  const previewButton=button('Preview edit',previewEdit),apply=button('Apply edit',()=>{
-  if(preview)operate('apply',{token:preview.token},async result=>{show(result);await selectDetail(selected);});
+  if(preview)operate('apply',{token:preview.token,focus:selected},showFocus);
  });
- const planToggle=button('Show plant overview',()=>plan.show(overview,null,selected));
+ const planToggle=button('Show plant overview',()=>{closeTee();plan.show(overview,null,selected);});
+ const planTools=e('div');planTools.className='indexed-project-toolbar';
+ const teeButton=button('Insert automatic tee',openTee),teeHost=e('div'),exact=e('form');
+ exact.className='indexed-project-toolbar';exact.hidden=true;
+ const spanId=labelled(exact,'Pipe span ID',e('input'));
+ const findSpan=button('Find span on selected route',()=>{if(spanId.value.trim())pickTee({routeId:selected,segmentId:spanId.value.trim()});});
+ exact.onsubmit=event=>{event.preventDefault();findSpan.click();};exact.append(findSpan);
+ planTools.append(planToggle,teeButton);
  form.append(pointGroup,fieldGroup,previewButton,apply,note);form.onsubmit=event=>event.preventDefault();
- right.append(planToggle,canvas,picked,values,form);grid.append(browser,right);
+ right.append(planTools,canvas,picked,values,form,exact,teeHost);grid.append(browser,right);
 
  const undo=button('Undo',()=>step('undo')),redo=button('Redo',()=>step('redo'));
  const save=button('Save indexed project',()=>output('project',false));
@@ -64,7 +75,7 @@ export function openIndexedWorkspace({file,defaultLimit=16,onLimitChange,getProj
  const cancel=button('Cancel operation',()=>{if(active)worker.postMessage({id:active.id,type:'cancel'});});
  actions.append(save,saveFile,model,mto,undo,redo,cancel);
  dialog.append(header,setup,metrics,actions,status,grid);
- const plan=attachIndexedPlan(canvas,id=>selectDetail(id));
+ const plan=attachIndexedPlan(canvas,id=>selectDetail(id),(point,tolerance)=>pickTee({point,tolerance}));
 
  function bytesLimit(){
   const value=limit.valueAsNumber;
@@ -81,7 +92,9 @@ export function openIndexedWorkspace({file,defaultLimit=16,onLimitChange,getProj
   for(const control of [save,saveFile,model,mto])control.disabled=Boolean(active)||!stats;
   undo.disabled=Boolean(active)||!stats?.canUndo;redo.disabled=Boolean(active)||!stats?.canRedo;
   apply.disabled=Boolean(active)||!preview||!stats?.canEdit;previewButton.disabled=Boolean(active)||!detail||!stats?.canEdit;
-  cancel.hidden=!active;form.hidden=!detail;grid.hidden=!stats;
+  cancel.hidden=!active;form.hidden=!detail||Boolean(tee);grid.hidden=!stats;
+  teeButton.hidden=Boolean(tee);teeButton.disabled=Boolean(active)||!detail||!stats?.canEdit||!catalogueResolver;
+  exact.hidden=!tee;spanId.disabled=findSpan.disabled=Boolean(active);
   nodeId.parentElement.hidden=type.value!=='node';pointGroup.hidden=type.value==='line';fieldGroup.hidden=type.value!=='line';
  }
 
@@ -107,10 +120,16 @@ export function openIndexedWorkspace({file,defaultLimit=16,onLimitChange,getProj
   previous.hidden=offset===0;next.hidden=offset+data.rows.length>=data.matched;
  }
  function show(payload){
+  closeTee();
+  detail=null;selected=payload.focus;picked.textContent='Select a route';values.textContent='';
   describe(payload.stats);overview=payload.overview;preview=null;note.textContent='';
   offset=0;search.value='';listRows(payload.directory);plan.show(overview,null,selected);
   status.textContent=stats.storageError?'Read-only indexed view. '+stats.storageError:'Indexed revision '+stats.revision+' ready.';
   disable();
+ }
+ async function showFocus(payload){
+  show(payload);
+  if(selected)await selectDetail(selected);
  }
  function fillRecoveries(rows){
   recoveries=rows;recovery.replaceChildren(new Option('Choose a recovery revision',''));
@@ -149,13 +168,14 @@ export function openIndexedWorkspace({file,defaultLimit=16,onLimitChange,getProj
   selected=null;detail=null;preview=null;
   withLimit(limit=>operate('recover',{id,limit,fork},show));
  }
- limit.onchange=()=>{if(stats)withLimit(limit=>operate('budget',{limit},show));};
+ limit.onchange=()=>{if(stats)withLimit(limit=>operate('budget',{limit,focus:selected},showFocus));};
  function page(start){
   operate('directory',{query:search.value,offset:start},result=>{offset=start;listRows(result);status.textContent='Route directory ready.';});
  }
  search.onchange=()=>page(0);search.onkeydown=event=>{if(event.key==='Enter')page(0);};
  async function selectDetail(id){
   if(!id)return;
+  closeTee();
   await operate('detail',{id},d=>{
    detail=d;selected=id;preview=null;describe(d.stats);
    for(const row of list.children)row.setAttribute('aria-pressed',String(row.dataset.routeId===id));
@@ -166,6 +186,41 @@ export function openIndexedWorkspace({file,defaultLimit=16,onLimitChange,getProj
   });
  }
  function invalidate(){preview=null;note.textContent='';disable();}
+ function closeTee(){
+  if(!tee)return;
+  tee.dispose();tee=null;disable();
+ }
+ function openTee(){
+  if(tee||!detail||!stats?.canEdit||active)return;
+  invalidate();spanId.value='';plan.show(overview,detail,selected);
+  tee=mountProductionTeePreview({host:teeHost,resolver:catalogueResolver,close:closeTee,confirmOwner:true,inFlow:true,
+   draw:change=>plan.preview(productionTeePaths(change)),clear:()=>plan.preview([]),mark:p=>plan.mark(p),
+   async preview(command){
+    const result=await send('preview',{kind:'tee',command});
+    if(!disposed){describe(result.stats);status.textContent=result.pages+' changed pages · Tee ready at revision '+result.revision+'.';}
+    return result;
+   },
+   async apply(prepared,{isCurrent}){
+    if(!isCurrent())return null;
+    const result=await send('apply',{token:prepared.token,focus:prepared.change.routeId});
+    if(!disposed){
+     await showFocus(result);
+     status.textContent='Tee and branch applied · revision '+result.stats.revision+'.';
+    }
+    return result.stats;
+   }});
+  disable();
+ }
+ function pickTee(intent){
+  const owner=tee;
+  if(!owner||active)return;
+  if(!owner.canPick()){status.textContent='Use Pick again to change the selected pipe.';return;}
+  const mode=owner.mode();
+  operate('pickTee',{...intent,mode},result=>{
+   if(tee!==owner||owner.mode()!==mode)return;
+   owner.offer(result.items,result.message);status.textContent='Pipe pick ready.';
+  });
+ }
  function syncInputs(){
   if(type.value==='line'){lineValue.value=detail?.spec?.[lineField.value]??'';lineValue.type=linePropertyFields.find(([key])=>key===lineField.value)?.[2]==='number'?'number':'text';}
   else{
@@ -190,7 +245,7 @@ export function openIndexedWorkspace({file,defaultLimit=16,onLimitChange,getProj
   });
  }
 
- function step(direction){operate(direction,{},async result=>{show(result);if(selected)await selectDetail(selected);});}
+ function step(direction){operate(direction,{focus:selected},showFocus);}
  async function output(kind,toFile){
   if(active||!stats)return;
   try{
@@ -206,7 +261,7 @@ export function openIndexedWorkspace({file,defaultLimit=16,onLimitChange,getProj
   }catch(error){if(error.name!=='AbortError')status.textContent=error.message;}
  }
  function dispose(){
-  if(disposed)return;disposed=true;worker.terminate();active?.reject(Error('Indexed workspace closed'));active=null;plan.dispose();
+  if(disposed)return;disposed=true;worker.terminate();active?.reject(Error('Indexed workspace closed'));active=null;closeTee();plan.dispose();
   if(dialog.open)dialog.close();dialog.remove();onClose?.();
  }
  dialog.addEventListener('keydown',event=>{

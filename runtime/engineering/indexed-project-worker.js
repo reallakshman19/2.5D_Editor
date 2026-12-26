@@ -8,7 +8,8 @@ import {projectFileStem} from '../../core/engineering/project-filenames.js';
 let current=null,tail=Promise.resolve(),recovery=null;
 const controllers=new Map();
 const store=()=>recovery||(recovery=IndexedProjectRecovery.open().catch(e=>{recovery=null;throw e;}));
-const present=session=>({stats:session.stats(),overview:session.overview(),directory:session.list()});
+const present=(session,focus)=>({stats:session.stats(),overview:session.overview(),directory:session.list(),
+ focus:session.view.routes.has(focus)?focus:null});
 
 async function run(message,signal,onProgress){
  const {type,args}=message;
@@ -29,10 +30,11 @@ async function run(message,signal,onProgress){
  if(!current)throw Error('Open an indexed project first');
  if(type==='directory')return current.list(args);
  if(type==='detail')return current.detail(args.id,signal);
- if(type==='budget'){current.setLimit(args.limit);return present(current);}
+ if(type==='pickTee')return current.pickTee(args,signal);
+ if(type==='budget'){current.setLimit(args.limit);return present(current,args.focus);}
  if(type==='preview')return current.preview(args,signal);
- if(type==='apply'){await current.apply(args.token);return present(current);}
- if(type==='undo'||type==='redo'){await current.replay(type,signal);return present(current);}
+ if(type==='apply'){await current.apply(args.token);return present(current,args.focus);}
+ if(type==='undo'||type==='redo'){await current.replay(type,signal);return present(current,args.focus);}
  if(type==='output'){
   const {view,state,limit}=current,kind=args.kind,stem=projectFileStem(state.name,'piping-project');
   const formats={project:[stem+'.solidplan','application/octet-stream'],model:[stem+'-model.solidplan','application/json'],mto:[stem+'-occurrences.csv','text/csv']};

@@ -25,3 +25,19 @@ export function indexedFixture({routes=8,spans=12,detail=0}={}){
  const project=createProject({model,selection:{ids:[]}},'P5 Indexed Witness');
  return {project,spans:routes*spans,terminal:'node-'+spans};
 }
+
+export function indexedTeeFixture({routes=8,spans=80,detail=114}={}){
+ const fixture=indexedFixture({routes,spans,detail});
+ const {project}=fixture, [run,stack,obstacle]=project.model.routes,tail=project.model.routes.at(-1);
+ project.name='Indexed Tee Witness';
+ const at=Math.floor(spans/5),segmentId='span-'+at,stationMm=1500;
+ for(const route of [run,stack])for(const n of route.nodes.slice(at+1))n.x+=2900;
+ for(const n of tail.nodes)n.x+=2900;
+ for(const n of stack.nodes){n.y=0;n.z=2500;}
+ for(const n of obstacle.nodes)n.y=-500;
+ const support=(id,segmentId,fraction,trace='')=>({id,type:'SUPPORT',payload:{subtype:'REST',trace},anchor:{segmentId,fraction}});
+ run.engineering.push(support('tee-shoe-upstream',segmentId,.15));
+ for(let i=0;i<20;i++)run.engineering.push(support('bystander-'+i,'span-0',.5,'P5 source Δ '.repeat(340)));
+ run.engineering.push(support('tee-shoe-downstream',segmentId,.85));
+ return {...fixture,runId:run.id,stackId:stack.id,segmentId,stationMm,point:{x:run.nodes[at].x+stationMm,y:0,z:500}};
+}

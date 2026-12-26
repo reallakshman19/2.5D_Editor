@@ -8,13 +8,14 @@ const encoder=new TextEncoder();
 const abortIf=signal=>{if(signal?.aborted)throw new DOMException('Export canceled','AbortError');};
 
 export async function writeIndexedSnapshot(view,sink,{signal,onProgress=()=>{}}={}){
- const writer=new IndexedPackageWriter(sink,signal),archive=new Map(),pages=Object.keys(view.manifest.pages).filter(key=>key[0]==='p');
+ const writer=new IndexedPackageWriter(sink,signal),archive=new Map(),pages=view.pageKeys();
  let done=0;
  for(const key of pages){
   const part=await view.part(key);await readIndexedPage(part,signal,{decode:false});await writer.add(key,part);
-  onProgress({kind:'pages',done:++done,total:pages.length});
+  onProgress({kind:'pages',done:++done,total:pages.size});
  }
  async function archivePage(ref){
+  if(ref===null)return null;
   const signature=JSON.stringify(ref);
   if(!archive.has(signature)){
    const key='a'+archive.size,part=await view.partFor(ref);
@@ -27,13 +28,13 @@ export async function writeIndexedSnapshot(view,sink,{signal,onProgress=()=>{}}=
   for(const row of rows){
    const pages=[];
    for(const {key,before,after} of row.pages)pages.push({key,before:await archivePage(before),after:await archivePage(after)});
-   output.push({label:row.label,pages,routes:row.routes});
+   output.push({label:row.label,pages,routes:row.routes,...(row.layout?{layout:row.layout}:{})});
   }
   return output;
  }
- const routes=[...view.routes.values()].map(r=>({...r,...view.summary(r.id)}));
+ const routes=[...view.routes.keys()].map(id=>view.routeLayout(id));
  return writer.finish({name:view.state.name,revision:view.state.revision,routes,projectFields:view.manifest.projectFields,
-  modelFields:view.manifest.modelFields,history:{undo:await history(view.state.undo),redo:await history(view.state.redo)}});
+  modelFields:[...view.modelFields.values()],history:{undo:await history(view.state.undo),redo:await history(view.state.redo)}});
 }
 
 const whitespace=n=>n===32||n===9||n===10||n===13;
@@ -71,7 +72,7 @@ export async function writeIndexedModelJson(view,sink,{signal,onProgress=()=>{}}
  await text(sink,'{');
  for(const f of root){await text(sink,JSON.stringify(f.key)+':');await writeValue(view,f,sink,signal);await text(sink,',');}
  await text(sink,'"model":{');
- for(const f of view.manifest.modelFields){await text(sink,JSON.stringify(f.key)+':');await writeValue(view,f,sink,signal);await text(sink,',');}
+ for(const f of view.modelFields.values()){await text(sink,JSON.stringify(f.key)+':');await writeValue(view,f,sink,signal);await text(sink,',');}
  await text(sink,'"routes":[');
  let done=0;
  for(const r of view.routes.values()){

@@ -6,7 +6,7 @@ import {createInterface} from 'node:readline';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {openBrowser,option,ready,qualificationSite,qualificationRequest} from './harness.mjs';
-import {indexedFixture} from '../smart2d-indexed-fixture.mjs';
+import {indexedFixture,indexedTeeFixture} from '../smart2d-indexed-fixture.mjs';
 import {openIndexedPackage} from '../../formats/engineering/indexed-project-package.js';
 import {writeIndexedProject} from '../../formats/engineering/indexed-project-layout.js';
 import {serializeProject} from '../../core/engineering/project-format.js';
@@ -14,11 +14,13 @@ import {sampleChromiumProcesses} from '../engineering-ir19-process-memory.mjs';
 
 const count=Number(process.argv.find(a=>a.startsWith('--count='))?.split('=')[1]??150000);
 const workingMiB=Number(process.argv.find(a=>a.startsWith('--working-mib='))?.split('=')[1]??4);
+const teeReplay=process.argv.includes('--tee');
 assert.ok(Number.isSafeInteger(count)&&count>=10000&&count%500===0);
 assert.ok(Number.isSafeInteger(workingMiB)&&workingMiB>=2&&workingMiB<=16);
 const MiB=1024*1024,folder=option('--receipts')||await mkdtemp(path.join(tmpdir(),'smart2d-p5-'));
 await mkdir(folder,{recursive:true});
-const input=path.join(folder,'P5 input '+count+'.solidplan'),{project}=indexedFixture({routes:count/500,spans:500,detail:114});
+const input=path.join(folder,'P5 input '+count+'.solidplan');
+const fixture=(teeReplay?indexedTeeFixture:indexedFixture)({routes:count/500,spans:500,detail:114}),{project}=fixture;
 const baseWriter=await open(input,'w');
 let inputInfo;
 try{
@@ -64,7 +66,7 @@ await context.addInitScript(()=>{
 page.setDefaultTimeout(30000);
 const panel=()=>page.getByRole('dialog',{name:'Indexed project workspace'});
 const btn=name=>panel().getByRole('button',{name,exact:true});
-const statusText=hasText=>panel().getByRole('status').filter({hasText});
+const statusText=hasText=>panel().locator('.indexed-project-status').filter({hasText});
 const metric=name=>panel().locator('dt').filter({hasText:new RegExp('^'+name+'$')}).locator('xpath=following-sibling::dd[1]');
 const waitRevision=revision=>page.waitForFunction(rev=>[...document.querySelectorAll('.indexed-project-dialog dt')].some(n=>
  n.textContent==='Live revision'&&n.nextElementSibling.textContent===String(rev)),revision,{timeout:120000});
@@ -132,10 +134,121 @@ async function retainedFile(alias){
 }
 
 const receipt={browser:browser.version(),site:site.url,path:new URL(site.url).pathname,fixture:{...inputInfo,decoded,spans:count,workingBytes:workingMiB*MiB,sha256:checksum(original)}};
+
+async function runTee(knownGood){
+ const {runId,stackId,segmentId,stationMm,point}=fixture,run=project.model.routes.find(r=>r.id===runId);
+ phase='tee ownership';await selectRoute(runId);await btn('Insert automatic tee').click();
+ const tool=panel().getByRole('toolbar',{name:'Insert automatic tee'});
+ const canvas=panel().getByLabel('Indexed route plan');
+ const range=[run.nodes[0].x,run.nodes.at(-1).x];
+ const position=await canvas.evaluate((el,{point,range})=>{
+  const w=el.clientWidth,h=el.clientHeight,scale=Math.min((w-44)/(range[1]-range[0]),h-44);
+  return {x:w/2+(point.x-(range[0]+range[1])/2)*scale,y:h/2};
+ },{point,range});
+ await canvas.click({position});
+ const owner=tool.getByRole('combobox',{name:'Run owner and elevation'});
+ const selected=owner.getByRole('option').filter({hasText:runId+' / '+segmentId+' · EL 500 mm'});
+ const alternate=owner.getByRole('option').filter({hasText:stackId+' / '+segmentId+' · EL 2500 mm'});
+ await selected.waitFor({state:'attached'});await alternate.waitFor({state:'attached'});
+ assert.equal(await owner.inputValue(),'');
+ await tool.getByRole('button',{name:'Use this pipe'}).click();
+ assert.equal(await tool.getByRole('button',{name:'Preview tee and branch'}).count(),0);
+ await owner.selectOption(await selected.getAttribute('value'));await tool.getByRole('button',{name:'Use this pipe'}).click();
+ const station=tool.getByRole('textbox',{name:'Station from pipe start (mm)'});
+ assert.ok(Math.abs(Number(await station.inputValue())-stationMm)<160);
+ await station.fill(String(stationMm));
+ await tool.getByRole('textbox',{name:'New line number'}).fill('Indexed tee branch');
+ const preview=()=>tool.getByRole('button',{name:'Preview tee and branch'}).click();
+ phase='tee clearance';await preview();
+ await tool.getByRole('status').filter({hasText:/Pipe envelope conflict against line-2/}).waitFor({timeout:120000});
+ await waitRevision(0);
+ await tool.getByRole('combobox',{name:'Branch direction'}).selectOption('1');await preview();
+ await tool.getByRole('status').filter({hasText:/2 hosted attachments retained.*3 matching weld ends/}).waitFor({timeout:120000});
+ await statusText(/[1-9]\d* changed pages · Tee ready at revision 0/).waitFor();
+ assert.equal(await metric('Pipe spans').textContent(),count.toLocaleString('en-US'));
+ phase='tee commit';await tool.getByRole('button',{name:'Apply tee and branch'}).click();await waitRevision(1);
+ await statusText(/Tee and branch applied · revision 1/).waitFor();
+ assert.equal(await metric('Pipe spans').textContent(),(count+2).toLocaleString('en-US'));
+ receipt.editPeak=await metric('Peak page work').textContent();assert.ok(parseFloat(receipt.editPeak)<=workingMiB);
+
+ phase='tee interrupted save';await btn('Save to a file').click();
+ await statusText(/Processed [\d,]+ of [\d,]+ pages/).waitFor({timeout:120000});
+ await page.reload();await ready(page);
+ const unchanged=await retainedFile('after-interruption.solidplan');assert.equal(unchanged.sha256,knownGood.sha256);
+ phase='tee recovery';await indexedPanel();
+ const recovery=panel().getByRole('combobox',{name:'Indexed recovery project'});
+ const revision=recovery.getByRole('option').filter({hasText:project.name+' · r1'}).first();
+ await revision.waitFor({state:'attached'});
+ await recovery.selectOption(await revision.getAttribute('value'));
+ await btn('Resume recovery').click();await waitRevision(1);
+ assert.equal(await metric('Saved file revision').textContent(),'0');
+ assert.equal(await metric('Pipe spans').textContent(),(count+2).toLocaleString('en-US'));
+ const search=panel().getByRole('searchbox',{name:'Find a route or line'});
+ await search.fill('Indexed tee branch');await search.press('Enter');
+ await panel().locator('[data-route-id]').filter({hasText:'Indexed tee branch'}).click();
+ await statusText(/^Route details loaded\.$/).waitFor();
+ await btn('Undo').click();await waitRevision(2);assert.equal(await metric('Pipe spans').textContent(),count.toLocaleString('en-US'));
+ await panel().getByRole('heading',{name:'Select a route',exact:true}).waitFor();
+ await btn('Redo').click();await waitRevision(3);assert.equal(await metric('Pipe spans').textContent(),(count+2).toLocaleString('en-US'));
+
+ phase='tee native reopen';receipt.native=await capture('Save indexed project');
+ const saved=await openIndexedPackage(new Blob([await readFile(receipt.native.file)]));
+ const step=saved.manifest.history.undo.at(-1),layout=step.layout.routes.find(row=>row.before?.id===runId);
+ const oldSupports=layout.before.fields.find(f=>f.key==='engineering').blocks.flatMap(b=>b.pages);
+ const changedSupportPages=step.pages.filter(row=>oldSupports.includes(row.key)&&row.after===null);
+ assert.ok(changedSupportPages.length>=2,'the two remapped attachments occupied different pages');
+ const oldSegments=new Set(layout.before.fields.find(f=>f.key==='segments').blocks.flatMap(b=>b.pages));
+ const stable=layout.after.fields.find(f=>f.key==='segments').blocks.flatMap(b=>b.pages).filter(key=>oldSegments.has(key));
+ assert.ok(stable.length>=1,'unchanged segment blocks must retain their page keys');
+ for(const key of stable)assert.equal(saved.manifest.pages[key].sha,source.manifest.pages[key].sha);
+ assert.equal(saved.manifest.revision,3);
+ assert.equal(saved.manifest.routes.reduce((n,r)=>n+r.pipes,0),count+2);
+ assert.equal(step.layout.fields[0].after.key,'connections');
+ await btn('Close').click();await panel().waitFor({state:'detached'});
+ await page.setInputFiles('#hifi-input-project',receipt.native.file);await waitRevision(3);
+ assert.equal(await metric('Working set').textContent(),workingMiB+' MiB');
+ await btn('Undo').click();await waitRevision(4);assert.equal(await metric('Pipe spans').textContent(),count.toLocaleString('en-US'));
+ await btn('Redo').click();await waitRevision(5);assert.equal(await metric('Pipe spans').textContent(),(count+2).toLocaleString('en-US'));
+
+ phase='tee streamed model';receipt.json=await capture('Export model JSON');
+ const edited=JSON.parse(await readFile(receipt.json.file,'utf8')).model,host=edited.routes.find(r=>r.id===runId);
+ const tee=host.engineering.find(row=>row.type==='TEE'),legs=host.segments.filter(s=>s.sourceSegmentId===segmentId);
+ const branch=edited.routes.find(r=>r.id===tee.id+'/branch');
+ assert.equal(tee.lastPoint.x,point.x);
+ assert.equal(branch.spec.pipeline,'Indexed tee branch');
+ const supports=host.engineering.filter(row=>row.id.startsWith('tee-shoe'));
+ assert.deepEqual(supports.map(row=>row.anchor.segmentId),legs.map(s=>s.id));
+ const nodes=new Map(host.nodes.map(n=>[n.id,n]));
+ const sourceSpan=run.segments.find(row=>row.id===segmentId);
+ const sourceEnds=[sourceSpan.from,sourceSpan.to].map(id=>run.nodes.find(n=>n.id===id).x);
+ for(const [i,support] of supports.entries()){
+  const a=nodes.get(legs[i].from),b=nodes.get(legs[i].to),sourceSupport=run.engineering.find(row=>row.id===support.id);
+  const originalX=sourceEnds[0]+(sourceEnds[1]-sourceEnds[0])*sourceSupport.anchor.fraction;
+  assert.ok(Math.abs(a.x+(b.x-a.x)*support.anchor.fraction-originalX)<1e-6,'retained support station');
+ }
+ assert.deepEqual(edited.routes.find(r=>r.id===stackId),project.model.routes.find(r=>r.id===stackId));
+ assert.deepEqual(edited.connections[0],project.model.connections[0]);
+ assert.deepEqual(edited.connections[1],{id:tee.id+'/link/branch',a:{routeId:runId,nodeId:tee.ports.branch},
+  b:{routeId:branch.id,nodeId:branch.nodes[0].id},gapAtLink:0});
+ phase='tee streamed MTO';receipt.csv=await capture('Export occurrence CSV');
+ let rows=0,traced=false;
+ for await(const line of createInterface({input:createReadStream(receipt.csv.file),crlfDelay:Infinity})){
+  if(rows===0)assert.match(line,/^"Owner","Occurrence ID","Route ID"/);
+  if(line.includes(tee.id)&&line.includes(tee.payload.catalogueRecordId))traced=true;
+  rows++;
+ }
+ assert.ok(traced);assert.equal(rows-1,count+2+host.engineering.length+edited.components.length);
+ receipt.csv.occurrences=rows-1;
+ receipt.tee={owner:runId,alternate:stackId,segmentId,stationMm,id:tee.id,remappedAttachmentPages:changedSupportPages.length,
+  changedPages:step.pages.length,reusedSegmentPages:stable.length,collisionBlocked:true,nativeHistoryReplayed:true};
+ receipt.recovery={knownGood,unchangedTargetSha256:unchanged.sha256,recoveredRevision:1,undoRevision:2,redoRevision:3};
+ receipt.reopened=true;
+}
+
 try{
  await launch();phase='blank';sample();await sampling;
  if(cdp)timer=setInterval(sample,3200);
- if(count<=20000){
+ if(count<=20000&&!teeReplay){
   const file=path.join(folder,'Resident conversion witness.solidplan'),witness=indexedFixture().project;
   await writeFile(file,serializeProject({...witness,name:'Resident conversion witness'}));
   await page.setInputFiles('#hifi-input-project',file);
@@ -152,6 +265,8 @@ try{
  phase='verified direct save';await btn('Save to a file').click();await statusText(/Saved and reopened file · revision 0/).waitFor({timeout:120000});
  const knownGood=await retainedFile('before-interruption.solidplan');
  assert.equal((await openIndexedPackage(new Blob([await readFile(knownGood.file)]))).manifest.revision,0);
+ if(teeReplay)await runTee(knownGood);
+ else {
  phase='page edit';assert.equal(await coordinate('feed-A'),0);
  await translate();await waitRevision(0);await btn('Apply edit').click();await waitRevision(1);
  await statusText(/^Route details loaded\.$/).waitFor();
@@ -214,13 +329,15 @@ try{
  }
  assert.equal(rows,count+2);assert.match(lastPipe,/P5 UPDATED GRADE/);
  receipt.csv.occurrences=rows-1;receipt.reopened=true;
+ }
  receipt.peak=await metric('Peak page work').textContent();
  assert.ok(parseFloat(receipt.peak)<=workingMiB);
  assert.equal(checksum(await readFile(input)),receipt.fixture.sha256);
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  if(cdp){clearInterval(timer);await sampling;receipt.processMemory=memory;}
  await writeFile(path.join(folder,'smart2d-p5-browser-receipt.json'),JSON.stringify(receipt,null,2));
- console.log('ok - P5 · '+count+' spans · '+decoded+' decoded bytes · '+workingMiB+' MiB working set · interrupted save, recovery, history, native reopen, JSON and MTO');
+ console.log('ok - P5 · '+count+' spans · '+decoded+' decoded bytes · '+workingMiB+' MiB working set · '+
+  (teeReplay?'tee ownership, cross-page split and attachment remap, ':'')+'interrupted save, recovery, history, native reopen, JSON and MTO');
 }catch(error){
  await page.screenshot({path:path.join(folder,'failure.png')}).catch(()=>{});
  console.error(await panel().innerText({timeout:1500}).then(t=>t.slice(-2200)).catch(()=>''),errors);

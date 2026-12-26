@@ -62,7 +62,7 @@ export function attachEngineeringWorkspace({engine,activate,isCadActive,subscrib
   if(closed||!current())return;
   if(indexed){if(file)await indexed.load(file);return;}
   indexed=openIndexedWorkspace({file,defaultLimit:runtimeSettings?.get().indexedWorkingSetMiB,onLimitChange:indexedWorkingSetMiB=>runtimeSettings?.update({indexedWorkingSetMiB}),
-   getProject:()=>createProject(engine.getState(),client.name,client.workspace),download,onClose:()=>{indexed=null;}});
+   getProject:()=>createProject(engine.getState(),client.name,client.workspace),catalogueResolver,download,onClose:()=>{indexed=null;}});
  }
  listeners.push(()=>indexed?.close());
  function syncRelink(){
