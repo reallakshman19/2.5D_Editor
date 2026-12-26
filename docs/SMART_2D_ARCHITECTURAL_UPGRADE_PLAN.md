@@ -1,16 +1,16 @@
 # Smart 2D architectural upgrade plan
 
-**Decision proposed for the static editor** · 26 December 2026 · Based on `8ddb7686` plus the local [drafting audit changes](SMART_2D_DRAFTING_AUDIT.md). This is a design and delivery plan. The measurements below describe today's code. The release targets are proposals.
+**P0–P5 release record · 26 December 2026 UTC.** The plan began at `8ddb7686` using the [original drafting audit](SMART_2D_DRAFTING_AUDIT.md). P0–P5 shipped in the static Pages editor at `7b732487ae0b4aeba3d28e38a74846a86fd4ce02`. Sections 2–7 record the baseline, design and targets. Sections 8–13 record the delivered work and evidence. [Deployed commit](https://github.com/reallakshman19/2.5D_Editor/commit/7b732487ae0b4aeba3d28e38a74846a86fd4ce02) · [Live qualification](#13-deployed-release-and-live-qualification)
 
 ## 1. Design for the working area, account for the whole plant
 
 Keep one editable engineering model. Give each accepted edit a revision, an exact set of changed records, and the dependencies that need rechecking. The canvas, property editor, material take-off (MTO), interference checks and file writers should all consume that revision. Load and draw detail near the designer. Keep a lightweight directory of the entire plant so a pipe outside the view can still affect a snap, a clash or a quantity.
 
-**First release to build** — connect a new branch to an existing tee by snapping in plan, preview the consequences, commit once and see the same connection in 3D, diagnostics and UXML. Undo and reopen must restore the same engineering state. Run this on WT01 and inside a 100,000-span fixture with an offscreen interference. This exercises the architecture before committing to a new project format or a full UI redesign.
+**First delivery slice.** The branch workflow established the prepared edit contract before the indexed project format. It qualified plan snap, preview, commit, 3D, diagnostics, UXML, undo and reopen on the audit and scale fixtures. [P0 and P1 implementation](#8-p0-and-p1-implementation)
 
 **Professional workflow outcome** — designers can answer “what will change?”, “why was this part chosen?”, “what has actually been checked?” and “can I recover and issue this exact revision?” directly in the editor. The application remains a static download. All project computation and storage stay on the user's device by default.
 
-## 2. Evidence and current limits
+## 2. Pre-upgrade evidence and limits
 
 | Existing capability to retain | Gap to close |
 | --- | --- |
@@ -116,7 +116,7 @@ Give a full check a revision, rule version, scope, work queue, resumable cursor 
 
 ## 6. Delivery order and gates
 
-Each stage ships behind an independently reversible feature switch where behavior changes. Compare old and new readers on the same inputs. Only the selected writer can commit. A rollback must keep a compatible reader for files already created.
+The rollout design calls for reversible feature switches where behavior changes. Compare old and new readers on the same inputs. Only the selected writer can commit. A rollback must keep a compatible reader for files already created.
 
 | Stage | Deliverable and dependencies | Exit test |
 | --- | --- | --- |
@@ -127,34 +127,34 @@ Each stage ships behind an independently reversible feature switch where behavio
 | P4 · Equipment and drafting | Reuse P1 references and P3 evidence for heads, axial nozzles, saddles, hardware, dimensions and annotation layout. | Move a head, change a reducer and split a span. Verify references, symbol direction, measured values, conflicts, undo, reload and export disclosures. |
 | P5 · Projects beyond memory | Start the file and memory feasibility test in P0. Proceed after P2 if open/save or residency exceeds target. Deliver indexed package reader, staged writer, page-backed commands and streamed exports in that order. Can run alongside P3–P4. | Open a project larger than the configured working set, edit across pages, export all records and recover after interruption. Prove equivalence with a fully resident reference on smaller pairs. |
 
-**First three pull requests.** PR1 adds measurement and negative fixtures only. PR2 adds the physical-face index in shadow mode, comparing exact candidate sets with the existing search including same-XY different-Z, branch occupancy, cross-line links and undo. PR3 enables snap preview and revision-checked commit for existing outlets only, with browser, UXML and recovery tests. Interior splits and corner placement follow the validated contract.
+**Qualification sequence.** Measure the baseline and negative fixtures first. Compare physical-face discovery with the earlier search, including stacked elevations, occupancy, cross-line links and undo. Qualify snap preview and revision-checked commit for existing outlets before interior splits and corner placement. The deployed evidence and remaining qualification work follow in sections 13 and 14.
 
 ### Traceability to all 20 audit rows
 
-“Keep” marks a local implementation or existing capability that needs regression protection. “Extend” identifies planned scope beyond it.
+**16 closed · 4 partial** in the qualified release scope. The [original audit](SMART_2D_DRAFTING_AUDIT.md#gap-findings-and-disposition) records the finding-level disposition and distinguishes editor behavior from remaining project data.
 
-| # | Finding | Keep | Extend and verify |
+| # | Finding | Status | Qualified behavior or remaining work |
 | ---: | --- | --- | --- |
-| 1 | Valve handles | Shared axial angle | P3 · Reversed body frame, round trip and matching 2D/3D orientation |
-| 2 | Reducer and OLET discovery | Filtered menu and row discriminator | P3 · Contextual compatibility, reason for excluded rows and pin checks |
-| 3 | Disconnected branches | Explicit checked links | P1 · Snap to vacant faces without merging line identities |
-| 4 | Snap and corner tees | Existing eligible Auto Tee | P3 · Atomic split, trim, rehost and branch with explicit run ownership |
-| 5 | Measurement datum | Start/end weld face options | P4 · Persistent datum identity after fitting replacement |
-| 6 | Vertical pipe | XYZ, ±Z and end-on symbol | P1/P4 · Stacked selection and elevation dimensions |
-| 7 | Inspector propagation | Atomic line edits and retained overrides | P3 · Per-field provenance and multi-line diff |
-| 8 | Advanced property reset | Sticky field and scope | P3 · Mixed values, selection changes and cancellation |
-| 9 | Repetitive specifications | Seeded project defaults | P3 · Versioned class packs and operating-case evidence |
-| 10 | Title and downloads | Title, existing handle and safe filenames | P2/P5 · Recover rename, Save As and verify on-disk reopen |
-| 11 | Support identity and size | Editable tag and actual host span | P3/P4 · Hardware source, station remap and explicit rehost conflict |
-| 12 | Size and schedule order | Preferred sequence and numeric sort | P3 · Separate allowed, preferred and available choices |
-| 13 | Converted elbow | Two tangents, turn and contextual rating | P3 · Preserve source dimensions, reject short legs and test near tolerance |
-| 14 | Downstream reducer | Catalogue-backed run preview | P3 · Connected flip and batch replacement across page boundaries |
-| 15 | OLET interference | Verified outward first span only | P2 · Retain reversed, adjacent and unrelated clash controls |
-| 16 | Open ends and missing OD | Physical incidence and explicit unknowns | P2/P3 · Split/merge validity and evidence-backed reconciliation |
-| 17 | MTO warning totals | Separate unknown hardware and mass | P3 · Quantity coverage and traceable exceptions per issue revision |
-| 18 | Label culling | Protected selection and density control | P2/P4 · Collision layout, viewport budgets and pinned annotations |
-| 19 | Vessel and supports | Shell and nozzle records | P4 · Authored head, mounted face, saddles and downstream impact |
-| 20 | Multi-edit and dimensions | Change scopes and previews | P3/P4 · Box selection, one undo and persistent measured references |
+| 1 | Valve handles | Closed | Shared axial angle, matching 2D and 3D direction, and stored operator data. |
+| 2 | Reducer and OLET discovery | Closed | Fitting menu access, filtered rows and pinned source distinctions. |
+| 3 | Disconnected branches | Closed | P1 checked links to vacant faces with line identities preserved. |
+| 4 | Snap and corner tees | Partial | P1/P3 deliver prepared branch links and atomic eligible tee insertions. Ordinary route snapping still needs an integrated connection preview. |
+| 5 | Measurement datum | Closed | Start and end weld faces plus P4 fitting-face identities that survive replacement. |
+| 6 | Vertical pipe | Closed | XYZ, positive and negative Z steps, end-on symbols, stacked picks and elevation dimensions. |
+| 7 | Inspector propagation | Closed | P3 line edits batch atomically and retain occurrence overrides. |
+| 8 | Advanced property reset | Closed | Active scope and field survive Inspector rebuilds, with Apply feedback. |
+| 9 | Repetitive specifications | Partial | P3 presets and sourced validation are available. Approved class sections and operating-case rules remain open. |
+| 10 | Title and downloads | Closed | Resident rename and P5 staged native save, revision tracking and on-disk reopen. |
+| 11 | Support identity and size | Partial | Tag, actual host section, re-stationing and hardware references are covered. Supplier hardware selection and qualification remain open. |
+| 12 | Size and schedule order | Closed | Preferred sequence, full catalogue selection and numeric schedule sort. |
+| 13 | Converted elbow | Closed | Tangent and turn checks with pinned dimensions and separate line-rating context. |
+| 14 | Downstream reducer | Closed | The resident catalogue-backed preview reconciles the affected run and preserves independently sized branches. |
+| 15 | OLET interference | Closed | The verified outward span is recognized as the authored transition. Reversed and unrelated clashes stay in the review. |
+| 16 | Open ends and missing OD | Closed | P2 physical incidence and P3 source-backed OD reconciliation cover the editor defect. Original project data still require disposition. |
+| 17 | MTO warning totals | Partial | P3 issues and occurrence CSV trace unknowns. Complete supplier hardware and mass evidence remain outstanding. |
+| 18 | Label culling | Closed | P2/P4 retain selected labels and allow collision layout and manual offsets. |
+| 19 | Vessel and supports | Closed | P4 qualified authored heads, centered mounted nozzles, saddles and a bound-pipe preview. |
+| 20 | Multi-edit and dimensions | Closed | P3 batch transactions and P4 persistent, relinkable measured references. |
 
 ## 7. Qualification and release criteria
 
@@ -267,7 +267,7 @@ The packed build ran under the `/cad-editor/` subpath in Chromium 148 with exter
 
 WT01 retained its two existing branch links through the tee insertion and flip. The grouped OD review explicitly assigned three source rows to all eight missing spans. The sketch fixture blocked a colliding tee direction and a colliding flip, retained its unresolved short leg, and issued the branch in the clear direction. Both audited models emitted UXML with the expected authored relation IDs. WT01 also emitted reviewed PCF and DXF and a draft receipt before scanning clearance.
 
-The 100k replay applied a tee, proved a blocked two-part Change wrote neither part, and committed an allowed batch in one revision. Clearance paused after 1,067 spans, restored that count after the panel reopened, and covered all 100,007 spans in about 2.49 s after Resume. It reported `witness-200/s` against `witness-240/s` once. The issue included a 9,008,318-byte native project and an 85,003,748-byte MTO CSV. The tee preview took about 1.26 s in this run, including its on-demand envelope check. The main-thread obstacle index is built on demand per model snapshot. Large UXML serialization and lower-memory devices remain capacity measurements for P5.
+The 100k replay applied a tee, preserved both parts when a two-part Change was blocked, and committed an allowed batch in one revision. Clearance paused after 1,067 spans, restored that count after the panel reopened, and covered all 100,007 spans in about 2.49 s after Resume. It reported `witness-200/s` against `witness-240/s` once. The issue included a 9,008,318-byte native project and an 85,003,748-byte MTO CSV. The tee preview took about 1.26 s in this run, including its on-demand envelope check. The main-thread obstacle index is built on demand per model snapshot. Large UXML serialization and performance on lower-memory devices still need separate qualification.
 
 Run `npm run test:smart2d` and `npm run test:smart2d:p3:site` after building the packed site in `reports/site`. The browser test accepts `--wt01`, `--sketch`, `--site` and `--receipts` paths. Use `--interchange` for the additional WT01 outputs. The Pages workflow runs the packed test at 10k spans. The production build uses the same client-side workers, local file downloads and project storage as earlier stages. [Packed browser journey](../tests/site/smart2d-p3-browser.mjs) · [P3 transaction tests](../tests/smart2d-p3.test.mjs)
 
@@ -293,7 +293,7 @@ Use **Equipment → Equipment 3D modeller → Edit equipment** to add heads, axi
 
 The vessel replays moved the end head from 250 to 350 mm of depth and updated the nozzle-to-terminal dimension from 1,600 to 1,500 mm. Each replay rejected a head move that would consume the adjoining pipe. The audit sources were checked byte-for-byte before and after. The saved V-101 wall had a closed, consistently oriented mesh with both existing radial openings and the new head bore.
 
-The packed browser replays used the `/cad-editor/` subpath with external requests blocked. The packed editor used 17 initial files and 1,354,713 compressed bytes, within the Pages startup budget. The local full artifact validator still requires the CI-built DWG codec bundle. Scale acceptance used the native project plus pre-export review. The two audit replays also inspected UXML and mesh-enabled DXF payloads. The harness captured emitted download bytes when Chromium canceled its disk write, then reopened the native bytes.
+The local P4 replays used the `/cad-editor/` subpath with external requests blocked. That packed editor used 17 initial files and 1,354,713 compressed bytes. Scale acceptance used the native project plus pre-export review. The two audit replays also inspected UXML and mesh-enabled DXF payloads. The local harness captured emitted download bytes when Chromium canceled its disk write. The later live audit replays wrote and reopened the native files and inspected both interchange formats. [Live results](#13-deployed-release-and-live-qualification)
 
 Run `npm run test:smart2d` for the authority, geometry and exchange checks. Build the packed site, then run `npm run test:smart2d:p4:site` or `node tests/site/smart2d-p4-browser.mjs --site <packed-site> --count=100000`. Add `--wt01`, `--sketch` and `--receipts` with their paths for the audit replays and receipt. Pages CI runs the synthetic path at 10k. P4 uses the existing browser workers and native package, with no backend or additional runtime dependency. [Packed browser journey](../tests/site/smart2d-p4-browser.mjs) · [P4 transaction and geometry tests](../tests/smart2d-p4.test.mjs) · [Audit findings](SMART_2D_DRAFTING_AUDIT.md)
 
@@ -321,9 +321,38 @@ The Node tests compare page-backed motion and line changes with the resident aut
 | Streamed outputs | The indexed save was 13,991,126 bytes. The 36,508,418-byte model JSON contained all spans and native model fields. The 98,575,845-byte MTO CSV contained 150,001 occurrences. |
 | Browser process sampling | Combined Chromium working-set samples were 444.3 MiB before open and reached 845.9 MiB during streamed MTO. The process samples include browser and renderer memory. |
 
-The packed editor used 22 initial files and 1,359,036 compressed bytes, within the Pages startup budget. The local full artifact verifier requires the DWG codec bundle built by the Pages workflow.
+The local P5 pack used 22 initial files and 1,359,036 compressed bytes. The subsequent Pages run validated the full artifact with the DWG codec and source bundle. [Live release record](#13-deployed-release-and-live-qualification)
 
 Pass `SMART2D_WT01_FILE` and `SMART2D_SKETCH_FILE` to `npm run test:smart2d` for the two audit inputs. Build the static site, then run `npm run test:smart2d:p5:site` or `node tests/site/smart2d-p5-browser.mjs --site <packed-site> --count=150000 --sample-memory`. The Pages workflow runs the 20k browser gate. All project files and recovery pages stay in browser-local storage or the user's selected file. [Packed browser qualification](../tests/site/smart2d-p5-browser.mjs) · [Authority and format checks](../tests/smart2d-p5.test.mjs) · [Audit findings](SMART_2D_DRAFTING_AUDIT.md)
+
+## 13. Deployed release and live qualification
+
+On 26 December 2026 UTC, Pages deployed `7b732487ae0b4aeba3d28e38a74846a86fd4ce02` from `main`. It includes P0–P5 and the CI catalogue fixes. The build passed the full packaged-site validator, the AC1024 DWG browser check, the Smart 2D workflow suite and the general packed-browser regressions. The publish job succeeded. [Deployment run](https://github.com/reallakshman19/2.5D_Editor/actions/runs/51912207949) · [Deployed commit](https://github.com/reallakshman19/2.5D_Editor/commit/7b732487ae0b4aeba3d28e38a74846a86fd4ce02) · [Live editor](https://reallakshman19.github.io/2.5D_Editor/)
+
+The download of artifact `17897874839` matched the published ZIP SHA-256 `d79de2ca7b78dc1c959c71854117be15257f78412e640f9536667880147001e3`. The extracted site passed the full verifier with 22 startup files and about 1,323 KiB compressed at startup. All 89 served files matched the artifact, totalling 55,382,453 bytes. The eight DWG files included the codec JavaScript, WASM, source archive and licenses. [Artifact workflow](https://github.com/reallakshman19/2.5D_Editor/actions/runs/51912207949) · [Artifact verifier](../tools/verify-pages-site.mjs)
+
+| Live Chromium 148.0.7778.96 replay under `/2.5D_Editor/` | Verified outcome |
+| --- | --- |
+| DWG | The pinned AC1024 line drawing opened as editable geometry. The line endpoints matched the reference coordinates. |
+| WT01 | The 12-span source replay reached 14 spans after the witness edit and split, with zero reported pipe overlaps. The mounted equipment, linear and elevation dimensions, and native reopen passed. UXML and mesh-enabled DXF were inspected. |
+| Sketch | The 35-span source replay reached 37 spans and kept all three existing overlaps and the short-leg finding. The original nozzles stayed intact. The vessel edits and dimensions survived native reopen. UXML and mesh-enabled DXF were inspected. |
+| 150k indexed fixture | The input was 13,983,926 bytes on disk and 36,494,833 bytes decoded. The configured page working set was 4 MiB, with estimated edit work peaking at 2.08 MiB. Interrupting a staged save preserved the prior destination byte-for-byte. Recovery resumed revision 1. Undo and redo produced revisions 2 and 3, and the saved revision 4 reopened. |
+| 150k outputs | The 13,991,126-byte indexed file, 36,508,418-byte model JSON and 98,575,845-byte occurrence CSV matched the emitted hashes after download. The JSON contained all 150,000 spans. The CSV contained 150,001 occurrences. |
+| 150k browser memory | The highest combined Chromium process working-set sample was 853.6 MiB during the MTO export. This includes browser and renderer memory beyond the indexed page working set. |
+
+Both live audit replays updated the nozzle-to-terminal dimension from 1,600 to 1,500 mm and rejected a head move that would consume the adjoining pipe. Both audit input hashes were unchanged. The local qualification passed 35 Smart 2D tests with both audit inputs, including the earlier branch and catalogue cases. The [audit disposition](SMART_2D_DRAFTING_AUDIT.md#gap-findings-and-disposition) records which original requirements are closed.
+
+To replay the live checks, pass the deployed base URL to `--deployed-url` in the P4 and P5 browser scripts. P4 accepts `--audits-only`, `--wt01`, `--sketch` and `--receipts`. P5 accepts `--count=150000`, `--working-mib=4`, `--sample-memory` and `--receipts`. For DWG, set `DWG_PAGES_URL` and point `DWG_PAGES_FIXTURE` to the pinned input, then run `npx playwright test --config tests/dwg/pages.config.js`. The live receipt files and audit models remain local. [P4 replay](../tests/site/smart2d-p4-browser.mjs) · [P5 replay](../tests/site/smart2d-p5-browser.mjs) · [DWG replay](../tests/dwg/pages-open.test.js)
+
+## 14. Remaining work
+
+| Workstream | Open work and closure evidence |
+| --- | --- |
+| Branch and Sketch cleanup | Integrate the prepared, guarded connection into ordinary routing snaps. Qualify it with occupied, angled and stacked faces. Resolve the original Sketch run ownership, free tees, overlaps and short leg with designer-approved geometry and a fresh clearance review. |
+| Class and hardware data | Supply approved class sections, operating limits and source editions for project classes. Add sourced structural support selections, support and bolt quantity or mass evidence, and any missing catalogue schedules with exact source rows. Carry decisions into the occurrence MTO and reviewed issue. |
+| Equipment and full clearance | Keep centered heads and authored saddles as the qualified profile. Add off-axis penetration design and structural or pressure assessment where required. Qualify whole-plant solid clearance for fittings, insulation, vessels and supports beyond the pipe-envelope review. |
+| Indexed editing and delivery | Extend the page-backed authoring scope beyond translation, node moves and line properties. Qualify streaming legacy JSON import, page-spanning operations on very long connected scopes, and further interchange writers. Preserve explicit capacity results for operations whose dependencies exceed the configured working set. |
+| Capacity, reliability and productivity | Measure hardware WebGL and constrained-device profiles on permission-cleared industrial models. Qualify 250k spans, dense racks, long lines, heavy equipment and large exports separately. Extend failure-injection coverage for worker loss, storage limits and rendering context loss. Measure the proposed 50% click reduction with equivalent workflows before making a productivity claim. |
 
 ## Appendix · Reproduce the planted interference
 
