@@ -7,7 +7,7 @@ export {openShapeTool} from './shape-tool.js';
 export {openPlaceTool} from './place-tool.js';
 export {openPipeStrip} from './pipe-strip.js';
 export {openBranchConnectionTool} from './branch-connection-tool.js';
-export {openProductionTeeTool} from './production-tee-tool.js';
+export {openProductionTeeTool,resolveTeeRunPick} from './production-tee-tool.js';
 export {openObjectTool} from './object-tool.js';
 export {openArrayPanel} from './array-panel.js';
 export {openMaterialPanel} from './material-panel.js';

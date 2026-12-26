@@ -1,16 +1,20 @@
 import {physicalPortKey, resolvePhysicalPort} from '../core/engineering/physical-port.js';
 import {checkBranchPortPair} from '../core/engineering/branch-port-connection.js';
 import {branchPointerRegion, portSnapPixels} from '../js/renderer/engineering-port-pick.js';
+import {findBareSpanRuns} from './bare-span-snap.js';
 
 const portKinds = ['outlet', 'terminal'];
 const mm = value => Number(value.toFixed(3));
 const distance = (a, b) => Math.hypot(a.x-b.x, a.y-b.y, a.z-b.z);
 const label = port => [port.line, port.fitting || 'Pipe end', port.dn ? 'DN ' + port.dn : 'DN unresolved', 'EL ' + mm(port.point.z) + ' mm'].join(' · ');
+const portChoices = ports => ports.map(port => ({key:physicalPortKey(port.ref),
+  label:label(port) + (port.warning ? ' · ' + port.warning : ''), target:port, point:port.point}));
 
 async function findPorts(query, region, model, excludeRouteId) {
   const result = await query(region.point, {mode: 'plan', tolerance: region.tolerance, kinds: portKinds, excludeRouteId});
-  if (result?.total > result.hits.length) return {overflow: true, ports: []};
-  const hits = (result?.hits || []).map(hit => ({hit, pixels: region.distance(hit.point)}))
+  if (!result) return {unavailable:true, ports:[]};
+  if (result.total > result.hits.length) return {overflow: true, ports: []};
+  const hits = result.hits.map(hit => ({hit, pixels: region.distance(hit.point)}))
     .filter(({pixels}) => pixels <= portSnapPixels).sort((a, b) => a.pixels - b.pixels);
   // Same-screen picks require a choice when their projected distance is indistinguishable.
   const closest = hits[0]?.pixels ?? Infinity;
@@ -21,13 +25,13 @@ async function findPorts(query, region, model, excludeRouteId) {
   return {ports: ports.filter(port => port.kind !== 'terminal' || !outlets.some(outlet => distance(outlet.point, port.point) <= 1e-6))};
 }
 
-export function createPipeSnapRouting({host, shell, enabled, present}) {
+export function createPipeSnapRouting({host, shell, enabled, present, openTee}) {
   const renderer = shell.renderer, engine = () => shell.getRouteEngine?.();
   let pending = null, start = null, geometryOnly = false;
   let ticket = 0, frame = 0, hover = null, signature = '';
 
-  function show(phase = '', message = '', choices = [], selectedFace = '') {
-    const value = {phase, message, choices, selectedFace, geometryOnly};
+  function show(phase = '', message = '', choices = [], selectedKey = '') {
+    const value = {phase, message, choices, selectedKey, geometryOnly};
     const key = JSON.stringify(value);
     if (key !== signature) { signature = key; present(value); }
   }
@@ -96,26 +100,30 @@ export function createPipeSnapRouting({host, shell, enabled, present}) {
     });
   }
 
-  function showChoices(pick, ports, use, message) {
-    const choices = ports.map(port => ({key: physicalPortKey(port.ref), label: label(port) + (port.warning ? ' · ' + port.warning : '')}));
-    Object.assign(pick, {phase:'choice', ports, use, choiceMessage:message, choices, selectedFace:''});
-    show('choice', message, choices);
+  function showChoices(pick, choices, use, message, phase = 'choice') {
+    Object.assign(pick, {phase, use, choiceMessage:message, choices, selectedKey:'',
+      options:choices.map(({key,label}) => ({key,label}))});
+    show(phase, message, pick.options);
   }
 
   function setChoice(key) {
     const pick = pending;
-    if (pick?.phase !== 'choice' || key && !pick.choices.some(choice => choice.key === key)) return;
+    if (!['choice','run-owner'].includes(pick?.phase)) return;
     if (!pick.current()) return cancel();
-    pick.selectedFace = key;
-    show('choice', pick.choiceMessage, pick.choices, key);
+    const selected = pick.choices.find(option => option.key === key);
+    if (key && !selected) return;
+    pick.selectedKey = key;
+    if (selected?.point) renderer.setSnapGlyph?.({mode:'END',point:selected.point});
+    else renderer.clearSnapGlyph?.();
+    show(pick.phase, pick.choiceMessage, pick.options, key);
   }
 
   function choose() {
     const pick = pending;
-    if (pick?.phase !== 'choice' || !pick.selectedFace) return;
+    if (!['choice','run-owner'].includes(pick?.phase) || !pick.selectedKey) return;
     if (!pick.current()) return cancel();
-    const port = pick.ports.find(port => physicalPortKey(port.ref) === pick.selectedFace);
-    if (port) void pick.use(port);
+    const selected = pick.choices.find(option => option.key === pick.selectedKey);
+    if (selected) void pick.use(selected.target);
   }
 
   async function select(pick, port) {
@@ -144,11 +152,34 @@ export function createPipeSnapRouting({host, shell, enabled, present}) {
       }
       const link = terminal => { pending = null; pick.linkExisting(port, terminal); };
       if (mates.length === 1) return link(mates[0]);
-      if (mates.length > 1) return showChoices(pick, mates, link, 'Choose the existing pipe end to connect.');
+      if (mates.length > 1) return showChoices(pick, portChoices(mates), link, 'Choose the existing pipe end to connect.');
       if (rejected.size) return block([...rejected].join('. '));
     }
     pending = null;
     pick.consume(port, port.point);
+  }
+
+  async function handOffTee(pick, run) {
+    const current = () => pending === pick && pick.current();
+    pick.phase = 'opening-tee';
+    show('preparing', 'Opening tee placement for the selected run…');
+    try {
+      if (!await openTee(run, current) && pending === pick) cancel();
+    } catch (error) {
+      if (!current()) return;
+      pick.phase = 'run-owner';
+      show('run-owner', error.message, pick.options, pick.selectedKey);
+    }
+  }
+
+  function placePointOnly() {
+    const pick = pending;
+    if (pick?.phase !== 'run-owner') return;
+    if (!pick.current()) return cancel();
+    const selected = pick.choices.find(option => option.key === pick.selectedKey);
+    pending = null;
+    showStart();
+    pick.consume(null, selected && !selected.target.vertical ? selected.point : null);
   }
 
   async function click(event, scope, consume) {
@@ -167,8 +198,18 @@ export function createPipeSnapRouting({host, shell, enabled, present}) {
     if (overflow) return block('Zoom in to identify the intended pipe end.');
     if (ports.length === 1) return select(pick, ports[0]);
     if (ports.length > 1) {
-      showChoices(pick, ports, port => select(pick, port), 'Choose the pipe end and elevation.');
+      showChoices(pick, portChoices(ports), port => select(pick, port), 'Choose the pipe end and elevation.');
       return;
+    }
+    if (!result.unavailable && openTee && typeof shell.queryRouteSpatial === 'function') {
+      let bare;
+      try { bare = await findBareSpanRuns(shell.queryRouteSpatial, region, model); }
+      catch (error) { if (pending === pick) block(error.message); return; }
+      if (pending !== pick) return;
+      if (!pick.current()) return cancel();
+      if (bare.overflow) return block('Zoom in to identify the pipe span.');
+      if (bare.choices.length) return showChoices(pick, bare.choices, run => handOffTee(pick, run),
+        'Choose the run owner before opening tee placement for a new branch.', 'run-owner');
     }
     pending = null;
     showStart();
@@ -222,7 +263,7 @@ export function createPipeSnapRouting({host, shell, enabled, present}) {
     busy: () => Boolean(pending),
     remember(port) { start = port; showStart(); },
     clearStart() { start = null; if (!pending) show(); },
-    setChoice, choose,
+    setChoice, choose, placePointOnly,
     leave() { stopHover(); if (!pending) showStart(); },
     retire() { geometryOnly = false; cancel({forgetStart: true, silent: true}); },
     setGeometryOnly(value) { geometryOnly = value; cancel({forgetStart: true}); },

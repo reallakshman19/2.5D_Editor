@@ -51,6 +51,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   const isPipeDraw = state => state.mode === 'line-draw' || state.mode === 'polyline-draw';
   const pipeSnaps = createPipeSnapRouting({host: container, shell: shellApi,
     enabled: () => snapController.isSnapEnabled() && snapController.activeModes.includes('END') && !snapController.isOrthoEnabled(),
+    openTee: (run,current) => hudTools.openTeeFromSnap?.(run,current),
     present: pipeConnection => store.patch({pipeConnection}),
   });
   const patchDraft = (draft) => store.patch({ draft, draftPoints: draft.points || [], currentPreviewPoint: draft.previewPoint || null, errors: draft.errors || [] });
@@ -545,7 +546,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   const api = {
     submitTypedPoint,finishPath,
     setPipeSnapGeometryOnly: pipeSnaps.setGeometryOnly, setPipeSnapTarget:pipeSnaps.setChoice, choosePipeSnap:pipeSnaps.choose,
-    applyPipeSnap:pipeSnaps.apply, cancelPipeSnap:()=>pipeSnaps.cancel(),
+    applyPipeSnap:pipeSnaps.apply, cancelPipeSnap:()=>pipeSnaps.cancel(), placePipeSnapPoint:pipeSnaps.placePointOnly,
     cancel: () => (_isCadActive?.() && _cadBridge ? _cadBridge.handleCancel() : cancelHud()),
     getState: () => store.getState(), showExternalEdit:tool=>store.patch({visible:true,mode:'external-edit',activeTool:tool,errors:[]}), showLineMode: activateLine, showPolylineMode: activatePolyline, showSplineMode: activateSpline,
     showBranchMode:()=>hudTools.connectBranch?.(),showCircleMode: activateCircle, showArcMode: activateArc,showRectangleMode:()=>activatePlanarGuide('RECTANGLE'),showPolygonMode:()=>activatePlanarGuide('POLYGON'),showEllipseMode:()=>activatePlanarGuide('ELLIPSE'),showPathMode:owner=>activatePlanarGuide('LINE',owner), activateModifyTool, showInsertMode: openInsert,patchLine:p=>{const s=store.getState();if(s.mode==='line-draw'&&!pipeSnaps.busy()){if(p.awaitingAnchorClick)pipeSnaps.clearStart();store.patch({...('awaitingAnchorClick' in p?{awaitingAnchorClick:p.awaitingAnchorClick}:{}),draft:safeResolveLineDraftPreview({...s.draft,...p}),errors:[],notice:null});}},

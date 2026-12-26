@@ -1,6 +1,6 @@
 # Smart 2D architectural upgrade plan
 
-**Release record · 26 December 2026 UTC.** The plan began at `8ddb7686`. P0–P5 first shipped in the static Pages editor at `7b732487ae0b4aeba3d28e38a74846a86fd4ce02`. The ordinary pipe snap follow-up was deployed and qualified at `e4a0fae2d24df07b1a7b51a64705bef4994e6388`. Sections 2–7 record the baseline, design and targets. Sections 8–15 record delivered work, remaining gaps and release evidence. [Original drafting audit](SMART_2D_DRAFTING_AUDIT.md) · [P0–P5 release](#13-deployed-release-and-live-qualification) · [Ordinary snap release](#15-ordinary-pipe-snap-qualification)
+**Release record · 26 December 2026 UTC.** The plan began at `8ddb7686`. P0–P5 first shipped in the static Pages editor at `7b732487ae0b4aeba3d28e38a74846a86fd4ce02`. The ordinary pipe snap follow-up was deployed and qualified at `e4a0fae2d24df07b1a7b51a64705bef4994e6388`. Sections 2–7 record the baseline, design and targets. Sections 8–16 record delivered work, remaining gaps and qualification evidence. [Original drafting audit](SMART_2D_DRAFTING_AUDIT.md) · [P0–P5 release](#13-deployed-release-and-live-qualification) · [Ordinary snap release](#15-ordinary-pipe-snap-qualification)
 
 ## 1. Design for the working area, account for the whole plant
 
@@ -138,7 +138,7 @@ The rollout design calls for reversible feature switches where behavior changes.
 | 1 | Valve handles | Closed | Shared axial angle, matching 2D and 3D direction, and stored operator data. |
 | 2 | Reducer and OLET discovery | Closed | Fitting menu access, filtered rows and pinned source distinctions. |
 | 3 | Disconnected branches | Closed | P1 checked links to vacant faces with line identities preserved. |
-| 4 | Snap and corner tees | Partial | Ordinary **Pipe** and **Pipe run** snaps to authored outlets and free terminals are closed in the qualified Model plan view. Eligible interior and corner placement is closed through the separate tee preview. The ordinary bare-span handoff and the original Sketch repairs remain open. [Finding 4 closure](SMART_2D_DRAFTING_AUDIT.md#finding-4-closure) |
+| 4 | Snap and corner tees | Partial | The deployed release covers authored outlets and free terminals in Model plan view and eligible placements through the separate tee preview. The bare-span handoff has passed local qualification. The original Sketch repairs remain open. [Finding 4 closure](SMART_2D_DRAFTING_AUDIT.md#finding-4-closure) |
 | 5 | Measurement datum | Closed | Start and end weld faces plus P4 fitting-face identities that survive replacement. |
 | 6 | Vertical pipe | Closed | XYZ, positive and negative Z steps, end-on symbols, stacked picks and elevation dimensions. |
 | 7 | Inspector propagation | Closed | P3 line edits batch atomically and retain occurrence overrides. |
@@ -348,7 +348,7 @@ To replay the live checks, pass the deployed base URL to `--deployed-url` in the
 
 | Workstream | Open work and closure evidence |
 | --- | --- |
-| Ordinary snap to a bare span | Carry the picked span and station into the prepared tee preview. Reuse its checks for run ownership, the exact catalogue record, takeouts and retained attachments. Qualify the handoff for ambiguous and stacked run candidates. **Insert automatic tee** remains the qualified entry point for bare-span and corner placement. |
+| Bare-span handoff release | The packed-site candidate passes the run ownership and station handoff checks. The live evidence still covers the separate **Insert automatic tee** entry point for bare-span and corner placement. [Local candidate qualification](#16-bare-span-snap-to-tee-handoff) |
 | Original audit geometry and data | Assign the shared Sketch run to its intended line before repairing the free tees, three overlaps and 400 mm leg against a 457 mm tangent. Replay clearance after designer-approved edits. WT01's eight missing ODs still need an explicit project decision using the demonstrated exact-row reconciliation. |
 | Class and hardware data | Supply approved class sections, operating limits and source editions for project classes. Add sourced structural support selections, support and bolt quantity or mass evidence, and any missing catalogue schedules with exact source rows. Carry decisions into the occurrence MTO and reviewed issue. |
 | Equipment and full clearance | Keep centered heads and authored saddles as the qualified profile. Add off-axis penetration design and structural or pressure assessment where required. Qualify whole-plant solid clearance for fittings, insulation, vessels and supports beyond the pipe-envelope review. |
@@ -375,6 +375,20 @@ In Model plan view, **Pipe** and **Pipe run** query the existing worker index fo
 Both audit source hashes matched before and after verification. The ordinary snap replays checked the emitted native and UXML bytes. The separate P4 replays reopened both copies after equipment, dimension and split edits, with 14 spans in WT01 and 37 in Sketch. Their UXML and mesh-enabled DXF exports were also checked. [Finding 4 closure](SMART_2D_DRAFTING_AUDIT.md#finding-4-closure) · [Drafting replay](../tests/site/smart2d-p4-browser.mjs) · [Indexed recovery replay](../tests/site/smart2d-p5-browser.mjs)
 
 Run `node tests/site/smart2d-branches-browser.mjs --site <packed-site> --ordinary-only --wt01 <input> --sketch <input> --ordinary-spans 150000 --receipts <folder>` for the ordinary drafting replays. Use the P5 browser replay with `--count=150000 --working-mib=4` for the indexed recovery and export check. Both scripts accept `--deployed-url <Pages base URL>` for the same replays against a deployed build.
+
+## 16. Bare-span snap-to-tee handoff
+
+In the local candidate, ordinary **Pipe** and **Pipe run** snaps check authored physical faces first and then use the existing spatial worker to look up bare spans. **Run owner and elevation** starts unselected, including when the worker returns a single run. **Open tee for selected run** carries the run identity and station into **Insert automatic tee**. **Place point only** continues coordinate drafting. An explicit station is required when choosing an end-on run in plan.
+
+The existing tee preview checks the source fitting, takeouts, retained attachments and nearby pipe envelopes. It publishes the run split, tee, branch and link in the same undoable revision. The handoff runs in the loaded engineering editor. [Bare-span discovery](../hud/bare-span-snap.js) · [Prepared tee operation](../core/engineering/production-tee.js)
+
+| Local Pages replay | Verified outcome |
+| --- | --- |
+| WT01 | Reconciled eight missing ODs from exact catalogue rows on the working copy and applied its two original branch links. Ordinary Pipe required a run owner and carried the snapped station into the tee form. The reviewed issue and native reopen retained 14 spans, three links and zero reported overlaps. |
+| Sketch | Ordinary Pipe run handed off the selected source span and station. The preview blocked the obstructed branch direction and then applied the clear direction. The reopened working copy had 37 spans, one new link and the three existing reported overlaps. |
+| 150k resident fixture | Lengthened two test spans on stacked runs to exercise takeout and explicit ownership. The coordinate-only action left the model unchanged. Selecting the intended run carried its 1,500 mm station into the tee form. Undo and redo covered the full edit, and the native download reopened with 150,002 spans and both the original and new links. |
+
+Both original audit checksums were verified. The original 150k indexed fixture separately passed interrupted-save recovery, native reopen and whole-model exports with a 4 MiB configured page working set. The candidate passed the full Pages verifier with the verified DWG bundle and 22 startup files at about 1,324 KiB compressed. The browser replays ran under a project subpath with outside requests blocked. Run `node tests/site/smart2d-p3-browser.mjs --site <packed-site> --bare-span --wt01 <input> --sketch <input> --count=150000 --receipts <folder>` to replay the handoff. Replace `--site` with `--deployed-url <Pages base URL>` for a hosted replay and add `--recover-tee` to restore the edited model through browser recovery. [Browser journey](../tests/site/smart2d-p3-browser.mjs) · [Indexed regression](../tests/site/smart2d-p5-browser.mjs)
 
 ## Appendix · Reproduce the planted interference
 

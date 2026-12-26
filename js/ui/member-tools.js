@@ -25,6 +25,13 @@ export function createMemberTools(shell){
  // Fittings find the pipe themselves. The pipe tools show their size, schedule and class as long as they run.
  const resolver=()=>shell.getCatalogueResolver(),elbow=corner=>shell.autoBendRoute({source:'corner',view:{selectedComponent:corner}});
  const openTee=start(m=>m.openProductionTeeTool({...common(),query:shell.queryRouteSpatial,resolver}));
+ hudTools.openTeeFromSnap=(run,isCurrent)=>whileOpening(load().then(m=>{
+  if(!isCurrent())return false;
+  const initialRun=m.resolveTeeRunPick(shell.getRouteEngine().getState().model,run);
+  shell.cancelTool();
+  try{m.openProductionTeeTool({...common(),query:shell.queryRouteSpatial,resolver,initialRun});return true;}
+  catch(error){failed(error);return false;}
+ }));
  hudTools.place=kind=>start(m=>m.openPlaceTool({kind,...common(),resolver,elbow,open:hudTools.place,openTee}))();
  hudTools.connectBranch=start(m=>m.openBranchConnectionTool({...common(),query:shell.queryRoutePorts,openTee}));
  let strip=null,shown='';

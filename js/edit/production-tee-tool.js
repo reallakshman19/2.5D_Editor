@@ -17,7 +17,18 @@ const vectors = axis => {
   return [first,reverse(first),second,reverse(second)];
 };
 
-export function openProductionTeeTool({host,hud,renderer,getEngine,query,resolver,status}) {
+export function resolveTeeRunPick(model, hit) {
+  const pipe = teePipeBasis(model, hit);
+  const {a,b,axis,length} = pipe, {station} = hit;
+  if (!Number.isFinite(station) || station < -1e-6 || station > length+1e-6) throw Error('Pick a station on the current pipe span.');
+  const point = {x:a.x+axis.x*station, y:a.y+axis.y*station, z:a.z+axis.z*station};
+  const vertical = Math.hypot(axis.x,axis.y) < 1e-6;
+  const elevation = vertical ? mm(Math.min(a.z,b.z))+' to '+mm(Math.max(a.z,b.z)) : mm(point.z);
+  const line = (routeLineNumber(pipe.route)||hit.routeId)+' / '+hit.segmentId;
+  return {...hit,pipe,point,length,vertical,line,end:station<=length/2?'from':'to',directions:vectors(axis),label:line+' · EL '+elevation};
+}
+
+export function openProductionTeeTool({host,hud,renderer,getEngine,query,resolver,status,initialRun=null}) {
   const engine = getEngine(), model = () => engine.getState().model;
   if (!isBranchPlanView(renderer)) renderer.setView('plan');
   const T = renderer.getThree(), overlay = new T.Group();
@@ -105,7 +116,7 @@ export function openProductionTeeTool({host,hud,renderer,getEngine,query,resolve
     choices=[];choice='';picked.push(item);
     if (mode==='INTERIOR') {
       if (!input.length) input.length='1000';
-      Object.assign(input,{station:item.vertical?'':String(Number(item.station.toFixed(6))),size:dnText(item.pipe.values.size),
+      Object.assign(input,{station:item.vertical?'':String(item.station),size:dnText(item.pipe.values.size),
         schedule:String(item.pipe.values.schedule),direction:'0'});
     }
     mark(item.point);
@@ -122,15 +133,14 @@ export function openProductionTeeTool({host,hud,renderer,getEngine,query,resolve
       if (!result) return show('Pipe index is unavailable. Try the pick again.','problem');
       if (result.total>result.hits.length) return show('Zoom in to identify the intended pipe.','ask');
       const items=[], failures=new Set();
-      for (const item of result.hits) {
-        if (region.distance(item.point)>portSnapPixels) continue;
+      for (const hit of result.hits) {
+        if (region.distance(hit.point)>portSnapPixels) continue;
         try {
-          const pipe=teePipeBasis(snapshot,item),nearest=item.station<=item.length/2?'from':'to';
-          for(const end of mode==='CORNER'&&item.vertical?['from','to']:[nearest]){
-            const p=mode==='CORNER'?(end==='from'?pipe.a:pipe.b):item.point;
-            const elevation=item.vertical&&mode==='INTERIOR'?mm(pipe.a.z)+' to '+mm(pipe.b.z):mm(p.z);
-            items.push({...item,pipe,point:p,end,directions:vectors(pipe.axis),
-              label:(routeLineNumber(pipe.route)||item.routeId)+' / '+item.segmentId+' · EL '+elevation+(mode==='CORNER'?' · '+end:'')});
+          const item=resolveTeeRunPick(snapshot,hit);
+          if (mode==='INTERIOR') items.push(item);
+          else for (const end of item.vertical ? ['from','to'] : [item.end]) {
+            const point=end==='from'?item.pipe.a:item.pipe.b;
+            items.push({...item,point,end,label:item.line+' · EL '+mm(point.z)+' · '+end});
           }
         } catch (error) {failures.add(error.message);}
       }
@@ -193,7 +203,8 @@ export function openProductionTeeTool({host,hud,renderer,getEngine,query,resolve
     rev=current;
     if (!applying) reset('Model changed. Pick the pipe again.');
   });
-  show();
+  if (initialRun) choose(initialRun);
+  else show();
   hud().showPathMode({tool:'production-tee',pointer:(event,phase) => void pick(event,phase),closed() {
     closed=true;ticket++;unsubscribe();mark(null);clearOverlay();renderer.removeOverlayGroup(overlay);strip.destroy();
   }});
