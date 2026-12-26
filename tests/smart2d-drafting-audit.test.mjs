@@ -12,7 +12,7 @@ import {serializeEngineeringUxml} from '../formats/engineering/export-uxml.js';
 import {valveOperatorCommand,valveOperatorDirection} from '../core/engineering/valve-operator.js';
 import {compileEditorFitting} from '../domains/piping/graphic-mapping.js';
 import {buildDraft2dValve,centreLinePieces,draftOutlinePieces,VERTICAL_MARK_VERTICES} from '../domains/piping/draft2d-renderer.js';
-import {createCatalogueLibrary} from '../data/catalogue/library.js';
+import {loadCatalogue} from './designer/catalogue.mjs';
 import {planPartChange} from '../core/engineering/part-change-plan.js';
 import {comparePipeSchedules,preferredPipeSizeSteps} from '../core/engineering/pipe-selection-order.js';
 import {nextSize} from '../core/engineering/part-change-basis.js';
@@ -133,7 +133,7 @@ test('a reducer run resizes a stale authored elbow using two catalogue tangent l
   const route={id:'R-01',spec:{size:'300',schedule:'40',rating:'600',odMm:323.8,wallThicknessMm:10.31},nodes:[
     node('start',0),node('big',2000),node('small',2203),node('t1',4543),node('cp',5000),node('t2',5000,457),node('end',5000,2000),
   ],segments:[span('s1','start','big'),span('s2','small','t1'),span('s3','t2','end')],engineering:[reducer,elbow]};
-  const library=createCatalogueLibrary({read:async name=>JSON.parse(await readFile(new URL('../data/catalogue/snapshot/'+name,import.meta.url),'utf8'))});
+  const {library}=await loadCatalogue();
   const engine=createRouteEngine();
   try{
     engine.replaceProject({model:modelOf(route)});
