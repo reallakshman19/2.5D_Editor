@@ -1,12 +1,15 @@
 // The app's own catalogue snapshot, read from disk, for the designer jobs and stress models.
 import {readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {createCatalogueLibrary,createDesignerCatalogueResolver,preloadPipeSections} from '../../data/catalogue/library.js';
 import {createMasterDbStore} from '../../data/masterdb-store.js';
 import {PCD_FAMILIES} from '../../data/catalogue/source-pin.js';
 let loaded=null;
 export function loadCatalogue(){
  return loaded??=(async()=>{
-  const library=preloadPipeSections(createCatalogueLibrary({read:async name=>JSON.parse(await readFile(new URL('../../data/catalogue/snapshot/'+name,import.meta.url)))}));
+  const directory=process.env.DESIGNER_CATALOGUE_SNAPSHOT||fileURLToPath(new URL('../../data/catalogue/snapshot/',import.meta.url));
+  const library=preloadPipeSections(createCatalogueLibrary({read:async name=>JSON.parse(await readFile(resolve(directory,name),'utf8'))}));
   const resolver=createDesignerCatalogueResolver(createMasterDbStore(),library);
   await Promise.all(PCD_FAMILIES.map(f=>library.loadFamily(f)));
   /** The one record with these values; asking for something that is not there or not unique is a mistake in the test. */

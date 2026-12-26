@@ -113,6 +113,8 @@ jobs:
       - name: Compare the packed site with its source, offline visit and update
         run: node tests/site/packed-site-browser.mjs --source _stage --site _site && node tests/site/everyday-use-browser.mjs --site _site && node tests/site/one-switch-browser.mjs --site _site && node tests/site/selection-bar-browser.mjs --site _site && node tests/site/workspaces-browser.mjs --site _site && node tests/site/room-browser.mjs --site _site && node tests/site/plant-export-browser.mjs --site _site
       - name: Qualify Smart 2D engineering workflows
+        env:
+          DESIGNER_CATALOGUE_SNAPSHOT: ${{ github.workspace }}/_site/data/catalogue/snapshot
         run: |
           npm run test:smart2d
           node tests/site/smart2d-branches-browser.mjs --site _site
