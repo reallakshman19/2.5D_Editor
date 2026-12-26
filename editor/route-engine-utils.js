@@ -3,6 +3,7 @@ import {samplePathGuide} from '../geometry/engineering-path-guide.js';
 import {sampleClosedPlanarGuide} from '../geometry/engineering-planar-guide.js';
 import {sampleConicGuide} from '../geometry/engineering-conic-guide.js';
 import {projectEquipmentJoints} from '../core/engineering/equipment-joint-projection.js';
+import {projectDimensionGuides} from '../core/engineering/associative-dimension.js';
 import {hostOutletProjection} from '../core/engineering/catalogue-branch-outlet.js';
 import {routeInputPoint,elevationUnresolved,elevationSummary} from './route-elevation.js';
 import {circularBend,bendDimensions} from '../core/engineering/circular-bend.js';
@@ -11,7 +12,9 @@ import {recordPosition} from './fixed-collection-change.js';
 import {cachedRouteMetrics} from './incremental-route-metrics.js';
 import {resolvePipeAttachment,createAttachmentLookup} from '../core/engineering/pipe-attachments.js';
 import {SUPPORT_HOST_STATUS,supportHostStatus} from '../core/engineering/support-host-state.js';
-import {engineeringAttributes,occurrenceCustom} from '../core/engineering/engineering-properties.js';
+import {engineeringAttributes,inheritOccurrenceRating,occurrenceCustom} from '../core/engineering/engineering-properties.js';
+import {fittingPlacementDimensions} from '../core/engineering/fitting-placement-dimensions.js';
+import {authoredPipeSpecificationValues} from '../core/engineering/connected-pipe-specification.js';
 import { createRouteNode, createRouteSegment } from './route-contract.js';
 import { applyDelta, clonePoint, normalizeAxisDelta, normalizePoint, pointsEqual } from './coordinate-normalizer.js';
 import { classifySegmentOrientation, routeNodeIndex, routeMetrics } from './route-metrics.js';
@@ -242,8 +245,9 @@ export function normalizeInlineComponent(payload = {}, state) {
   };
 }
 export function segmentSpecificationProjection(spec,properties){
- const values={...spec,...properties,custom:{...spec?.custom,...properties?.custom}};
- return {bore:parseBore({...spec,...properties}),physical:physicalGeometryFields(values),attributes:engineeringAttributes(spec,properties)};
+ const values=authoredPipeSpecificationValues(spec,properties),attributes=engineeringAttributes(spec,properties);
+ if(values.odMm===null)for(const key of ['odMm','OD_MM','OUTSIDE-DIAMETER'])delete attributes[key];
+ return {bore:parseBore(values),physical:physicalGeometryFields(values),attributes};
 }
 export function routeSegmentToComponent(route, segment, nodeIndex,immutable=null) {
   const ep1 = immutable?.point(nodeIndex[segment.from])||clonePoint(nodeIndex[segment.from]), ep2 = immutable?.point(nodeIndex[segment.to])||clonePoint(nodeIndex[segment.to]), projected=immutable?.specification?.(route.spec,segment.properties)||segmentSpecificationProjection(route.spec,segment.properties),{bore:projectedBore,physical,attributes}=projected,currentSize=segment.properties?.size??route.spec?.size??null,sourceSizeChanged=segment.uxmlSourceSize!==undefined&&(currentSize!==segment.uxmlSourceSize||(physical.odMm??null)!==segment.uxmlSourceOdMm),steel=segment.kind===STEEL_MEMBER?steelProjection(attributes):null,bore=steel?null:segment.uxmlImported?(sourceSizeChanged?physical.odMm??null:segment.properties?.bore??null):projectedBore;
@@ -324,15 +328,36 @@ export function routeAttachmentToComponent(route,record,attachmentLookup){
   if(record.payload.lineBlankMode){comp.attributes['LINE-BLANK-MODE']=record.payload.lineBlankMode;comp.attributes['ENGINEERING-FLOW-STATE']=record.payload.lineBlankMode==='CLOSED'?'ISOLATED':'OPEN';}
   if(record.payload.flangeMatingFace)comp.geometry.flangeMatingFace=record.payload.flangeMatingFace;
   if(record.type==='SUPPORT'){
-    comp.attributes[SUPPORT_HOST_STATUS]=supportHostStatus(record,g);
+    const status=supportHostStatus(record,g);
+    comp.attributes[SUPPORT_HOST_STATUS]=status;
     comp.attributes['SUPPORT-KIND']=record.payload.supportType||record.payload.subtype||'REST';
-    comp.attributes['SUPPORT-NAME']=record.payload.supportName||record.payload.id;
+    comp.attributes['SUPPORT-NAME']=record.properties?.supportName||record.payload.supportName||record.payload.id;
+    if(status==='HOSTED'&&host){
+      const {attributes,physical}=segmentSpecificationProjection(route.spec,host.properties);
+      for(const key of ['SIZE','SCHEDULE'])comp.attributes[key]=attributes[key]??'';
+      comp.metadata.inventoryHostPipe={odMm:physical.odMm,wallMm:physical.wallThicknessMm};
+    }
   }
   if(['BLIND_INLET','ASSEMBLY_BLIND','END_CAP'].includes(record.closure?.kind)){comp.attributes['ENGINEERING-CLOSURE']=record.closure.kind;comp.attributes['ENGINEERING-FLOW-STATE']='ISOLATED';comp.metadata.closure=record.closure;}
-   if(record.geometryStatus){const axis=g.reducerAxis,span=g.ep1&&g.ep2?(axis?Math.abs((g.ep2.x-g.ep1.x)*axis.x+(g.ep2.y-g.ep1.y)*axis.y+(g.ep2.z-g.ep1.z)*axis.z)/Math.hypot(axis.x,axis.y,axis.z):Math.hypot(g.ep2.x-g.ep1.x,g.ep2.y-g.ep1.y,g.ep2.z-g.ep1.z)):null;const nominal=Number(record.payload?.length??record.payload?.faceToFaceMm);const status=record.type==='OLET'&&record.payload?.outletProfile?(g.equipmentJoint?'SADDLE_PROFILE_AUTHORED':'UNRESOLVED'):g.warning||span===null||!(nominal>0)||Math.abs(span-nominal)>1e-4?'UNRESOLVED':record.geometryStatus;comp.metadata.placement={...record.placement,installedLengthMm:span,nominalLengthMm:nominal>0?nominal:null,status};comp.attributes['ENGINEERING-PLACEMENT-STATUS']=status;}
+   const placement=fittingPlacementDimensions(record,{...g,reducerAxis:comp.geometry.reducerAxis});
+   if(placement){comp.metadata.placement=placement;comp.attributes['ENGINEERING-PLACEMENT-STATUS']=placement.status;}
    if(g.warning){comp.metadata.warnings=[g.warning];comp.attributes['ENGINEERING-WARNING']=g.warning;}
+   comp.attributes=inheritOccurrenceRating(comp.attributes,spec);
   return comp;
 }
+const renderedGuides=new WeakMap();
+export function guideToComponent(g){
+  if(renderedGuides.has(g))return renderedGuides.get(g);
+  const component={id:g.id,type:'GUIDE',label:g.association?'Associated dimension':`${g.type||'LINE'} GUIDE`,
+    geometry:{points:g.conic?sampleConicGuide(g.conic):g.planar?sampleClosedPlanarGuide(g.planar):g.path?samplePathGuide(g.path):g.points,
+      origin:g.conic?.center||g.points?.[0]||g.annotation?.labelPoint||{x:0,y:0,z:0},
+      ...(g.conic?{conic:structuredClone(g.conic),closed:g.conic.kind!=='ARC'}:{}),...(g.planar?{planar:structuredClone(g.planar),closed:true}:{}),
+      ...(g.path?{path:structuredClone(g.path),closed:g.path.closed}:{}),...(g.annotation?{annotation:structuredClone(g.annotation)}:{})},
+    attributes:{...g.attributes,guideType:g.type},metadata:{source:{guideId:g.id},squareText:null,squarePos:null,circleText:null,circleCoord:null,warnings:[],
+      ...(g.association?{dimensionAssociation:g.association}:{})}};
+  renderedGuides.set(g,component);return component;
+}
+
 export function routeModelToComponents(routes = [], inlineComponents = [], guides = [], memo=null, options={}) {
   const components = [];
   for (const route of routes || []) {
@@ -354,7 +379,7 @@ export function routeModelToComponents(routes = [], inlineComponents = [], guide
       if (prevSeg.to === nextSeg.from && !converted.has(prevSeg.to) && isTurnBetween(nodeIndex, prevSeg, nextSeg)) components.push(memo&&!trims?memo.corner(prevSeg,nextSeg,()=>routeCornerToElbow(route,prevSeg,nextSeg,nodeIndex)):routeCornerToElbow(route,prevSeg,nextSeg,nodeIndex,{withSection:!!trims?.bends.has(prevSeg.to),authoredBend:trims?.bends.get(prevSeg.to)}));
     }
   }
-  for (const g of guides || []) components.push({ id: g.id, type: 'GUIDE', label: `${g.type || 'LINE'} GUIDE`, geometry: { points: g.conic?sampleConicGuide(g.conic):g.planar?sampleClosedPlanarGuide(g.planar):g.path?samplePathGuide(g.path):g.points, origin: g.conic?.center||g.points?.[0]||{x:0,y:0,z:0}, ...(g.conic?{conic:structuredClone(g.conic),closed:g.conic.kind!=='ARC'}:{}),...(g.planar?{planar:structuredClone(g.planar),closed:true}:{}),...(g.path?{path:structuredClone(g.path),closed:g.path.closed}:{}),...(g.annotation?{annotation:structuredClone(g.annotation)}:{}) }, attributes: {...g.attributes,guideType:g.type}, metadata: { source: { guideId: g.id }, squareText: null, squarePos: null, circleText: null, circleCoord: null, warnings: [] } });
+  for(const g of projectDimensionGuides(routes||[],inlineComponents||[],guides||[]))components.push(guideToComponent(g));
   return [...components, ...projectEquipmentJoints(inlineComponents || [])];
 }
 export { normalizeAxisDelta, normalizePoint, pointsEqual, classifySegmentOrientation, routeNodeIndex, createRouteNode, createRouteSegment };

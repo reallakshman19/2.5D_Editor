@@ -10,7 +10,7 @@ export function editInlineComponent(component,edit){
  if(edit.operation==='properties'){
   const {values,custom}=engineeringPropertiesFromAttributes(component.attributes),next={...values,custom};
   for(const [k,v] of Object.entries(edit.values||{})){
-   if(!allowed.has(k))throw Error('Unsupported inline property '+k);
+   if(!allowed.has(k)&&!(component.type==='SUPPORT'&&k==='supportName'))throw Error('Unsupported inline property '+k);
    if(k==='material'&&v!==values.material){delete next.materialDensityKgM3;for(const f of MATERIAL_TRACE_FIELDS)delete next[f];}
    if(k==='insulation'&&v!==values.insulation)delete next.insulationDensityKgM3;
    if(k==='fluid'&&v!==values.fluid)delete next.fluidDensityKgM3;

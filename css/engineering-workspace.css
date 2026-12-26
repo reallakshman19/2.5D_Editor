@@ -132,6 +132,8 @@ dialog.engineering-dialog--diagnostics[open] {
 }
 .engineering-dialog--report h3,
 .engineering-dialog--diagnostics h3 { flex: 0 0 auto; margin: 0; }
+.engineering-dialog--diagnostics progress { width: min(100%, 36rem); }
+.engineering-dialog--diagnostics h4 { margin: .75rem 0 .25rem; }
 .engineering-report-summary {
   flex: 0 0 auto;
   margin: 0 !important;
@@ -249,3 +251,32 @@ dialog.equipment-3d-dialog[open] {
 :is(.rvm-export-dialog,.dwf-export-dialog) legend { padding:0 0 8px; color:var(--text-secondary); }
 :is(.rvm-export-dialog,.dwf-export-dialog) fieldset label { display:flex; align-items:center; gap:8px; cursor:pointer; }
 .steel-export-dialog li[data-kind=warning] { color:var(--amber,#f59e0b); }
+.indexed-project-dialog {width:min(1100px,calc(100% - 24px));max-height:calc(100% - 24px);box-sizing:border-box;color:var(--text-primary);}
+.indexed-project-dialog header,.indexed-project-toolbar {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.indexed-project-dialog header {justify-content:space-between;margin-bottom:10px;}
+.indexed-project-dialog h2,.indexed-project-dialog h3,.indexed-project-dialog p {margin:0;overflow-wrap:anywhere;}
+.indexed-project-dialog h2 {font-size:18px;}
+.indexed-project-dialog label {display:grid;gap:4px;min-width:0;font-size:12px;}
+.indexed-project-dialog :is(input,select) {box-sizing:border-box;max-width:100%;color:inherit;background:var(--bg-2);border:1px solid var(--steel);border-radius:5px;padding:5px;font:inherit;}
+.indexed-project-dialog [type="number"] {width:7.5rem;}
+.indexed-project-dialog [aria-label="Indexed recovery project"] {max-width:260px;}
+.indexed-project-dialog [role="status"] {min-height:1.4em;margin:10px 0;color:var(--text-secondary,var(--text-primary));}
+.indexed-project-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:1px 9px;background:var(--bg-2);padding:8px;border:1px solid var(--steel);border-radius:7px;}
+.indexed-project-metrics:empty {display:none;}
+.indexed-project-metrics dt {grid-row:1;color:var(--text-secondary,var(--text-primary));font-size:11px;}
+.indexed-project-metrics dd {grid-row:2;margin:0;font-variant-numeric:tabular-nums;}
+.indexed-project-grid {display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,2.5fr);gap:14px;align-items:start;}
+.indexed-project-grid section {display:grid;gap:8px;min-width:0;}
+.indexed-route-list {display:grid;gap:4px;max-height:51vh;overflow:auto;}
+.indexed-route-list button {text-align:left;overflow-wrap:anywhere;}
+.indexed-route-list small {display:block;opacity:.75;}
+.indexed-route-list button[aria-pressed="true"] {border-color:#efb95e;}
+.indexed-project-dialog canvas {display:block;width:100%;height:clamp(180px,32vh,340px);border:1px solid var(--steel);border-radius:7px;box-sizing:border-box;}
+.indexed-project-edit {display:grid;gap:8px;padding:8px;border:1px solid var(--steel);border-radius:7px;}
+.indexed-project-dialog [hidden] {display:none!important;}
+@media (max-width:720px) {
+  .indexed-project-grid {grid-template-columns:1fr;}
+  .indexed-route-list {max-height:26vh;}
+  .indexed-project-metrics {grid-template-columns:1fr 1fr;}
+  .indexed-project-metrics :is(dt,dd) {grid-row:auto;}
+}

@@ -33,6 +33,7 @@ export function physicalDxfMesh(component,graph,policy){
  if(c.type==='PLACED-OBJECT'){const vertices=placedCorners(c);return vertices&&{vertices,indices:[0,2,1,0,3,2,4,5,6,4,6,7,...[0,1,2,3].flatMap(i=>{const j=(i+1)%4;return [i,j,j+4,i,j+4,i+4];})],warning:'placed GLB object written as a box of its size'};}
  if(c.type==='STEEL-MEMBER'){const s=steelPrism(c,{precision:Float64Array});return s&&fromBuffers(s.buffers,s.buffers.origin);}
  if(c.type==='SUPPORT'){
+  if(g.vesselSaddle){const packet=componentWallBuffers(c,policy,{precision:Float64Array});return packet&&fromBuffers(packet,packet.origin);}
   if(g.supportProfile==='SOLID_ASSEMBLY'){const b=supportSolidAssembly(c,{mesh:true,precision:Float64Array});return b&&fromBuffers(b,b.origin);}
   if(g.supportProfile==='POLYGON_PRISM'){const b=supportPrism(c,{mesh:true});return b&&fromBuffers(b,b.origin);}
   if(g.supportProfile==='BOX_ASSEMBLY'){const b=supportAssembly(c,{mesh:true});return b&&fromBuffers(b,b.origin);}
@@ -45,6 +46,7 @@ export function physicalDxfMesh(component,graph,policy){
  const declared=component.derived?.engineeringGeometry;
  if(['PIPE','OLET'].includes(c.type)&&(declared?.equipmentJoint||declared?.equipmentJoints)&&!(g.equipmentJoint||g.equipmentJoints))return null;
  if(c.type==='OLET'&&(g.equipmentJoint||g.equipmentJoints))return fromBuffers(radialEquipmentWallBuffers(c,Math.max(8,policy.exportDxfPipeRadialSegments)),o);
+ if(c.type==='EQUIPMENT-SHELL'&&g.vesselHeads){const packet=componentWallBuffers(c,policy);return packet&&fromBuffers(packet,packet.origin||o);}
  if(['PIPE','NOZZLE','EQUIPMENT-SHELL'].includes(c.type)){
   if(g.equipmentJoint||g.equipmentJoints){const joint=radialEquipmentWallBuffers(c,Math.max(8,policy.exportDxfPipeRadialSegments));return joint?fromBuffers(joint,o):null;}
   const od=componentOutsideDiameter(c),ratio=pipeInnerRatio(c);if(od===null||ratio===null)return null;

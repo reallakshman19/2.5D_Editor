@@ -12,6 +12,7 @@ import { AnchorRoles } from '../../core/geometry/anchor-roles.js';
 import { graphToGenericComponents } from '../../core/geometry/geometry-view.js';
 import {restorePortablePortLinks} from './engineering-port-links.js';
 import { physicalGeometryFields } from '../../core/engineering/physical-dimensions.js';
+import {vesselGeometrySnapshot} from '../../core/engineering/vessel-profile.js';
 
 function normalizePoint(value) {
   if (!value || !['x','y','z'].every(k => (typeof value[k] === 'number' || (typeof value[k] === 'string' && value[k].trim() !== '')) && Number.isFinite(Number(value[k])))) return null;
@@ -116,7 +117,7 @@ export function pcfComponentsToCeg(components, options) {
         ...(component.type==='GUIDE'&&component.geometry?.annotation?{guideAnnotation:structuredClone(component.geometry.annotation)}:{}),
         ...(component.type==='GUIDE'&&(component.geometry?.path||component.geometry?.planar||component.geometry?.conic||component.geometry?.annotation)?{guideCoordinateUnit:'MM',guideBasisVersion:1}:{}),
         // Catalog enrichment must not replace authored physical dimensions.
-        engineeringGeometry: physicalGeometryFields(component.geometry || {}),
+        engineeringGeometry: {...physicalGeometryFields(component.geometry || {}),...vesselGeometrySnapshot(component.geometry)},
         sourceAnnotations: {
           squareText:component.metadata?.squareText ?? null,
           squarePos:component.metadata?.squarePos ?? null,

@@ -7,6 +7,7 @@ import { setUserData } from '../../js/vendor/buildDraftingScene.js';
 import {tangentBendCurve} from '../../geometry/tangent-bend-curve.js';
 import {sampleEngineeringArc} from '../../geometry/engineering-draft-arc.js';
 import {outlineLine} from './draft-outline.js';
+import {valveOperatorDirection} from '../../core/engineering/valve-operator.js';
 
 const PALETTES = {
   NavisDark: {
@@ -210,6 +211,25 @@ function addDoubleLineCurve(root, comp, points, edgeColor, centerColor) {
   }));
 }
 const inPairs=row=>row.slice(1).flatMap((p,i)=>[row[i],p]);
+const VERTICAL_MARK_STEPS=12;
+export const VERTICAL_MARK_VERTICES=2*VERTICAL_MARK_STEPS+8;
+export function isDraftVerticalRun(component){
+ const {ep1,ep2}=component.geometry||{};
+ return component.type==='PIPE'&&ep1&&ep2&&Math.hypot(ep2.x-ep1.x,ep2.y-ep1.y)<1e-6&&Math.abs(ep2.z-ep1.z)>1e-6;
+}
+function verticalPipeMarker(a,b,radius){
+ const rises=b.y>a.y,point=rises?b:a;
+ const ring=Array.from({length:VERTICAL_MARK_STEPS+1},(_,i)=>{
+  const angle=i*2*Math.PI/VERTICAL_MARK_STEPS;
+  return new THREE.Vector3(radius*Math.cos(angle),0,radius*Math.sin(angle));
+ });
+ const inner=radius*.35;
+ const markPoint=([x,z])=>new THREE.Vector3(x,0,z);
+ const marks=rises?inPairs([[inner,0],[0,inner],[-inner,0],[0,-inner],[inner,0]].map(markPoint)):
+  [...inPairs([[-inner,-inner],[0,0],[inner,inner]].map(markPoint)),...inPairs([[-inner,inner],[0,0],[inner,-inner]].map(markPoint))];
+ const sides=[...inPairs(ring),...marks];
+ return {sides,axis:sides.map(()=>point),row:sides.map(side=>point.clone().add(side))};
+}
 /** The centre line of a pipe, or of a bend in so many straight pieces, as pairs of points. */
 export function centreLinePieces(g,pieces){
   const a=v(g.ep1),b=v(g.ep2),points=pieces>1?draftBendCenterline(g,pieces):[a,b];
@@ -219,13 +239,18 @@ export function centreLinePieces(g,pieces){
 export function draftOutlinePieces(comp,line){
   const points=[line[0],...line.filter((_,i)=>i%2)],halfWidth=pipeHalfWidth(comp),{left,right,dirs}=offsetPolyline(points,halfWidth);
   const one=dirs.map(d=>d.clone().multiplyScalar(halfWidth)),other=dirs.map(d=>d.clone().multiplyScalar(-halfWidth)),ends=points.length>2?[]:[0,1];
-  return {halfWidth,row:[...inPairs(left),...inPairs(right),...ends.flatMap(i=>[left[i],right[i]])],axis:[...line,...line,...ends.flatMap(i=>[points[i],points[i]])],sides:[...inPairs(one),...inPairs(other),...ends.flatMap(i=>[one[i],other[i]])]};
+  const mark=isDraftVerticalRun(comp)?verticalPipeMarker(points[0],points[1],halfWidth):{row:[],axis:[],sides:[]};
+  return {halfWidth,row:[...inPairs(left),...inPairs(right),...ends.flatMap(i=>[left[i],right[i]]),...mark.row],axis:[...line,...line,...ends.flatMap(i=>[points[i],points[i]]),...mark.axis],sides:[...inPairs(one),...inPairs(other),...ends.flatMap(i=>[one[i],other[i]]),...mark.sides]};
 }
 export function buildDraft2dPipe(comp, theme) {
   const pal = draftPipePalette(theme);
   const { ep1, ep2 } = endpoints(comp.geometry || {});
   const root = makeGroup(comp);
   addDoubleLinePipe(root, comp, ep1, ep2, pal.pipeEdge, pal.centerline);
+  if(isDraftVerticalRun(comp)){
+    const mark=verticalPipeMarker(ep1,ep2,pipeHalfWidth(comp));
+    root.add(makeOutline(mark.row,mark.axis,mark.sides,pal.pipeEdge,comp,true));
+  }
   return root;
 }
 export function buildDraft2dLine(comp, theme) {
@@ -310,11 +335,14 @@ export function buildDraft2dValve(comp, theme) {
   const vertical=dir.clone().cross(perp).normalize();
   const upper=mid.clone().addScaledVector(vertical,halfHt),lower=mid.clone().addScaledVector(vertical,-halfHt);
   root.add(makeSegments([left,upper,upper,right,right,lower,lower,left,upper,lower],pal.fitting,comp));
-  const stemTop = top.clone().add(perp.clone().multiplyScalar(55 * SCALE));
+  const operator = valveOperatorDirection(comp.geometry || {});
+  const stemDir = operator ? toThree(operator).normalize() : perp;
+  const stemRoot = mid.clone().addScaledVector(stemDir, halfHt);
+  const stemTop = stemRoot.clone().addScaledVector(stemDir, 55 * SCALE);
   const handLeft = stemTop.clone().add(dir.clone().multiplyScalar(-35 * SCALE));
   const handRight = stemTop.clone().add(dir.clone().multiplyScalar( 35 * SCALE));
   root.add(makeSegments([
-    top, stemTop,
+    stemRoot, stemTop,
     handLeft, handRight,
   ], pal.fitting, comp));
   return root;

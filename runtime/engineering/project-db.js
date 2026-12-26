@@ -15,11 +15,16 @@ const req=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.
 const done=t=>new Promise((resolve,reject)=>{t.oncomplete=()=>resolve();t.onabort=t.onerror=()=>reject(t.error||Error('Project storage transaction failed'));});
 export async function openProjectDb(factory=globalThis.indexedDB){
  if(!factory)throw Error('Browser project storage unavailable');
- const request=factory.open(await databaseName(factory),2);
+ const request=factory.open(await databaseName(factory),3);
  request.onupgradeneeded=event=>{
   const db=request.result;
   if(event.oldVersion<1){db.createObjectStore('projects',{keyPath:'id'});const records=db.createObjectStore('records',{keyPath:['projectId','kind','id']});records.createIndex('project','projectId');db.createObjectStore('journal',{keyPath:['projectId','revision']});}
   if(event.oldVersion<2)db.createObjectStore('assets',{keyPath:['projectId','id']});
+  if(event.oldVersion<3){
+   db.createObjectStore('indexedProjects',{keyPath:'id'});
+   db.createObjectStore('indexedSources',{keyPath:'id'});
+   db.createObjectStore('indexedPages',{keyPath:['projectId','revision','key']});
+  }
  };
  const db=await new Promise((resolve,reject)=>{let rejected=false;request.onsuccess=()=>{if(rejected)request.result.close();else resolve(request.result);};request.onerror=()=>reject(request.error);request.onblocked=()=>{rejected=true;reject(Error('Project database upgrade is blocked by another open connection'));};});db.onversionchange=()=>db.close();return db;
 }

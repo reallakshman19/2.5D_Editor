@@ -55,5 +55,7 @@ export function attachInventoryPanel(button,engine,scheduler,status,settings){
   }catch(e){if(!closed&&id===epoch&&e.name!=='AbortError'){message.textContent=e.message;status?.(e.message,'active');}}finally{if(reportController===controller)reportController=null;}
  };
  button.addEventListener('click',open);
- return ()=>{closed=true;epoch++;reportController?.abort();exportController?.abort();button.removeEventListener('click',open);dialog?.remove();client.dispose();};
+ const dispose=()=>{closed=true;epoch++;reportController?.abort();exportController?.abort();button.removeEventListener('click',open);dialog?.remove();client.dispose();};
+ dispose.report=(snapshot,options)=>client.report(snapshot,options);
+ return dispose;
 }

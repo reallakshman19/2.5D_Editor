@@ -25,4 +25,10 @@ export function fitComponentSet(renderer,components,isCad){
  const T=renderer.getThree(),s=b.getBoundingSphere(new T.Sphere());
  renderer._fitCameraToSphere(s,renderer._activeViewPreset||'iso-ne');return true;
 }
+export function focusClearancePair(renderer, ids, select){
+ const parts=ids.map(id=>renderer?._compIndex.get(id));
+ if(parts.some(part=>!part))return false;
+ select(parts[0],ids);
+ return fitComponentSet(renderer,parts,false);
+}
 export function shortenBranch(key){const bits=String(key).split('/').filter(Boolean);if(bits.length<2)return String(key);const parent=bits.at(-2),match=parent.match(/S\d+/);return (match?.[0]||parent)+' / '+bits.at(-1);}

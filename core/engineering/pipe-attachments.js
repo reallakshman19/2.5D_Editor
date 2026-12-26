@@ -77,10 +77,10 @@ function reducerOutletPlan(route,frame,payload,access){
  }
  return {values,ids,warnings};
 }
-export function insertPipeAttachment(route,payload,access=null){
+export function insertPipeAttachment(route,payload,access=null,allocateId=uid){
   const f=segmentFrame(route,payload.segmentId,access?.frame);
   if(!f)throw Error('Selected pipe segment no longer exists');
-  const type=String(payload.component||'').toUpperCase(),id=payload.id||uid();
+  const type=String(payload.component||'').toUpperCase(),id=payload.id||allocateId();
   requireTeeCatalogueInsertionFit(route,f.segment,payload);
   if(type==='OLET'&&payload.outlet)return insertCatalogueOutlet(route,f,{...payload,id},access?.index);
   const requestedPoint=payload.point??payload.origin,hasStation=payload.stationMm!==''&&payload.stationMm!=null;
@@ -125,15 +125,15 @@ export function insertPipeAttachment(route,payload,access=null){
   if(plan?.warning){record.warning=plan.warning;route.engineering.push(record);return record;}
   if(plan){Object.assign(record.payload,plan.dims,{reducerAxis:plan.axis});shiftEccentricSuffix(route,plan,f.segment.id,access);}
   const a=add(point,f.axis,-length/2),b0=add(point,f.axis,length/2),b=plan?add(b0,plan.offset,1):b0;
-  const n1=inheritElevation(createRouteNode(uid(),a.x,a.y,a.z),f.a,f.b),n2=inheritElevation(createRouteNode(uid(),b.x,b.y,b.z),f.a,f.b);
-  const s1={...f.segment,id:uid(),to:n1.id,orientation:classifySegmentOrientation(f.a,n1)};
-  const s2={...f.segment,id:uid(),from:n2.id,orientation:classifySegmentOrientation(n2,plan?add(f.b,plan.offset,1):f.b)};
+  const n1=inheritElevation(createRouteNode(allocateId(),a.x,a.y,a.z),f.a,f.b),n2=inheritElevation(createRouteNode(allocateId(),b.x,b.y,b.z),f.a,f.b);
+  const s1={...f.segment,id:allocateId(),to:n1.id,orientation:classifySegmentOrientation(f.a,n1)};
+  const s2={...f.segment,id:allocateId(),from:n2.id,orientation:classifySegmentOrientation(n2,plan?add(f.b,plan.offset,1):f.b)};
   // Keep the existing route end as the last node for LINE continuation.
   route.nodes.splice(Math.max(0,route.nodes.length-1),0,n1,n2);
   route.segments.splice(access?access.index.segments.get(f.segment.id):route.segments.indexOf(f.segment),1,s1,s2);
   record.anchor=null;record.ports={runIn:n1.id,runOut:n2.id};
   if(type==='TEE'){
-    const p=add(point,branch,branchLength),n=inheritElevation(createRouteNode(uid(),p.x,p.y,p.z),f.a,f.b);
+    const p=add(point,branch,branchLength),n=inheritElevation(createRouteNode(allocateId(),p.x,p.y,p.z),f.a,f.b);
     route.nodes.splice(Math.max(0,route.nodes.length-1),0,n);
     record.ports.branch=n.id;record.branchDirection=branch;
   }

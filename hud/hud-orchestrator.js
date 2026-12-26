@@ -94,7 +94,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   };
   /** Ends a row of points: an outline is closed, anything else just stops there. */
   const finishPath=async()=>{
-    const state=store.getState(),owner=pathOwner(state);if(!owner)return false;const points=owner.finish?.(state.draftPoints||[]);if(points)try{return await commitPath(state,points);}catch(err){store.patch({errors:[errMsg(err)]});return false;}if(owner.finish)return false;if(pathBusy)pathEnds=true;else store.patch({draftPoints:[],currentPreviewPoint:null,errors:[]});return true;
+    const state=store.getState(),owner=pathOwner(state);if(!owner||owner.pointer)return false;const points=owner.finish?.(state.draftPoints||[]);if(points)try{return await commitPath(state,points);}catch(err){store.patch({errors:[errMsg(err)]});return false;}if(owner.finish)return false;if(pathBusy)pathEnds=true;else store.patch({draftPoints:[],currentPreviewPoint:null,errors:[]});return true;
   };
   const autoCollapseBm1 = () => {
     try { shellApi?.bm1Dashboard?.collapse?.(); } catch (_) {}
@@ -341,7 +341,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   const unsubscribeRender = store.subscribe((state) => {
     const leavingExternal=priorMode==='external-edit'&&state.mode!=='external-edit';
     if(state.mode!==priorMode){lineGeneration++;priorMode=state.mode;}
-    const owner=pathOwner(state);if(owner!==priorOwner){priorOwner?.closed();priorOwner=owner;}owner?.update(state);
+    const owner=pathOwner(state);if(owner!==priorOwner){priorOwner?.closed();priorOwner=owner;}owner?.update?.(state);
     if(leavingExternal)shellApi?.closeExternalEdit?.();
     if(!_isCadActive?.()){
       const active=engineeringHudIntent(state);
@@ -369,6 +369,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     if (ev.target?.closest?.('.hud-overlay')) return;
     const state = store.getState();
     if (!state.visible || state.mode === 'cad-tool' || _isCadActive?.()) return;
+    if (pathOwner(state)?.pointer) return state.pathOwner.pointer(ev, 'click');
     const basePt = state.draft?.anchorPoint || (state.draftPoints?.length ? state.draftPoints[state.draftPoints.length - 1] : null);
     const rawPt = pickForState(ev,state,pickReference(basePt,state));
     const snapResult = snapController.resolveSnap(rawPt, basePt,snapOptions(ev,state));
@@ -466,6 +467,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
   const onPointerMove = (ev) => {
     const state = store.getState();
     if (!state.visible || state.mode === 'cad-tool' || _isCadActive?.()) return;
+    if (pathOwner(state)?.pointer) return state.pathOwner.pointer(ev, 'move');
     const basePt = state.draft?.anchorPoint || (state.draftPoints?.length ? state.draftPoints[state.draftPoints.length - 1] : null);
     const rawHit = pickForState(ev,state,pickReference(basePt,state));
     const snapResult = snapController.resolveSnap(rawHit, basePt,snapOptions(ev,state));
@@ -519,12 +521,21 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     placement.update();
   }) || (() => {});
 
-  // WT-01 SP-11: a typed x,y,z or @dx,dy,dz is the next Line point, the same as a click there.
+  // A typed point enters the same draft as a clicked point.
   const submitTypedPoint = (text) => {
     const state = store.getState();
+    if (pathOwner(state)?.pointer) return null;
     if (pathOwner(state) && !_isCadActive?.()) {
       const typed = parseTypedPoint(text, state.draftPoints?.at(-1) || null, state.pathOwner.level());if (!typed || typed.error) return typed && { ok: false, error: typed.error };
       return addPathPoint(state, typed.point).then(ok => ({ ok, mode: 'path-point', point: typed.point, error: ok ? undefined : store.getState().errors?.[0] }));
+    }
+    if (state.mode === 'polyline-draw' && !_isCadActive?.()) {
+      const typed=parseTypedPoint(text,state.draftPoints?.at(-1)||null,Number(state.draft?.startElevationMm)||0);
+      if(!typed||typed.error)return typed&&{ok:false,error:typed.error};
+      const draft=addPolylineAbsolutePoint(state.draft||{},typed.point),error=draft.errors?.[0];
+      patchDraft(draft);
+      emitHudTrace('POLYLINE_POINT_ADDED',{points:draft.points?.length||0,segments:draft.segments?.length||0,source:'typed'},!error);
+      return {ok:!error,mode:'polyline-point',point:typed.point,error};
     }
     if (state.mode !== 'line-draw' || _isCadActive?.()) return null;
     const anchor = state.awaitingAnchorClick ? null : state.draft?.anchorPoint || null;
@@ -546,7 +557,7 @@ export function createHudOrchestrator({ container, shellApi, isCadActive = null,
     submitTypedPoint,finishPath,
     cancel: () => (_isCadActive?.() && _cadBridge ? _cadBridge.handleCancel() : cancelHud()),
     getState: () => store.getState(), showExternalEdit:tool=>store.patch({visible:true,mode:'external-edit',activeTool:tool,errors:[]}), showLineMode: activateLine, showPolylineMode: activatePolyline, showSplineMode: activateSpline,
-    showCircleMode: activateCircle, showArcMode: activateArc,showRectangleMode:()=>activatePlanarGuide('RECTANGLE'),showPolygonMode:()=>activatePlanarGuide('POLYGON'),showEllipseMode:()=>activatePlanarGuide('ELLIPSE'),showPathMode:owner=>activatePlanarGuide('LINE',owner), activateModifyTool, showInsertMode: openInsert,patchLine:p=>{const s=store.getState();if(s.mode==='line-draw')store.patch({...('awaitingAnchorClick' in p?{awaitingAnchorClick:p.awaitingAnchorClick}:{}),draft:safeResolveLineDraftPreview({...s.draft,...p}),errors:[],notice:null});},
+    showBranchMode:()=>hudTools.connectBranch?.(),showCircleMode: activateCircle, showArcMode: activateArc,showRectangleMode:()=>activatePlanarGuide('RECTANGLE'),showPolygonMode:()=>activatePlanarGuide('POLYGON'),showEllipseMode:()=>activatePlanarGuide('ELLIPSE'),showPathMode:owner=>activatePlanarGuide('LINE',owner), activateModifyTool, showInsertMode: openInsert,patchLine:p=>{const s=store.getState();if(s.mode==='line-draw')store.patch({...('awaitingAnchorClick' in p?{awaitingAnchorClick:p.awaitingAnchorClick}:{}),draft:safeResolveLineDraftPreview({...s.draft,...p}),errors:[],notice:null});},
     getSnapController: () => snapController,
     setCadBridge: (bridge, cadCheckFn = null) => {
       _cadBridge = bridge || null;

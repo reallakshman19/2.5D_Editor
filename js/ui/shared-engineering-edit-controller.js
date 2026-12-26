@@ -1,5 +1,7 @@
 import {isRoomPart} from '../../core/engineering/shape-solid.js';
 import {openEngineeringAnnotation} from './engineering-annotation-editor.js';
+import {openAssociativeDimension} from './associative-dimension-editor.js';
+import {ASSOCIATIVE_DIMENSION} from '../../core/engineering/associative-dimension.js';
 import {openGuideCreateEditor} from './engineering-guide-create-editor.js';
 import {openGuideMoveEditor} from './engineering-guide-move-editor.js';
 import {captureGeometrySource} from '../../editor/catalogue-source-custody.js';
@@ -35,7 +37,15 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
   const host=document.createElement('div');box.append(host);
   const onPreview=(before,prepared,routeId)=>endpoint.previewNetwork(before,prepared,routeId),onClear=()=>endpoint.clearNetworkPreview();
   try{
-   if(operation==='annotation-create'){dispose=openEngineeringAnnotation(host,e,{isCurrent,onChange:changed,onResult:result,initialIntent});scopeSession={basis};}
+   const dimensionCreation=operation==='annotation-create'&&['DIM_LINEAR','DIM_ALIGNED',ASSOCIATIVE_DIMENSION].includes(initialIntent?.kind);
+   const staticIntent=initialIntent?.kind===ASSOCIATIVE_DIMENSION?{...initialIntent,kind:'DIM_LINEAR'}:initialIntent;
+   if(operation==='guide-dimension'||dimensionCreation&&e.getRuntimeSettings?.()?.vesselAndDimensionAuthoring!==0){
+    const options={isCurrent,onChange:changed,onResult:result,initialIntent,renderer,stage,querySpatial,selected:component};
+    const edit=operation==='guide-dimension';
+    const openStatic=edit?null:()=>{dispose?.();dispose=openEngineeringAnnotation(host,e,{...options,initialIntent:staticIntent});};
+    dispose=openAssociativeDimension(host,e,{...options,guideId:edit?component.id:null,openStatic});scopeSession={basis};
+   }
+   else if(operation==='annotation-create'){dispose=openEngineeringAnnotation(host,e,{isCurrent,onChange:changed,onResult:result,initialIntent:staticIntent});scopeSession={basis};}
    else if(operation==='guide-create'){dispose=openGuideCreateEditor(host,e,{isCurrent,onChange:changed,onResult:result,initialIntent});scopeSession={basis};}
    else if(operation.startsWith('guide-')){dispose=openGuideMoveEditor(host,component,e,{isCurrent,onChange:changed,onResult:result,initialIntent,operation});scopeSession={basis};}
    else if(operation==='copy'||operation==='delete'){dispose=openThreeEditScopeEditor(host,component,e,operation,{isCurrent,onPreview,onClear,onChange:changed,onResult:result,onCancel:close,initialIntent});scopeSession={basis};}
@@ -50,7 +60,7 @@ export function createSharedEngineeringEditController({stage,renderer,getEngine,
  return {open,close,refresh,isOpen,isAttachmentOpen:()=>attachmentOpen,isAcquiring:()=>Boolean(endpoint?.isAcquiring()),captureDraft:()=>{if(scopeSession){const intent=dispose?.captureIntent?.();return intent?scopeSession.modelWide?captureGeometrySource(getSourceContext)?.draft(intent)||null:scopeSession.basis?.draft(intent)||null:null;}return endpoint?.captureDraft()||null;},destroy(){close();endpoint?.destroy();endpoint=null;}};
 }
 /** The operations a part offers, as [label, operation]. */
-export const sharedGeometryActions=component=>isVisualRouteCorner(component)?component.metadata?.source?.nodeId?[['Place elbow','elbow']]:[]:isRoomPart(component)?[['Move','move'],['Rotate','rotate'],['Copy','copy'],...(component.geometry?.kind==='WALL'?[['Stretch','stretch'],['Add opening','opening']]:[]),['Scale','scale'],['Array','array'],['Material','material'],['Delete','delete']]:component.type==='GUIDE'?[['Move','guide-move'],['Rotate','guide-rotate'],['Copy','guide-copy'],['Scale','guide-scale'],['Mirror','guide-mirror'],['Array','guide-array'],['Style','guide-style'],['Delete','delete']]:component.type==='STEEL-MEMBER'?[['Move','move'],['Stretch','stretch'],['Length','length'],['Rotate','rotate'],['Copy','copy'],['Cut back ends','fit'],['Delete','delete']]:component.type==='PIPE'?[['Move','move'],['Rotate','rotate'],['Copy','copy'],['Delete','delete'],['Edit endpoint','endpoint'],['Reroute','reroute'],['Edit attachment','attachment'],['Edit profile','profile']]:[['Delete','delete'],['Edit attachment','attachment'],...(component.type==='SUPPORT'?[['Move','move']]:[]),['Edit profile','profile']];
+export const sharedGeometryActions=component=>isVisualRouteCorner(component)?component.metadata?.source?.nodeId?[['Place elbow','elbow']]:[]:isRoomPart(component)?[['Move','move'],['Rotate','rotate'],['Copy','copy'],...(component.geometry?.kind==='WALL'?[['Stretch','stretch'],['Add opening','opening']]:[]),['Scale','scale'],['Array','array'],['Material','material'],['Delete','delete']]:component.type==='GUIDE'?component.metadata?.dimensionAssociation?[['Edit dimension references','guide-dimension'],['Style','guide-style'],['Delete','delete']]:[['Move','guide-move'],['Rotate','guide-rotate'],['Copy','guide-copy'],['Scale','guide-scale'],['Mirror','guide-mirror'],['Array','guide-array'],['Style','guide-style'],['Delete','delete']]:component.type==='STEEL-MEMBER'?[['Move','move'],['Stretch','stretch'],['Length','length'],['Rotate','rotate'],['Copy','copy'],['Cut back ends','fit'],['Delete','delete']]:component.type==='PIPE'?[['Move','move'],['Rotate','rotate'],['Copy','copy'],['Delete','delete'],['Edit endpoint','endpoint'],['Reroute','reroute'],['Edit attachment','attachment'],['Edit profile','profile']]:[['Delete','delete'],['Edit attachment','attachment'],...(component.type==='SUPPORT'&&!component.metadata?.vesselMount?[['Move','move']]:[]),['Edit profile','profile']];
 export function appendSharedGeometryActions(host,component,open){
  const bar=document.createElement('div');bar.className='shared-geometry-actions';bar.setAttribute('aria-label','Common geometry commands');
  for(const [label,operation] of sharedGeometryActions(component)){const b=document.createElement('button');b.type='button';b.className='hifi-btn';b.textContent=label;b.onclick=()=>open(component,operation);bar.append(b);}

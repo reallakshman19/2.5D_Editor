@@ -24,6 +24,7 @@ export function pipeInstanceMatrix(c,origin=new THREE.Vector3()){
 export class EngineeringPipeBatches{
  constructor(group,{capacity=512,cellSize=20,theme='NavisDark',showInsulation=false,insulationOpacity=.35,jacket=false,overviewThresholdPx=1,farThresholdPx=3,overviewRadialSegments=4,overviewMode=1,overviewCompact=false,overviewCapacity=RUNTIME_SETTINGS.pipeOverviewCapacity.initial,overviewCellSize=RUNTIME_SETTINGS.pipeOverviewCellMm.initial/1000}={}){
   this.group=group;this.rayIndex=new EngineeringPageRayIndex();this.capacity=capacity;this.cellSize=cellSize;this.theme=theme;this.pages=new Set();this.available=new Map();this.entries=new Map();this.byMesh=new WeakMap();this.selected=new Set();this.hover=null;this.field='none';this.range=null;this.lastLod=0;this.dirty=new Set();this.lodDirty=new Set();this.lodSignature=null;this.lodWork={passes:0,pages:0};this.shapes=new Map();this.jacket=jacket;this.insulationOpacity=insulationOpacity;this.overviewThresholdPx=overviewThresholdPx;this.farThresholdPx=Math.max(farThresholdPx,overviewThresholdPx);this.overviewRadialSegments=overviewRadialSegments;this.overviewMode=overviewMode;this.scratchColor=new THREE.Color();this.overview=new PipeOverviewChunks(group,{capacity:overviewCapacity,cellSize:overviewCellSize,compact:overviewCompact});
+  this.navigationVersion=0;
   if(showInsulation&&!jacket){this.insulationRoot=new THREE.Group();this.insulationRoot.userData.engineeringInsulationLayer=true;group.add(this.insulationRoot);this.insulation=new EngineeringPipeBatches(this.insulationRoot,{capacity,cellSize,theme,jacket:true,insulationOpacity,overviewThresholdPx,farThresholdPx,overviewRadialSegments,overviewMode:0});}
  }
  get size(){return this.entries.size;}
@@ -75,6 +76,7 @@ export class EngineeringPipeBatches{
  }
  write(entry){
   const {page,slot,shown}=entry;
+  page.navigationVersion=++this.navigationVersion;
   page.mesh.setMatrixAt(slot,pipeInstanceMatrix(shown,page.mesh.position));upload(page.mesh.instanceMatrix,slot*16,16);
   page.maxRadius=Math.max(page.maxRadius,radius(shown));page.mesh.boundingBox=null;page.mesh.boundingSphere=null;this.dirty.add(page);this.lodDirty.add(page);this.color(entry);this.overview.writePosition(entry);
  }
@@ -98,7 +100,7 @@ export class EngineeringPipeBatches{
  }
  remove(id){
   const entry=this.entries.get(id);if(!entry)return false;
-  const {page,slot}=entry;this.overview.remove(entry);const last=page.items.pop();
+  const {page,slot}=entry;page.navigationVersion=++this.navigationVersion;this.overview.remove(entry);const last=page.items.pop();
   this.insulation?.remove(id);this.entries.delete(id);this.selected.delete(id);if(this.hover===id)this.hover=null;
   if(last!==entry){page.items[slot]=last;last.slot=slot;this.write(last);}
   page.mesh.count=page.items.length;
@@ -116,9 +118,9 @@ export class EngineeringPipeBatches{
   this.insulation?.select(ids);return this.selected.size;
  }
  setHover(id){const old=this.hover;this.hover=this.entries.has(id)?id:null;if(old===this.hover)return this.hover?1:0;for(const key of new Set([old,this.hover])){const e=this.entries.get(key);if(e)this.color(e);}this.insulation?.setHover(id);return this.hover?1:0;}
- setHeatmap(field,components){this.field=field||'none';this.range=this.field==='none'?null:buildHeatmapRange(components||[],this.field);for(const e of this.entries.values())this.color(e);}
+ setHeatmap(field,components){this.field=field||'none';this.range=this.field==='none'?null:buildHeatmapRange(components||[],this.field);for(const e of this.entries.values())this.color(e);this.navigationVersion++;for(const page of this.pages)page.navigationVersion=this.navigationVersion;}
  flushBounds(){this.insulation?.flushBounds();for(const page of this.dirty){
-  const bounds=updatePipePageBounds(page,radius);this.rayIndex.set(page,bounds.clone().translate(page.mesh.position));
+  const bounds=updatePipePageBounds(page,radius);page.sceneBounds=bounds.clone().translate(page.mesh.position);this.rayIndex.set(page,page.sceneBounds);
  }this.dirty.clear();this.overview.flush();}
  pickCandidates(raycaster){if(!hasIdentityWorld(this.group))return null;this.flushBounds();return new Set(this.rayIndex.query(raycaster.ray).map(page=>page.mesh));}
  updateLod(camera,height,now=performance.now(),force=false){

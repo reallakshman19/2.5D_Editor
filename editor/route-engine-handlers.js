@@ -15,6 +15,8 @@ import {planSteelChange} from '../core/engineering/steel-change-plan.js';
 import {planSolidEdit,applySolidPlan} from '../core/engineering/solid-edit.js';
 import {STEEL_EDITS,planSteelEdit,applySteelPlan} from '../core/engineering/steel-frame-edit.js';
 import {editEquipmentRecords,equipmentEditScope,equipmentConnectionWarnings} from '../core/engineering/equipment-edit.js';
+import {validateVesselMountDeletion} from '../core/engineering/vessel-mounts.js';
+import {prepareDimensionGuide} from '../core/engineering/associative-dimension.js';
 import {routeInputPoint} from './route-elevation.js';
 import {sourceBendWarning} from '../core/engineering/source-bend-validation.js';
 import {teeProblem} from '../core/engineering/tee-fit.js';
@@ -123,10 +125,18 @@ export function registerDefaultRouteHandlers() {
   registerCommandHandler(CommandTypes.GUIDE_MOVE, (state, command) => {
     const rows=state.model?.guides||[],i=recordPosition(rows,command.payload.id),delta=normalizeAxisDelta(command.payload);
     let guides=rows;
-    if(i>=0){const g=rows[i],annotation=g.annotation?transformGuideAnnotation(g.annotation,p=>({x:p.x+delta.dx,y:p.y+delta.dy,z:p.z+delta.dz})):null,conic=g.conic?translateConicGuide(g.conic,delta):null,planar=g.planar?translateClosedPlanarGuide(g.planar,delta):null,path=g.path?translatePathGuide(g.path,delta):null;
+    if(i>=0){const g=rows[i];if(g.association)throw Error('Edit the associative dimension offset to move its display');
+      const annotation=g.annotation?transformGuideAnnotation(g.annotation,p=>({x:p.x+delta.dx,y:p.y+delta.dy,z:p.z+delta.dz})):null,conic=g.conic?translateConicGuide(g.conic,delta):null,planar=g.planar?translateClosedPlanarGuide(g.planar,delta):null,path=g.path?translatePathGuide(g.path,delta):null;
       guides=replaceFixedRecords(rows,[[i,{...g,...(conic?{conic}:{}),...(planar?{planar}:{}),...(path?{path}:{}),...(annotation?{annotation}:{}),points:annotation?annotationPoints(annotation):conic?sampleConicGuide(conic):planar?sampleClosedPlanarGuide(planar):path?samplePathGuide(path):g.points.map(p=>({x:p.x+delta.dx,y:p.y+delta.dy,z:p.z+delta.dz}))}]]);
     }
     return {model:{...(state.model||{}),guides}};
+  });
+  registerCommandHandler(CommandTypes.GUIDE_ASSOCIATE,(state,command)=>{
+    const {id,association,replace}=command.payload,rows=state.model.guides||[],i=recordPosition(rows,id);
+    const editing=Number.isInteger(i)&&i>=0,prior=editing?rows[i]:null;
+    if(!id||Boolean(replace)!==editing||editing&&!prior.association)throw Error('Choose a new dimension ID or an existing associative dimension');
+    const guide=prepareDimensionGuide(id,association,state.model,prior);
+    return {model:{...state.model,guides:editing?replaceFixedRecords(rows,[[i,guide]]):[...rows,guide]}};
   });
   registerCommandHandler(CommandTypes.GUIDE_TRANSFORM,(state,command)=>({model:{...state.model,guides:planGuideEdit(state.model.guides||[],command.payload)}}));
   registerCommandHandler(CommandTypes.GUIDE_DELETE, (state, command) => {
@@ -204,7 +214,11 @@ export function registerDefaultRouteHandlers() {
     return patchStateWithRoute(state,replaceFixedRecords(state.model.routes,[[index,next]]),route.id,command.type);
   });
   registerCommandHandler(CommandTypes.EDIT_INLINE_COMPONENT,(state,command)=>{if(['moveHostedSupport','detachSupport'].includes(command.payload.operation)){const route=state.model.routes.find(r=>r.id===command.payload.routeId),record=route?.engineering?.find(e=>e.id===command.payload.id);const r=editHostedSupport(state.model,command.payload,record?routeAttachmentToComponent(route,record):null);return modelPatch(state,r.routes,r.components,command.payload.targetRouteId||command.payload.routeId,command.type);}if(command.payload.operation==='attachSupport'){const r=rehostInlineSupport(state.model,command.payload);return modelPatch(state,r.routes,r.components,command.payload.routeId,command.type);}const rows=state.model.components||[],i=recordPosition(rows,command.payload.id);if(i<0)throw Error('Component no longer exists');const next=['bindPort','releasePort'].includes(command.payload.operation)?editInlinePort(state.model,rows[i],command.payload):editInlineComponent(rows[i],command.payload);const result=reconcileMovedSupport(rows[i],next,state.model.routes||[]),diagnostics=buildDiagnostics(state,state.selection?.activeRouteId,command.type);if(result.warnings.length)diagnostics.networkWarnings=result.warnings;return {model:{...state.model,components:replaceFixedRecords(rows,[[i,result.component]])},diagnostics};});
-  registerCommandHandler(CommandTypes.EDIT_AUTHORED_EQUIPMENT,(state,command)=>{const result=editEquipmentRecords(state.model.components||[],command.payload),scope=equipmentEditScope(result.components,command.payload),warnings=[...new Set([...result.warnings,...equipmentConnectionWarnings(scope,state.model.routes||[])])];return {model:{...state.model,components:result.components},diagnostics:{...state.diagnostics,networkWarnings:warnings}};});
+  registerCommandHandler(CommandTypes.EDIT_AUTHORED_EQUIPMENT,(state,command)=>{
+    const result=editEquipmentRecords(state.model.components||[],command.payload,state.model),scope=equipmentEditScope(result.components,command.payload);
+    const warnings=[...new Set([...result.warnings,...equipmentConnectionWarnings(scope,result.routes)])];
+    return {model:{...state.model,components:result.components,routes:result.routes},diagnostics:{...state.diagnostics,networkWarnings:warnings}};
+  });
   registerCommandHandler(CommandTypes.ADD_NATIVE_PIPING,(state,command)=>{const {route,component,bindPorts,id,routes:several}=command.payload,model=state.model;if(several){const ids=new Set((model.routes||[]).map(r=>r.id));if(!several.length||several.some(r=>!r?.id||ids.has(r.id))||new Set(several.map(r=>r.id)).size!==several.length)throw Error('Native source already converted; existing engineering copy retained');return {model:{...model,routes:[...(model.routes||[]),...several]},diagnostics:buildDiagnostics(state,several.at(-1).id,command.type)};}if(bindPorts!==undefined){const rows=model.components||[],i=rows.findIndex(c=>c.id===id);if(i<0)throw Error('Native fitting copy no longer exists');const next=bindNativeCopyPorts(model,rows[i],bindPorts);return {model:{...model,components:replaceFixedRecords(rows,[[i,next]])},diagnostics:buildDiagnostics(state,state.selection?.activeRouteId,command.type)};}if(Boolean(route)===Boolean(component))throw Error('Exactly one native conversion record required');const key=route?'routes':'components',record=route||component,rows=model[key]||[];const i=rows.findIndex(c=>c.id===record.id);if(command.payload.refresh){if(i<0)throw Error('No existing engineering copy to refresh');const updated=route?refreshNativePipingRoute(rows[i],route,model):refreshNativePipingComponent(rows[i],component);return {model:{...model,[key]:replaceFixedRecords(rows,[[i,updated]])},diagnostics:buildDiagnostics(state,route?.id??state.selection?.activeRouteId,command.type)};}if(!record.id||i>=0)throw Error('Native source already converted; existing engineering copy retained');return {model:{...model,[key]:[...rows,record]},diagnostics:buildDiagnostics(state,route?.id??state.selection?.activeRouteId,command.type)};});
   registerCommandHandler(CommandTypes.ADD_AUTHORED_COMPONENTS,(state,command)=>{
     const rows=command.payload.components||[],existing=state.model.components||[],used=new Set(existing.map(c=>c.id));
@@ -222,7 +236,11 @@ export function registerDefaultRouteHandlers() {
   registerCommandHandler(CommandTypes.TRANSFORM_DERIVED_SOLID,(state,command)=>{
     const rows=state.model.components||[],i=recordPosition(rows,command.payload.id);if(i<0)throw Error('Derived solid no longer exists');const updated=transformDerivedSolid(rows[i],command.payload),components=replaceFixedRecords(rows,[[i,updated]]);return {model:{...state.model,components},diagnostics:buildDiagnostics(state,state.selection?.activeRouteId,command.type)};
   });
-  registerCommandHandler(CommandTypes.DELETE_COMPONENT, (state, command) => modelPatch(state, [...(state.model?.routes || [])], (state.model?.components || []).filter((item) => item.id !== command.payload.id), command.payload.routeId || state.selection?.activeRouteId || null, command.type));
+  registerCommandHandler(CommandTypes.DELETE_COMPONENT, (state, command) => {
+    const rows=state.model?.components||[];
+    validateVesselMountDeletion(rows,command.payload.id);
+    return modelPatch(state,[...(state.model?.routes||[])],rows.filter(item=>item.id!==command.payload.id),command.payload.routeId||state.selection?.activeRouteId||null,command.type);
+  });
   registerCommandHandler(CommandTypes.AUTO_BEND, (state, command) => {
     if(command.payload.editBoundElbow===true){const r=editBoundElbow(state.model,command.payload);return modelPatch(state,r.routes,r.components,command.payload.routeId,command.type);}
     const { index, route } = getRouteOrThrow(state, command.payload.routeId), nextRoutes = [...(state.model.routes || [])], nextRoute = ensureRouteFlags(clone(route));

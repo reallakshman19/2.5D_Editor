@@ -6,6 +6,7 @@ import {supportPipeOdMm} from '../../geometry/support-label-placement.js';
 import {classifyComponentProtocol, compileComponentGraphicIR} from '../../vendor/graphic-mapping/components.js';
 import {SUPPORT_GRAPHIC_PROTOCOL_SCHEMA, compileSupportGraphicIR} from '../../vendor/graphic-mapping/supports.js';
 import {WORLD_UP_PRESETS} from '../../vendor/graphic-mapping/math.js';
+import {valveOperatorDirection} from '../../core/engineering/valve-operator.js';
 
 const worldUp = WORLD_UP_PRESETS.Z_UP;
 const isPoint = p => p && [p.x, p.y, p.z].every(Number.isFinite);
@@ -24,7 +25,7 @@ export function compileEditorFitting(comp, detailTier) {
       ...g,
       skey: attrs.SKEY,
       endPrep: attrs['END-PREPARATION'] ?? attrs['END-CONNECTION'],
-      operatorDir: g.fittingRadialReference ?? g.operatorDir,
+      operatorDir: String(comp.type).includes('VALVE') ? valveOperatorDirection(g) : g.fittingRadialReference ?? g.operatorDir,
       cpPointMm: g.cp,
       branchPointMm: g.bp,
       branchOdMm: g.branchOdMm ?? g.branchBore,

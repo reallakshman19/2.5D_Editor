@@ -1,4 +1,4 @@
-import {makeHistoryDelta} from './route-history-delta.js';
+import {historyCollections,makeHistoryDelta} from './route-history-delta.js';
 import {replaceFixedRecords} from './fixed-collection-change.js';
 import {routeRecordDelta,applyRouteRecordDelta} from '../core/engineering/route-record-delta.js';
 const sameExcept=(a,b,key)=>Object.keys(a).every(k=>k===key||Object.hasOwn(b,k)&&a[k]===b[k])&&Object.keys(b).every(k=>k===key||Object.hasOwn(a,k));
@@ -13,7 +13,7 @@ export function publishedModelDelta(before,after,h=makeHistoryDelta(before,after
  }
  const fields={},unset=[];
  for(const key of Object.keys(h.values)){if(Object.hasOwn(after.model,key))fields[key]=after.model[key];else unset.push(key);}
- for(const key of ['routes','components','guides']){const presence=h.collectionPresence?.[key];if(presence?.after===false)unset.push(key);else if(presence?.after===true&&!Object.hasOwn(collections,key))fields[key]=after.model[key];}
+ for(const key of historyCollections){const presence=h.collectionPresence?.[key];if(presence?.after===false)unset.push(key);else if(presence?.after===true&&!Object.hasOwn(collections,key))fields[key]=after.model[key];}
  return {collections,fields,unset,selection:after.selection,diagnostics:{networkWarnings:after.diagnostics?.networkWarnings,legacyFittingRecovery:after.diagnostics?.legacyFittingRecovery,metrics:{lastRouteId:after.diagnostics?.metrics?.lastRouteId,lastCommandType:after.diagnostics?.metrics?.lastCommandType}}};
 }
 export function applyPublishedModelDelta(state,receipt){

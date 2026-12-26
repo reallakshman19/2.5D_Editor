@@ -5,7 +5,13 @@ const physical=new Set([...PHYSICAL_DIMENSION_FIELDS,'odMm','valveProfile','valv
 // Shared engineering attributes; class is not the same as pressure rating.
 export const MATERIAL_TRACE_FIELDS=Object.freeze(['materialSpecification','materialSpecificationEdition','materialGrade','materialProductForm','materialCondition','materialSource','materialLocator','materialAuthority']);
 const fields={...PROCESS_ATTRIBUTES,...FITTING_ANALYSIS_ATTRIBUTES,materialSpecification:'MATERIAL-SPECIFICATION',materialSpecificationEdition:'MATERIAL-SPECIFICATION-EDITION',materialGrade:'MATERIAL-GRADE',materialProductForm:'MATERIAL-PRODUCT-FORM',materialCondition:'MATERIAL-CONDITION',materialSource:'MATERIAL-SOURCE',materialLocator:'MATERIAL-LOCATOR',materialAuthority:'MATERIAL-AUTHORITY',size:'SIZE',schedule:'SCHEDULE',pipingClass:'PIPING-CLASS',material:'MATERIAL',
-  insulation:'INSULATION-SPEC',insulationThickness:'INSULATION-THICKNESS',rating:'RATING',isonote:'ISONOTE',materialDensityKgM3:'MATERIAL-DENSITY-KG-M3',fluid:'FLUID',fluidDensityKgM3:'FLUID-DENSITY-KG-M3',fluidFillFraction:'FLUID-FILL-FRACTION',insulationDensityKgM3:'INSULATION-DENSITY-KG-M3',dryMassKg:'DRY-MASS-KG'};
+  insulation:'INSULATION-SPEC',insulationThickness:'INSULATION-THICKNESS',rating:'RATING',isonote:'ISONOTE',supportName:'SUPPORT-NAME',valveOperatorClockDeg:'ENGINEERING-VALVE-OPERATOR-CLOCK-DEG',materialDensityKgM3:'MATERIAL-DENSITY-KG-M3',fluid:'FLUID',fluidDensityKgM3:'FLUID-DENSITY-KG-M3',fluidFillFraction:'FLUID-FILL-FRACTION',insulationDensityKgM3:'INSULATION-DENSITY-KG-M3',dryMassKg:'DRY-MASS-KG'};
+// Catalogue rows for unclassed fittings leave rating empty. Carry the line
+// classification separately from a part's own rating and catalogue record.
+export function inheritOccurrenceRating(attributes, spec) {
+ if(String(attributes.RATING??'').trim()||!String(spec?.rating??'').trim())return attributes;
+ return {...attributes,RATING:spec.rating,'ENGINEERING-RATING-BASIS':'LINE_CONTEXT'};
+}
 // Catalogue custom fields describe a single definition. They are not line-wide
 // metadata that can be inherited by a different pipe or a fitting.
 const catalogueKey=k=>k.startsWith('CATALOGUE-')||k==='catalogueWeightKgPerM';
@@ -43,6 +49,11 @@ export function setEngineeringProperty(target,key,value){
   if(typeof key!=='string'||!key.trim()||['__proto__','constructor','prototype'].includes(key))throw Error('Invalid engineering field');
   if(value!==null&&!['string','number','boolean'].includes(typeof value))throw Error('Engineering field must be text, number or boolean');
   if(typeof value==='number'&&!Number.isFinite(value))throw Error('Invalid numeric field');
+  if(key==='valveOperatorClockDeg'&&value!==null&&typeof value!=='number')throw Error('Enter a numeric valve operator angle');
+  if(key==='supportName'&&value!==null){
+   if(typeof value!=='string'||!value.trim()||/[\x00-\x1f]/.test(value))throw Error('Enter a support tag on one line');
+   value=value.trim();
+  }
   if(PRESSURE_BASIS_KEYS.includes(key)&&value!==null&&!PRESSURE_BASES.includes(value))throw Error('Choose GAUGE or ABSOLUTE pressure basis');
   if(['padThicknessMm','reducerAngleDeg'].includes(key)&&value!==null&&(typeof value!=='number'||value<0||key==='reducerAngleDeg'&&value>=90))throw Error('Invalid fitting analysis dimension');
   if(value===null&&pressureBasisFor(key)){delete target[pressureBasisFor(key)];if(target.custom){target.custom={...target.custom};delete target.custom[pressureBasisFor(key)];}}

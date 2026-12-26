@@ -4,7 +4,7 @@ import {upload} from './buffer-update-ranges.js';
 import * as THREE from 'three';
 import {toThree} from '../../geometry/pipe-geometry.js';
 import {canBatchPipe} from './engineering-pipe-batches.js';
-import {centreLinePieces,draftOutlinePieces,draftPipePalette,buildDraft2dBend,buildDraft2dPipe} from '../../domains/piping/draft2d-renderer.js';
+import {centreLinePieces,draftOutlinePieces,draftPipePalette,buildDraft2dBend,buildDraft2dPipe,isDraftVerticalRun,VERTICAL_MARK_VERTICES} from '../../domains/piping/draft2d-renderer.js';
 import {stickPipePalette,buildBendStick,buildLineStick} from '../../domains/piping/line-diagram-symbols.js';
 import {DraftOutlineMaterial,outlineRaycast} from '../../domains/piping/draft-outline.js';
 import {isShownCurve} from '../../core/engineering/shown-corners.js';
@@ -14,11 +14,11 @@ const CURVE_PIECES=16,canBatch=c=>canBatchPipe(c)||isShownCurve(c),pieces=c=>c.t
 const makeAttribute=(n,size)=>new THREE.BufferAttribute(new Float32Array(n*size),size).setUsage(THREE.DynamicDrawUsage);
 export class EngineeringLineBatches{
  constructor(group,profile,{capacity=256,cellSize=20,theme='NavisDark'}={}){
-  this.group=group;this.rayIndex=new EngineeringPageRayIndex();this.profile=profile;this.capacity=capacity;this.cellSize=cellSize;this.theme=theme;this.pages=new Set();this.available=new Map();this.entries=new Map();this.curves=0;this.byMesh=new WeakMap();this.selected=new Set();this.hover=null;this.dirty=new Set();this.field='none';this.scratchColor=new THREE.Color();
+  this.group=group;this.rayIndex=new EngineeringPageRayIndex();this.profile=profile;this.capacity=capacity;this.cellSize=cellSize;this.theme=theme;this.pages=new Set();this.available=new Map();this.entries=new Map();this.curves=0;this.byMesh=new WeakMap();this.selected=new Set();this.hover=null;this.dirty=new Set();this.field='none';this.scratchColor=new THREE.Color();this.navigationVersion=0;
  }
  /** The number of pipes. The curves between them are no pipes of the model. */
  get size(){return this.entries.size-this.curves;}
- key(c){const p=toThree(c.geometry.ep1);return [...[p.x,p.y,p.z].map(v=>Math.floor(v/this.cellSize)),pieces(c)].join(',');}
+ key(c){const p=toThree(c.geometry.ep1);return [...[p.x,p.y,p.z].map(v=>Math.floor(v/this.cellSize)),pieces(c),this.profile==='draft2d'&&isDraftVerticalRun(c)?1:0].join(',');}
  resources(){
   if(this.edgeMaterial)return;
   this.edgeMaterial=new (this.profile==='draft2d'?DraftOutlineMaterial:THREE.LineBasicMaterial)({vertexColors:true,depthTest:true,depthWrite:false});
@@ -37,7 +37,8 @@ export class EngineeringLineBatches{
  makePage(c){
   const key=this.key(c),old=this.available.get(key)?.values().next().value;if(old)return old;
   this.resources();const p={key,origin:new THREE.Vector3(...key.split(',').slice(0,3).map(v=>Number(v)*this.cellSize)),items:[],allocated:Math.min(16,this.capacity),layers:[]};
-  const n=pieces(c);p.layers.push(this.createLayer(p,this.profile==='draft2d'?n>1?4*n:8:2*n,this.edgeMaterial));
+  const n=pieces(c),outline=n>1?4*n:8+(isDraftVerticalRun(c)?VERTICAL_MARK_VERTICES:0);
+  p.layers.push(this.createLayer(p,this.profile==='draft2d'?outline:2*n,this.edgeMaterial));
   if(this.dashMaterial)p.layers.push(this.createLayer(p,2*n,this.dashMaterial,true));
   this.pages.add(p);this.markAvailable(p);return p;
  }
@@ -63,6 +64,7 @@ export class EngineeringLineBatches{
    rows[i].forEach((v,j)=>attr.setXYZ(offset+j,v.x-p.origin.x,v.y-p.origin.y,v.z-p.origin.z));upload(attr,offset*3,l.vertices*3);
    if(l.dashed){const d=g.getAttribute('lineDistance');let run=0;for(let j=0;j<l.vertices;j+=2){d.setX(offset+j,run);d.setX(offset+j+1,run+=line[j].distanceTo(line[j+1]));}upload(d,offset,l.vertices);}
   }
+  p.navigationVersion=++this.navigationVersion;
   this.color(e);this.dirty.add(p);
  }
  color(e){
@@ -85,7 +87,7 @@ export class EngineeringLineBatches{
  }
  remove(id){
   const e=this.entries.get(id);if(!e)return false;
-  const p=e.page,last=p.items.pop();this.entries.delete(id);if(e.comp.type!=='PIPE')this.curves--;this.selected.delete(id);if(this.hover===id)this.hover=null;
+  const p=e.page,last=p.items.pop();p.navigationVersion=++this.navigationVersion;this.entries.delete(id);if(e.comp.type!=='PIPE')this.curves--;this.selected.delete(id);if(this.hover===id)this.hover=null;
   if(last!==e){p.items[e.slot]=last;last.slot=e.slot;this.write(last);}
   if(!p.items.length){for(const l of p.layers){this.byMesh.delete(l.mesh);this.group.remove(l.mesh);l.mesh.geometry.dispose();}this.pages.delete(p);this.rayIndex.delete(p);this.markFull(p);this.dirty.delete(p);}
   else{this.markAvailable(p);this.setRanges(p);this.dirty.add(p);}
@@ -98,7 +100,7 @@ export class EngineeringLineBatches{
    const g=l.mesh.geometry,a=g.getAttribute('position'),box=new THREE.Box3(),v=new THREE.Vector3();
    for(let i=0;i<p.items.length*l.vertices;i++)box.expandByPoint(v.fromBufferAttribute(a,i));if(p.reach)box.expandByScalar(p.reach);
    g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());bounds.union(box);
-  }this.rayIndex.set(p,bounds.translate(p.origin));}
+  }p.sceneBounds=bounds.translate(p.origin);this.rayIndex.set(p,p.sceneBounds);}
   this.dirty.clear();
  }
  pickCandidates(raycaster){if(!hasIdentityWorld(this.group))return null;this.flushBounds();return new Set(this.rayIndex.query(raycaster.ray,raycaster.params.Line.threshold).flatMap(page=>page.layers.map(l=>l.mesh)));}
@@ -113,7 +115,7 @@ export class EngineeringLineBatches{
  setHeatmap(field){this.field=field||'none';}
  exportGroup(){
   const group=new THREE.Group(),owned=[];
-  for(const c of this.group.children)if(!this.byMesh.has(c))group.add(c.clone(true));
+  for(const c of this.group.children)if(!c.userData?.engineeringPipeOverview&&!this.byMesh.has(c))group.add(c.clone(true));
   for(const e of this.entries.values()){const bend=pieces(e.shown)>1,obj=(this.profile==='draft2d'?bend?buildDraft2dBend:buildDraft2dPipe:bend?buildBendStick:buildLineStick)(e.shown,this.theme);group.add(obj);owned.push(obj);}
   return {group,dispose:()=>{for(const root of owned)root.traverse(n=>{n.geometry?.dispose?.();n.material?.dispose?.();});}};
  }

@@ -24,6 +24,9 @@ export function createRecordFinder(resolver){
   return map;
  };
  const pipe=(size,schedule)=>{const rows=(rowsOf('PIPE').get(dnText(size))||[]).filter(r=>r.odMm>0),s=sch(schedule);return rows.find(r=>sch(r.schedule)===s)||null;};
+ const exactPipeRows=(size,schedule)=>(rowsOf('PIPE').get(dnText(size))||[]).filter(r=>sch(schedule)&&sch(r.schedule)===sch(schedule)&&
+  r.odMm>0&&r.wallThicknessMm>0&&r.wallThicknessMm<r.odMm/2&&r.fieldSources?.odMm&&r.fieldSources?.wallThicknessMm&&
+  isPinnedCatalogueRow(r,'PIPE')&&!library.hasConflict(r.id));
  /** Other names of the same schedule at this size, by equal wall. */
  const twins=(size,schedule)=>{const own=pipe(size,schedule);return own?(TWINS[sch(schedule)]||[]).filter(t=>Math.abs((pipe(size,t)?.wallThicknessMm??-1)-own.wallThicknessMm)<.011):[];};
  function match(component,want,skip=[]){
@@ -69,6 +72,6 @@ export function createRecordFinder(resolver){
   if(row.component==='TEE')set(pipe(row.branchSize||row.size,want.branchSchedule||row.schedule||want.schedule),'branchOdMm','branchWallThicknessMm');
   return out;
  }
- return {find,mate,pipe,twins,byId:(component,id)=>{for(const rows of rowsOf(component).values()){const r=rows.find(x=>x.id===id);if(r)return r;}return null;},
+ return {find,mate,pipe,exactPipeRows,twins,byId:(component,id)=>{for(const rows of rowsOf(component).values()){const r=rows.find(x=>x.id===id);if(r)return r;}return null;},
   prepare:components=>Promise.all([...new Set(['PIPE',...components])].map(c=>library.loadFamily(c==='CAP'?'FITTING':familyForComponent(c))))};
 }

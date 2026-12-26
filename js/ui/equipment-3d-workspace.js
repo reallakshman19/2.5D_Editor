@@ -3,7 +3,7 @@ import {appendEquipmentShellAuthoring,appendNozzleAuthoring} from './designer-no
 import {appendEquipmentEditor} from './designer-equipment-editor.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const button=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;return b;};
-const equipment=c=>c.fixed&&['EQUIPMENT-SHELL','NOZZLE'].includes(c.type);
+const equipment=c=>c.fixed&&(['EQUIPMENT-SHELL','NOZZLE'].includes(c.type)||c.metadata?.vesselMount?.kind==='SADDLE');
 // Navigation only: all geometry, history and publication remain in the existing engine.
 export function attachEquipmentWorkspace(trigger,engine,{activate,isCurrent,getSelectedId,select,fit,exportLafea,status}){
  if(!trigger)return ()=>{};
@@ -17,7 +17,8 @@ export function attachEquipmentWorkspace(trigger,engine,{activate,isCurrent,getS
   const records=()=>engine.getState().model.components.filter(equipment);
   let selected=records().find(c=>c.id===getSelectedId?.())?.id||'',mode=selected?'edit':'shell',generation=0,renderedModel=null;
   const current=()=>dialog===d&&d.open&&isCurrent();
-  const heading=el('h3','Equipment 3D modeller'),description=el('p','Create open cylindrical shells and radial or inclined nozzles on the existing 3D canvas. No pipe is required.');
+  const heading=el('h3','Equipment 3D modeller'),description=el('p',engine.getRuntimeSettings?.()?.vesselAndDimensionAuthoring===0?
+   'Create or edit shells and radial nozzles.':'Create shells and radial nozzles. Edit a shell to add heads, axial nozzles or saddles.');
   const nav=el('div');nav.className='equipment-3d-nav';nav.setAttribute('role','group');nav.setAttribute('aria-label','Equipment modelling tools');
   const listLabel=el('label','Equipment in model '),list=el('select');list.setAttribute('aria-label','Equipment in model');listLabel.className='engineering-form-field';listLabel.append(list);
   const body=el('section');body.className='equipment-3d-body';const message=el('p');message.setAttribute('role','status');
@@ -29,7 +30,7 @@ export function attachEquipmentWorkspace(trigger,engine,{activate,isCurrent,getS
   function refreshList(){
    const items=records();if(!items.some(c=>c.id===selected))selected='';
    list.replaceChildren();const none=el('option','Choose equipment');none.value='';list.append(none);
-   for(const c of items){const o=el('option',c.type==='EQUIPMENT-SHELL'?'Shell · '+c.label:'Nozzle · '+c.attributes?.['EQUIPMENT-ID']+' / '+c.label);o.value=c.id;list.append(o);}list.value=selected;
+   for(const c of items){const o=el('option',c.type==='EQUIPMENT-SHELL'?'Shell · '+c.label:(c.type==='SUPPORT'?'Saddle':'Nozzle')+' · '+c.attributes?.['EQUIPMENT-ID']+' / '+c.label);o.value=c.id;list.append(o);}list.value=selected;
   }
   function render(){
    if(!current())return;refreshList();

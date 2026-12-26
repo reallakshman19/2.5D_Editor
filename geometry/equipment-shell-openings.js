@@ -2,6 +2,7 @@
 import {sceneXYZ} from '../core/engineering/scene-axes.js';
 import {radialLaneAngles,radialLaneSurface} from './radial-opening-lanes.js';
 import {validEquipmentJoints,equipmentBands,angularConflict,jointSection,finitePoint,vectorSub,vectorScale,vectorAdd,vectorDot,vectorCross,vectorNorm,positive} from '../core/engineering/equipment-joint-projection.js';
+import {appendVesselEnd} from './vessel-wall-buffers.js';
 export function shellOpeningBuffers(component,radialSegments){
  const g=component?.geometry,joints=validEquipmentJoints(g?.equipmentJoints??(g?.equipmentJoint?[g.equipmentJoint]:[]));
  if(component?.type!=='EQUIPMENT-SHELL'||!joints||!Number.isInteger(radialSegments)||radialSegments<8||!finitePoint(g.ep1)||!finitePoint(g.ep2))return null;
@@ -41,9 +42,10 @@ export function shellOpeningBuffers(component,radialSegments){
   const o=lanes?radialLaneSurface(windows,R,angles,lo,hi,vertex,strip,false):surface(band,R,false,lo,hi);
   const inner=lanes?radialLaneSurface(windows,I,angles,lo,hi,vertex,strip,true):surface(band,I,true,lo,hi);
   if(!o||!inner)return null;
-  if(previous){zip(previous.o.endRing,o.startRing,false);zip(previous.inner.endRing,inner.startRing,true);}else strip(inner.start,o.start);
+  if(previous){zip(previous.o.endRing,o.startRing,false);zip(previous.inner.endRing,inner.startRing,true);}
+  else appendVesselEnd(g,'START',{outer:o.start,inner:inner.start,phiOuter:o.startRing.map(v=>v.angle),phiInner:inner.startRing.map(v=>v.angle),lengthMm:L,vertex,strip});
   for(const j of band.joints){if(lanes)zip(inner.holes.get(j.nozzleId),o.holes.get(j.nozzleId),false);else strip(inner.holes.get(j.nozzleId),o.holes.get(j.nozzleId));}
-  if(i===bands.length-1)strip(o.end,inner.end);previous={o,inner};
+  if(i===bands.length-1)appendVesselEnd(g,'END',{outer:o.end,inner:inner.end,phiOuter:o.endRing.map(v=>v.angle),phiInner:inner.endRing.map(v=>v.angle),lengthMm:L,vertex,strip});previous={o,inner};
  }
  return {positions:new Float32Array(positions),indices:new Uint32Array(indices),basis:'Analytic multi-opening cylindrical shell trim; axial bands, disjoint angular windows or ordered axial lanes; no weld inference'};
 }

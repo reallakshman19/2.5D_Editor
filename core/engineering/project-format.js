@@ -73,8 +73,12 @@ export function portableProjectHistory(history){
  if(!history)return history;
  return {...history,...Object.fromEntries(['undoStack','redoStack'].map(k=>[k,history[k].map(r=>{const change=r.patch?.values?.reference;if(!change)return r;return {...r,patch:{...r.patch,values:{...r.patch.values,reference:{before:portableGlbReference(change.before),after:portableGlbReference(change.after)}}}};})]))};
 }
+export function portableProject(project){
+ const {project:valid}=validateProject(project),reference=portableGlbReference(valid.model.reference),history=portableProjectHistory(valid.history);
+ return {...valid,model:{...portableObjectModel(valid.model,valid.history),reference},...(history?{history}:{})};
+}
 export function serializeProject(project,{compact=false}={}){
- const {project:valid}=validateProject(project),reference=portableGlbReference(valid.model.reference),history=portableProjectHistory(valid.history),portable={...valid,model:{...portableObjectModel(valid.model,valid.history),reference},...(history?{history}:{})};
+ const portable=portableProject(project);
  return JSON.stringify(compact?packPortableProject(portable):portable);
 }
 export function parseProject(text){const decoded=unpackPortableProject(JSON.parse(text)),result=validateProject(decoded.project);result.warnings.push(...decoded.warnings);return result;}

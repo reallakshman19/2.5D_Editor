@@ -28,4 +28,8 @@ export function createGuideAnnotation(kind,points,options={}){
  }return {kind,definition,...(kind==='HATCH'?{boundary,value}:{height,text,labelPoint,...(value!==null?{value}:{})}),segments};
 }
 export function annotationPoints(a){return a.segments.length?a.segments.flat():[a.labelPoint];}
-export function transformGuideAnnotation(a,map,scale=1){return createGuideAnnotation(a.kind,a.definition.map(map),{height:a.height*scale,text:a.text});}
+export function transformGuideAnnotation(a,map,scale=1){
+ if(a.kind==='DIM_SNAPSHOT')return {...a,definition:a.definition.map(map),segments:a.segments.map(s=>s.map(map)),
+  labelPoint:map(a.labelPoint),height:a.height*scale};
+ return createGuideAnnotation(a.kind,a.definition.map(map),{height:a.height*scale,text:a.text});
+}

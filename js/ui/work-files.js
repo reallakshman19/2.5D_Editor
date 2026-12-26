@@ -1,3 +1,5 @@
+import {projectFileStem} from '../../core/engineering/project-filenames.js';
+
 // The file on disk behind the open drawing and the open model. Chrome and Edge can write
 // back to it; other browsers have no such API and keep downloading.
 const open={drawing:null,model:null};
@@ -7,7 +9,7 @@ const EXTENSIONS=/\.(dxf|dwg|glb|gltf|pcf|pcfx|uxml|uxmlgz|uxmlz|gz|xml|json|sjs
 export const isProjectFile=name=>PROJECT.test(name);
 /** The file dialogs do not filter by extension: that would hide projects saved under the earlier one. */
 export const canOpen=name=>EXTENSIONS.test(name)||isProjectFile(name);
-export const projectFileName=name=>name.replace(/[\\/:*?"<>|]+/g,'-').replace(PROJECT,'')+'.solidplan';
+export const projectFileName=name=>projectFileStem(name,'piping-project')+'.solidplan';
 export const canWriteFiles=()=>typeof globalThis.showSaveFilePicker==='function';
 export const fileName=kind=>open[kind]?.name||null;
 export const forgetFile=kind=>{open[kind]=null;};

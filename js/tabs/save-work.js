@@ -15,5 +15,5 @@ export async function saveDrawing(cad,status,{as=false}={}){
 export async function saveModel(workspace,status,{as=false}={}){
  if(!canWriteFiles())return Boolean(await workspace.saveProject());
  const name=projectFileName(workspace.projectName());
- return intoFile('model',name,as,status,async handle=>{const {text,model}=await workspace.serializeProject();await writeFile('model',handle,text);workspace.markFiled(model);});
+ return intoFile('model',name,as,status,async handle=>{const saved=await workspace.serializeProject();await writeFile('model',handle,saved.text);workspace.markFiled(saved);});
 }

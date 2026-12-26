@@ -5,9 +5,10 @@ import {segmentDistanceSquared} from './mesh-clearance.js';
 import {physicalGeometryFields} from './physical-dimensions.js';
 import {catalogueRouteTakeouts} from './catalogue-route-plan.js';
 import {expandOrthogonalWaypoints} from '../../editor/orthogonal-waypoints.js';
+import {authoredPipeSpecificationValues} from './connected-pipe-specification.js';
 const axes=['XYZ','XZY','YXZ','YZX','ZXY','ZYX'],xyz=p=>[p.x,p.y,p.z],same=(a,b)=>a&&b&&Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<=1e-6;
 const cache=new WeakMap();
-export function pipeRadius(route,s){const v=physicalGeometryFields({...route.spec,...s.properties,custom:{...route.spec?.custom,...s.properties?.custom}}).odMm;return v>0?v/2:null;}
+export function pipeRadius(route,s){const v=physicalGeometryFields(authoredPipeSpecificationValues(route.spec,s.properties)).odMm;return v>0?v/2:null;}
 export function rerouteObstacleIndex(model){
  if(cache.has(model))return cache.get(model);
  const index=new SegmentSpatialIndex(),meta=new Map();let maxRadius=0,unknown=0,fittings=0;

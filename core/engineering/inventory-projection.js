@@ -1,4 +1,4 @@
-import {routeSegmentToComponent,routeCornerToElbow,routeAttachmentToComponent,segmentSpecificationProjection,isTurnBetween} from '../../editor/route-engine-utils.js';
+import {routeSegmentToComponent,routeCornerToElbow,routeAttachmentToComponent,isTurnBetween} from '../../editor/route-engine-utils.js';
 import {deriveAssemblyBoltSets} from './assembly-bolt-sets.js';
 import {routeDependencies,routeNode} from './route-dependencies.js';
 // Stream components without retaining a second full projected plant model.
@@ -9,22 +9,7 @@ export function* streamRouteComponents(route,change=null){
  const segments=change?change.segments.map(id=>route.segments[index.segments.get(id)]):route.segments;
  for(const s of segments)if(s)yield routeSegmentToComponent(route,s,nodes);
  const attachments=change?change.attachments.map(id=>route.engineering?.[index.attachments.get(id)]):route.engineering||[];
- // Use the actual host segment, not attachment or route-level size overrides.
- const hostDimensions=new Map();
- for(const e of attachments)if(e){
-  const c=routeAttachmentToComponent(route,e,lookup);
-  if(c.type==='SUPPORT'&&e.anchor){
-   const id=e.anchor.segmentId,host=lookup.segments.get(id);
-   if(host){
-    if(!hostDimensions.has(id)){
-     const {physical:g}=segmentSpecificationProjection(route.spec,host.properties);
-     hostDimensions.set(id,{odMm:g.odMm,wallMm:g.wallThicknessMm});
-    }
-    c.metadata={...c.metadata,inventoryHostPipe:hostDimensions.get(id)};
-   }
-  }
-  yield c;
- }
+ for(const e of attachments)if(e)yield routeAttachmentToComponent(route,e,lookup);
  // A changed member may alter its assembly's bolting, so count the whole assembly on both sides.
  const assemblies=new Set(attachments.map(e=>e?.payload?.assemblyId).filter(Boolean));
  if(assemblies.size)yield* deriveAssemblyBoltSets(route,e=>routeAttachmentToComponent(route,e,lookup),assemblies);

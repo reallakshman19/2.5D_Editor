@@ -28,6 +28,9 @@ export function buildEngineeringExportGraph({sourceGraph=null,sourceComponents=[
   const source=nativeComponents.get(c.id)||nativeRoutes.get(attributes.ROUTE_ID);if(source){const {documentId,sourceRevision,cadEntityId,handle,rawType,mmPerSourceUnit,blockName}=source;attributes['ENGINEERING-NATIVE-SOURCE']=JSON.stringify({documentId,sourceRevision,cadEntityId,handle,rawType,mmPerSourceUnit,blockName,copyOnly:true});}
   if(c.type==='SUPPORT'&&Array.isArray(c.metadata?.restraints)||c.metadata?.restraints?.length)attributes['ENGINEERING-RESTRAINTS']=JSON.stringify(c.metadata.restraints);
   if(c.type==='NOZZLE'&&c.metadata?.shellJoint?.shellId)attributes['ENGINEERING-SHELL-JOINT']=JSON.stringify({shellId:c.metadata.shellJoint.shellId});
+  if(c.metadata?.vesselMount)attributes['ENGINEERING-VESSEL-REFERENCE-SNAPSHOT']=JSON.stringify(c.metadata.vesselMount);
+  if(c.metadata?.dimensionAssociation)attributes['ENGINEERING-DIMENSION-REFERENCE-SNAPSHOT']=JSON.stringify(
+   {mode:c.metadata.dimensionAssociation.mode,plane:c.metadata.dimensionAssociation.plane,unit:c.metadata.dimensionAssociation.unit,refs:c.metadata.dimensionAssociation.refs});
   if(c.metadata?.ports)attributes['ENGINEERING-PORTS']=JSON.stringify(c.metadata.ports);
   if(c.metadata?.portRefs)attributes['ENGINEERING-PORT-REFS']=JSON.stringify(c.metadata.portRefs);
   if(c.metadata?.attachment)attributes['ENGINEERING-ATTACHMENT']=JSON.stringify(c.metadata.attachment);

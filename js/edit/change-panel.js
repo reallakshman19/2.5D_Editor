@@ -99,7 +99,12 @@ export function openChangePanel({host,renderer,engine,resolver,components,ids,se
    else{last.textContent=r.effect||'';if(r.detail)last.append(el('small',r.detail));}
    tr.append(last);tr.onpointerenter=()=>shown(r.parts);tr.onpointerleave=()=>shown(null);body.append(tr);
   }
-  list.replaceChildren(table);const drawn=routeModelToComponents(plan.after,[]);if(drawn.length&&drawn.length<=GHOST_PARTS)ghost.follow([...drawn,...plan.components]);else ghost.clear();
+  const impact=plan.impact,summary=impact&&el('p',[impact.matched+' matched',impact.changed+' proposed changes',impact.unchanged+' unchanged',
+   impact.waiting+' blocked or awaiting a choice',impact.dependentRoutes.length+' additional dependent routes'].join(' · '),'edit-why');
+  list.replaceChildren(...(summary?[summary]:[]),table);
+  const estimated=plan.after.reduce((n,r)=>n+2*r.segments.length+(r.engineering?.length||0),plan.components.length);
+  const drawn=estimated<=GHOST_PARTS?routeModelToComponents(plan.after,[]):[];
+  if(drawn.length||estimated<=GHOST_PARTS&&plan.components.length)ghost.follow([...drawn,...plan.components]);else ghost.clear();
   const asks=plan.rows.filter(r=>r.status==='ASK'&&!r.answer).length,stops=plan.rows.filter(r=>r.status==='STOP').length,short=plan.totals?.after.shortest,left=Number.isFinite(short)&&!stops?'Shortest pipe left: '+Math.round(short)+' mm. ':'';
   if(stops)say('Not possible like this. See the '+(stops===1?'row':'rows')+' marked STOP',true);else if(asks)say(plural(asks,'choice')+' to make first',true);else if(plan.nothing)say('Nothing changes with this',true);else say(left+'One undo step.');
   apply.disabled=plan.blocked||Boolean(plan.nothing);

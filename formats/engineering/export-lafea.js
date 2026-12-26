@@ -46,11 +46,23 @@ export function buildLafeaModel({model,revision,selectedId,scope}){
   ids.add(id);features.push({id,op,inputs,params});return id;
  };
  const selected=records.find(c=>c.id===selectedId);
- const shellId=selected?.type==='NOZZLE'?selected.metadata?.shellJoint?.shellId:selected?.id;
+ const shellId=selected?.metadata?.vesselMount?.vesselId??(selected?.type==='NOZZLE'?selected.metadata?.shellJoint?.shellId:selected?.id);
  const shells=records.filter(c=>c.type==='EQUIPMENT-SHELL'&&(scope==='all'||c.id===shellId));
+ const mounted=new Map();
+ for(const record of records){
+  const vesselId=record.metadata?.vesselMount?.vesselId;
+  if(!vesselId)continue;
+  if(!mounted.has(vesselId))mounted.set(vesselId,[]);
+  mounted.get(vesselId).push(record);
+ }
  if(!shells.length)warnings.push('No selected authored cylindrical shell in export scope.');
  for(const shell of shells){
   const g=shell.geometry??{},o=g.ep1,end=g.ep2;
+  const heads=Object.keys(g.vesselHeads||{}),children=mounted.get(shell.id)||[];
+  if(heads.length||children.length){
+   const omitted=[...heads.map(end=>end.toLowerCase()+' head'),...children.map(c=>(c.label||c.id)+' ['+c.id+']')];
+   warnings.push(shell.id+': cylindrical shell and radial connections only. Omitted vessel geometry: '+omitted.join(', ')+'.');
+  }
   if(!finitePoint(o)||!finitePoint(end)||[o,end].some(p=>p.elevationBasis==='UNRESOLVED')||!validWall(g.odMm,g.wallThicknessMm)||!(vectorNorm(vectorSub(end,o))>0)){
    warnings.push(shell.id+': unresolved shell axis or wall; no solid fabricated.');continue;
   }

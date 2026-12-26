@@ -1,7 +1,7 @@
 // Deltas retain references to changed immutable records only, not the complete
 // collection in every history entry. Positions preserve route order on undo.
 import {fixedCollectionChange,replaceFixedRecords} from './fixed-collection-change.js';
-const collections=['routes','components','guides'];
+export const historyCollections=['routes','components','guides','connections'];
 function collectionDelta(before=[],after=[]){
   const positions=fixedCollectionChange(before,after);
   if(positions)return positions.map(i=>({id:before[i].id,before:{v:before[i],i},after:{v:after[i],i}}));
@@ -21,14 +21,14 @@ function collectionDelta(before=[],after=[]){
 }
 export function makeHistoryDelta(before,after){
   const model={},collectionPresence={};
-  for(const key of collections){
+  for(const key of historyCollections){
     const had=Object.hasOwn(before.model||{},key),has=Object.hasOwn(after.model||{},key);
     if(had!==has)collectionPresence[key]={before:had,after:has};
     if(before.model?.[key]!==after.model?.[key]){const changes=collectionDelta(before.model?.[key],after.model?.[key]);if(changes.length)model[key]=changes;}
   }
   const values={};
   for(const k of new Set([...Object.keys(before.model||{}),...Object.keys(after.model||{})])){
-    if(!collections.includes(k)&&before.model?.[k]!==after.model?.[k])values[k]={before:before.model?.[k],after:after.model?.[k]};
+    if(!historyCollections.includes(k)&&before.model?.[k]!==after.model?.[k])values[k]={before:before.model?.[k],after:after.model?.[k]};
   }
   return {model,values,...(Object.keys(collectionPresence).length?{collectionPresence}:{}),selection:{before:before.selection,after:after.selection}};
 }
@@ -47,7 +47,7 @@ export function applyHistoryDelta(state,delta,side){
   for(const [key,changes] of Object.entries(delta.model))model[key]=applyCollection(model[key],changes,side);
   // Older projects may omit an optional collection. Keep absence distinct
   // from an authored empty array, including after JSON persistence.
-  for(const key of collections){const presence=delta.collectionPresence?.[key];if(presence?.[side]===false)delete model[key];else if(presence?.[side]===true&&!Object.hasOwn(model,key))model[key]=[];}
+  for(const key of historyCollections){const presence=delta.collectionPresence?.[key];if(presence?.[side]===false)delete model[key];else if(presence?.[side]===true&&!Object.hasOwn(model,key))model[key]=[];}
   for(const [key,v] of Object.entries(delta.values)){if(v[side]===undefined)delete model[key];else model[key]=v[side];}
   return {...state,model,selection:delta.selection[side]};
 }

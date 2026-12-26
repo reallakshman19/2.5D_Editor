@@ -1,11 +1,13 @@
 import {diffSpatialRouteRecords} from './spatial-segment-delta.js';
+import {diffSpatialPorts} from './spatial-port-delta.js';
 /**
  * One persistent derived worker. Only one message in flight; updates coalesce by
  * route ID and queries are latest-wins. No full model copies per pointer event.
  * Failure is advisory: the legacy route authority is never changed here.
  */
 export class RouteSpatialClient {
-  constructor({workerFactory=()=>new Worker(new URL('./spatial-worker.js',import.meta.url),{type:'module'}),onWarning=()=>{},scheduler=null,deferUpdates=false,settings=null}={}){
+  constructor({workerFactory=()=>new Worker(new URL('./spatial-worker.js',import.meta.url),{type:'module'}),onWarning=()=>{},scheduler=null,deferUpdates=false,settings=null,trackPhysicalPorts=false}={}){
+    this.trackPhysicalPorts=trackPhysicalPorts;
     this.onWarning=onWarning;this.scheduler=scheduler;this.settings=settings;this.deferUpdates=deferUpdates;this.latestRoutes=null;this.pendingRoutes=null;this.work={routeScans:0};this.syncTimer=null;this.revision=0;this.ack=0;this.sequence=0;
     this.routes=new Map();this.publishedRoutes=new Map();this.dirty=new Map();this.flight=null;this.waiting=null;this.closed=false;
     try{
@@ -33,10 +35,17 @@ export class RouteSpatialClient {
   }
   schedulePump(){if(this.closed||this.syncTimer!==null||this.flight)return;this.syncTimer=setTimeout(()=>{this.syncTimer=null;this.pump();},this.settings?.get().spatialSyncDelayMs??0);}
   query(point,options={}){
+    return this.enqueueQuery('query',point,options);
+  }
+  queryPorts(point,options={}){
+    if(!this.trackPhysicalPorts)return Promise.resolve(null);
+    return this.enqueueQuery('queryPorts',point,options);
+  }
+  enqueueQuery(type,point,options){
     if(this.closed)return Promise.resolve(null);
     this.scheduler?.markInteractive();if(this.waiting)this.waiting.resolve(null);
     return new Promise(resolve=>{
-      this.waiting={point:{...point},options:{...options},revision:this.revision,resolve};
+      this.waiting={type,point:{...point},options:{...options},revision:this.revision,resolve};
       this.flight?.cancelLease?.promote?.();
       this.pump();
     });
@@ -44,22 +53,27 @@ export class RouteSpatialClient {
   buildMessage(flight){
     if(this.pendingRoutes!==null){const routes=this.pendingRoutes;this.pendingRoutes=null;this.collectRoutes(routes);}
     if(this.dirty.size||this.ack!==this.revision){
-      const upserts=[],removedSegments=[],removed=[];
+      const upserts=[],removedSegments=[],removed=[],ports={upserts:[],removals:[]};
       for(const [id,r] of this.dirty){
         if(!r){removed.push(id);this.publishedRoutes.delete(id);continue;}
-        const delta=diffSpatialRouteRecords(this.publishedRoutes.get(id),r);
+        const before=this.publishedRoutes.get(id),delta=diffSpatialRouteRecords(before,r);
+        if(this.trackPhysicalPorts){
+          const change=diffSpatialPorts(before,r);
+          for(const point of change.upserts)ports.upserts.push(point);
+          for(const ref of change.removals)ports.removals.push(ref);
+        }
         this.publishedRoutes.set(id,r);
         for(const item of delta.upserts)upserts.push(item);
         for(const item of delta.removedSegments)removedSegments.push(item);
       }
       this.dirty.clear();
-      return {type:'update',baseRevision:this.ack,revision:this.revision,upserts,removedSegments,removed};
+      return {type:'update',baseRevision:this.ack,revision:this.revision,upserts,removedSegments,removed,...(this.trackPhysicalPorts?{ports}:{})};
     }
     if(this.waiting){
       const job=this.waiting;this.waiting=null;
       if(job.revision!==this.revision){job.resolve(null);return null;}
       flight.job=job;
-      return {type:'query',revision:this.revision,point:job.point,options:job.options};
+      return {type:job.type,revision:this.revision,point:job.point,options:job.options};
     }
     return null;
   }

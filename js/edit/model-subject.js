@@ -15,6 +15,7 @@ import {partRefs,pickText} from './pick-scope.js';
 import {slideOf} from '../../core/engineering/slide-part.js';
 import '../../core/engineering/delete-parts.js'; // adds the operation deleteParts
 import {add} from './view-frame.js';
+import {canSetValveOperator,valveOperatorClock,valveOperatorCommand} from '../../core/engineering/valve-operator.js';
 const STEEL_RULES={joined:'FOLLOW',columns:'PLUMB'},finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite),xyz=p=>({x:p.x,y:p.y,z:p.z});
 const nothing=Object.freeze({move:false,rotate:false,copy:false,stretch:false,delete:false}),plural=(n,w)=>n+' '+w+(n===1?'':'s');
 const pointsOf=c=>[c.geometry?.ep1,c.geometry?.ep2,c.geometry?.origin,...(c.type==='GUIDE'?c.geometry?.points||[]:[])].filter(finite).map(xyz);
@@ -64,6 +65,10 @@ export function createModelSubject({engine,ids,components,renderer,pickId,remove
  }
  return {native:false,name,along:slide&&{axis:slide.axis,note:sides},changeable:parts.some((p,i)=>!owners[i].equipment&&!['SUPPORT','GUIDE'].includes(p.type)&&!isSolidRecord(p)&&!isVisualRouteCorner(p)),min,max,anchor,points:ends||extent.slice(0,40),ends,part,can,kind,get note(){return note||(slide?sides(0):'');},
   why:kind==='corner'?asCornerPoint(part).label:kind==='attachment'?'It sits on its pipe. Use Position on pipe to move it.':kind==='mixed'?pickText(model,parts):kind==='inline'&&!can.move?'It is connected. Move the pipe it belongs to.':'',
+  ...(one&&kind==='attachment'&&canSetValveOperator(part)?{async rotateOperator(){
+   const result=await engine.executePrepared([valveOperatorCommand(part,valveOperatorClock(part.geometry)+90)],{isCurrent:()=>engine.getState().model===model});
+   if(!result)throw Error('Model changed; select the valve again');
+  }}:{}),
   hit(ev){const id=pickId(ev);return id&&chosen.has(id)?id:null;},
   *targets(){
    const moving=new Set(routeIds),along=new Set((companions||[]).map(c=>c.id));

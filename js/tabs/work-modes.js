@@ -33,7 +33,7 @@ export function createWorkModes({cad,engine,workspace,beginSourceIntent,hasShown
  async function open(){if(typeof globalThis.showOpenFilePicker!=='function')return showOpen();const picked=await chooseFile();if(picked)await openFile(picked.file,picked.handle);}
  async function save({as=false}={}){
   const drawing=cad.hasDocument();
-  if(!drawing&&modelEmpty()){status('Nothing to save yet','idle');return false;}
+  if(!drawing&&modelEmpty()&&!workspace()?.isModelDirty()){status('Nothing to save yet','idle');return false;}
   const saved=drawing?await saveDrawing(cad,status,{as}):await saveModel(workspace(),status,{as});changed();return saved;
  }
  /** The model as it was left; false when there is nothing to go back to. */
@@ -42,7 +42,8 @@ export function createWorkModes({cad,engine,workspace,beginSourceIntent,hasShown
   // 'draw' or 'model'; 3D Edit shows whichever of the two was on screen.
   current:()=>drawingActive()?'draw':'model',isPiping:()=>Boolean(workspace()?.isPiping()),
   workspace:()=>workspace()?.workspace(),setWorkspace(id){workspace()?.setWorkspace(id);changed();},isEmpty:modelEmpty,
-  document:()=>drawingActive()?{name:cad.session.sourceName||'New drawing',dirty:cad.session.isDirty()}:{name:fileName('model')||workspace()?.projectName()||'New model',dirty:Boolean(workspace()?.isModelDirty())},
+  renameModel:name=>workspace()?.renameProject(name),
+  document:()=>drawingActive()?{name:cad.session.sourceName||'New drawing',dirty:cad.session.isDirty(),renameable:false}:{name:workspace()?.projectName()||fileName('model')||'New model',dirty:Boolean(workspace()?.isModelDirty()),renameable:true},
   otherDirty:()=>drawingActive()?Boolean(workspace()?.isModelDirty()):drawingDirty(cad),
   subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);}};
 }

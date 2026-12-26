@@ -11,6 +11,7 @@ import {portablePortLinks} from '../../formats/pcf/engineering-port-links.js';
 import {validateNativeEquipmentGeometry} from '../engineering/native-equipment-authority.js';
 import { physicalGeometryFields } from '../engineering/physical-dimensions.js';
 import {canonicalCatalogueDimensions} from './catalogue-dimensions.js';
+import {vesselGeometrySnapshot} from '../engineering/vessel-profile.js';
 
 export const GEOMETRY_VIEW_VERSION = 'M1-GEOMETRY-VIEW-1.0.0';
 
@@ -225,6 +226,7 @@ export function componentToGeometryView(component, graph) {
   // In native UXML, a gasket's flat dimensions.odMm is its annulus
   // envelope, not interchangeable with engineeringGeometry.odMm (pipe OD).
   const authored=derived.engineeringGeometry;
+  if(authored?.vesselHeads||authored?.vesselSaddle)Object.assign(geometry,vesselGeometrySnapshot(authored,geometry));
   if(component.type==='GASKET'&&Number.isFinite(authored?.gasketOdMm)
      &&!Object.hasOwn(authored,'odMm')&&geometry.odMm===authored.gasketOdMm)delete geometry.odMm;
   if(authored?.solidRecord){const record=solidRecordGeometry(authored);delete geometry.solidRecord;if(record)Object.assign(geometry,record);}

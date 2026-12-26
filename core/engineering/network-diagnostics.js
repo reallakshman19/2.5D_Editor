@@ -1,111 +1,58 @@
-import {STEEL_MEMBER} from './steel-member.js';
-import {finitePipeEnvelope,sharedNodeCorner} from './finite-pipe-envelope.js';
-import {explicitOutsideDiameter} from './physical-dimensions.js';
-const axes=['x','y','z'],key=(r,n)=>JSON.stringify([r,n]),finite=p=>p&&axes.every(k=>Number.isFinite(p[k]));
-const sub=(a,b)=>axes.map(k=>a[k]-b[k]),dot=(a,b)=>a.reduce((v,n,i)=>v+n*b[i],0);
-const clamp=t=>Math.max(0,Math.min(1,t));
-export function segmentDistance(a,b,c,d){
- const u=sub(b,a),v=sub(d,c),w=sub(a,c),A=dot(u,u),B=dot(u,v),C=dot(v,v),D=dot(u,w),E=dot(v,w);
- const evalAt=(s,t)=>Math.hypot(...w.map((n,i)=>n+s*u[i]-t*v[i]));
- let best=Math.min(evalAt(0,C?clamp(E/C):0),evalAt(1,C?clamp((E+B)/C):0),evalAt(A?clamp(-D/A):0,0),evalAt(A?clamp((B-D)/A):0,1));
- const det=A*C-B*B;
- if(det>1e-12*A*C){const s=(B*E-C*D)/det,t=(A*E-B*D)/det;if(s>=0&&s<=1&&t>=0&&t<=1)best=Math.min(best,evalAt(s,t));}
- return best;
-}
-const pair=(a,b)=>a<b?JSON.stringify([a,b]):JSON.stringify([b,a]);
-const radiusOf=(route,segment)=>{
- const values={...route.spec,...route.spec?.custom,...segment.properties,...segment.properties?.custom};
- const od=explicitOutsideDiameter(values);
- const insulation=Number(values.insulationThickness??0);
- return Number.isFinite(od)&&od>0&&Number.isFinite(insulation)&&insulation>=0?od/2+insulation:null;
-};
-export class EngineeringDiagnostics{
- constructor(){this.routes=new Map();this.connections=[];this.inline=[];}
- // Pipe connectivity: a steel member has no open ends to cap and no flow to connect.
- updateRoute(route){if((route.segments||[]).some(s=>s.kind===STEEL_MEMBER))this.routes.delete(route.id);else this.routes.set(route.id,route);}
- removeRoute(id){this.routes.delete(id);}
- updateInline(c){this.inline=c;}
- updateConnections(c){this.connections=c;}
- async result({maxComparisons=2000000,maxRows=2000,topologyOnly=false,yieldControl=async()=>{}}={}){
-  const nodes=new Map(),degree=new Map(),parent=new Map(),pipes=[],rows=[],counts={},links=new Set();
-  let comparisons=0,missingOD=0,partial=false,processed=0;const envelopeCounts={},envelopeRows=[],direct=new Map(),junctions=new Map();let capsuleCandidates=0;
-  const note=(code,routeId,entityId,detail)=>{counts[code]=(counts[code]||0)+1;if(rows.length<maxRows)rows.push({code,routeId,entityId,detail});};
-  const root=k=>{let p=k;while(parent.get(p)!==p)p=parent.get(p);while(k!==p){const n=parent.get(k);parent.set(k,p);k=n;}return p;};
-  const join=(a,b)=>{if(!nodes.has(a)||!nodes.has(b))return false;const x=root(a),y=root(b);if(x!==y)parent.set(x,y);degree.set(a,degree.get(a)+1);degree.set(b,degree.get(b)+1);return true;};
-  for(const route of this.routes.values()){
-   for(const n of route.nodes||[]){const k=key(route.id,n.id);if(finite(n)){nodes.set(k,n);degree.set(k,0);parent.set(k,k);}else note('INVALID_NODE',route.id,n.id,'Nonfinite coordinate');}
+import {DiagnosticTopology} from './diagnostic-topology.js';
+import {findings} from './diagnostic-findings.js';
+import {assessPipePair, clearanceFindings, PIPE_BOUNDS_TOLERANCE, pipeBoundsOverlap} from './pipe-clearance-pair.js';
+export {segmentDistance} from './pipe-clearance-pair.js';
+
+export class EngineeringDiagnostics {
+  constructor() {
+    this.routes = new Map();
+    this.connections = [];
+    this.inline = [];
+    this.topology = new DiagnosticTopology();
   }
-  for(const route of this.routes.values()){
-   const ids=new Set((route.segments||[]).map(s=>s.id));
-   for(const s of route.segments||[]){
-    const ka=key(route.id,s.from),kb=key(route.id,s.to),a=nodes.get(ka),b=nodes.get(kb);
-    if(!join(ka,kb)){note('MISSING_ENDPOINT',route.id,s.id,'Pipe endpoint reference missing');continue;}
-    if(Math.hypot(...sub(a,b))<1e-7){note('ZERO_LENGTH',route.id,s.id,'Zero length segment');continue;}
-    if(s.kind&&s.kind!=='PIPE')continue;
-    const radius=radiusOf(route,s);if(radius===null)missingOD++;
-    if(topologyOnly)continue;
-    const rad=radius??0,bounds=axes.map(k=>[Math.min(a[k],b[k])-rad,Math.max(a[k],b[k])+rad]);
-    pipes.push({routeId:route.id,id:s.id,a,b,ka,kb,radius,bounds});
-   }
-   for(const e of route.engineering||[]){
-    if(e.ports){
-     const ports=Object.values(e.ports).map(n=>key(route.id,n));
-     for(let i=1;i<ports.length;i++){if(!join(ports[0],ports[i]))note('MISSING_FITTING_PORT',route.id,e.id,'Fitting port reference missing');else links.add(pair(ports[0],ports[i]));}
-     for(let i=0;i<ports.length;i++)for(let j=i+1;j<ports.length;j++)links.add(pair(ports[i],ports[j]));
-     // WT-01 SP-09: a blind or cap closes its single port, so that end is not open.
-     // WT-01 SP-09: a blind or cap closes its single port, and so does an anchor held on a
-     // route end node (a nozzle face behind an end flange): that end is not open.
-     const anchorEnd=e.type==='SUPPORT'&&!e.ports.runOut&&/ANCHOR/i.test(String(e.payload?.supportType??e.payload?.subtype??''));
-     if((e.closure&&e.geometryStatus==='CLOSED_END'||anchorEnd)&&ports.length===1&&degree.has(ports[0]))degree.set(ports[0],degree.get(ports[0])+1);
-     // A branch outlet (OLET) owns only its outlet-face port; its body is
-     // welded to the host run pipe at the anchor station. Tie the outlet to
-     // the host network so the branch is not reported as a separate network
-     // or an open end. The host node's degree is unchanged, so a real open
-     // end of the run pipe is still reported.
-     const host=e.anchor&&ids.has(e.anchor.segmentId)?(route.segments||[]).find(s=>s.id===e.anchor.segmentId):null,hk=host&&key(route.id,host.from);
-     if(hk&&ports.length&&nodes.has(hk)&&nodes.has(ports[0])){const x=root(hk),y=root(ports[0]);if(x!==y)parent.set(y,x);degree.set(ports[0],degree.get(ports[0])+1);links.add(pair(hk,ports[0]));}
-    }else if(!e.anchor||!ids.has(e.anchor.segmentId)||!Number.isFinite(e.anchor.fraction)||e.anchor.fraction<0||e.anchor.fraction>1)note('UNRESOLVED_ATTACHMENT',route.id,e.id,e.warning||'Pipe station unavailable');
-    else if(e.warning)note('ATTACHMENT_WARNING',route.id,e.id,e.warning);
-   }
-   if(++processed%32===0)await yieldControl();
+  updateRoute(route) { this.routes.set(route.id, route); }
+  removeRoute(id) { this.routes.delete(id); }
+  updateInline(components) { this.inline = components; }
+  updateConnections(connections) { this.connections = connections; }
+  prepare({topologyOnly = false, maxRows = 2000, yieldControl} = {}) {
+    return this.topology.prepare(this.routes.values(), this.connections, this.inline, {maxRows, includePipes: !topologyOnly, yieldControl});
   }
-  for(const l of this.connections){
-   const a=key(l.a.routeId,l.a.nodeId),b=key(l.b.routeId,l.b.nodeId);
-   if(!join(a,b)){note('BROKEN_LINK',l.a.routeId,l.id,'Linked endpoint missing');continue;}
-   links.add(pair(a,b));for(const [x,y] of [[a,b],[b,a]]){if(!direct.has(x))direct.set(x,new Set());direct.get(x).add(y);}const gap=Math.hypot(...sub(nodes.get(a),nodes.get(b)));
-   if(gap>0.001)note('CONNECTION_GAP',l.a.routeId,l.id,gap.toFixed(3)+' mm existing gap');
+
+  // The bounded one-shot API also serves as a full reference sweep in tests.
+  // The interactive clearance workflow owns a separate resumable traversal.
+  async result({maxComparisons = 2000000, maxRows = 2000, topologyOnly = false, yieldControl = async () => {}} = {}) {
+    const snapshot = await this.prepare({topologyOnly, maxRows, yieldControl});
+    if (topologyOnly) return snapshot.topology;
+    const pipes = [...snapshot.fragments.values()].flatMap(fragment => fragment.pipes);
+    const result = clearanceFindings(maxRows);
+    const extent = [0, 1, 2].map(i => {
+      let lo = Infinity, hi = -Infinity;
+      for (const pipe of pipes) {
+        lo = Math.min(lo, pipe.bounds[i][0]);
+        hi = Math.max(hi, pipe.bounds[i][1]);
+      }
+      return hi - lo;
+    });
+    const axis = extent.indexOf(Math.max(...extent));
+    pipes.sort((a, b) => a.bounds[axis][0] - b.bounds[axis][0]);
+    let partial = false;
+    outer: for (let i = 0; i < pipes.length; i++) {
+      const a = pipes[i];
+      for (let j = i + 1; j < pipes.length; j++) {
+        const b = pipes[j];
+        if (b.bounds[axis][0] > a.bounds[axis][1] + PIPE_BOUNDS_TOLERANCE) break;
+        if (result.comparisons >= maxComparisons) { partial = true; break outer; }
+        result.comparisons++;
+        if (result.comparisons % 4096 === 0) await yieldControl();
+        if (pipeBoundsOverlap(a.bounds, b.bounds)) assessPipePair(snapshot, result, a, b, maxRows);
+      }
+      if (i % 512 === 0) await yieldControl();
+    }
+    const report = findings(maxRows);
+    report.add(snapshot.topology);
+    report.add(result.issues);
+    return {...snapshot.topology, rows: report.rows, counts: report.counts, omittedRows: report.omittedRows,
+      pipeEnvelopeAssessment: {capsuleCandidates: result.capsuleCandidates, counts: result.envelopes.counts,
+        rows: result.envelopes.rows, omittedRows: result.envelopes.omittedRows, partial}, comparisons: result.comparisons, partial};
   }
-  // Inline source fittings own real physical ports, including each gasket
-  // face. Count their internal rigid connectivity rather than report each
-  // bound terminal as an isolated/open node. CP is a nonphysical datum.
-  const nonphysical=new Set();
-  for(const c of this.inline||[]){if(!c.metadata?.stagedPortOwnership)continue;const refs=c.metadata.portRefs||{},physical=['ep1','ep2','bp'].map(k=>refs[k]).filter(Boolean).map(r=>key(r.routeId,r.nodeId));
-   const distinct=[...new Set(physical)];if(['OLET','TEE','EQUAL-TEE','REDUCING-TEE'].includes(c.type)){const x=refs.ep1&&key(refs.ep1.routeId,refs.ep1.nodeId),y=refs.ep2&&key(refs.ep2.routeId,refs.ep2.nodeId);if(nodes.has(x)&&nodes.has(y)&&Math.hypot(...sub(nodes.get(x),nodes.get(y)))<=1e-6){for(const a of direct.get(x)||[])for(const b of direct.get(y)||[])if(a!==b)junctions.set(pair(a,b),c.id);}}for(let i=1;i<distinct.length;i++){if(!join(distinct[0],distinct[i]))note('MISSING_FITTING_PORT',null,c.id,'Inline source port reference missing');else links.add(pair(distinct[0],distinct[i]));}
-   for(const role of ['center','branchCenter']){const ref=refs[role];if(ref&&distinct.length&&nodes.has(distinct[0])){const k=key(ref.routeId,ref.nodeId);if(nodes.has(k)){nonphysical.add(k);const x=root(k),y=root(distinct[0]);if(x!==y)parent.set(x,y);}}}
-  }
-  const networks=new Set();
-  for(const [k,d] of degree){if(nonphysical.has(k))continue;const [rid,nid]=JSON.parse(k);if(d===0)note('ISOLATED_NODE',rid,nid,'No connected segment or fitting');else{networks.add(root(k));if(d===1)note('OPEN_END',rid,nid,'Open end — may be intentional');}}
-  if(topologyOnly)return {rows,counts,networkCount:networks.size,missingOD,omittedRows:Object.values(counts).reduce((a,b)=>a+b,0)-rows.length};
-  // Sweep-and-prune in the widest coordinate axis. Budget counts candidate
-  // comparisons, including rejected broadphase candidates. Partial reports
-  // are explicitly marked; never infer that untested geometry is clear.
-  const ext=axes.map((_,i)=>{let lo=Infinity,hi=-Infinity;for(const p of pipes){lo=Math.min(lo,p.bounds[i][0]);hi=Math.max(hi,p.bounds[i][1]);}return hi-lo;});
-  const axis=ext.indexOf(Math.max(...ext));pipes.sort((a,b)=>a.bounds[axis][0]-b.bounds[axis][0]);
-  outer:for(let i=0;i<pipes.length;i++){
-   const a=pipes[i];
-   for(let j=i+1;j<pipes.length;j++){
-    const b=pipes[j];if(b.bounds[axis][0]>a.bounds[axis][1]+1e-7)break;
-    if(++comparisons>maxComparisons){partial=true;break outer;}
-    if(comparisons%4096===0)await yieldControl();
-    if(a.bounds.some((r,k)=>r[1]<b.bounds[k][0]-1e-7||b.bounds[k][1]<r[0]-1e-7))continue;
-    let linked=false,junctionId=null,shared=null;for(const k of [a.ka,a.kb])for(const l of [b.ka,b.kb]){if(k===l){shared=shared===null?k:false;}if(k===l||links.has(pair(k,l)))linked=true;if(junctions.has(pair(k,l)))junctionId=junctions.get(pair(k,l));}
-    const dist=segmentDistance(a.a,a.b,b.a,b.b);
-    if(a.radius!==null&&b.radius!==null){
-     const clearance=dist-a.radius-b.radius;if(clearance< -1e-6){capsuleCandidates++;const envelope=finitePipeEnvelope(a,b),witness=envelope.classification==='UNRESOLVED_NONPARALLEL_ENVELOPE'&&shared&&sharedNodeCorner(a,b,shared)||envelope,classification=witness.classification,connectionIntent=linked?'DIRECT_LINK':junctionId?'SOURCE_JUNCTION':'NO_EXPLICIT_LINK';envelopeCounts[classification]=(envelopeCounts[classification]||0)+1;if(envelopeRows.length<maxRows)envelopeRows.push({routeId:a.routeId,entityId:a.id,otherRouteId:b.routeId,otherEntityId:b.id,capsuleOverlapMm:-clearance,connectionIntent,junctionId,...witness});if(!['SEPARATED_FLAT_ENVELOPES','FLAT_END_FACE_CONTACT','RADIAL_TANGENCY','SHARED_NODE_BEND_CORNER'].includes(classification))note('PIPE_OVERLAP',a.routeId,a.id,'Against '+b.routeId+'/'+b.id+' · '+classification+' · detailed material contact not established');}
-    }else if(!linked&&dist<1e-6)note('CENTERLINE_INTERSECTION',a.routeId,a.id,'Against '+b.routeId+'/'+b.id+' · OD unavailable');
-   }
-   if(i%512===0)await yieldControl();
-  }
-  return {rows,counts,pipeEnvelopeAssessment:{capsuleCandidates,counts:envelopeCounts,rows:envelopeRows,omittedRows:capsuleCandidates-envelopeRows.length,partial},networkCount:networks.size,pipeCount:pipes.length,missingOD,comparisons:Math.min(comparisons,maxComparisons),partial,omittedRows:Object.values(counts).reduce((a,b)=>a+b,0)-rows.length,legacyInlineCount:this.inline.length};
- }
 }

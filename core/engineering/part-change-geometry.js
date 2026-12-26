@@ -21,6 +21,9 @@ import {createRouteNode} from '../../editor/route-contract.js';
 import {classifySegmentOrientation} from '../../editor/route-metrics.js';
 import {redefineComponent,componentPiece} from './part-change-component.js';
 import {registerNetworkOperation} from './network-transaction.js';
+import {classChangeProblems} from './piping-class-validation.js';
+import {exactOdAssignmentStillValid} from './pipe-od-reconciliation.js';
+import {reconcileClassPipeEdits} from './class-pipe-reconciliation.js';
 const EPS=1e-6,sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z}),add=(a,b,k=1)=>({x:a.x+b.x*k,y:a.y+b.y*k,z:a.z+b.z*k}),dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z,mag=v=>Math.hypot(v.x,v.y,v.z);
 const unit=v=>{const l=mag(v);return l>EPS?{x:v.x/l,y:v.y/l,z:v.z/l}:null;},mid=(a,b)=>add(a,sub(b,a),.5),xyz=p=>({x:p.x,y:p.y,z:p.z}),ZERO={x:0,y:0,z:0};
 export const partKey=(owner,id)=>JSON.stringify([owner,id]);
@@ -133,7 +136,21 @@ export function changePartsGeometry(capture){
  // New pipes first: a set and an outlet read the pipe that they sit on.
  const routes=new Map(originals.map(r=>[r.id,r])),byRoute=new Map();
  for(const e of pipeEdits.values()){if(!byRoute.has(e.routeId))byRoute.set(e.routeId,new Map());byRoute.get(e.routeId).set(e.id,e);}
- for(const [id,list] of byRoute){const r=routes.get(id);routes.set(id,{...r,segments:r.segments.map(s=>{const e=list.get(s.id);return e?{...s,properties:pipeCatalogueProperties(s.properties,e.row,{classManaged:Boolean(command.spec?.specId||r.specTemplateId)})}:s;})});}
+ for(const [id,list] of byRoute){
+  const r=routes.get(id),idx=r&&routeDependencies(r);
+  for(const [sid,e] of list){
+   const s=r?.segments[idx.segments.get(sid)];
+   if(!isPipe(s)||s.fixed||s.locked||s.properties?.fixed||s.properties?.locked)problems.push({parts:[{routeId:id,id:sid}],kind:'locked',text:s?'the pipe is locked':'the pipe span is missing'});
+   else if(command.reconcileOutsideDiameters&&!exactOdAssignmentStillValid(r,s,e.row))
+    problems.push({parts:[{routeId:id,id:sid}],kind:'record',text:'The missing OD or its exact source section changed'});
+  }
+  if(r)routes.set(id,{...r,segments:r.segments.map(s=>{const e=list.get(s.id);return e?{...s,properties:pipeCatalogueProperties(s.properties,e.row,{classManaged:Boolean(command.spec?.specId||r.specTemplateId)})}:s;})});
+ }
+ if(problems.length)return {problems,routes:[],components:[],net,moved:false};
+ if(command.reconcileOutsideDiameters){
+  const fitted=reconcileClassPipeEdits(routes,net.records,links,[...pipeEdits.values()],{authoredBaseline:true,checkOnly:true});
+  if(fitted.rejected.length)return {problems:fitted.rejected.map((e,i)=>({parts:[e],kind:'fit',text:fitted.warnings[i]})),routes:[],components:[],net,moved:false};
+ }
  const changed=[],offsets=new Map(),details=new Map();
  const radius=piece=>{const r=net.records.get(piece.routeId),d=routeDependencies(r),i=d.segments.get(piece.host);return {before:effectivePipeSpecification(r,r.segments[i]).odMm/2,after:effectivePipeSpecification(routes.get(r.id),routes.get(r.id).segments[i]).odMm/2};};
  const offsetsOf=piece=>{let o=offsets.get(piece);if(!o){const edit=edits.get(piece.key),r=newOffsets(piece,edit,piece.type==='OLET'?radius(piece):null);if(r.problem)problems.push({parts:[partRef(piece)],kind:'record',text:r.problem});details.set(piece,r);offsets.set(piece,o=r.offsets??piece.pts.map(p=>sub(p,piece.ref)));}return o;};
@@ -177,6 +194,8 @@ export function changePartsGeometry(capture){
  for(const reducer of command.adds||[]){const done=insertReducer(current(reducer.routeId),reducer);if(done.problem)problems.push({parts:[{routeId:reducer.routeId,id:reducer.segmentId}],kind:'room',text:done.problem});else withAdds.set(reducer.routeId,done.route);}
  if(problems.length)return {problems,routes:[],components:[],net,moved};
  const after=originals.map(r=>withAdds.get(r.id)??r),changedComponents=new Set(changed.filter(p=>p.component).map(p=>p.component.id)),others=translateBoundFittings(components.filter(c=>!changedComponents.has(c.id)),originals,after);
+ for(const [i,route] of after.entries())if(route!==originals[i])problems.push(...classChangeProblems(originals[i],route));
+ if(problems.length)return {problems,routes:[],components:[],net,moved};
  if(others.warnings.length)return {problems:others.warnings.map(text=>({parts:[],kind:'ports',text})),routes:[],components:[],net,moved};
  const redefined=changed.filter(p=>p.component&&edits.has(p.key)).map(p=>redefineComponent(p,edits.get(p.key),p.refs.map(r=>xyz(where(r.routeId,r.nodeId))),details.get(p),net.records.get(p.refs[0].routeId)));
  return {problems:[],routes:after.filter((r,i)=>r!==originals[i]),components:[...others.updated,...redefined],net,moved,after};
@@ -275,6 +294,7 @@ export function dropReducer(route,{id},links=[]){
 
 /** The network transaction for a change. A change that does not fit leaves everything as it was. */
 export function prepareChangeParts(capture){
+ if(capture.command.unresolvedChoices?.length)return {kind:'network',routes:[],components:[],connections:capture.connections,warnings:capture.command.unresolvedChoices};
  const {connections}=capture,r=changePartsGeometry(capture);
  return {kind:'network',routes:r.routes,components:r.components,connections,warnings:[...(r.problems||[]).map(p=>[p.parts.map(x=>[x.routeId,x.id].filter(Boolean).join('/')).join(', '),p.text].filter(Boolean).join(': ')),...(r.problems.length?[]:capture.command.notes||[])]};
 }

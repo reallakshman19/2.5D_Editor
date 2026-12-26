@@ -5,7 +5,7 @@ import {commandOf,shortName} from '../commands/list.js';
 // (core/workspaces/). The buttons are in index.html and keep their ids; here they are only
 // arranged, so nothing is bound twice.
 const NAMES={select:['select','Select'],line:['line','Line'],polyline:['poly','Polyline'],rectangle:['rect','Rectangle'],polygon:['polygon','Polygon'],spline:['spline','Spline'],circle:['circle','Circle'],arc:['arc','Arc'],ellipse:['ellipse','Ellipse'],
- valve:['valve','Valve'],flange:['flange','Flange'],tee:['tee','Tee'],support:['support','Support'],block:['block','Block'],
+ valve:['valve','Valve'],flange:['flange','Flange'],tee:['tee','Tee'],reducer:['pipe','Reducer'],olet:['tee','OLET'],support:['support','Support'],block:['block','Block'],
  move:['move','Move'],copy:['copy','Copy'],array:['array','Array'],stretch:['stretch','Stretch'],rotate:['rotate','Rotate'],scale:['scale','Scale'],mirror:['mirror','Mirror'],break:['cut','Break'],join:['join','Join'],explode:['explode','Explode'],matchprop:['swatch','Match'],trim:['trim','Trim'],extend:['extend','Extend'],offset:['offset','Offset'],fillet:['fillet','Fillet'],chamfer:['chamfer','Chamfer'],delete:['trash','Delete'],
  'dim-linear':['dim','Linear'],'dim-aligned':['aligned','Aligned'],'dim-radius':['radius','Radius'],mtext:['text','Text'],leader:['leader','Leader'],hatch:['hatch','Hatch'],dist:['measure','Distance'],area:['area','Area'],
  'auto-bend':['fillet','Auto bend'],'auto-tee':['tee','Auto tee'],ocr:['ocr','OCR'],profile:['steel','Steel'],equipment:['equip','Equipment'],catalogue:['catalogue','Catalogue'],

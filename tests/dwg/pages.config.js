@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const port = process.env.DWG_PAGES_PORT || '3110';
 const basePath = '/cad-editor';
-const baseURL = `http://127.0.0.1:${port}${basePath}/`;
+const deployedURL = process.env.DWG_PAGES_URL;
+const baseURL = deployedURL || `http://127.0.0.1:${port}${basePath}/`;
 
 export default defineConfig({
   testMatch: 'pages-open.test.js',
@@ -14,12 +15,13 @@ export default defineConfig({
   use: {
     baseURL,
     browserName: 'chromium',
+    serviceWorkers: deployedURL ? 'block' : 'allow',
     launchOptions: {
       executablePath: process.env.CHROMIUM_EXECUTABLE,
       args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     },
   },
-  webServer: {
+  webServer: deployedURL ? undefined : {
     command: 'node tests/cad-test-server.mjs',
     cwd: root,
     env: {

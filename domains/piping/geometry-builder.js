@@ -15,7 +15,7 @@ import { toThree, SCALE } from '../../geometry/pipe-geometry.js';
 import {
   buildPipeDraft, buildBendDraft, buildTeeDraft,
   buildFlangeDraft, buildValveDraft, buildGenericDraft, buildReducerDraft, buildGasketDraft,
-  setUserData, buildRadialEquipmentDraft,
+  setUserData, buildRadialEquipmentDraft, buildVesselDraft,
 } from '../../js/vendor/buildDraftingScene.js';
 import {
   createMessageCircleLabel,
@@ -346,6 +346,10 @@ export function buildMesh(comp, theme, options = {}) {
 
   if(comp.type==='STEEL-MEMBER')return buildSteelMember(comp,theme,isLineDiagramProfile(visualProfile)?'line':isDraft2dProfile(visualProfile)?'draft':'solid');
   if(comp.type==='SHAPE'||comp.type==='PLACED-OBJECT')return (comp.type==='SHAPE'?buildShape:buildPlacedObject)(comp,theme,isLineDiagramProfile(visualProfile)?'line':isDraft2dProfile(visualProfile)?'draft':'solid');
+  if(comp.geometry?.vesselHeads||comp.geometry?.vesselSaddle){
+    const vessel=buildVesselDraft(comp,theme);
+    if(vessel)return isDraft2dProfile(visualProfile)||isLineDiagramProfile(visualProfile)?decorateAsDraft2d(vessel,comp,theme):vessel;
+  }
   // In the line views a support is nothing but its symbol.
   if(comp.type==='SUPPORT'&&(isLineDiagramProfile(visualProfile)||isDraft2dProfile(visualProfile))&&!overlayShown('support-symbols'))return null;
   if(comp.type==='GUIDE')return isDraft2dProfile(visualProfile)?buildProfessionalDraft2dMesh(comp,theme):buildGuideMesh(comp,theme);
@@ -382,7 +386,15 @@ export function buildMesh(comp, theme, options = {}) {
 }
 
 export function buildLabel(comp, {visualProfile} = {}) {
-  if(comp.type==='GUIDE'&&comp.geometry?.annotation?.labelPoint){const a=comp.geometry.annotation;return createDxfTextLabel(a.text,a.labelPoint,{color:comp.attributes?.guideColor,textHeight:a.height});}
+  if(comp.type==='GUIDE'&&comp.geometry?.annotation?.labelPoint){
+    const a=comp.geometry.annotation,label=createDxfTextLabel(a.text,a.labelPoint,{color:a.status==='BROKEN'?0xd98f2d:comp.attributes?.guideColor,textHeight:a.height});
+    if(a.kind==='DIM_ASSOCIATIVE'){
+      label.userData.dimensionStatus=a.status;
+      label.element.classList.add('engineering-dimension-label');
+      label.element.style.fontFamily='"Courier New", monospace';
+    }
+    return label;
+  }
   switch (comp.type) {
     case 'MESSAGE-CIRCLE':
       return comp.metadata.circleText && comp.geometry.origin

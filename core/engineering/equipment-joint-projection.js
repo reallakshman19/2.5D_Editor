@@ -1,5 +1,6 @@
 import {openingSection,orderedOpeningTrim} from './opening-section.js';
 import {radialOpeningRelation} from './radial-opening-clearance.js';
+import {projectVesselGeometry} from './vessel-projection.js';
 // Current authored geometry owns equipment joints; no inferred weld or material.
 export function finitePoint(p){return p&&[p.x,p.y,p.z].every(Number.isFinite);}
 export function vectorSub(a,b){return {x:a.x-b.x,y:a.y-b.y,z:a.z-b.z};}
@@ -61,7 +62,7 @@ export function validEquipmentJoints(input){
 export function projectEquipmentJoints(rows){
  const groups=new Map(),shells=new Map(),changes=new Map();
  for(const c of rows){if(c.type==='EQUIPMENT-SHELL')shells.set(c.id,c);const id=c.type==='NOZZLE'&&c.metadata?.shellJoint?.shellId;if(id){if(!groups.has(id))groups.set(id,[]);groups.get(id).push(c);}}
- if(!groups.size)return rows;
+ if(!groups.size)return projectVesselGeometry(rows);
  const modeled='Physical shell bore and saddle are tessellated for radial or spatially inclined nozzle; weld, reinforcement, heads and pressure qualification are not inferred.';
  function set(c,joints,warning,quantityStatus){
   if(!c)return;const g={...c.geometry};delete g.equipmentJoint;delete g.equipmentJoints;
@@ -74,5 +75,5 @@ export function projectEquipmentJoints(rows){
   set(shell,accepted,[...conflicts.map(c=>c.a+' / '+c.b+': '+(c.status==='INCLINED_OR_UNRESOLVED'&&byId.has(c.a)&&byId.has(c.b)?'Inclined opening contours separately trimmed in ordered axial lanes':c.status==='SEPARATE_CONTOURS'?(byId.has(c.a)&&byId.has(c.b)?'Physical radial opening contours separate; combined axial lane trim':'Physical radial opening contours separate; other band geometry unresolved'):c.status==='INTERSECTING_CONTOURS'?'Physical radial opening contours overlap':'Physical opening interaction unresolved')),...(accepted.length?[modeled]:[]),...(invalid.length?['Unresolved shell opening(s): '+invalid.join(', ')+'; missing wall, stale reference, grazing axis or interacting trim windows. Original geometry retained for these openings.']:[])],invalid.length?'UNRESOLVED_OPENINGS':'RESOLVED');
   for(const n of nozzles){const j=byId.get(n.id);set(n,j?[j]:[],j?[modeled]:[!shell?'Referenced shell unavailable; original fixed nozzle retained.':'Physical joint unresolved (wall, footprint, axis, interacting trim windows or stale reference); original fixed nozzle retained.'],j?'RESOLVED':'UNRESOLVED_OPENINGS');}
  }
- return rows.map(c=>changes.get(c.id)||c);
+ return projectVesselGeometry(rows.map(c=>changes.get(c.id)||c));
 }

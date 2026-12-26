@@ -107,7 +107,15 @@ export function placeChoices(kind,options,host,{resolver,finder}){
  throw Error('Unknown kind '+kind);
 }
 /** Supports are named PS-1, PS-2 and so on. A number that is in use, or was higher, is not given again. */
-export function nextSupportName(model){let last=0;for(const p of [...(model.routes||[]).flatMap(r=>(r.engineering||[]).map(e=>e.payload||{})),...(model.components||[]).map(c=>({supportName:c.attributes?.['SUPPORT-NAME'],name:c.attributes?.NAME}))])for(const n of [p.supportName,p.name]){const m=/^PS-(\d+)$/.exec(String(n??''));if(m)last=Math.max(last,Number(m[1]));}return 'PS-'+(last+1);}
+export function nextSupportName(model){
+ let last=0;
+ const count=tag=>{const match=/^PS-(\d+)$/.exec(String(tag??''));if(match)last=Math.max(last,Number(match[1]));};
+ for(const route of model.routes||[])for(const record of route.engineering||[]){
+  count(record.properties?.supportName??record.payload?.supportName);count(record.payload?.name);
+ }
+ for(const component of model.components||[]){count(component.attributes?.['SUPPORT-NAME']);count(component.attributes?.NAME);}
+ return 'PS-'+(last+1);
+}
 const MARGIN=1;
 /** Where the middle of the fitting can be on this pipe, or null when the pipe is too short. */
 export function freeRange(length,fitting){if(!fitting.lengthMm)return {min:0,max:length};const half=fitting.lengthMm/2+MARGIN;return length>=2*half?{min:half,max:length-half}:null;}

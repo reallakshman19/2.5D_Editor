@@ -1,4 +1,5 @@
 import { gzipUxml, buildStandardUxmlZ, stripUxmlExtension } from '../popups/shared/uxml-transport.js';
+import { projectFileStem } from '../../core/engineering/project-filenames.js';
 
 function triggerDownload(bytesOrText, filename, mime) {
   const blob = bytesOrText instanceof Blob ? bytesOrText : new Blob([bytesOrText], { type: mime });
@@ -32,9 +33,10 @@ async function runExport(format, { cad, routeEngine, engineeringWorkspace, cegGr
   let xml = null, baseName = 'scene', warnings = [], notice = '', tone = 'ok';
   if (hasEngineModel) {
     const { serializeEngineeringExport } = await import('../../formats/engineering/export-snapshot.js');
-    const res = serializeEngineeringExport('uxml', { sourceGraph: cegGraph, sourceComponents: components, model: routeEngine.getState().model });
+    const projectName = engineeringWorkspace?.projectName?.();
+    const res = serializeEngineeringExport('uxml', { sourceGraph: cegGraph, sourceComponents: components, model: routeEngine.getState().model, projectName });
     xml = res.text;
-    baseName = stripUxmlExtension(engineeringWorkspace?.projectName?.() || res.filename || 'engineering');
+    baseName = projectFileStem(projectName);
     warnings = res.warnings || [];
     notice = res.warning || '';
     tone = warnings.length ? 'active' : 'ok';

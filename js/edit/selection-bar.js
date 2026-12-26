@@ -27,7 +27,7 @@ export function createSelectionBar(options){
    if(s){
     frame=createViewFrame(renderer,s.native);
     try{subject=s.native?createDrawingSubject({session:s.session,ids:s.ids,renderer,container,commit:options.commitDrawing}):createModelSubject({engine:s.engine,ids:s.ids,components:options.components(),renderer,pickId:options.pickId,remove:options.removeModelPart});}catch(e){status(e.message,'error');}
-    if(subject){arrows(s.native);view.fill(subject,[...changer.actions(subject),...options.actions(subject)]);}
+    if(subject){arrows(s.native);const operator=subject.rotateOperator?[{label:'Turn valve operator 90°',icon:'rotate',run:()=>subject.rotateOperator()}]:[];view.fill(subject,[...changer.actions(subject),...operator,...options.actions(subject)]);}
    }
   }
   if(mode&&!live()&&!running)end();show();

@@ -8,6 +8,7 @@ import {routeRecords,componentRecords} from '../core/engineering/network-record-
 import {applyRouteDefaults} from '../core/engineering/project-defaults.js';
 import {useBinaryProjectReference} from '../core/engineering/project-format.js';
 import {createEditorStore,ROUTE_ENGINE_VERSION} from './editor-state-store.js';
+import {createBranchConnectionPlans,requiresBranchPreview} from './branch-connection-plans.js';
 import {networkEditForCommands} from './engineering-network-dispatch.js';
 import {beginScriptTransaction} from './script-transaction.js';
 import {LiveEngineeringAuthorityClient,sameAuthorityModel} from '../runtime/engineering/live-authority-client.js';
@@ -99,6 +100,7 @@ export function createRouteEngine(options = {}) {
     return store.applyPatch(mergeAuxiliaryCommand(getState(),capture,result),command);
   }
   function executeNetworkSync(command){
+    if(requiresBranchPreview(command.type))throw Error('Apply the prepared '+(command.type==='connectBranch'?'branch':'tee')+' preview');
     requireWritableFitting(command);authority?.beforeCompatibilityMutation();const state=getState(),capture=captureNetworkTransaction(state,command),result=prepareNetworkTransaction(capture);
     const patch=mergeNetworkTransaction(state,capture,result);store.applyPatch(patch,createCommand('NETWORK_TRANSACTION',command,{source:'engineering-network'}));return {...result,applied:Boolean(patch.model)};
   }
@@ -106,7 +108,7 @@ export function createRouteEngine(options = {}) {
     const capture=captureNetworkTransaction(getState(),command),prepared=directLocal?prepareNetworkTransaction(capture):await preparation.prepare(capture);
     if(disposed||!isCurrent())return null;
     const patch=mergeNetworkTransaction(getState(),capture,prepared);
-    store.applyPatch(patch,createCommand('NETWORK_TRANSACTION',command,{source:'engineering-network',...(!patch.model?{skipHistory:true}:{})}));return {...prepared,applied:Boolean(patch.model)};
+    const next=store.applyPatch(patch,createCommand('NETWORK_TRANSACTION',command,{source:'engineering-network',...(!patch.model?{skipHistory:true}:{})}));return {...prepared,applied:Boolean(patch.model),...(prepared.branch?{undoRecordId:next.history.undoStack.at(-1)?.id}:{})};
   }
   async function authoritative(operation,current,fallback){
     if(!authority)return fallback();
@@ -150,7 +152,7 @@ export function createRouteEngine(options = {}) {
       store.applyPatch(receipt.diagnosticsOnly?{diagnostics:patch.diagnostics}:patch,receipt.command,receipt.header,{published:true});authority.acknowledge(getState());
       profile('route-transaction',{captureMs:0,preparationMs:t-start,mergeMs:0,publicationMs:performance.now()-t,totalMs:performance.now()-start,authority:'worker',...receipt.timing,...lastPublicationTiming});
       if(receipt.result.kind==='route')return routeRecords(getRoutes()).get(receipt.result.routeId);
-      if(receipt.result.kind==='network')return {kind:'network',applied:!receipt.diagnosticsOnly,warnings:receipt.result.warnings,routes:recordsByIds(getRoutes(),receipt.result.routeIds),components:recordsByIds(getInlineComponents(),receipt.result.componentIds),connections:getState().model.connections,specifications:getState().model.specifications};
+      if(receipt.result.kind==='network')return {kind:'network',applied:!receipt.diagnosticsOnly,warnings:receipt.result.warnings,routes:recordsByIds(getRoutes(),receipt.result.routeIds),components:recordsByIds(getInlineComponents(),receipt.result.componentIds),connections:getState().model.connections,specifications:getState().model.specifications,...(receipt.result.branch?{branch:receipt.result.branch,undoRecordId:receipt.header?.id}:{})};
       return getState();
     }catch(e){authority.relinquish();throw e;}
   }
@@ -160,15 +162,28 @@ export function createRouteEngine(options = {}) {
   const executeAsync=(command,{isCurrent=()=>true}={})=>mutations.run(current=>{
     requireWritableFitting(command);const normalized=normalizeHostedInsertion(command);return authoritative(isAuxiliaryCommand(normalized.type)?{kind:'auxiliary',command:normalized}:{kind:'route',commands:[normalized]},current,directLocal=>prepareAndPublishAuxiliary(normalized,{isCurrent:current,directLocal}));
   },isCurrent);
-  const executeNetwork=(command,{isCurrent=()=>true}={})=>mutations.run(current=>{
+  const runNetwork=(command,{isCurrent=()=>true}={})=>mutations.run(current=>{
     requireWritableFitting(command);if(needsSourceNetworkPreparation(command)){
       // Preview and apply both use full source custody; abandon only the idle
       // stripped replica, not the authoritative UI store or its history.
       clearTimeout(warmTimer);warmTimer=null;authority?.relinquish();
       return prepareAndPublishNetwork(command,{isCurrent:current});
     }
+    if(requiresBranchPreview(command.type)&&!authority?.isOwner(getState())){
+      // Prepared fitting edits send only their scoped geometry.
+      clearTimeout(warmTimer);warmTimer=null;authority?.relinquish();
+      return prepareAndPublishNetwork(command,{isCurrent:current});
+    }
     return authoritative({kind:'network',command},current,directLocal=>prepareAndPublishNetwork(command,{isCurrent:current,directLocal}));
   },isCurrent);
+  async function previewNetwork(command){
+    const state=getState(),revision=modelRevision,capture=captureNetworkTransaction(state,command),prepared=await preparation.prepare(capture);
+    if(getState().model!==state.model||modelRevision!==revision)throw Error('Model changed; preview current geometry again');
+    return prepared;
+  }
+  const branchPlans=createBranchConnectionPlans({getState,getRevision:()=>modelRevision,getEpoch:()=>mutations.epoch,preview:previewNetwork,commit:runNetwork});
+  const executeNetwork=(command,options)=>requiresBranchPreview(command.type)
+    ?Promise.reject(Error('Apply the prepared '+(command.type==='connectBranch'?'branch':'tee')+' preview')):runNetwork(command,options);
   function executeEngineeringMoveBatch(operations,{isCurrent=()=>true}={}){
     if(!Array.isArray(operations)||!operations.length||operations.length>100)throw Error('An atomic engineering batch requires 1 to 100 operations');
     const list=structuredClone(operations),base=getState(),revision=modelRevision;
@@ -243,7 +258,15 @@ export function createRouteEngine(options = {}) {
     authority?.beforeCompatibilityMutation();const transaction=openScript();
     return {commit:payload=>transaction.commit(scriptCommand('MACRO_SCRIPT',payload)),rollback:()=>transaction.rollback(scriptCommand('MACRO_SCRIPT_ROLLBACK'))};
   }
-  const historyAsync=action=>mutations.run(current=>{if(historyChangesSource(getState(),action)){clearTimeout(warmTimer);warmTimer=null;authority?.relinquish();return store[action]();}return authoritative({kind:action},current,()=>store[action]());});
+  const historyAsync=action=>mutations.run(current=>{
+    const state=getState(),record=state.history[action==='undo'?'undoStack':'redoStack'].at(-1);
+    const coldBranch=requiresBranchPreview(record?.command?.payload?.type)&&!authority?.isOwner(state);
+    if(coldBranch||historyChangesSource(state,action)){
+      // Replay the existing acknowledged delta without hydrating a cold worker.
+      clearTimeout(warmTimer);warmTimer=null;authority?.relinquish();return store[action]();
+    }
+    return authoritative({kind:action},current,()=>store[action]());
+  });
   // Source bytes remain owned by the UI/I/O layer. Order descriptor changes
   // behind durable edits instead of revoking a pending worker receipt.
   function setReference(reference){const state=getState();if(state.model.reference===reference)return;if(authority?.pending?.operation)authority.beforeCompatibilityMutation();const model={...state.model};if(reference)model.reference=reference;else delete model.reference;store.setState({...state,model});return getState();}
@@ -302,12 +325,15 @@ export function createRouteEngine(options = {}) {
     version: ROUTE_ENGINE_VERSION,
     store,
     getModelRevision:()=>modelRevision,
+    getRuntimeSettings:()=>options.preparation?.settings?.get(),
     execute,
     executePrepared,executeNetwork,executeNetworkSync,executeAsync,executeEngineeringMoveBatch,beginMacroScript,beginMacroScriptSync,
-    async previewNetwork(command){
-      const state=getState(),revision=modelRevision,capture=captureNetworkTransaction(state,command),prepared=await preparation.prepare(capture);
-      if(getState().model!==state.model||modelRevision!==revision)throw Error('Model changed; preview current geometry again');
-      return prepared;
+    previewNetwork,...branchPlans,
+    async previewAuxiliary(command){
+      const state=getState(),revision=modelRevision,capture=captureAuxiliaryCommand(state,command);
+      const result=await preparation.prepare(capture.request);
+      if(getState().model!==state.model||modelRevision!==revision)throw Error('Model changed. Refresh the equipment or annotation preview.');
+      return mergeAuxiliaryCommand(state,capture,result);
     },
     async previewSpanReplacement(command){
       if(command.type!==CommandTypes.ROUTE_REPLACE_SPAN)throw Error('Preview requires a span replacement');

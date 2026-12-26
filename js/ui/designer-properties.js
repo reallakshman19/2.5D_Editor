@@ -16,9 +16,13 @@ import {pipeEndpointDatums} from '../../core/engineering/pipe-elevation-datum.js
 import {routeDependencies,routeNode,routeSegment} from '../../core/engineering/route-dependencies.js';
 import {appendEndpointElevationEditor} from './designer-endpoint-elevation.js';
 import {createCommand,CommandTypes} from '../../editor/command-types.js';
+import {linePropertyFields} from '../../core/engineering/line-property-transaction.js';
+import {PRESSURE_BASES} from '../../core/engineering/process-properties.js';
+import {appendValveOperatorEditor} from './valve-operator-editor.js';
+import {keepOptions} from './last-options.js';
 import {asCornerPoint,isVisualRouteCorner} from '../../core/engineering/visual-route-corner.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
-const basic=[['pipingClass','Piping class'],['material','Material'],['insulation','Insulation'],['isonote','Tag / note']];
+const localFields=type=>[...(type==='SUPPORT'?[['supportName','Support tag']]:[]),['isonote','Tag / note']];
 function targetFor(component,engine){
  const a=component?.attributes||{},routeId=a.ROUTE_ID,segmentId=a.SEGMENT_ID,id=a.ENGINEERING_ATTACHMENT_ID;
  if(!routeId||(!id&&!segmentId))return null;
@@ -59,26 +63,64 @@ export function renderDesignerProperties(container,component,engine,{isCurrent,o
   const picked=new Set((getSelectionIds?.()||[]).map(id=>/^route:(.*?):seg:/.exec(id)?.[1])),many=picked.has(t.routeId)?engine.getRoutes().filter(r=>picked.has(r.id)&&!isSteelRoute(r)):[],named=many.length>1?many:[t.route];
   const form=el('form'),fields=[],local={...t.record.payload,...t.record.properties},spec=t.route.spec||{};
   if(!steel.length){const wrap=el('label'),input=el('input'),was=routeLineNumber(t.route);input.setAttribute('aria-label','Line number');input.value=was;wrap.append(el('span','Line number'),input,el('small',named.length>1?'All '+named.length+' selected lines':'The whole line'));fields.push({key:'pipeline',input,original:was});form.append(wrap);}
-  for(const [key,label] of steel.length?basic.filter(([key])=>key==='isonote'):basic){
-   const wrap=el('label'),input=el('input');input.setAttribute('aria-label','Component '+label);input.value=String(local[key]??spec[key]??'');const original=input.value;
-   wrap.append(el('span',label),input,el('small',Object.hasOwn(local,key)?'Local value':spec[key]!=null?'Inherited':'Unspecified'));
-   fields.push({key,input,original});form.append(wrap);
+  function addField([key,label,kind],scope){
+   const wrap=el('label'),input=el(kind==='basis'?'select':'input'),isLine=scope==='line';
+   input.setAttribute('aria-label',(isLine?'Line ':'Component ')+label);
+   if(kind==='number'){input.type='number';input.step='any';if(key==='insulationThickness')input.min='0';}
+   if(kind==='basis')for(const value of ['',...PRESSURE_BASES]){const option=el('option',value||'Unspecified');option.value=value;input.append(option);}
+   input.value=String(isLine?spec[key]??'':local[key]??spec[key]??'');
+   const original=input.value;
+   wrap.append(el('span',label),input,el('small',isLine?named.length>1?'All selected lines':'Line default':Object.hasOwn(local,key)?'Local value':spec[key]!=null?'Inherited':'Unspecified'));
+   fields.push({key,input,original,scope,kind});form.append(wrap);
    if(key==='material'){
     const saved=engine.getState().model.materials||[];
     if(saved.length){const choices=el('select');choices.setAttribute('aria-label','Select project material');const empty=el('option','Choose saved material');empty.value='';choices.append(empty);for(const m of saved){const o=el('option',m.id+' · '+(m.densityKgM3??'density unknown'));o.value=m.id;choices.append(o);}choices.onchange=()=>{if(choices.value)input.value=choices.value;};wrap.append(choices);}
    }
   }
+  if(!steel.length)for(const field of linePropertyFields)addField(field,'line');
+  for(const field of localFields(component.type))addField(field,'component');
   const apply=el('button','Apply selected properties'),status=el('p');status.setAttribute('aria-live','polite');apply.type='submit';
   form.append(apply,status);
   form.onsubmit=async event=>{
-   event.preventDefault();if(!isCurrent())return;
+   event.preventDefault();if(!isCurrent()||apply.disabled)return;
    const changed=fields.filter(f=>f.input.value!==f.original);if(!changed.length){status.textContent='No changes';return;}
-   const command=(key,value)=>createCommand(CommandTypes.SET_ENGINEERING_PROPERTY,{routeId:t.routeId,...(t.id?{id:t.id}:{segmentId:t.segmentId}),key,value},{source:'designer-properties'});
-   const line=changed.find(f=>f.key==='pipeline'),commands=changed.filter(f=>f!==line).map(f=>command(f.key,f.input.value||null));
-   const material=changed.find(f=>f.key==='material');if(material){const record=(engine.getState().model.materials||[]).find(m=>m.id===material.input.value);if(record){commands.push(command('materialDensityKgM3',record.densityKgM3??null),command('materialDensitySource',record.source||null));}}
-   try{let r=true;if(line)r=await engine.executeAsync(createCommand(CommandTypes.SET_LINE_NUMBER,{routeIds:named.map(r=>r.id),value:line.input.value},{source:'designer-properties'}),{isCurrent});if(r&&commands.length&&isCurrent())r=await engine.executePrepared(commands,{isCurrent});if(r&&isCurrent())onChange();}catch(e){status.textContent=e.message;}
+   const line=changed.find(f=>f.key==='pipeline');
+   const read=({key,input,kind})=>({key,value:input.value===''?null:kind==='number'?input.valueAsNumber:input.value.trim()||null});
+   const values=changed.filter(f=>f.scope==='line').map(read),localValues=changed.filter(f=>f.scope==='component').map(read);
+   const target=t.id?{id:t.id}:{segmentId:t.segmentId};
+   const base=engine.getState().model,current=()=>isCurrent()&&engine.getState().model===base;
+   apply.disabled=true;
+   try{
+    const result=steel.length?await engine.executePrepared(localValues.map(({key,value})=>
+     createCommand(CommandTypes.SET_ENGINEERING_PROPERTY,{routeId:t.routeId,...target,key,value},{source:'designer-properties'})),{isCurrent:current}):
+     await engine.executeNetwork({type:'editLineProperties',routeId:t.routeId,routeIds:line||values.length?named.map(r=>r.id):[t.routeId],
+      ...(line?{lineNumber:line.input.value}:{}),values,...(localValues.length?{component:{...target,values:localValues}}:{})},{isCurrent:current});
+    if(result&&isCurrent()){onStatus?.('Properties saved');onChange();}
+   }catch(e){status.textContent=e.message;}finally{apply.disabled=false;}
   };
+  if(!steel.length){
+   const defaults=el('button','Use line properties for new routes');
+   defaults.type='button';
+   defaults.onclick=async()=>{
+    const model=engine.getState().model,route=model.routes.find(r=>r.id===t.routeId);
+    if(!route||!isCurrent()||defaults.disabled)return;
+    const next={...model.projectDefaults};
+    for(const key of ['size','schedule','odMm','wallThicknessMm','materialDensityKgM3',...linePropertyFields.map(([key])=>key)]){
+     if(route.spec?.[key]==null||route.spec[key]==='')delete next[key];else next[key]=route.spec[key];
+    }
+    defaults.disabled=true;
+    try{
+     const result=await engine.executeNetwork({type:'setProjectDefaults',values:next},{isCurrent:()=>isCurrent()&&engine.getState().model===model});
+     if(result?.applied&&isCurrent()){
+      keepOptions('pipe',{size:next.size??'',schedule:next.schedule??'',rating:next.rating??''});
+      onStatus?.('Saved line defaults for new routes');
+     }
+    }catch(e){status.textContent=e.message;}finally{defaults.disabled=false;}
+   };
+   form.append(defaults);
+  }
   root.append(form);
+  appendValveOperatorEditor(root,component,engine,{isCurrent,onChange,onStatus});
  }
  if(!steel.length&&!isVisualRouteCorner(component)){const browse=el('button','Find in catalogue');browse.type='button';browse.onclick=()=>onCatalogue?.(component.type);root.append(browse);}if(a.ENGINEERING_ATTACHMENT_ID&&['VALVE','FLANGE','TEE','REDUCER'].includes(component.type)){const replace=el('button','Replace from catalogue');replace.type='button';replace.onclick=()=>onCatalogue?.(component.type,'replace');root.append(replace);}container.append(root);
 }

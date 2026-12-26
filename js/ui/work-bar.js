@@ -5,7 +5,7 @@ import {createWorkspaceSwitch} from './workspace-switch.js';
 import {activeSettings} from '../../core/workspaces/index.js';
 import {openFind} from './find-command.js';
 import {onKey} from '../commands/keys.js';
-import {activeWorkspace} from './workspace-overlay-lifecycle.js';
+import {activeWorkspace,ownWorkspaceDialog} from './workspace-overlay-lifecycle.js';
 // The top bar: one switch between 2D Draw, Smart 2D Model and 3D Edit, the open document, and the
 // menus. 3D Edit works on the drawing or on the model: data-source marks which. What is lit is always read from the open documents, never remembered here.
 const MODES={draw:'hifi-mode-draw',model:'hifi-btn-piping',edit:'hifi-tab-three-edit'};
@@ -16,10 +16,26 @@ export function createWorkBar({modes,showViewer,cancelTool,openProfile,openSecti
  function refresh(){
   const tab=activeWorkspace(),source=modes.current(),mode=tab==='threeEdit'?'edit':tab==='viewer'?source:null;shell.dataset.mode=mode||'debug';
   for(const [id,el] of Object.entries(MODES)){const b=byId(el),on=id===mode;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));b.toggleAttribute('data-source',id===source);}
-  const doc=modes.document();name.textContent=doc.name;name.title=doc.name;state.textContent=doc.dirty?'Unsaved changes':'';state.hidden=!doc.dirty;
+  const doc=modes.document();name.textContent=doc.name;name.title=doc.renameable?'Rename '+doc.name:doc.name;name.disabled=!doc.renameable;
+  name.setAttribute('aria-haspopup',doc.renameable?'dialog':'false');
+  state.textContent=doc.dirty?'Unsaved changes':'';state.hidden=!doc.dirty;
   if(mode!=='model')orbit?.set(false);spaces.refresh();if(mode==='draw'||mode==='model')rail.show(activeSettings().tools[mode],mode);
  }
  const on=(id,run)=>byId(id).addEventListener('click',run);
+ on('hifi-active-file-pill',()=>{
+  const doc=modes.document();
+  if(!doc.renameable)return;
+  const dialog=document.createElement('dialog'),form=document.createElement('form'),label=document.createElement('label'),input=document.createElement('input');
+  const apply=document.createElement('button'),cancel=document.createElement('button'),feedback=document.createElement('p');
+  dialog.className='engineering-dialog engineering-dialog--compact';dialog.setAttribute('aria-label','Rename project');
+  label.append('Project name',input);input.required=true;input.maxLength=120;input.value=doc.name;
+  apply.textContent='Rename';cancel.type='button';cancel.textContent='Cancel';cancel.onclick=()=>dialog.close();
+  feedback.setAttribute('aria-live','polite');
+  form.append(label,apply,cancel,feedback);dialog.append(form);document.body.append(dialog);
+  ownWorkspaceDialog(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  form.onsubmit=event=>{event.preventDefault();try{modes.renameModel(input.value);dialog.close();}catch(error){feedback.textContent=error.message;}};
+  dialog.showModal();input.select();
+ });
  on(MODES.draw,()=>{showViewer();modes.showDrawing();});
  // The model view stays as it was left; only a first visit starts in plan view.
  byId(MODES.model).addEventListener('click',e=>{showViewer();if(modes.isPiping())e.stopImmediatePropagation();},true);

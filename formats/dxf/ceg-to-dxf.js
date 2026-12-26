@@ -167,7 +167,12 @@ export function cegToDxf(graph,{engineering=false,policy={},warnings=[],metrics=
   return writeEngineeringDrawing(lines,blocks,warnings);
 
   function wroteMesh(part,layer){
-    if(!wantsPhysicalDxfMesh(part,policy))return false;
+    if(!wantsPhysicalDxfMesh(part,policy)){
+      const geometry=part.geometry||part.derived?.engineeringGeometry;
+      if(geometry?.vesselHeads)warnings.push(part.id+': vessel heads omitted in centerline output. Enable DXF pipe wall meshes to include the modeled vessel.');
+      if(geometry?.vesselSaddle)warnings.push(part.id+': saddle hardware omitted in centerline output. Enable DXF fitting and support meshes to include the modeled saddle.');
+      return false;
+    }
     const mesh=physicalDxfMesh(part,graph,policy);
     if(mesh){appendDxfMesh(lines,mesh,layer);if(metrics)metrics.meshes++;if(mesh.warning)warnings.push(part.id+': '+mesh.warning);return true;}
     warnings.push(part.id+': '+(part.type==='STEEL-MEMBER'?steelWithoutSolid(part.attributes):'physical mesh unresolved; retained available centerline or point representation'));

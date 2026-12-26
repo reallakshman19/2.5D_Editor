@@ -2,6 +2,7 @@ import {withChangeRecord} from '../core/engineering/change-record.js';
 import {advisoryOnly} from '../core/engineering/advisory-support-association.js';
 import {boundElbowRouteScope} from '../core/engineering/bound-elbow-edit.js';
 import {equipmentEditScope} from '../core/engineering/equipment-edit.js';
+import {isVesselMount,vesselOwnerId} from '../core/engineering/vessel-mounts.js';
 import {isSteelRoute,isSteelChange} from '../core/engineering/steel-member-edit.js';
 import {STEEL_EDITS} from '../core/engineering/steel-frame-edit.js';
 import {partsOfLines} from '../core/engineering/line-number.js';
@@ -12,7 +13,7 @@ import {getCommandHandler} from './command-handlers.js';
 import {routeRecordDelta,applyRouteRecordDelta} from '../core/engineering/route-record-delta.js';
 import {recordPositions,recordsByIds,replaceFixedRecords} from './fixed-collection-change.js';
 import {routeRecords,connectionRecords,componentRecords} from '../core/engineering/network-record-index.js';
-const guides=new Set([CommandTypes.GUIDE_CREATE,CommandTypes.GUIDE_MOVE,CommandTypes.GUIDE_TRANSFORM,CommandTypes.GUIDE_DELETE]);
+const guides=new Set([CommandTypes.GUIDE_CREATE,CommandTypes.GUIDE_ASSOCIATE,CommandTypes.GUIDE_MOVE,CommandTypes.GUIDE_TRANSFORM,CommandTypes.GUIDE_DELETE]);
 const inline=new Set([CommandTypes.SET_INLINE_SUPPORT_RESTRAINT,CommandTypes.ATTACH_NODE_SUPPORT,CommandTypes.INSERT_COMPONENT,CommandTypes.DELETE_COMPONENT,CommandTypes.ADD_AUTHORED_COMPONENTS,CommandTypes.ADD_NATIVE_PIPING,CommandTypes.EDIT_AUTHORED_EQUIPMENT,CommandTypes.EDIT_INLINE_COMPONENT,CommandTypes.TRANSFORM_DERIVED_SOLID,CommandTypes.EDIT_SOLIDS]);
 const fittings=new Set([CommandTypes.AUTO_BEND,CommandTypes.AUTO_TEE]);
 const kinds=['routes','components','guides'];
@@ -26,6 +27,13 @@ export function captureAuxiliaryCommand(state,command){
   scoped.guides=recordsByIds(rows,[...ids,...(command.payload.copyIds||[]),command.payload.transform?.otherId]);
   // Preserve the legacy full-order path for an explicitly colliding creation.
   if(command.type===CommandTypes.GUIDE_CREATE&&scoped.guides.length){scoped.guides=rows;full.push('guides');}
+  if(command.type===CommandTypes.GUIDE_ASSOCIATE){
+   const refs=command.payload.association?.refs||[],components=model.components||[];
+   scoped.routes=recordsByIds(model.routes||[],new Set(refs.filter(ref=>ref?.routeId).map(ref=>ref.routeId)));
+   const own=recordsByIds(components,new Set(refs.filter(ref=>ref?.kind==='EQUIPMENT_DATUM').map(ref=>ref.ownerId)));
+   const parents=recordsByIds(components,new Set(own.map(c=>c.metadata?.vesselMount?.vesselId).filter(Boolean)));
+   scoped.components=[...new Set([...own,...parents])];
+  }
  }
  else if(command.type===CommandTypes.EDIT_INLINE_COMPONENT||command.type===CommandTypes.SET_INLINE_SUPPORT_RESTRAINT||command.type===CommandTypes.DELETE_COMPONENT||command.type===CommandTypes.TRANSFORM_DERIVED_SOLID){scoped.components=recordsByIds(model.components||[],[command.payload.id]);if(command.type===CommandTypes.EDIT_INLINE_COMPONENT&&['translate','rotate'].includes(command.payload.operation)){const c=scoped.components[0];if(advisoryOnly(c)){const host=routeRecords(model.routes).get(c.metadata.advisoryHostRouteId);if(host)scoped.routes=[host];}}if(command.type===CommandTypes.EDIT_INLINE_COMPONENT&&['attachSupport','moveHostedSupport','detachSupport'].includes(command.payload.operation)){const target=routeRecords(model.routes).get(command.payload.targetRouteId);scoped.routes=[...new Set([route,target].filter(Boolean))];}if(command.type===CommandTypes.EDIT_INLINE_COMPONENT&&command.payload.operation==='bindPort'&&route){scoped.routes=[route];scoped.connections=connectionRecords(model.connections||[]).get(route.id)||[];scoped.components=[...new Set([...scoped.components,...(componentRecords(model.components||[]).bound.get(route.id)||[])])];}}
  else if(command.type===CommandTypes.ATTACH_NODE_SUPPORT){
@@ -35,7 +43,12 @@ export function captureAuxiliaryCommand(state,command){
   scoped.components=recordsByIds(model.components||[],[id,command.payload.collisionId]);
  }
  else if(command.type===CommandTypes.INSERT_COMPONENT){if(route)scoped.routes=[route];}
- else if(command.type===CommandTypes.EDIT_AUTHORED_EQUIPMENT){scoped.components=equipmentEditScope(model.components||[],command.payload);const ids=new Set(scoped.components.flatMap(c=>Object.values(c.metadata?.portRefs||{}).map(r=>r?.routeId)));scoped.routes=(model.routes||[]).filter(r=>ids.has(r.id));}
+ else if(command.type===CommandTypes.EDIT_AUTHORED_EQUIPMENT){
+  const local=equipmentEditScope(model.components||[],command.payload),ids=new Set(local.flatMap(c=>Object.values(c.metadata?.portRefs||{}).map(r=>r?.routeId)));
+  scoped.routes=recordsByIds(model.routes||[],ids);
+  scoped.connections=connectionRecords(model.connections||[]).collect(ids);
+  scoped.components=[...new Set([...local,...componentRecords(model.components||[]).bound.collect(ids),...recordsByIds(model.components||[],[command.payload.childId])])];
+ }
  else if(command.type===CommandTypes.ADD_NATIVE_PIPING&&command.payload.bindPorts!==undefined){const refs=Object.values(command.payload.bindPorts||{}),ids=new Set(refs.map(r=>r.routeId));scoped.routes=(model.routes||[]).filter(r=>ids.has(r.id));scoped.components=(model.components||[]).filter(c=>c.id===command.payload.id||Object.values(c.metadata?.portRefs||{}).some(r=>ids.has(r.routeId)));scoped.connections=(model.connections||[]).filter(l=>[l.a,l.b].some(r=>ids.has(r?.routeId)));}
  else if(command.type===CommandTypes.ADD_NATIVE_PIPING){const {route,component,routes:several}=command.payload;if(several)scoped.routes=recordsByIds(model.routes||[],several.map(r=>r.id));if(route){const prior=routeRecords(model.routes).get(route.id);if(prior){scoped.routes=[prior];if(command.payload.refresh){scoped.connections=(model.connections||[]).filter(l=>[l.a,l.b].some(r=>r?.routeId===prior.id));scoped.components=(model.components||[]).filter(c=>c.attributes?.ROUTE_ID===prior.id||c.metadata?.source?.routeId===prior.id||Object.values(c.metadata?.portRefs||{}).some(r=>r?.routeId===prior.id));}}}if(component)scoped.components=recordsByIds(model.components||[],[component.id]);}
  else if(command.type===CommandTypes.ADD_AUTHORED_COMPONENTS){const ids=new Set((command.payload.components||[]).map(c=>c.id));scoped.components=recordsByIds(model.components||[],ids);}
@@ -57,6 +70,9 @@ export function captureAuxiliaryCommand(state,command){
   if(command.type===CommandTypes.AUTO_TEE)full.push('routes');
   scoped.components=model.components||[];full.push('components');
   if(command.type===CommandTypes.AUTO_BEND)scoped.connections=(model.connections||[]).filter(l=>[l.a,l.b].some(p=>editedElbow?elbowRoutes.has(p?.routeId):p?.routeId===id));
+ }
+ if(command.type===CommandTypes.DELETE_COMPONENT&&scoped.components[0]?.type==='EQUIPMENT-SHELL'){
+  scoped.components.push(...(model.components||[]).filter(c=>isVesselMount(c)&&vesselOwnerId(c)===command.payload.id));
  }
  return {model,request:{kind:'auxiliary',model:scoped,selection,command:structuredClone(command),full}};
 }

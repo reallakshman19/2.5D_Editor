@@ -3,6 +3,7 @@ import {uid} from '../../editor/route-engine-utils.js';
 import {prepareNetworkDraft,readNetworkDelta,draftRevisionCurrent} from './three-edit-network-draft.js';
 import {segmentFrame} from '../../core/engineering/pipe-attachments.js';
 import {findSourceEndpoints} from '../../editor/source-endpoint-search.js';
+import {branchPortAt} from '../../core/engineering/route-attachment-ports.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const pointLabel=p=>'X '+Math.round(p.x)+' Y '+Math.round(p.y)+' EL '+Math.round(p.z);
 export function appendEngineeringNetworkEditor(container,component,engine,{onChange=()=>{},isCurrent=()=>true,querySpatial,onPreview,onResult=()=>{},initialIntent=null}={}){
@@ -25,9 +26,9 @@ export function appendEngineeringNetworkEditor(container,component,engine,{onCha
   if(!live()){publish('warning','Model changed; reopen network editor');return;}
   clearHits();try{
    if(!tolerance.value.trim())throw Error('Enter connection tolerance from 0 to 25 mm');
-   hits=findSourceEndpoints(baseModel.routes,routeId,sourceNode(),tolerance.valueAsNumber);queried=true;
+   hits=findSourceEndpoints(baseModel.routes,routeId,sourceNode(),tolerance.valueAsNumber,{connections:baseModel.connections});queried=true;
    target.replaceChildren(option('','Choose exact target endpoint'),...hits.map(h=>option(h.key,h.label)));
-   status.textContent=hits.length?'Choose target endpoint; existing gap will be retained':'No nearby endpoint found within '+tolerance.value+' mm';
+   status.textContent=hits.length?'Choose a pipe end or branch outlet. Existing gaps are retained.':'No nearby endpoint found within '+tolerance.value+' mm';
   }catch(e){publish('error',e.message);}
  }
  const selectedTarget=()=>hits.find(h=>h.key===target.value)||null;
@@ -64,9 +65,10 @@ export function appendEngineeringNetworkEditor(container,component,engine,{onCha
  });}
  root.append(source,button('Find nearby pipe ends',find),target,button('Link selected ends',()=>{
   const h=selectedTarget();if(!h){status.textContent='Choose a target first';return;}
-  run({type:'link',a:{routeId,nodeId:sourceNode().id},b:{routeId:h.routeId,nodeId:h.nodeId},toleranceMm:Number(tolerance.value)});
+  run({type:h.kind==='branch'||branchPortAt(route,sourceNode().id)?'linkBranch':'link',a:{routeId,nodeId:sourceNode().id},b:{routeId:h.routeId,nodeId:h.nodeId},toleranceMm:Number(tolerance.value)});
  }),button('Join selected routes',()=>{
   const h=selectedTarget();if(!h){status.textContent='Choose a target first';return;}
+  if(h.kind==='branch'){status.textContent='Use Link selected ends to connect to a branch outlet and keep both line numbers';return;}
   run({type:'joinRoutes',a:{routeId,nodeId:sourceNode().id},b:{routeId:h.routeId,nodeId:h.nodeId},toleranceMm:Number(tolerance.value)});
  }));
  for(const link of engine.getState().model.connections||[]){

@@ -146,3 +146,17 @@
 }
 #hifi-stage-top-left .shared-engineering-edit-panel [hidden] { display:none!important; }
 #hifi-stage-top-left .hud-overlay[data-hud-mode="external-edit"] [data-drag] {cursor:default;}
+
+.associative-dimension-editor {display:grid;gap:8px;color:var(--text-primary);}
+.associative-dimension-editor :is(h3,p) {margin:0;}
+.associative-dimension-editor p:empty,.dimension-edit-candidates:empty {display:none;}
+.dimension-edit-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:8px;}
+.dimension-edit-fields label {display:grid;gap:3px;align-content:start;}
+.dimension-edit-fields :is(input,select),.dimension-edit-candidates select {
+  width:100%;min-width:0;padding:5px;font:inherit;color:inherit;
+  background:var(--bg-2);border:1px solid var(--steel);border-radius:4px;
+}
+.dimension-edit-reference,.dimension-edit-candidates,.dimension-edit-actions {border-top:1px solid var(--steel);padding-top:6px;}
+.dimension-edit-reference p {overflow-wrap:anywhere;}
+.associative-dimension-editor [role="status"] {color:var(--text-secondary,var(--text-primary));}
+.associative-dimension-editor [hidden] {display:none!important;}

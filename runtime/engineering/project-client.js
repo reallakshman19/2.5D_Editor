@@ -42,7 +42,7 @@ export class EngineeringProjectClient{
  }
  sync(state){
   if(this.closed||!state?.model)return;
-  if(this.latest?.model===state.model&&this.latest?.selection===state.selection&&this.latest?.history===state.history&&(this.latest.workspace??null)===this.workspace)return;
+  if(this.latest?.model===state.model&&this.latest?.selection===state.selection&&this.latest?.history===state.history&&(this.latest.workspace??null)===this.workspace&&this.latest.name===this.name)return;
   if((this.latest?.model.reference??null)!==(state.model.reference??null)){
    this.referenceOmitted=null;
    this.referenceRelink=null;
@@ -134,7 +134,7 @@ export class EngineeringProjectClient{
  }
  list(options){return this.readRecovery('list',{},options);}
  load(projectId,options){return this.readRecovery('load',{projectId},options);}
- async parse(text){try{return await this.request('parse',{text});}catch{return parseProject(text);}}
+ async parse(text,{allowFallback=true}={}){try{return await this.request('parse',{text});}catch(error){if(!allowFallback)throw error;return parseProject(text);}}
  async serialize(state){
   const project=createProject(state,this.name,this.workspace);
   const options={compact:(this.settings?.get().compactPortableProjects??1)===1};

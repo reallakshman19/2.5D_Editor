@@ -1,21 +1,25 @@
 import {iterateImmutableRoute,immutableRouteComponentCount} from './immutable-route-projection.js';
-import {routeModelToComponents} from './route-engine-utils.js';
+import {guideToComponent} from './route-engine-utils.js';
+import {projectEquipmentJoints} from '../core/engineering/equipment-joint-projection.js';
+import {projectDimensionGuides} from '../core/engineering/associative-dimension.js';
 import {cachedRouteMetrics} from './incremental-route-metrics.js';
 import {boundsFromPoints} from './coordinate-normalizer.js';
 
 // Route handlers copy modified routes; unchanged route objects are immutable for
 // this cache. Never cache externally supplied mutable route arrays.
 export function createRouteProjectionCache(){
-  let lastRoutes,lastInline,lastGuides,derived,legacy;
+  let lastRoutes,lastInline,lastGuides,derived,equipment;
   const empty=[];
   function get(routes,inline=empty,guides=empty){
     if(routes===lastRoutes&&inline===lastInline&&guides===lastGuides&&derived)return derived;
-    if(inline!==lastInline||guides!==lastGuides||!legacy)legacy=routeModelToComponents([],inline,guides);
+    if(inline!==lastInline||!equipment)equipment=projectEquipmentJoints(inline);
+    const annotations=projectDimensionGuides(routes,inline,guides);
     // Consume persistent leaf records directly rather than retaining one
     // flattened array per route in addition to the compatibility result.
-    const total=routes.reduce((n,route)=>n+immutableRouteComponentCount(route),legacy.length),out=new Array(total);let i=0;
+    const total=routes.reduce((n,route)=>n+immutableRouteComponentCount(route),annotations.length+equipment.length),out=new Array(total);let i=0;
     for(const route of routes)for(const comp of iterateImmutableRoute(route))out[i++]=comp;
-    for(const comp of legacy)out[i++]=comp;
+    for(const guide of annotations)out[i++]=guideToComponent(guide);
+    for(const comp of equipment)out[i++]=comp;
     lastRoutes=routes;lastInline=inline;lastGuides=guides;derived=out;
     return out;
   }

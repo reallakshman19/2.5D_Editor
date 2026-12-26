@@ -10,7 +10,9 @@ export function appendExactEngineeringGuide(lines,comp,layer,warn=()=>{}){
  if(ann){if(ann.kind==='HATCH'){HatchWriter.write({layerId:layer,style,geometry:{elevation:ann.boundary[0].z,boundaries:[{kind:'polyline',closed:true,points:ann.boundary}]},attributes:{isSolid:true,patternName:'SOLID',associative:false}},lines);return true;}
   for(const [a,b] of ann.segments)appendNativeLine(lines,a,b,layer,style);
   (ann.kind==='MTEXT'||ann.kind==='LEADER'?MtextWriter:TextWriter).write({layerId:layer,style,geometry:{insertionPoint:ann.labelPoint},attributes:{height:ann.height,text:ann.text}},lines);
-  if(ann.kind.startsWith('DIM_')||ann.kind==='LEADER')warn('Non-associative annotation exported as explicit editable line/text geometry; typed annotation retained in UXML/project');return true;}
+  if(ann.kind==='DIM_ASSOCIATIVE')warn('Measured dimension exported as editable line and text. Use the native project to retain live references.');
+  else if(ann.kind.startsWith('DIM_')||ann.kind==='LEADER')warn('Annotation exported as explicit editable line and text geometry. UXML and project files carry its typed definition.');
+  return true;}
  const g=comp.derived?.guideConic,p=comp.derived?.guidePlanar,path=comp.derived?.guidePath;
  if(path?.kind==='LINE')return appendNativeLine(lines,path.definition[0],path.definition[1],layer,style);
  if(path?.kind==='POLYLINE')return appendNativeGuide(lines,path.closed?path.definition.slice(0,-1):path.definition,layer,path.closed,style);

@@ -303,7 +303,7 @@ export class SceneRenderer {
     this._cadLinePages?.clear();this._cadLinePages=null;this._cadUnbatchedPrimitives=null;this._cadPlanarPages?.clear(r=>this._disposeObjectTree(r));this._cadPlanarPages=null;
     this._liveFittings?.clear();
     if(keepReference)this._glbReference.detach();else{this._glbReference.clear();this._lastComponents=null;this._lastDomain=null;this._lastCadModel=null;}
-    this._renderDirty=true;this._lastHudPreviewState=null;this._pipeBatches.clear();this._hoverHighlighter?.clear();
+    this._renderDirty=true;this._lastHudPreviewState=null;this._pipeNavigation?.dispose();this._pipeNavigation=null;this._pipeBatches.clear();this._hoverHighlighter?.clear();
     this._highlighter?.clear();this._labelPublication.clear(root=>this._disposeObjectTree(root));
     [this._meshGroup, this._labelGroup, this._symbolGroup, this._previewGroup].forEach((group) => {
       while (group.children.length > 0) {
@@ -589,6 +589,7 @@ export class SceneRenderer {
     }
     // Independent and pipe views draw only when marked changed. The rest also follow recent input, then rest.
     const demandDriven=(this._independentViewport&&this._previewOwner!=='cad-draft')||(!this._isCadMode&&this._pipeBatches.size>0&&!this.hasPipingOverlays()&&this._previewOwner!=='cad-draft');
-    if((!demandDriven&&this._activity.awake(this))||this._renderDirty||cameraChanged)this.renderNow();
+    const refineNavigation=this._pipeNavigation?.needsIdleFrame(performance.now());
+    if((!demandDriven&&this._activity.awake(this))||this._renderDirty||cameraChanged||refineNavigation)this.renderNow();
   }
 }

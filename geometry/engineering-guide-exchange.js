@@ -12,7 +12,16 @@ export function exactGuideFromDerived(d){
  if(entries.length!==1)throw Error('Expected one exact guide basis');
  const [key,b]=entries[0],type=b.kind;
  let points;
- if(key==='annotation'){const a=createGuideAnnotation(type,b.definition,{height:b.height,text:b.text});return {type,annotation:a,points:annotationPoints(a)};}
+ if(key==='annotation'){
+  if(type==='DIM_ASSOCIATIVE'||type==='DIM_SNAPSHOT'){
+   if(!Array.isArray(b.definition)||b.definition.length!==2||!b.definition.every(finite)||!finite(b.labelPoint)||
+    !(Number.isFinite(b.height)&&b.height>0)||typeof b.text!=='string'||b.text.length>160||
+    !Array.isArray(b.segments)||b.segments.length>8||!b.segments.every(s=>Array.isArray(s)&&s.length===2&&s.every(finite)))throw Error('Invalid measured dimension snapshot');
+   const annotation={...structuredClone(b),kind:'DIM_SNAPSHOT'};
+   return {type:annotation.kind,annotation,points:annotationPoints(annotation)};
+  }
+  const a=createGuideAnnotation(type,b.definition,{height:b.height,text:b.text});return {type,annotation:a,points:annotationPoints(a)};
+ }
  if(key==='conic'){
   if(!validGuideConic(b))throw Error('Invalid exact conic basis');
   points=sampleConicGuide(b);

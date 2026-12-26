@@ -8,6 +8,7 @@ import {supportAssembly} from '../../geometry/support-assembly-kernel.js';
 import {supportPlateProfile} from './support-plate.js';
 import {reducerProfile} from '../../geometry/annular-wall-kernel.js';
 import {eccentricLateralArea} from '../../geometry/physical-junction-surfaces.js';
+import {vesselSaddleQuantities} from './vessel-projection.js';
 // Engineering quantities in explicit SI units. Unknown is null, never zero.
 // Pipe centerline length is actual XYZ distance; nominal bore is not OD or ID.
 const positive=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))&&Number(v)>0?Number(v):null;
@@ -56,7 +57,7 @@ export function componentQuantities(c,{solidAssembly}={}){
    }
   }
  }else if(c.type==='SUPPORT'){
-  assembly=supportAssembly(c)||supportPrism(c)||(solidAssembly===undefined?supportSolidAssembly(c):solidAssembly);if(assembly){q.metalVolumeM3=assembly.metalVolumeM3;q.externalAreaM2=assembly.externalAreaM2;q.supportTotalBoundaryAreaM2=assembly.totalBoundaryAreaM2??assembly.externalAreaM2;q.supportExteriorAccessibleAreaM2=assembly.exteriorAccessibleAreaM2??null;q.supportEnclosedCavityAreaM2=assembly.enclosedCavityAreaM2??null;}
+  assembly=vesselSaddleQuantities(c)||supportAssembly(c)||supportPrism(c)||(solidAssembly===undefined?supportSolidAssembly(c):solidAssembly);if(assembly){q.metalVolumeM3=assembly.metalVolumeM3;q.externalAreaM2=assembly.externalAreaM2;q.supportTotalBoundaryAreaM2=assembly.totalBoundaryAreaM2??assembly.externalAreaM2;q.supportExteriorAccessibleAreaM2=assembly.exteriorAccessibleAreaM2??null;q.supportEnclosedCavityAreaM2=assembly.enclosedCavityAreaM2??null;}
   const plate=supportPlateProfile(c);if(plate){const {length:l,width:w,thickness:t}=plate;q.metalVolumeM3=l*w*t/1e9;q.externalAreaM2=2*(l*w+l*t+w*t)/1e6;q.supportTotalBoundaryAreaM2=q.supportExteriorAccessibleAreaM2=q.externalAreaM2;q.supportEnclosedCavityAreaM2=0;}
  }
  // Uncut cylindrical stock and pinned catalogue procurement mass are separate
@@ -70,7 +71,8 @@ export function componentQuantities(c,{solidAssembly}={}){
  }
  const fitting=fittingQuantities(c);if(fitting)Object.assign(q,fitting);
  // Retained display geometry is not a complete installed physical quantity.
- if(c.metadata?.equipmentQuantityStatus==='UNRESOLVED_OPENINGS'||a['ENGINEERING-QUANTITY-STATUS']==='UNRESOLVED_OPENINGS')for(const k of ['metalVolumeM3','capacityM3','externalAreaM2','insulationVolumeM3'])q[k]=null;
+ const equipmentQuantityStatus=c.metadata?.equipmentQuantityStatus??a['ENGINEERING-QUANTITY-STATUS'];
+ if(['UNRESOLVED_OPENINGS','VESSEL_TOTAL_UNQUALIFIED'].includes(equipmentQuantityStatus))for(const k of ['metalVolumeM3','capacityM3','externalAreaM2','insulationVolumeM3'])q[k]=null;
  if(c.type==='SUPPORT')q.supportExposedAreaM2=q.externalAreaM2;else q.pipingLateralAreaM2=q.externalAreaM2;
  if(hasFittingInsulationKernel(c)){if(thickness===0)q.insulationVolumeM3=0;else if(thickness>0)q.insulationVolumeM3=fittingInsulationVolume(c);}
  if(assembly){q.modeledMetalMassKg=assembly.modeledMetalMassKg;q.dryMassKg=assembly.modeledMetalMassKg;}

@@ -15,7 +15,8 @@
 .hifi-save{background:#f59e0b;color:#1a1204;font-weight:600}.hifi-save:hover{background:#fbbf24}
 .hifi-top-btn kbd{font:500 11px/1.3 var(--font-inter);color:var(--text-secondary);border:1px solid var(--steel);border-radius:5px;padding:1px 5px}
 #hifi-document{display:flex;flex-direction:column;min-width:0;flex:0 1 210px;line-height:1.25}
-#hifi-active-file-pill{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-primary)}
+#hifi-active-file-pill{font:inherit;font-weight:600;max-width:100%;padding:0;border:0;background:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-primary)}
+#hifi-active-file-pill:not(:disabled){cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 #hifi-document small{display:flex;gap:8px;min-width:0;font-size:11px;color:var(--text-secondary);white-space:nowrap}
 #hifi-document small:not(:has(>span:not([hidden]):not(:empty))){display:none}
 #hifi-document-state::before{content:'';display:inline-block;width:6px;height:6px;border-radius:9px;background:#f59e0b;margin-right:5px;vertical-align:1px}

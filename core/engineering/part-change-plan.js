@@ -13,6 +13,7 @@ import {routeLineNumber} from './line-number.js';
 import {nominalForOd} from './reducer-downstream-resize.js';
 import {catalogueOccurrencePayload} from './catalogue-authoring.js';
 import {isSteelRoute} from './steel-member-edit.js';
+import {routeDependencies,routeNode} from './route-dependencies.js';
 export const CHANGE_SCOPES=['PARTS','TO_REDUCER','LINE','CLASS'];
 const isPipe=s=>!s.kind||s.kind==='PIPE',present=v=>v!==null&&v!==undefined&&v!=='',held=o=>Boolean(o?.fixed||o?.locked||o?.payload?.fixed||o?.payload?.locked);
 const uid=()=>globalThis.crypto?.randomUUID?.()||'part-'+Date.now()+'-'+Math.random();
@@ -23,8 +24,8 @@ export function linesInScope(model,parts,scope){
  const routes=routeRecords(model.routes),byComponent=new Map((model.components||[]).map(c=>[c.id,c])),roots=new Set();
  for(const p of parts){if(p.routeId)roots.add(p.routeId);else{const c=byComponent.get(p.id),r=Object.values(c?.metadata?.portRefs||{})[0]?.routeId||c?.attributes?.ROUTE_ID;if(r)roots.add(r);}}
  const own=[...roots].map(id=>routes.get(id)).filter(r=>r&&!isSteelRoute(r));
- if(scope==='LINE'){const lines=new Set(own.map(routeLineNumber).filter(Boolean));return model.routes.filter(r=>own.includes(r)||lines.has(routeLineNumber(r))&&!isSteelRoute(r));}
- if(scope==='CLASS'){const classes=new Set(own.map(r=>r.specTemplateId).filter(Boolean));return model.routes.filter(r=>own.includes(r)||classes.has(r.specTemplateId)&&!isSteelRoute(r));}
+ if(scope==='LINE'){const lines=new Set(own.map(routeLineNumber).filter(Boolean));return model.routes.filter(r=>!isSteelRoute(r)&&(roots.has(r.id)||lines.has(routeLineNumber(r))));}
+ if(scope==='CLASS'){const classes=new Set(own.map(r=>r.specTemplateId).filter(Boolean));return model.routes.filter(r=>!isSteelRoute(r)&&(roots.has(r.id)||classes.has(r.specTemplateId)));}
  return own;
 }
 /** The values that name a catalogue record, read from the part and from its present record. */
@@ -57,8 +58,17 @@ export async function planPartChange(model,{parts=[],scope='PARTS',to={},keep='C
  const command={...base,edits:plan.edits,adds:plan.adds,drops:plan.drops,supports:plan.supports.filter(s=>s.size).map(({routeId,id,size})=>({routeId,id,size})),...(specOf(plan)),...(keep==='BOTTOM'?bottomShift(plan):{}),notes:[]};
  const geometry=changePartsGeometry({...capture,command:structuredClone(command)}),rows=[...changeRows(plan,geometry),...problemRows(plan,geometry)];
  command.notes=rows.filter(r=>r.note).map(r=>r.note);
- const waits=rows.some(r=>r.status==='ASK'&&!r.answer)||geometry.problems.length>0,nothing=!command.edits.length&&!command.adds.length&&!command.drops.length&&!command.spec;
- return {rows,command,moved:geometry.moved,problems:geometry.problems,blocked:waits||nothing,nothing,totals:totals(plan,geometry),after:(geometry.after||[]).filter(r=>plan.net.records.get(r.id)!==r),components:geometry.components||[],lines:lines.map(r=>r.id)};
+ const unresolved=rows.filter(r=>r.status==='STOP'||r.status==='ASK'&&!r.answer);
+ if(unresolved.length)command.unresolvedChoices=unresolved.map(row=>row.what+' · '+row.change);
+ const nothing=!command.edits.length&&!command.adds.length&&!command.drops.length&&!command.spec;
+ const affected=geometry.routes.map(r=>r.id),scoped=new Set(lines.map(r=>r.id));
+ const waiting=new Set(unresolved.flatMap(r=>r.parts.map(p=>partKey(p.routeId||'',p.id))));
+ const changed=[...plan.pipes.values(),...plan.pieces.values()].filter(p=>p.changed||p.dropped).length;
+ const matched=[...plan.pipes.values(),...plan.pieces.values()].filter(p=>!p.follows).length;
+ const impact={matched,changed,unchanged:Math.max(0,plan.pipes.size+plan.pieces.size-changed-waiting.size),
+  waiting:waiting.size,dependentRoutes:affected.filter(id=>!scoped.has(id)),affectedRoutes:affected};
+ return {rows,command,impact,moved:geometry.moved,problems:geometry.problems,blocked:Boolean(unresolved.length)||nothing,nothing,
+  totals:totals(plan,geometry),after:geometry.routes,components:geometry.components||[],lines:lines.map(r=>r.id)};
 }
 
 /** Every pipe and fitting that the scope covers. */
@@ -73,14 +83,45 @@ export function collect(plan,parts){
  const info=piece=>{let v=plan.pieces.get(piece);if(!v)v={piece,ends:endSizes(plan,piece)};return v;};
  let chosenSpans=spans.filter(s=>picked.has(s.key)),chosen=[...pieces].filter(isPicked);
  if(!chosenSpans.length&&!chosen.length)throw Error('The picked parts are not pipes or fittings');
+ if(scope==='REDUCER_RUN')({spans:chosenSpans,pieces:chosen}=reducerRun(net,chosen));
  const from=new Set([...chosenSpans.map(s=>spanSize(s)),...chosen.flatMap(p=>info(p).ends.map(e=>e.size))].filter(Boolean));plan.from=from;
  if(scope==='TO_REDUCER')({spans:chosenSpans,pieces:chosen}=walk(net,chosenSpans,chosen,info));
- else if(scope!=='PARTS'){
+ else if(scope!=='PARTS'&&scope!=='REDUCER_RUN'){
   chosenSpans=to.size?spans.filter(s=>from.has(spanSize(s))):spans;
   chosen=[...pieces].filter(p=>!to.size||info(p).ends.some(e=>from.has(e.size)));
  }
  for(const s of chosenSpans)plan.pipes.set(s.key,{...s,size:spanSize(s)});
  for(const p of chosen)plan.pieces.set(p,info(p));
+}
+// Use small-end incidence even when an earlier edit sized pipes without
+// sizing their fittings. Tee branches keep their own authored sizes.
+function reducerRun(net,picked){
+ const [reducer]=picked;
+ if(picked.length!==1||reducer.type!=='REDUCER'||!reducer.groups[1])throw Error('Select a reducer with a physical small-end port');
+ const spans=[],pieces=[],seenSpans=new Set(),seenPieces=new Set([reducer]),seenGroups=new Set();
+ const owned=p=>p.routeId===reducer.routeId||!p.routeId&&p.refs?.every(ref=>ref.routeId===reducer.routeId);
+ let group=reducer.groups[1];
+ while(group&&!seenGroups.has(group.id)){
+  seenGroups.add(group.id);
+  const pipes=net.spans(group).filter(x=>x.route.id===reducer.routeId&&isPipe(x.segment)&&!seenSpans.has(x.segment.id));
+  const fittings=net.piecesAt(group).filter(p=>owned(p)&&!seenPieces.has(p)&&p.type!=='OLET');
+  if(pipes.length+fittings.length>1)throw Error('Downstream run branches ambiguously; select spans and fittings in Change');
+  if(pipes.length){
+   const {route,segment,nodeId}=pipes[0];
+   spans.push({route,segment,key:partKey(route.id,segment.id)});seenSpans.add(segment.id);
+   group=net.at(route.id,segment.from===nodeId?segment.to:segment.from);
+  }else{
+   const fitting=fittings[0];
+   if(!fitting||fitting.type==='REDUCER')break;
+   const face=fitting.groups.findIndex(port=>port.id===group.id);
+   if(fitting.type==='TEE'&&face===2)break;
+   pieces.push(fitting);seenPieces.add(fitting);
+   if(['END','BLIND_SET'].includes(fitting.type))break;
+   group=fitting.groups[face===0?(fitting.type==='SET'?fitting.groups.length-1:1):0];
+  }
+ }
+ if(!spans.length&&!pieces.length)throw Error('No physical run found after the reducer small end');
+ return {spans,pieces};
 }
 export const spanSize=s=>dnText(effectivePipeSpecification(s.route,s.segment).size);
 /** The nominal size at every end of a fitting, from its record or from the pipe beside it. */
@@ -94,13 +135,23 @@ function endSizes({net,records},piece){
 }
 /** From the picked parts along the pipe, through tees along their run, up to the next reducer. */
 function walk(net,spans,pieces,info){
- const outS=new Map(spans.map(s=>[s.key,s])),outP=new Set(pieces),queue=[];
- const size=spans.length?spanSize(spans[0]):info(pieces[0]).ends[0].size,enter=(piece,g)=>{const v=info(piece),e=v.ends.find(x=>x.group.id===g.id);if(!e||e.size!==size||piece.type==='REDUCER'||piece.type==='TEE'&&e.i===2||piece.type==='OLET'||outP.has(piece))return;outP.add(piece);for(const x of v.ends)if(!(piece.type==='TEE'&&x.i===2))queue.push(x.group);};
- for(const s of spans)queue.push(net.at(s.route.id,s.segment.from),net.at(s.route.id,s.segment.to));
- for(const p of pieces)if(p.type!=='REDUCER')for(const e of info(p).ends)if(!(p.type==='TEE'&&e.i===2))queue.push(e.group);
- const seen=new Set();for(const g of queue){if(seen.has(g.id))continue;seen.add(g.id);
-  for(const x of net.spans(g)){const s={route:x.route,segment:x.segment,key:partKey(x.route.id,x.segment.id)};if(!isPipe(s.segment)||outS.has(s.key)||spanSize(s)!==size)continue;outS.set(s.key,s);queue.push(net.at(s.route.id,s.segment.from),net.at(s.route.id,s.segment.to));}
-  for(const piece of net.piecesAt(g))enter(piece,g);}
+ const outS=new Map(spans.map(s=>[s.key,s])),outP=new Set(pieces),queue=[],seen=new Set();
+ const enqueue=(group,size)=>{if(!group||!size)return;const key=JSON.stringify([group.id,size]);if(!seen.has(key)){seen.add(key);queue.push({group,size});}};
+ for(const s of spans)for(const node of [s.segment.from,s.segment.to])enqueue(net.at(s.route.id,node),spanSize(s));
+ for(const p of pieces)if(p.type!=='REDUCER'&&p.type!=='OLET')for(const e of info(p).ends)if(!(p.type==='TEE'&&e.i===2))enqueue(e.group,e.size);
+ for(const {group,size} of queue){
+  for(const x of net.spans(group)){
+   const s={route:x.route,segment:x.segment,key:partKey(x.route.id,x.segment.id)};
+   if(!isPipe(s.segment)||outS.has(s.key)||spanSize(s)!==size)continue;
+   outS.set(s.key,s);for(const node of [s.segment.from,s.segment.to])enqueue(net.at(s.route.id,node),size);
+  }
+  for(const p of net.piecesAt(group)){
+   if(outP.has(p)||p.type==='REDUCER'||p.type==='OLET')continue;
+   const physical=info(p).ends.filter(e=>p.type!=='TEE'||e.i!==2);
+   if(!physical.some(e=>e.group.id===group.id&&e.size===size))continue;
+   outP.add(p);for(const e of physical)enqueue(e.group,e.size);
+  }
+ }
  return {spans:[...outS.values()],pieces:[...outP]};
 }
 /** The new size at every end. A tee keeps the size of a branch that is not in scope; reducers and branch fittings next to a changed pipe follow. */
@@ -114,10 +165,11 @@ function decideSizes(plan){
   const type=v.piece.type,inScope=e=>changedAt.has(e.group.id)||net.piecesAt(e.group).some(o=>o!==v.piece&&pieces.has(o)&&!['TEE','REDUCER','OLET'].includes(o.type));
   for(const e of v.ends){
    if(!from.has(e.size))continue;const free=net.spans(e.group).length===0&&net.piecesAt(e.group).length===1;
-   if(type==='REDUCER'||type==='OLET'||type==='TEE'&&e.i===2){if(inScope(e)||free&&scope!=='PARTS')e.next=N;}else e.next=N;
+   if(type==='REDUCER'||type==='OLET'||type==='TEE'&&e.i===2){if(inScope(e)||free&&scope!=='PARTS'&&scope!=='REDUCER_RUN')e.next=N;}else e.next=N;
   }
  }
  for(const id of changedAt){const g=net.at(...JSON.parse(id));for(const piece of net.piecesAt(g)){
+  if(scope==='REDUCER_RUN'&&piece.type==='REDUCER')continue;
   if(pieces.has(piece)&&!['REDUCER','OLET','TEE'].includes(piece.type))continue;
   let v=pieces.get(piece);if(!v){v={piece,ends:endSizes(plan,piece),follows:true};for(const e of v.ends)e.next=e.size;}
   const e=v.ends.find(x=>x.group.id===g.id);if(!e||e.next===N)continue;
@@ -129,12 +181,16 @@ function decideSizes(plan){
 const classOf=(plan,route)=>plan.spec?plan.spec.values:route?.specTemplateId?route.spec:null;
 function pipeRecord(plan,p){
  const old=effectivePipeSpecification(p.route,p.segment),q={component:'PIPE',size:p.next,schedule:plan.to.schedule??old.schedule},values=classOf(plan,p.route),rule=values&&(plan.spec||p.next!==p.size)?classFields(values,q,null):null;
+ if(!plan.to.size&&!plan.to.schedule&&!plan.spec)return;
  if(rule&&!plan.to.schedule&&rule.fields.schedule)q.schedule=rule.fields.schedule;
  Object.assign(p,{old,schedule:q.schedule});
  const hit=records(plan,'PIPE',q,'pipe',{routeId:p.route.id,id:p.segment.id},rule?.warnings);if(!hit)return;
- p.row=hit;if(p.segment.fixed||p.segment.locked)return ask(plan,'LOCKED:pipe',{what:'Pipe',change:'locked',parts:[{routeId:p.route.id,id:p.segment.id}]});
- const same=old.size&&dnText(old.size)===hit.size&&p.segment.properties?.custom?.['CATALOGUE-RECORD-ID']===hit.id;
- if(same||p.next===p.size&&!plan.spec&&Math.abs((old.odMm??0)-hit.odMm)<.01&&Math.abs((old.wallThicknessMm??0)-hit.wallThicknessMm)<.01&&String(old.schedule)===hit.schedule)return;
+ p.row=hit;
+ const sameDimensions=!old.sources&&Math.abs((old.odMm??0)-hit.odMm)<.01&&Math.abs((old.wallThicknessMm??0)-hit.wallThicknessMm)<.01;
+ const sameRecord=p.segment.properties?.custom?.['CATALOGUE-RECORD-ID']===hit.id;
+ if(p.next===p.size&&sameDimensions&&String(old.schedule)===hit.schedule&&(!plan.spec||sameRecord))return;
+ if(p.segment.fixed||p.segment.locked||p.segment.properties?.fixed||p.segment.properties?.locked)
+  return ask(plan,'LOCKED:pipe',{status:'STOP',what:'Pipe',change:'locked',parts:[{routeId:p.route.id,id:p.segment.id}],choices:[]});
  p.changed=true;plan.edits.push({routeId:p.route.id,id:p.segment.id,component:'PIPE',row:hit});
 }
 /** One question for all parts of a kind. */
@@ -169,7 +225,7 @@ const scheduleBeside=(plan,v)=>{for(const e of v.ends)if(!(v.piece.type==='TEE'&
 const ROLE=e=>e.type==='GASKET'?'gasket':e.type==='FLANGE'?(/BLIND/.test(e.payload.assemblyRole)?'blind':'flange'):e.type==='LINE_BLANK'?'lineBlank':'valve';
 function pieceRecord(plan,v){
  const {piece}=v,route=plan.net.records.get(piece.routeId||piece.refs?.[0]?.routeId),part=partRef(piece),isSet=/SET$/.test(piece.type);
- const resized=v.ends.some(e=>e.next!==e.size);if(v.follows&&!resized)return;
+ const resized=v.ends.some(e=>e.next!==e.size);if((v.follows||plan.scope==='REDUCER_RUN')&&!resized)return;
  if(piece.locked&&(resized||plan.spec||plan.to.schedule||plan.to.rating||plan.to.subtype))return ask(plan,'LOCKED:'+piece.key,{what:v,change:'locked',parts:[part]});
  if(piece.type==='REDUCER'&&v.ends[0].next===v.ends[1].next){v.dropped=true;plan.drops.push({routeId:piece.routeId,id:piece.id});return;}
  const byHand=(isSet?piece.rows:[piece.record]).filter(e=>Object.keys(e.payload?.catalogueOverrides||{}).some(k=>e.type!=='GASKET'&&e.type!=='OLET')||e.type!=='SUPPORT'&&!present(e.payload?.catalogueRecordId)&&present(e.payload?.length)&&e.type!=='ELBOW'&&!e.payload?.subtype);
@@ -258,7 +314,7 @@ function specOf(plan){
 }
 function totals(plan,geometry){
  const before={mm:0,shortest:Infinity},after={mm:0,shortest:Infinity},next=new Map((geometry.after||plan.net.records.rows||[]).map(r=>[r.id,r]));
- const add=(sum,route,s)=>{const a=route.nodes.find(n=>n.id===s.from),b=route.nodes.find(n=>n.id===s.to),L=Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);sum.mm+=L;sum.shortest=Math.min(sum.shortest,L);};
+ const add=(sum,route,s)=>{const idx=routeDependencies(route),a=routeNode(route,s.from,idx),b=routeNode(route,s.to,idx);if(!a||!b)return;const L=Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);sum.mm+=L;sum.shortest=Math.min(sum.shortest,L);};
  for(const line of plan.lines){for(const s of line.segments)if(isPipe(s))add(before,line,s);const r=next.get(line.id)||line;for(const s of r.segments)if(isPipe(s))add(after,r,s);}
  return {before,after};
 }

@@ -498,6 +498,7 @@
         <button class="hifi-btn" id="hifi-btn-open-pcf" data-viewer title="DXF, DWG, project, PCF, UXML, SJSON or GLB">Open&hellip;</button>
         <button class="hifi-btn" id="hifi-btn-project-open" data-viewer title="Open engineering project or unchanged intelligent DXF">Open project or intelligent DXF&hellip;</button>
         <button class="hifi-btn" id="hifi-btn-project-recover" data-viewer>Recover unsaved work&hellip;</button>
+        <button class="hifi-btn" id="hifi-btn-indexed-project" data-viewer>Indexed projects&hellip;</button>
         <hr>
         <button class="hifi-btn" id="hifi-btn-save-as">Save as&hellip;</button>
         <button class="hifi-btn" id="hifi-btn-project-save" title="Download a copy of the Smart 2D model">Save project copy</button>
@@ -517,7 +518,7 @@
         <input type="file" id="hifi-input-glb" accept=".glb,.gltf" hidden>
       </div>
       <div id="hifi-document">
-        <span id="hifi-active-file-pill">New drawing</span>
+        <button type="button" id="hifi-active-file-pill" disabled>New drawing</button>
         <small><span id="hifi-document-state" hidden></span><span id="hifi-project-state" aria-live="polite"></span></small>
       </div>
 
@@ -609,6 +610,9 @@
               <button class="hifi-palette-btn" id="hifi-tool-valve" data-hifi-tool="valve" title="Valve"></button>
               <button class="hifi-palette-btn" id="hifi-tool-flange" data-hifi-tool="flange" title="Flange"></button>
               <button class="hifi-palette-btn" id="hifi-tool-tee" data-hifi-tool="tee" title="Tee"></button>
+              <button class="hifi-palette-btn" id="hifi-tool-reducer" data-hifi-tool="reducer" title="Reducer"></button>
+              <button class="hifi-palette-btn" id="hifi-tool-olet" title="OLET catalogue"></button>
+              <button class="hifi-palette-btn" id="hifi-tool-connect-branch" title="Connect to an authored fitting outlet"></button>
               <button class="hifi-palette-btn" id="hifi-tool-support" data-hifi-tool="support" title="Support"></button>
               <button class="hifi-palette-btn" id="hifi-tool-block" data-hifi-tool="block" title="Insert Block"></button>
               <button class="hifi-palette-btn" id="hifi-tool-move" data-hifi-tool="move" title="Move"></button>

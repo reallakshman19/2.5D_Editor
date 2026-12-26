@@ -25,6 +25,7 @@ function similarity(op){
  return {map:p=>add(origin,linear(v(p,origin))),linear,scale,reflection};
 }
 export function transformConstructionGuide(guide,op){
+ if(guide.association)throw Error('Edit the associative dimension references or display offset');
  const {map,linear,scale,reflection}=similarity(op),out={...guide};
  if(guide.annotation){if(!['move','copy','array'].includes(op.kind))throw Error('Annotation transforms currently support translation and copy; edit definition for orientation or scale');out.annotation=transformGuideAnnotation(guide.annotation,map);out.points=annotationPoints(out.annotation);}
  else if(guide.conic){const g=guide.conic,center=point(g.center,map),normal=unit(linear(g.normal));

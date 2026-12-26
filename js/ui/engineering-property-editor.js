@@ -13,10 +13,11 @@ const gasketFields=[['gasketOdMm','Gasket OD (mm)'],['gasketBoreMm','Gasket bore
 const flangeFields=[['flangeOdMm','Flange outside diameter (mm)'],['flangeThicknessMm','Plate thickness (mm)'],['flangeBoreMm','Through bore (mm; omit for blind)'],['flangeHubBaseOdMm','Hub base OD (mm)'],['flangeHubEndOdMm','Hub end OD (mm)'],['flangeHubLengthMm','Hub length (mm)'],['flangeBoltCircleMm','Bolt circle diameter (mm)'],['flangeBoltHoleMm','Bolt hole diameter (mm)'],['flangeBoltCount','Bolt hole count'],['flangeBoltClockDeg','Bolt pattern clock (degrees)']];
 const plateFields=[['supportProfile','Support physical profile'],['supportPlateLengthMm','Plate length (mm)'],['supportPlateWidthMm','Plate width (mm)'],['supportPlateThicknessMm','Plate thickness (mm)'],['supportPlateOffsetMm','Plate center elevation offset (mm)'],['supportPlateAzimuthDeg','Plate azimuth (degrees from +X)'],['supportAssemblySections','Assembly parts: center XYZ, dimensions (mm), optional material and density'],['supportPrismVertices','Polygon vertices: local length,width (mm)'],['supportPrismHoles','Polygon through-hole rings: local length,width (mm)'],['supportSolidParts','Solid assembly parts (JSON)'],['supportUnionMaxWork','Solid union work budget'],['supportUnionToleranceUm','Solid union tolerance (µm)']];
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
-function field(label,control){const row=el('label');row.className='engineering-inspector-field';row.append(el('span',label),control);return row;}
+const preferencesByEngine=new WeakMap();
+function field(label,control){const row=el('label');row.className='engineering-inspector-field';if(!control.hasAttribute('aria-label'))control.setAttribute('aria-label',label);row.append(el('span',label),control);return row;}
 function option(value,label){const o=el('option',label);o.value=value;return o;}
 // One editor per selection; no per-model DOM creation or keystroke mutations.
-export function appendEngineeringPropertyEditor(container,component,engine,{onChange=()=>{},isCurrent=()=>true,catalogueResolver}={}){
+export function appendEngineeringPropertyEditor(container,component,engine,{onChange=()=>{},isCurrent=()=>true,onStatus=()=>{},catalogueResolver}={}){
   if(component?.type==='DERIVED-SOLID'){appendDerivedSolidEditor(container,component,engine,{onChange,isCurrent});return;}
   const attrs=component?.attributes||{},routeId=attrs.ROUTE_ID,id=attrs.ENGINEERING_ATTACHMENT_ID,segmentId=attrs.SEGMENT_ID;
   if(!engine?.executePrepared||!routeId||(!id&&!segmentId))return;
@@ -27,6 +28,9 @@ export function appendEngineeringPropertyEditor(container,component,engine,{onCh
   const title=el('div','Engineering properties');title.className='panel-section-title';root.append(title);
   const scope=el('select');scope.append(option('component','Selected component'),option('route','Entire pipeline / route'));
   const key=el('select');const customKey=el('input');customKey.placeholder='Custom field name';
+  const preferences=preferencesByEngine.get(engine)||{scope:'component',key:''};
+  preferencesByEngine.set(engine,preferences);
+  scope.value=preferences.scope;
   const value=el('input'),sections=el('textarea'),enumValue=el('select'),type=el('select');enumValue.hidden=true;enumValue.setAttribute('aria-label','Declared choices');type.append(option('text','Text'),option('number','Number'),option('boolean','Boolean'));
   const status=el('div');status.setAttribute('aria-live','polite');
   const suggest=el('button','Use suggested density');suggest.type='button';suggest.hidden=true;
@@ -40,7 +44,7 @@ export function appendEngineeringPropertyEditor(container,component,engine,{onCh
   function definitions(){return applicableProperties(engine.getState().model.propertySchema,scope.value==='route'?'ROUTE':component.type);}
   function fieldKey(){return key.value==='__custom_field__'?customKey.value.trim():key.value;}
   function populate(){
-    const old=key.value,{spec,local}=getSource();
+    const old=key.value||preferences.key,{spec,local}=getSource();
     const available=scope.value==='component'?[...standard,...fittingAnalysisFields(component.type).map(([k,,label])=>[k,label]),...(component.type==='SUPPORT'?plateFields:component.type.includes('VALVE')?valveFields:component.type.includes('FLANGE')?flangeFields:component.type==='GASKET'?gasketFields:[])]:standard,declared=definitions(),known=new Set([...available.map(([k])=>k),...declared.map(d=>d.key)]);
     key.replaceChildren(...available.filter(([k])=>scope.value!=='route'||k!=='dryMassKg').map(([k,l])=>option(k,l)),...declared.filter(d=>!available.some(([s])=>s===d.key)).map(d=>option(d.key,d.label+(d.unit?' ('+d.unit+')':''))),...Object.keys({...spec.custom,...local.custom}).filter(k=>!known.has(k)).map(k=>option(k,k)),option('__custom_field__','+ New custom field'));
     if([...key.options].some(o=>o.value===old))key.value=old;
@@ -54,8 +58,11 @@ export function appendEngineeringPropertyEditor(container,component,engine,{onCh
     const material=local.material??spec.material,suggestion=k==='materialDensityKgM3'&&v===''?suggestedMaterialDensity(material):null;suggest.hidden=!suggestion;value.placeholder=suggestion?String(suggestion.densityKgM3):'';suggest.onclick=()=>{if(!suggestion)return;value.value=String(suggestion.densityKgM3);status.textContent='Suggested '+suggestion.densityKgM3+' kg/m³ for '+material+' ('+suggestion.basis+'); press Apply property to confirm';};
     type.disabled=!!def;status.textContent=(scope.value==='route'?'Route default':own===undefined?'Inherited from route':'Local value')+(warning?' · '+warning:'')+(suggestion?' · No density set; '+material+' is usually '+suggestion.densityKgM3+' kg/m³ ('+suggestion.basis+')':'');
   }
-  scope.addEventListener('change',populate);key.addEventListener('change',refresh);
+  scope.addEventListener('change',()=>{preferences.scope=scope.value;populate();});
+  key.addEventListener('change',()=>{preferences.key=key.value;refresh();});
   async function submit(clear){
+    if(apply.disabled)return;
+    apply.disabled=inherit.disabled=true;
     try{
       const k=fieldKey();if(!k)throw Error('Enter a field name');
       let v=clear?null:['valveSections','valveTrimSections','supportAssemblySections','supportPrismVertices','supportPrismHoles','supportSolidParts'].includes(k)?sections.value:enumValue.hidden?value.value:enumValue.value;
@@ -63,10 +70,10 @@ export function appendEngineeringPropertyEditor(container,component,engine,{onCh
       if(!clear&&type.value==='boolean'){if(!/^(true|false)$/i.test(v))throw Error('Enter true or false');v=v.toLowerCase()==='true';}
       const target=scope.value==='route'?{}:id?{id}:{segmentId};
       const result=await engine.executePrepared([createCommand(CommandTypes.SET_ENGINEERING_PROPERTY,{routeId,...target,key:k,value:v},{source:'engineering-inspector'})],{isCurrent});
-      if(result&&isCurrent()){status.textContent='Saved';onChange();}
-    }catch(e){status.textContent=e.message;}
+      if(result&&isCurrent()){status.textContent='Saved';onStatus('Engineering property saved');onChange();}
+    }catch(e){status.textContent=e.message;}finally{apply.disabled=inherit.disabled=false;}
   }
   apply.addEventListener('click',()=>submit(false));inherit.addEventListener('click',()=>submit(true));
   root.append(field('Scope',scope),field('Property',key),custom,field('Value type',type),field('Value',value),sections,enumValue,suggest,apply,inherit,status);
-  container.append(root);populate();if(component.type==='REDUCER'&&id)appendReducerResizeAction(container,engine,routeId,id,{onChange,isCurrent});appendSupportAssemblyEditor(container,component,engine,{onChange,isCurrent});appendSpecificationEditor(container,engine,routeId,{onChange,isCurrent,catalogueResolver});
+  container.append(root);populate();if(component.type==='REDUCER'&&id)appendReducerResizeAction(container,engine,routeId,id,{onChange,isCurrent,onStatus,catalogueResolver});appendSupportAssemblyEditor(container,component,engine,{onChange,isCurrent});appendSpecificationEditor(container,engine,routeId,{onChange,isCurrent,catalogueResolver});
 }

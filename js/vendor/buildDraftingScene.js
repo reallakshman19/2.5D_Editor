@@ -1,5 +1,5 @@
 import {schematicValveSpan} from '../../geometry/valve-schematic-span.js';
-import {bendBuffers,flangePlateBuffers,reducerBuffers,valveBuffers,teeBuffers,gasketBuffers} from '../../geometry/annular-wall-kernel.js';
+import {bendBuffers,flangePlateBuffers,reducerBuffers,valveBuffers,teeBuffers,gasketBuffers,componentWallBuffers} from '../../geometry/annular-wall-kernel.js';
 import {radialEquipmentWallBuffers} from '../../geometry/radial-equipment-wall.js';
 import {wallGeometry} from '../../geometry/annular-fitting-geometry.js';
 import {figureEightBlankBuffers} from '../../geometry/figure-eight-blank.js';
@@ -76,6 +76,12 @@ export function buildGenericDraft(comp, theme) {
 export function buildRadialEquipmentDraft(comp,theme){
  const g=wallGeometry(radialEquipmentWallBuffers(comp,fittingPolicy.equipmentJointRadialSegments));if(!g)return null;
  const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:themeColor(theme,'pipe')}));mesh.position.copy(toVec3(comp.geometry.ep1));setUserData(mesh,comp);return mesh;
+}
+export function buildVesselDraft(comp,theme){
+ const packet=componentWallBuffers(comp,fittingPolicy),geometry=wallGeometry(packet);
+ if(!geometry)return null;
+ const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:themeColor(theme,comp.type==='SUPPORT'?'support':'pipe')}));
+ mesh.position.copy(toVec3(packet.origin||comp.geometry.origin));setUserData(mesh,comp);return mesh;
 }
 
 export function buildPipeDraft(comp, theme) {

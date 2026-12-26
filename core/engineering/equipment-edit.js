@@ -1,18 +1,29 @@
 import {nozzleBindingWarning} from './authored-nozzle.js';
 // Edits operate on authoritative equipment records, not derived display meshes.
 import {projectEquipmentJoints} from './equipment-joint-projection.js';
+import {editMountedVessel,isVesselMount,vesselEditOperations,vesselOwnerId} from './vessel-mounts.js';
 export function equipmentEditScope(rows,p){
  const selected=rows.find(c=>c.id===p.id);
- if(!selected||!['EQUIPMENT-SHELL','NOZZLE'].includes(selected.type))return [];
- const shellId=selected.type==='EQUIPMENT-SHELL'?selected.id:selected.metadata?.shellJoint?.shellId;
- return rows.filter(c=>c.id===selected.id||Boolean(shellId&&(c.id===shellId||c.metadata?.shellJoint?.shellId===shellId)));
+ if(!selected||!['EQUIPMENT-SHELL','NOZZLE'].includes(selected.type)&&!isVesselMount(selected))return [];
+ const shellId=vesselOwnerId(selected)||selected.metadata?.shellJoint?.shellId;
+ return rows.filter(c=>c.id===selected.id||Boolean(shellId&&(vesselOwnerId(c)===shellId||c.metadata?.shellJoint?.shellId===shellId)));
 }
 export function equipmentConnectionWarnings(rows,routes){
  const byId=new Map(routes.map(r=>[r.id,r])),warnings=[];
  for(const n of rows){if(n.type!=='NOZZLE'||!n.metadata?.portRefs?.EP2)continue;const ref=n.metadata.portRefs.EP2,warning=nozzleBindingWarning(n,byId.get(ref.routeId));if(warning)warnings.push(warning);}
  return warnings;
 }
-export function editEquipmentRecords(rows,p){
+export function editEquipmentRecords(rows,p,model={components:rows,routes:[]}){
+ if(vesselEditOperations.has(p.operation))return editMountedVessel(model,p);
+ const selected=rows.find(c=>c.id===p.id);
+ if(isVesselMount(selected))throw Error('Edit mounted equipment through its vessel reference');
+ const legacy=editLegacyEquipmentRecords(rows,p);
+ if(selected?.type==='EQUIPMENT-SHELL'&&(selected.geometry.vesselHeads||rows.some(c=>isVesselMount(c)&&vesselOwnerId(c)===selected.id))){
+  return editMountedVessel(model,p,legacy);
+ }
+ return {...legacy,routes:model.routes||[]};
+}
+function editLegacyEquipmentRecords(rows,p){
  const finite=v=>v&&[v.x,v.y,v.z].every(Number.isFinite)&&v.elevationBasis!=='UNRESOLVED';
  const sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z}),add=(a,b)=>({x:a.x+b.x,y:a.y+b.y,z:a.z+b.z}),scale=(a,k)=>({x:a.x*k,y:a.y*k,z:a.z*k}),dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z,mag=a=>Math.hypot(a.x,a.y,a.z),unit=a=>scale(a,1/mag(a));
  const changed=new Map(),warnings=[],selected=rows.find(c=>c.id===p.id);

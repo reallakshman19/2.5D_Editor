@@ -2,8 +2,9 @@
 import {kindName,partName,routeName} from './part-names.js';
 import {recordText} from './part-change-plan.js';
 import {partRef,elbowTangent} from './part-change-geometry.js';
+import {routeDependencies,routeNode,routeSegment} from './route-dependencies.js';
 const mm=v=>(Math.round(v*10)/10).toLocaleString('en',{maximumFractionDigits:1,useGrouping:false}),m=v=>(v/1000).toFixed(2),list=set=>[...set].join(', '),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
-const lengthOf=(route,s)=>{const n=id=>route.nodes.find(x=>x.id===id);return dist(n(s.from),n(s.to));};
+const lengthOf=(route,s)=>{const index=routeDependencies(route),a=routeNode(route,s.from,index),b=routeNode(route,s.to,index);return a&&b?dist(a,b):0;};
 const sch=v=>v===null||v===undefined||v===''?'':/^\d/.test(String(v))?'S'+v:String(v);
 export function pieceName(v){
  const {piece}=v;if(typeof v==='string')return v;
@@ -16,7 +17,7 @@ export function changeRows(plan,geometry){
  const rows=[],groups=new Map(),next=new Map((geometry.after||[]).map(r=>[r.id,r])),put=(key,seed)=>{let g=groups.get(key);if(!g){g={key,status:'OK',count:0,parts:[],was:new Set(),is:new Set(),...seed};groups.set(key,g);rows.push(g);}g.count++;return g;};
  for(const p of plan.pipes.values()){
   if(!p.changed)continue;const from='DN '+(p.size||'?')+' '+sch(p.old.schedule),to='DN '+p.row.size+' '+sch(p.row.schedule),g=put('PIPE:'+from+':'+to,{what:'Pipe',change:from+' → '+to,mm:0,left:0});
-  const r=next.get(p.route.id)||p.route,s=r.segments.find(x=>x.id===p.segment.id);g.mm+=lengthOf(p.route,p.segment);g.left+=s?lengthOf(r,s):0;g.parts.push({routeId:p.route.id,id:p.segment.id});if(geometry.after)g.effect=m(g.mm)+' → '+m(g.left)+' m';
+  const r=next.get(p.route.id)||p.route,s=routeSegment(r,p.segment.id,routeDependencies(r));g.mm+=lengthOf(p.route,p.segment);g.left+=s?lengthOf(r,s):0;g.parts.push({routeId:p.route.id,id:p.segment.id});if(geometry.after)g.effect=m(g.mm)+' → '+m(g.left)+' m';
  }
  for(const v of plan.pieces.values()){
   if(!v.changed)continue;const {piece}=v,name=pieceName(v),sizes=v.ends.map(e=>e.size).join('x')+':'+v.ends.map(e=>e.next).join('x');

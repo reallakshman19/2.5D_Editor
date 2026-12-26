@@ -1,6 +1,7 @@
 import {routeRecords,connectionRecords} from './network-record-index.js';
 import {routeDependencies,routeNode} from './route-dependencies.js';
-import {physicalGeometryFields} from './physical-dimensions.js';
+import {explicitOutsideDiameter,physicalGeometryFields} from './physical-dimensions.js';
+import {nominalDn} from './nominal-size.js';
 import {resolvePipeSection} from './pipe-section.js';
 import {replaceFixedRecords} from '../../editor/fixed-collection-change.js';
 const own=(o,k)=>Object.hasOwn(o||{},k);
@@ -9,14 +10,24 @@ const aliases={odMm:['odMm','OD_MM','OUTSIDE-DIAMETER'],wallThicknessMm:['wallTh
 const explicit=(p,k)=>aliases[k].some(a=>own(p,a)||own(p?.custom,a));
 const pipe=s=>s&&(!s.kind||s.kind==='PIPE');
 const key=(r,n)=>JSON.stringify([r,n]);
-export function effectivePipeSpecification(route,segment){
- const p=segment.properties||{},values={...route.spec,...p,custom:{...route.spec?.custom,...p.custom}};
- const changed=['size','schedule'].some(k=>own(p,k)&&p[k]!==route.spec?.[k]);
+const normalizedText=value=>String(value??'').trim().toUpperCase();
+const sectionKey={
+ size:value=>nominalDn(value)??normalizedText(value),
+ schedule:value=>normalizedText(value).replace(/^SCH(?:EDULE)?\s*/,''),
+};
+// A nominal override and a physical section are different engineering inputs.
+// Never borrow the header's wall or OD when this span changes its section.
+export function authoredPipeSpecificationValues(spec={},p={}){
+ const values={...spec,...p,custom:{...spec?.custom,...p?.custom}};
+ const changed=['size','schedule'].some(k=>own(p,k)&&sectionKey[k](p[k])!==sectionKey[k](spec?.[k]));
  for(const k of ['odMm','wallThicknessMm'])if(changed&&!explicit(p,k))values[k]=null;
  // Explicit aliases in a local property must take precedence over inherited canonical OD.
- if(!own(p,'odMm')&&explicit(p,'odMm')){
-  const local=physicalGeometryFields(p);values.odMm=local.odMm??null;
- }
+ if(!own(p,'odMm')&&explicit(p,'odMm'))values.odMm=explicitOutsideDiameter(p);
+ if(!own(p,'wallThicknessMm')&&explicit(p,'wallThicknessMm'))values.wallThicknessMm=p.custom.wallThicknessMm;
+ return values;
+}
+export function effectivePipeSpecification(route,segment){
+ const values=authoredPipeSpecificationValues(route.spec,segment.properties);
  const physical=physicalGeometryFields(values),out={size:values.size??null,schedule:values.schedule??null,odMm:physical.odMm??null,wallThicknessMm:physical.wallThicknessMm??null};
  // WT-01 SP-05: a missing OD or wall comes from the catalogue pipe table for size + schedule.
  if(out.odMm===null||out.wallThicknessMm===null){

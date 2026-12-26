@@ -18,7 +18,7 @@ let owner=null,store=null,revision=0,hydration=null,syncStage=null;
 registerDefaultRouteHandlers();
 function network(state,command){
  const capture=captureNetworkTransaction(state,command),result=prepareNetworkTransaction(capture);
- return {patch:mergeNetworkTransaction(state,capture,result),result:{kind:'network',warnings:result.warnings||[],routeIds:result.routes.map(r=>r.id),componentIds:result.components.map(c=>c.id)},command:createCommand('NETWORK_TRANSACTION',command,{source:'engineering-network'})};
+ return {patch:mergeNetworkTransaction(state,capture,result),result:{kind:'network',warnings:result.warnings||[],routeIds:result.routes.map(r=>r.id),componentIds:result.components.map(c=>c.id),...(result.branch?{branch:result.branch}:{})},command:createCommand('NETWORK_TRANSACTION',command,{source:'engineering-network'})};
 }
 function execute(operation){
  const before=store.getState();
